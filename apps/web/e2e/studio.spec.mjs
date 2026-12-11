@@ -137,3 +137,5 @@ test('module routes, legacy links and local workspace preservation',async({page}
   await page.goto('/datasets');
   await expect(page.getByRole('heading',{name:'Research data catalog'})).toBeVisible();
 });
+
+test('Data Manager is separate and fails closed without configuration',async({page})=>{await page.goto('/manager');await expect(page.getByRole('heading',{name:'Data Manager'})).toBeVisible();await expect(page.locator('#manager').getByRole('status')).toContainText('not configured');await expect(page.getByRole('button',{name:'Upload original'})).toHaveCount(0);});

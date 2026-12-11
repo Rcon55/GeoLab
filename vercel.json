@@ -15,6 +15,10 @@
     {
       "source": "/capillary",
       "destination": "/index.html"
+    },
+    {
+      "source": "/manager",
+      "destination": "/index.html"
     }
   ]
 }

@@ -5,6 +5,7 @@ import model from '../../../src/geolab/petrophysics/hydrostatic.py?raw';
 import './style.css';
 import DataExplorer from './DataExplorer';
 import PublishedCatalog from './PublishedCatalog';
+import DataManager from './DataManager';
 import catalogRaw from '../../../datasets/catalog.json?raw';
 
 type Entry = {id:string; title:string; publisher:string; url:string; license:string|null; review:string; origin:string; measurements:string[]; notes:string; priority:number};
@@ -43,6 +44,7 @@ const pages = [
   {path:'/',title:'Overview',description:'Open geoscience and reproducible research.'},
   {path:'/explorer',title:'Data Explorer',description:'Import local tables, inspect quality and build linked scientific charts.'},
   {path:'/datasets',title:'Open Data',description:'Discover research datasets and check their provenance.'},
+  {path:'/manager',title:'Data Manager',description:'Restricted research intake and original files.'},
   {path:'/capillary',title:'Capillary Lab',description:'Hydrostatic pressure and future capillary saturation models.'},
 ] as const;
 type Page=typeof pages[number]['path'];
@@ -101,6 +103,7 @@ function App() {
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer/></div>
+    <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <footer>Research prototype · Not validated for operational decisions · <a href="https://github.com/Rcon55/GeoLab">Source on GitHub</a></footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
