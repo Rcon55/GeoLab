@@ -7,3 +7,5 @@ Copy manifest.example.json and fill the source information. Compute SHA-256 loca
 Optional mapping.csv maps each field from source to canonical schema. No manual SI conversions required at collection. See ../../docs/science/petrophysics-data-contract.md. All samples, experiments and points preserve original grouping.
 
 No actual upload endpoint yet. A maintainer will review rights, validate data, create a reproducible transformation and import into staging; publication and model training require separate review. Never commit real source files to Git. Do not share secrets or private data in issues or chat.
+
+Revision 0.2: retain separate measurements for each method, sample, condition, acquisition step, phase and replicate. Do not pivot or average before ingestion. Map numeric columns to property/series codes and original units; preserve all experimental conditions as source columns, and identify whether reported pressure is absolute/gauge/differential. Curve pairing and saturation basis must be recorded. Earlier mapping example is superseded.

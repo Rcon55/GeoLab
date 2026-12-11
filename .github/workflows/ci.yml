@@ -49,3 +49,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/001_petrophysics.sql
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/001_petrophysics.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/002_observations.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/002_observations.sql
