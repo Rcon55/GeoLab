@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import model from '../../../src/geolab/petrophysics/hydrostatic.py?raw';
 import './style.css';
+import DataExplorer from './DataExplorer';
 import catalogRaw from '../../../datasets/catalog.json?raw';
 
 type Entry = {id:string; title:string; publisher:string; url:string; license:string|null; review:string; origin:string; measurements:string[]; notes:string; priority:number};
@@ -53,7 +54,7 @@ function App() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }
-  return <main><header><a className="brand" href="https://github.com/Rcon55/GeoLab">GeoLab</a><nav aria-label="Modules"><a href="#lab">Capillary Lab</a><a href="#data">Open Data</a></nav><span>PRE-ALPHA</span></header>
+  return <main><header><a className="brand" href="https://github.com/Rcon55/GeoLab">GeoLab</a><nav aria-label="Modules"><a href="#lab">Capillary Lab</a><a href="#data">Open Data</a><a href="#explorer">Data Explorer</a></nav><span>PRE-ALPHA</span></header>
     <section className="intro"><p className="eyebrow">OPEN GEOSCIENCE / RESEARCH TOOLS</p><h1>From rock properties<br/>to reproducible models.</h1><p>Open scientific tools for geology, petrophysics and reservoir analysis.</p></section>
     <section className="panel" id="lab"><p className="eyebrow">01 / CAPILLARY LAB</p><h2>Hydrostatic pressure</h2><p>First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.</p>
     <form onSubmit={e => { e.preventDefault(); void calculate(); }}>
@@ -64,6 +65,7 @@ function App() {
     <div aria-live="polite">{error && <p role="alert">{error}</p>}{result !== null && <output>{(result / 1000).toLocaleString('en', {maximumFractionDigits: 4})} kPa <small>({result.toLocaleString('en', {maximumFractionDigits: 2})} Pa)</small></output>}</div>
     <p className="note">Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.</p></section>
     <Catalog/>
+    <DataExplorer/>
     <footer>Research prototype · Not validated for operational decisions · <a href="https://github.com/Rcon55/GeoLab">Source on GitHub</a></footer></main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

@@ -15,10 +15,14 @@ Goal: public prototype, reproducible local development, CI, data governance and 
 
 Exit: clean builds and tests, public URL, demonstrable calculation in browser, documented licensing and data provenance. Do not claim release until all gates pass.
 
-## Sprint 02 — Capillary Lab (v0.1)
+## Sprint 02 — Data Explorer and contribution preparation
+Local CSV/XLSX import, explicit format and units, QC, crossplots, numeric-only local export and pseudonymization preview. No uploads. First slice: bounded UTF-8 CSV; full schema and Excel follow.
+
+## Sprint 03 — Capillary Lab (v0.1)
 Import CSV/XLSX with explicit mapping and units; sample-level curves; baseline Leverett J, Brooks–Corey and van Genuchten; piecewise J; fit and validate with grouped splits; error metrics and export.
 
-## Sprint 03 — multivariate petrophysics (v0.2)
+## Sprint 04–06 — Benchmark, contributions, multivariate petrophysics (v0.2)
+Build comparable cohort benchmarks, reviewed open contribution workflow and provenance before any restricted-data service.
 Direct Sw prediction from measured properties; compare against baselines; physical constraints; uncertainty; independent sample/well/field validation.
 
 ## Later
