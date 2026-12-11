@@ -1,0 +1,137 @@
+[
+  {
+    "id": "tanino-2018-micp",
+    "title": "Tanino & Blunt — MICP, NMR and XRD",
+    "publisher": "Mendeley Data / Imperial College London",
+    "url": "https://data.mendeley.com/datasets/9f4898jfr9/1",
+    "doi": "10.17632/9f4898jfr9.1",
+    "license": "CC-BY-4.0",
+    "licenseEvidence": "https://data.mendeley.com/datasets/9f4898jfr9/1",
+    "review": "record-license-confirmed",
+    "origin": "laboratory",
+    "measurements": [
+      "capillary_pressure",
+      "mercury_saturation",
+      "NMR",
+      "XRD"
+    ],
+    "notes": "Four sandstones and three limestones. Porosity and brine permeability are reported separately in the related paper; verify sample mapping and rights before combining.",
+    "priority": 1,
+    "reviewedOn": "2026-12-11",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
+  },
+  {
+    "id": "gfz-integrated-capillary",
+    "title": "GFZ — integrated drainage and imbibition measurements",
+    "publisher": "GFZ / B2FIND",
+    "url": "https://b2find.eudat.eu/dataset/547d6c0a-bcbd-578b-9fc4-fc27f959ac3f",
+    "doi": null,
+    "license": "CC-BY-4.0",
+    "licenseEvidence": "https://b2find.eudat.eu/dataset/547d6c0a-bcbd-578b-9fc4-fc27f959ac3f",
+    "review": "secondary-metadata-only",
+    "origin": "laboratory",
+    "measurements": [
+      "capillary_pressure",
+      "saturation",
+      "electrical_resistivity",
+      "elastic_velocity"
+    ],
+    "notes": "Two sandstone samples. License reported by index; locate original publication and inspect files before reuse.",
+    "priority": 1,
+    "reviewedOn": "2026-12-11",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
+  },
+  {
+    "id": "zankoor-2022-berea",
+    "title": "Zankoor — three-phase Berea sandstone flow",
+    "publisher": "Zenodo / University of Wyoming",
+    "url": "https://zenodo.org/records/7140958",
+    "doi": "10.5281/zenodo.7140958",
+    "license": "CC-BY-4.0",
+    "licenseEvidence": "https://zenodo.org/records/7140958",
+    "review": "record-license-confirmed",
+    "origin": "mixed",
+    "measurements": [
+      "capillary_pressure",
+      "fluid_saturation",
+      "relative_permeability",
+      "micro_CT"
+    ],
+    "notes": "Two spreadsheets; image-derived in-situ pressure and saturations, three-phase relative permeability. Separate from equilibrium two-phase core curves.",
+    "priority": 2,
+    "reviewedOn": "2026-12-11",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
+  },
+  {
+    "id": "romano-2020-subcore",
+    "title": "Romano et al. — sub-core sandstone flow",
+    "publisher": "University of Strathclyde",
+    "url": "https://pureportal.strath.ac.uk/en/datasets/data-for-sub-core-scale-fluid-flow-behavior-in-a-sandstone-with-c/",
+    "doi": "10.15129/a0f905b5-1e5b-4d7a-ab45-880b3c3f55c3",
+    "license": "CC-BY-4.0",
+    "licenseEvidence": "https://pureportal.strath.ac.uk/en/datasets/data-for-sub-core-scale-fluid-flow-behavior-in-a-sandstone-with-c/",
+    "review": "record-license-confirmed",
+    "origin": "mixed",
+    "measurements": [
+      "porosity",
+      "permeability",
+      "CO2_saturation",
+      "capillary_pressure",
+      "micro_CT"
+    ],
+    "notes": "647 MB archive. Includes voxel-scale calculated properties, imaging and simulations; not an independent set of laboratory plugs.",
+    "priority": 3,
+    "reviewedOn": "2026-12-11",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
+  },
+  {
+    "id": "eight-limestones-micp",
+    "title": "Mercury intrusion capillary pressure — eight limestones",
+    "publisher": "Zenodo",
+    "url": "https://doi.org/10.5281/zenodo.17196680",
+    "doi": "10.5281/zenodo.17196680",
+    "license": null,
+    "licenseEvidence": null,
+    "review": "pending",
+    "origin": "laboratory",
+    "measurements": [
+      "capillary_pressure",
+      "mercury_saturation"
+    ],
+    "notes": "Candidate identified in OpenAIRE metadata. Original record and license not verified.",
+    "priority": 2,
+    "reviewedOn": "2026-12-11",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
+  },
+  {
+    "id": "jade-2022-nmr-micp",
+    "title": "Jade — NMR and MICP candidate",
+    "publisher": "ORDAR",
+    "url": "https://doi.org/10.24396/ORDAR-40",
+    "doi": "10.24396/ORDAR-40",
+    "license": "CC-BY-4.0",
+    "licenseEvidence": "https://www.nature.com/articles/s41598-026-36861-z",
+    "review": "secondary-metadata-only",
+    "origin": "laboratory",
+    "measurements": [
+      "NMR",
+      "capillary_pressure"
+    ],
+    "notes": "Referenced by a later study as CC BY 4.0; verify the original record and files.",
+    "priority": 2,
+    "reviewedOn": "2026-12-11",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
+  }
+]
