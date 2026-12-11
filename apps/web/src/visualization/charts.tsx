@@ -34,6 +34,7 @@ const fmt=(v:number)=>Number(v.toPrecision(6)).toString();
 const axis=(a:ScatterConfig['x'])=>({type:a.scale==='log'?'log' as const:'value' as const,name:a.label,nameLocation:'middle' as const,nameGap:44,inverse:a.inverse??false,scale:true});
 export function ScatterChart({series,config,onSelection}:{series:ScatterSeries[];config:ScatterConfig;onSelection:(ids:number[]|null)=>void}){
   const {x,y,markerSize,opacity}=config;
+  const hadBrush=useRef(false);
   const option=useMemo<EChartsOption>(()=>({
     animation:false,
     color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
@@ -48,7 +49,10 @@ export function ScatterChart({series,config,onSelection}:{series:ScatterSeries[]
   }),[series,x.label,x.scale,x.inverse,y.label,y.scale,y.inverse,markerSize,opacity]);
   const handleBrush=(event:BrushEvent)=>{
     const b=event.batch?.[0];
-    if(!b?.areas?.length){onSelection(null);return;}
+    // ECharts emits an empty brush event on initialization/remount. Do not
+    // clear the application-owned selection unless this renderer had a brush.
+    if(!b?.areas?.length){if(hadBrush.current){hadBrush.current=false;onSelection(null);}return;}
+    hadBrush.current=true;
     onSelection(selectedSeriesRows(series,b.selected??[]));
   };
   return <ChartSurface option={option} label={'Crossplot of '+x.label+' and '+y.label} onBrush={handleBrush}/>;
