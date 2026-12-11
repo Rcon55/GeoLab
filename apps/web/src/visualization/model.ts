@@ -19,3 +19,34 @@ export function scatterPoints(table:Table,x:number,y:number,decimal:Decimal,logX
 export function selectedRowIds(points:Point[],indices:number[]):number[] {
   return Array.from(new Set(indices.filter(i=>Number.isInteger(i)&&i>=0&&i<points.length).map(i=>points[i].rowId)));
 }
+
+export type ScatterSeries = { name:string; points:Point[] };
+export const MAX_GROUPS=24;
+// Exact categories; missing is distinct from any nonempty source string.
+export function groupPoints(points:Point[],table:Table,column:number):ScatterSeries[] {
+  if(column<0)return [{name:'Samples',points}];
+  const groups=new Map<string,ScatterSeries>();
+  for(const p of points){
+    const raw=table.rows[p.rowId][column]??'';
+    const key=raw.trim()?raw:'';
+    if(!groups.has(key)){
+      if(groups.size>=MAX_GROUPS)throw new Error('More than 24 categories. Choose a lower-cardinality grouping column.');
+      groups.set(key,{name:key?'Value: '+key:'(Missing)',points:[]});
+    }
+    groups.get(key)!.points.push(p);
+  }
+  return Array.from(groups.values());
+}
+export function selectedSeriesRows(series:ScatterSeries[],selection:{seriesIndex:number;dataIndex:number[]}[]):number[] {
+  const ids=new Set<number>();
+  for(const s of selection){
+    if(!Number.isInteger(s.seriesIndex)||!series[s.seriesIndex])continue;
+    for(const id of selectedRowIds(series[s.seriesIndex].points,s.dataIndex))ids.add(id);
+  }
+  return Array.from(ids).sort((a,b)=>a-b);
+}
+export function selectRows(table:Table,ids:number[]|null):Table {
+  if(ids===null)return table;
+  const unique=new Set(ids);
+  return {headers:table.headers,rows:table.rows.filter((_,i)=>unique.has(i))};
+}

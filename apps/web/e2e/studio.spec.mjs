@@ -30,6 +30,16 @@ test('local file, statistics, explicit units and safe subset download', async ({
   await expect(explorer.getByRole('img',{name:'Histogram of phi'}).locator('canvas').first()).toBeVisible();
   await explorer.getByLabel('Log₁₀ X (positive values only)').check();
   await expect(explorer.getByText('2 valid pairs; 1 excluded; 2 plotted.')).toBeVisible();
+  await explorer.getByLabel('Color / group series by').selectOption('3');
+  await expect(explorer.getByText('2 series',{exact:true})).toBeVisible();
+  await explorer.getByRole('button',{name:'Select all plotted rows'}).click();
+  await expect(explorer.getByTestId('distribution-scope')).toHaveText('Selected rows: 2');
+  await expect(explorer.getByRole('heading',{name:'Selected source rows'})).toBeVisible();
+  await explorer.getByLabel('Follow crossplot selection').uncheck();
+  await expect(explorer.getByTestId('distribution-scope')).toHaveText('All rows: 3');
+  await explorer.getByLabel('Follow crossplot selection').check();
+  await explorer.getByRole('button',{name:'Clear selection'}).click();
+  await expect(explorer.getByTestId('distribution-scope')).toHaveText('All rows: 3');
   await explorer.getByLabel('Optional sample grouping').selectOption('0');
   const porosity = explorer.getByTestId('mapping-porosity_fraction');
   const perm = explorer.getByTestId('mapping-absolute_permeability_m2');
