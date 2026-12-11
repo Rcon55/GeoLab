@@ -1,0 +1,5 @@
+dataset_id,experiment_id,point_index,capillary_pressure_pa,saturation_fraction,saturation_phase,origin
+synthetic-demo,exp-001,0,0,1,water,synthetic
+synthetic-demo,exp-001,1,10000,0.8,water,synthetic
+synthetic-demo,exp-001,2,50000,0.5,water,synthetic
+synthetic-demo,exp-001,3,100000,0.3,water,synthetic

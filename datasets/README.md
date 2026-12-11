@@ -1,7 +1,7 @@
-# Datasets
+# GeoLab data catalog
 
-Only catalog metadata and small synthetic fixtures are tracked initially. Real source files remain external or in ignored local cache after rights review.
+[catalog.json](catalog.json) is the single source for the web catalog. The first six candidate records are metadata only, checked 2026-12-11. Record-license-confirmed means the repository page states a license, not that each file has been inspected. Secondary metadata and pending records must not be used for redistribution. All records explicitly have filesReviewed, redistributionApproved and downloaded set to false.
 
-Manifest template: dataset ID, title, publisher, source URL/DOI, version, retrieval date, license URL/evidence, redistribution/modification/commercial rights (unknown until verified), attribution, file hashes, measurement types, units, provenance, validation state.
+Use [DATA_POLICY.md](../DATA_POLICY.md) for rights and [data contract](../docs/science/petrophysics-data-contract.md) for normalization. No real data is copied. Local raw and intermediate files must remain ignored. Start with Tanino and GFZ; preserve experiment conditions and origins. Never treat mercury saturation as water saturation or relative permeability as absolute permeability.
 
-Candidate sources (not reviewed at file level): Digital Porous Media Portal, USGS, Zenodo, PANGAEA, Figshare, Equinor Volve. No files are mirrored. See DATA_POLICY.md.
+A future manifest must record original file name, download URL, checksum SHA-256, retrieval time, license evidence and attribution, processing code version and data validation status. Only reviewed files can be published.
