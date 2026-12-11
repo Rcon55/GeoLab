@@ -11,3 +11,29 @@ async function getRows<T extends Row>(path:string,s:Session):Promise<T[]>{
 }
 export const listReleases=(s:Session)=>getRows<Release>('/rest/v1/geolab_browser_releases?select=*&order=dataset_id.asc,version.asc&limit=101',s);
 export const readPage=(s:Session,tab:BrowserTab,r:Release,p:number,sample:string,experiment:string,property:string)=>getRows<Row>(browserQuery(tab,r,p,sample,experiment,property),s);
+
+const QUERY_LIMIT=5000;
+// Use the same authenticated, RLS-protected read-only views as Database Browser.
+// No partial selection: fail if a view exceeds the bound or known release count differs.
+export async function readQueryInput(s:Session,r:Release){
+ if(Number(r.sample_count)>QUERY_LIMIT||Number(r.result_count)>QUERY_LIMIT)throw new Error('This prototype supports up to 5,000 samples/results per release. Server-side query execution is required for larger releases.');
+ async function all(tab:BrowserTab){
+  const records:Row[]=[];
+  const unique=new Set<string>();
+  const keys:Record<BrowserTab,string[]>={samples:['sample_id'],experiments:['experiment_id'],results:['experiment_id','series_id','step_id','replicate_index'],conditions:['experiment_id','condition_set_id','condition_id'],fluids:['experiment_id','condition_set_id','fluid_id'],sources:['file_id']};
+  for(let p=0;p<=QUERY_LIMIT/PAGE_SIZE;p++){
+   const batch=await readPage(s,tab,r,p,'','','');
+   for(const row of batch.slice(0,PAGE_SIZE)){
+    if(row.dataset_id!==r.dataset_id||row.version!==r.version||keys[tab].some(k=>row[k]==null))throw new Error('Unexpected identity in '+tab);
+    const k=JSON.stringify(keys[tab].map(k=>row[k]));if(unique.has(k))throw new Error('Repeated record while loading '+tab+'. Reload the release.');
+    unique.add(k);records.push(row);
+   }
+   if(records.length>QUERY_LIMIT)throw new Error('Query limit exceeded for '+tab);
+   if(batch.length<=PAGE_SIZE)return records;
+  }
+  throw new Error('Query limit exceeded for '+tab);
+ }
+ const [samples,experiments,results,conditions,fluids]=await Promise.all([all('samples'),all('experiments'),all('results'),all('conditions'),all('fluids')]);
+ if(samples.length!==Number(r.sample_count)||results.length!==Number(r.result_count))throw new Error('Release counts changed or data were incomplete. Reload Database Browser.');
+ return {samples,experiments,results,conditions,fluids};
+}

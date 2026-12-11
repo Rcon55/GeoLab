@@ -8,7 +8,7 @@ import readExcelFile from 'read-excel-file/browser';
 import demo from '../../../datasets/synthetic/explorer.csv?raw';
 
 const fmt = (n: number|null) => n===null ? '—' : Number(n.toPrecision(6)).toString();
-function Preview({table,limit=20}:{table:Table;limit?:number}) {
+export function Preview({table,limit=20}:{table:Table;limit?:number}) {
   return <div className="table-scroll" tabIndex={0}><table><thead><tr>{table.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
     {table.rows.slice(0,limit).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{c || '—'}</td>)}</tr>)}</tbody></table>
     <p className="note">Showing {Math.min(limit,table.rows.length)} of {table.rows.length} data rows.</p></div>;
@@ -49,10 +49,10 @@ function Sanitizer({table,decimal}:{table:Table;decimal:Decimal}) {
     <button type="button" disabled={!confirmed} onClick={download}>Download local CSV</button></>}
   </div>;
 }
-function LinkedCharts({table,decimal}:{table:Table;decimal:Decimal}){
+export function LinkedCharts({table,decimal,initialLogY=false}:{table:Table;decimal:Decimal;initialLogY?:boolean}){
   const [selected,setSelected]=useState<number[]|null>(null);
   const subset=useMemo(()=>selectRows(table,selected),[table,selected]);
-  return <><Crossplot table={table} decimal={decimal} selected={selected} setSelected={setSelected}/>
+  return <><Crossplot table={table} decimal={decimal} selected={selected} setSelected={setSelected} initialLogY={initialLogY}/>
   <Distribution table={table} decimal={decimal} selected={selected}/>
   {selected!==null&&<div className="explorer-block"><h3>Selected source rows</h3><p>{subset.rows.length} of {table.rows.length} rows. Selection does not change the original data or numeric export.</p><Preview table={subset}/></div>}</>;
 }

@@ -5,10 +5,10 @@ import { ScatterChart } from './charts';
 import { scatterPoints, groupPoints } from './model';
 import { useDetachedWindow } from './useDetachedWindow';
 
-type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void};
-export default function Crossplot({table,decimal,selected,setSelected}:Props){
+type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean};
+export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false}:Props){
   const [x,setX]=useState(0),[y,setY]=useState(Math.min(1,table.headers.length-1));
-  const [logX,setLogX]=useState(false),[log,setLog]=useState(false),[inverseY,setInverseY]=useState(false);
+  const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseY,setInverseY]=useState(false);
   const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
   const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);
   const [panels,setPanels]=useState(true);
