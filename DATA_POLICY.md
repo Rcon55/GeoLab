@@ -14,3 +14,6 @@ Prefer CC0, public domain and CC BY (with attribution). Review share-alike, data
 
 ## Provenance
 Record source URL/DOI, publisher, version, retrieval date, file SHA-256, original license and evidence, rights review, transformation code/version, units, quality and measurement origin. Use L0 catalog, L1 raw, L2 standardized, L3 validated. Preserve original files unchanged when retention is permitted. No real data copied yet.
+
+## Voluntary contributions
+Local analysis does not grant GeoLab permission to collect data. No telemetry or implicit uploads of user datasets. Sharing must be an explicit, separately authorized action with a reviewed preview, provenance and license evidence. Removing field and well names does not establish permission or guarantee confidentiality. Do not solicit restricted or employer data. Accept organization-derived data only if an authorized rights holder has explicitly cleared the specific public release and confidentiality review; no confidential files in public issues, PRs or repositories. Research-only access and model-training permissions, if ever offered, require separate terms and infrastructure. See [proposal](docs/architecture/data-contributions.md).

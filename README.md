@@ -18,4 +18,4 @@ Node.js 22.12+: `npm --prefix apps/web install`, then `npm --prefix apps/web run
 
 The initial demo calculates hydrostatic capillary pressure from height and density contrast. It is not a fitted saturation model. All example data are synthetic.
 
-License: Apache-2.0 proposed, pending maintainer confirmation; no third-party data rights are implied.
+License: [Apache-2.0](LICENSE) for GeoLab-owned code and project documentation, except where separately marked. Dataset files, third-party material, model weights and future separately distributed extensions may have their own terms; no third-party data rights are implied. See [data policy](DATA_POLICY.md).
