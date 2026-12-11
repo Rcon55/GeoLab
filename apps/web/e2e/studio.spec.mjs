@@ -77,3 +77,42 @@ test('shared Python hydrostatic model executes in Chromium', async ({ page }) =>
   await lab.getByRole('button', { name: 'Calculate in Python' }).click();
   await expect(lab.locator('output')).toContainText('196.133 kPa');
 });
+
+test('detached crossplot shares settings and selected rows and docks on close', async ({page})=>{
+  await page.goto('/');
+  const explorer=page.locator('#explorer');
+  await explorer.getByLabel('Local data file').setInputFiles({
+    name:'window-test.csv',mimeType:'text/csv',
+    buffer:Buffer.from('id;phi;k\nA;20;100\nB;25;200\nC;;300')
+  });
+  await explorer.getByLabel('X column').selectOption('1');
+  await explorer.getByLabel('Y column').selectOption('2');
+  const wait=page.waitForEvent('popup');
+  await explorer.getByRole('button',{name:/Open in separate window/}).click();
+  const popup=await wait;
+  await expect(popup).toHaveTitle('GeoLab — Crossplot');
+  await expect(popup.getByRole('img',{name:'Crossplot of phi and k'}).locator('canvas').first()).toBeVisible();
+  await expect(explorer.getByText('Crossplot is open in a separate window')).toBeVisible();
+  await expect(explorer.getByRole('img',{name:'Crossplot of phi and k'})).toHaveCount(0);
+  await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
+  await expect(popup.getByLabel('Log₁₀ Y (positive values only)')).toBeChecked();
+  await popup.getByLabel('Y column').selectOption('1');
+  await expect(explorer.getByLabel('Y column')).toHaveValue('1');
+  await expect(popup.getByRole('img',{name:'Crossplot of phi and phi'}).locator('canvas').first()).toBeVisible();
+  await popup.getByRole('button',{name:'Select all plotted rows'}).click();
+  await expect(explorer.getByTestId('distribution-scope')).toHaveText('Selected rows: 2');
+  await popup.close();
+  await expect(explorer.getByRole('img',{name:'Crossplot of phi and phi'}).locator('canvas').first()).toBeVisible();
+  await expect(explorer.getByTestId('distribution-scope')).toHaveText('Selected rows: 2');
+  await explorer.getByRole('button',{name:'Hide settings'}).click();
+  await expect(explorer.getByLabel('X column')).toHaveCount(0);
+  await explorer.getByRole('button',{name:'Show settings'}).click();
+  await expect(explorer.getByLabel('X column')).toHaveValue('1');
+  const second=page.waitForEvent('popup');
+  await explorer.getByRole('button',{name:/Open in separate window/}).click();
+  const again=await second;
+  await expect(again.getByRole('img',{name:'Crossplot of phi and phi'}).locator('canvas').first()).toBeVisible();
+  const closed=again.waitForEvent('close');
+  await explorer.getByRole('button',{name:'Clear',exact:true}).click();
+  await closed;
+});

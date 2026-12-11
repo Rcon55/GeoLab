@@ -1,0 +1,63 @@
+import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { Table, Decimal } from '../data';
+import { ScatterChart } from './charts';
+import { scatterPoints, groupPoints } from './model';
+import { useDetachedWindow } from './useDetachedWindow';
+
+type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void};
+export default function Crossplot({table,decimal,selected,setSelected}:Props){
+  const [x,setX]=useState(0),[y,setY]=useState(Math.min(1,table.headers.length-1));
+  const [logX,setLogX]=useState(false),[log,setLog]=useState(false),[inverseY,setInverseY]=useState(false);
+  const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
+  const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);
+  const [panels,setPanels]=useState(true);
+  const detached=useDetachedWindow('GeoLab — Crossplot');
+  const points=useMemo(()=>scatterPoints(table,x,y,decimal,logX,log),[table,x,y,decimal,logX,log]);
+  const grouped=useMemo(()=>{try{return {series:groupPoints(points,table,group),error:''};}catch(e){return {series:[],error:String(e)};}},[points,table,group]);
+  const resetSelection=()=>{setSelected(null);setChartRevision(r=>r+1);};
+  const columns=table.headers.map((h,i)=><option key={i} value={i}>{h}</option>);
+  const left=()=> <aside className="chart-side" aria-label="Data and axes">
+    <details open><summary>Data & series</summary>
+      <label>X column<select aria-label="X column" value={x} onChange={e=>{setX(Number(e.target.value));resetSelection();}}>{columns}</select></label>
+      <label>Y column<select aria-label="Y column" value={y} onChange={e=>{setY(Number(e.target.value));resetSelection();}}>{columns}</select></label>
+      <label>Color / group series by<select aria-label="Color / group series by" value={group} onChange={e=>{setGroup(Number(e.target.value));resetSelection();}}><option value={-1}>Single series</option>{columns}</select></label>
+    </details>
+    <details open><summary>Axes</summary>
+      <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);resetSelection();}}/> Log₁₀ X (positive values only)</label>
+      <label className="check"><input type="checkbox" checked={log} onChange={e=>{setLog(e.target.checked);resetSelection();}}/> Log₁₀ Y (positive values only)</label>
+      <label className="check"><input type="checkbox" checked={inverseY} onChange={e=>{setInverseY(e.target.checked);resetSelection();}}/> Reverse Y</label>
+    </details>
+  </aside>;
+  const right=()=> <aside className="chart-side" aria-label="Style and selection">
+    <details open><summary>Markers</summary>
+      <label>Marker size ({size}px)<input type="range" aria-label="Marker size" min="2" max="15" value={size} onChange={e=>{setSize(Number(e.target.value));resetSelection();}}/></label>
+      <label>Marker opacity ({Math.round(opacity*100)}%)<input type="range" aria-label="Marker opacity" min="10" max="100" value={opacity*100} onChange={e=>{setOpacity(Number(e.target.value)/100);resetSelection();}}/></label>
+    </details>
+    <details open><summary>Selection</summary>
+      <button type="button" disabled={!!grouped.error||!points.length} onClick={()=>setSelected(points.map(p=>p.rowId))}>Select all plotted rows</button>
+      <button type="button" className="secondary" onClick={resetSelection}>Clear selection</button>
+      <p className="note" aria-live="polite">{selected===null?'No active selection.':selected.length+' selected source rows.'}</p>
+      <p className="note">Linked to distribution and table. Changing axes or style resets selection.</p>
+    </details>
+  </aside>;
+  const graph=()=> <div className="chart-plot">
+    {grouped.error?<p role="alert">{grouped.error}</p>:points.length?<ScatterChart key={chartRevision} series={grouped.series} config={{x:{label:table.headers[x],scale:logX?'log':'linear'},y:{label:table.headers[y],scale:log?'log':'linear',inverse:inverseY},markerSize:size,opacity}} onSelection={setSelected}/>:<p className="note">No finite numeric pairs for the selected columns.</p>}
+    <div className="chart-status"><span>{points.length} valid pairs; {table.rows.length-points.length} excluded; {grouped.error?0:points.length} plotted.</span><span>{grouped.series.length} series</span></div>
+  </div>;
+  const workspace=(popup:boolean)=> <div className={'chart-workspace'+(!panels?' chart-workspace-wide':'')}>
+    {panels&&left()}
+    {!popup&&detached.target?<div className="chart-detached-placeholder"><strong>Crossplot is open in a separate window</strong><p className="note">Data, chart settings and selection are shared with this workspace.</p><button type="button" onClick={detached.focus}>Focus chart window</button><button type="button" className="secondary" onClick={detached.dock}>Return chart here</button></div>:graph()}
+    {panels&&right()}
+  </div>;
+  const toolbar=(popup:boolean)=> <div className="chart-toolbar"><h3>Crossplot</h3><span className="chart-toolbar-spacer"/><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button>
+    {popup?<button type="button" onClick={detached.dock}>Return to workspace</button>:!detached.target?<button type="button" onClick={detached.detach}>Open in separate window ↗</button>:<button type="button" onClick={detached.focus}>Focus window ↗</button>}
+  </div>;
+  return <div className="explorer-block crossplot-editor">
+    {toolbar(false)}
+    {detached.error&&<p role="alert">{detached.error}</p>}
+    {workspace(false)}
+    <p className="note chart-footnote">Values remain in source units. Use the graph toolbar for zoom, area selection and PNG export. Moving between windows keeps settings and selected row IDs; the chart viewport and brush outline reset.</p>
+    {detached.target&&createPortal(<div className="chart-popout">{toolbar(true)}{workspace(true)}<p className="note chart-footnote">Linked to the original workspace. Closing or clearing the original dataset closes this window.</p></div>,detached.target)}
+  </div>;
+}
