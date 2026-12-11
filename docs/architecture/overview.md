@@ -9,3 +9,5 @@ Local native Python remains the reference implementation. Future backend is an a
 Confirmed: Apache-2.0 for project code. Provisional decisions: English primary docs; Vercel Hobby only for eligible non-commercial use; fallback static hosting. Review each at release.
 
 See [model extensions](model-extensions.md) and [data contributions](data-contributions.md) for future design proposals. Neither requires paid infrastructure or a backend in Sprint 01.
+
+Visualization: Apache ECharts is the default 2D renderer. See [visualization ADR](visualization.md) for the adapter boundary and specialized engine benchmark plan.

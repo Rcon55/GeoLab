@@ -1,0 +1,10 @@
+# Visualization architecture — ADR
+
+Status: accepted 2026-12-11. Apache ECharts is the default 2D engine, based on maintainer preference, feature set and permissive license. This is not a measured performance ranking. Plotly, regl-scatterplot, uPlot, vtk.js, deck.gl and other engines may be evaluated independently for specialized workloads. Do not add them until a concrete requirement warrants it.
+
+Keep application-owned axis/series configuration, source row identities, data transforms and selection state outside the rendering library. The first adapter uses React, modular ECharts Canvas imports, explicit disposal and ResizeObserver. Scatter plots use true log axes (positive source values only), not log-transformed displayed values. No silent subsampling; current file limits still apply. Keep selection mapped to original row identities rather than displayed indices. Local brush selection is a first step; cross-chart selection, persistence, multi-series and editable models are not implemented yet.
+
+First capabilities: scatter and histogram, zoom, hover, rectangle/polygon brush, marker size/opacity, reverse Y and PNG export. No accelerated large mode yet, because selection and hover correctness must be retained. Rich-text tooltip avoids interpreting source headers as HTML. All user data stay in browser; ECharts is bundled locally, not loaded from an external chart service.
+
+## Benchmark plan
+Use fixed-seed synthetic data and publish exact versions, browser, machine, viewport and configuration. Test 10k/100k/1m scatter points, 1000 capillary curves x 100 points, 12 logs x 100k samples, 4–16 linked views. Measure first completed render (not only setOption duration), zoom frame time, p50/p95 selection latency, memory, update latency and bundle size. Verify row IDs, selection, hover, log/linear/inverse axes and export under each mode; explicitly disclose any aggregation/sampling. Compare alternatives for each workload, including correctness, licensing and failure modes. Current implementation is capped by Data Explorer limits; benchmark suite not yet built.

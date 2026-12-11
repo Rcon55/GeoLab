@@ -26,6 +26,10 @@ test('local file, statistics, explicit units and safe subset download', async ({
   await explorer.getByLabel('Y column').selectOption('2');
   await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
   await expect(explorer.getByText('2 valid pairs; 1 excluded; 2 plotted.')).toBeVisible();
+  await expect(explorer.getByRole('img',{name:'Crossplot of phi and k'}).locator('canvas').first()).toBeVisible();
+  await expect(explorer.getByRole('img',{name:'Histogram of phi'}).locator('canvas').first()).toBeVisible();
+  await explorer.getByLabel('Log₁₀ X (positive values only)').check();
+  await expect(explorer.getByText('2 valid pairs; 1 excluded; 2 plotted.')).toBeVisible();
   await explorer.getByLabel('Optional sample grouping').selectOption('0');
   const porosity = explorer.getByTestId('mapping-porosity_fraction');
   const perm = explorer.getByTestId('mapping-absolute_permeability_m2');

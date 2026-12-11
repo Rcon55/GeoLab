@@ -1,0 +1,63 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { init, use } from 'echarts/core';
+import type { EChartsType } from 'echarts/core';
+import { ScatterChart as Scatter, BarChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent, ToolboxComponent, DataZoomComponent, BrushComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import type { EChartsOption } from 'echarts';
+import { selectedRowIds } from './model';
+import type { Point, ScatterConfig, HistogramBin } from './model';
+
+use([Scatter,BarChart,GridComponent,TooltipComponent,ToolboxComponent,DataZoomComponent,BrushComponent,CanvasRenderer]);
+type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
+function ChartSurface({option,label,onBrush}:{option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void}){
+  const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
+  const callback=useRef(onBrush);
+  useEffect(()=>{callback.current=onBrush;},[onBrush]);
+  useEffect(()=>{
+    if(!host.current)return;
+    const instance=init(host.current,undefined,{renderer:'canvas'});
+    chart.current=instance;
+    const brush=(event:unknown)=>callback.current?.(event as BrushEvent);
+    instance.on('brushSelected',brush);
+    const observer=new ResizeObserver(()=>instance.resize());
+    observer.observe(host.current);
+    return ()=>{observer.disconnect();instance.off('brushSelected',brush);instance.dispose();chart.current=null;};
+  },[]);
+  useEffect(()=>{chart.current?.setOption(option,{notMerge:true});},[option]);
+  return <div className="chart-surface" ref={host} role="img" aria-label={label}/>;
+}
+const fmt=(v:number)=>Number(v.toPrecision(6)).toString();
+const axis=(a:ScatterConfig['x'])=>({type:a.scale==='log'?'log' as const:'value' as const,name:a.label,nameLocation:'middle' as const,nameGap:44,inverse:a.inverse??false,scale:true});
+export function ScatterChart({points,config,onSelection}:{points:Point[];config:ScatterConfig;onSelection:(ids:number[]|null)=>void}){
+  const {x,y,markerSize,opacity}=config;
+  const option=useMemo<EChartsOption>(()=>({
+    animation:false,
+    color:['#176b62'],
+    grid:{left:82,right:40,top:60,bottom:85},
+    xAxis:axis(x),yAxis:axis(y),
+    tooltip:{trigger:'item',renderMode:'richText'},
+    toolbox:{right:16,feature:{dataZoom:{yAxisIndex:0},brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
+    brush:{xAxisIndex:0,yAxisIndex:0,brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:{colorAlpha:0.15}},
+    dataZoom:[{type:'inside',xAxisIndex:0,filterMode:'none'},{type:'inside',yAxisIndex:0,filterMode:'none'},{type:'slider',xAxisIndex:0,filterMode:'none',bottom:8}],
+    series:[{type:'scatter',name:'Samples',data:points.map(p=>[p.x,p.y]),symbolSize:markerSize,itemStyle:{opacity},large:false,progressive:0}]
+  }),[points,x.label,x.scale,x.inverse,y.label,y.scale,y.inverse,markerSize,opacity]);
+  const handleBrush=(event:BrushEvent)=>{
+    const b=event.batch?.[0];
+    if(!b?.areas?.length){onSelection(null);return;}
+    onSelection(selectedRowIds(points,b.selected?.find(s=>s.seriesIndex===0)?.dataIndex??[]));
+  };
+  return <ChartSurface option={option} label={'Crossplot of '+x.label+' and '+y.label} onBrush={handleBrush}/>;
+}
+export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
+  const option=useMemo<EChartsOption>(()=>({
+    animation:false,color:['#176b62'],grid:{left:64,right:28,top:55,bottom:82},
+    xAxis:{type:'category',name:label,nameLocation:'middle',nameGap:45,data:bins.map(b=>fmt(b.lower)+' – '+fmt(b.upper)),axisLabel:{hideOverlap:true,interval:'auto'}},
+    yAxis:{type:'value',name:'Count',minInterval:1},
+    tooltip:{trigger:'axis',renderMode:'richText'},
+    toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
+    dataZoom:[{type:'slider',xAxisIndex:0,filterMode:'none',bottom:4},{type:'inside',xAxisIndex:0,filterMode:'none'}],
+    series:[{type:'bar',name:'Count',data:bins.map(b=>b.count),barCategoryGap:0}]
+  }),[bins,label]);
+  return <ChartSurface option={option} label={'Histogram of '+label}/>;
+}

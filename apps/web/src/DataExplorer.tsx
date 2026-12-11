@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { fields, MAX_BYTES, pairs, parseCsv, prepareNumericSubset, subsetCsv, summarize, distribution, sheetTable } from './data';
+import { fields, MAX_BYTES, parseCsv, prepareNumericSubset, subsetCsv, summarize, distribution, sheetTable } from './data';
 import type { Decimal, Delimiter, Mapping, Table } from './data';
+import { ScatterChart, HistogramChart } from './visualization/charts';
+import { scatterPoints } from './visualization/model';
 import readExcelFile from 'read-excel-file/browser';
 import demo from '../../../datasets/synthetic/explorer.csv?raw';
 
@@ -11,37 +13,34 @@ function Preview({table,limit=20}:{table:Table;limit?:number}) {
     <p className="note">Showing {Math.min(limit,table.rows.length)} of {table.rows.length} data rows.</p></div>;
 }
 function Crossplot({table,decimal}:{table:Table;decimal:Decimal}) {
-  const [x,setX]=useState(0), [y,setY]=useState(Math.min(1,table.headers.length-1)), [log,setLog]=useState(false);
-  const points=useMemo(()=>pairs(table,x,y,decimal,log),[table,x,y,decimal,log]);
-  const shown=points.length>1500 ? Array.from({length:1500},(_,i)=>points[Math.floor(i*points.length/1500)]) : points;
-  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
-  for(const [a,b] of points){xmin=Math.min(xmin,a);xmax=Math.max(xmax,a);ymin=Math.min(ymin,b);ymax=Math.max(ymax,b);}
-  const scale=(v:number,lo:number,hi:number)=>lo===hi?0.5:((v/Math.max(Math.abs(lo),Math.abs(hi)))-(lo/Math.max(Math.abs(lo),Math.abs(hi))))/((hi/Math.max(Math.abs(lo),Math.abs(hi)))-(lo/Math.max(Math.abs(lo),Math.abs(hi))));
+  const [x,setX]=useState(0), [y,setY]=useState(Math.min(1,table.headers.length-1));
+  const [log,setLog]=useState(false),[logX,setLogX]=useState(false),[inverseY,setInverseY]=useState(false);
+  const [size,setSize]=useState(5),[opacity,setOpacity]=useState(0.65);
+  const [selected,setSelected]=useState<number[]|null>(null);
+  const points=useMemo(()=>scatterPoints(table,x,y,decimal,logX,log),[table,x,y,decimal,logX,log]);
+  const resetSelection=()=>setSelected(null);
   return <div className="explorer-block"><h3>Crossplot</h3><div className="explorer-controls">
-    <label>X column<select value={x} onChange={e=>setX(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
-    <label>Y column<select value={y} onChange={e=>setY(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
-    <label className="check"><input type="checkbox" checked={log} onChange={e=>setLog(e.target.checked)}/> Log₁₀ Y (positive values only)</label>
-  </div><p className="note">{points.length} valid pairs; {table.rows.length-points.length} excluded; {shown.length} plotted. Values remain in source units.</p>
-  {points.length ? <svg className="crossplot" viewBox="0 0 560 300" role="img" aria-label={'Crossplot of '+table.headers[x]+' and '+table.headers[y]}>
-    {[0,1,2,3,4].map(i=><g key={i}><path d={'M 75 '+(20+i*55)+' H 535 M '+(75+i*115)+' 20 V 240'} stroke="#dce5df" fill="none"/></g>)}
-    <path d="M75 20 V240 H535" stroke="#49615b" fill="none"/>
-    {shown.map(([a,b],i)=><circle key={i} cx={75+scale(a,xmin,xmax)*460} cy={240-scale(b,ymin,ymax)*220} r="2.8" fill="#176b62" opacity=".6"/>)}
-    <g fill="#354f49" fontSize="11"><text x="75" y="255">{fmt(xmin)}</text><text x="535" y="255" textAnchor="end">{fmt(xmax)}</text><text x="70" y="24" textAnchor="end">{fmt(ymax)}</text><text x="70" y="240" textAnchor="end">{fmt(ymin)}</text><text x="305" y="282" textAnchor="middle">{table.headers[x].slice(0,50)}</text><text transform="translate(13 130) rotate(-90)" textAnchor="middle">{(log?'log₁₀ ':'')+table.headers[y].slice(0,35)}</text></g>
-  </svg>:<p>No finite numeric pairs for the selected columns.</p>}</div>;
+    <label>X column<select value={x} onChange={e=>{setX(Number(e.target.value));resetSelection();}}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
+    <label>Y column<select value={y} onChange={e=>{setY(Number(e.target.value));resetSelection();}}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
+    <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);resetSelection();}}/> Log₁₀ X (positive values only)</label>
+    <label className="check"><input type="checkbox" checked={log} onChange={e=>{setLog(e.target.checked);resetSelection();}}/> Log₁₀ Y (positive values only)</label>
+    <label className="check"><input type="checkbox" checked={inverseY} onChange={e=>{setInverseY(e.target.checked);resetSelection();}}/> Reverse Y</label>
+  </div><div className="explorer-controls">
+    <label>Marker size ({size}px)<input type="range" min="2" max="15" value={size} onChange={e=>{setSize(Number(e.target.value));resetSelection();}}/></label>
+    <label>Marker opacity ({Math.round(opacity*100)}%)<input type="range" min="10" max="100" value={opacity*100} onChange={e=>{setOpacity(Number(e.target.value)/100);resetSelection();}}/></label>
+  </div><p className="note">{points.length} valid pairs; {table.rows.length-points.length} excluded; {points.length} plotted. Values remain in source units.</p>
+  {points.length ? <><ScatterChart points={points} config={{x:{label:table.headers[x],scale:logX?'log':'linear'},y:{label:table.headers[y],scale:log?'log':'linear',inverse:inverseY},markerSize:size,opacity}} onSelection={setSelected}/>
+  <p className="note" aria-live="polite">{selected===null?'No active selection.':selected.length+' selected source rows.'} Use the chart toolbar to select an area, zoom, reset or export PNG. Zoom and style changes may reset selection.</p></>:<p>No finite numeric pairs for the selected columns.</p>}</div>;
 }
 function Distribution({table,decimal}:{table:Table;decimal:Decimal}) {
   const [column,setColumn]=useState(0),[bins,setBins]=useState(20);
   const d=useMemo(()=>distribution(table,column,decimal,bins),[table,column,decimal,bins]);
-  const peak=Math.max(1,...d.bins.map(b=>b.count));
   return <div className="explorer-block"><h3>Distribution</h3><div className="explorer-controls">
     <label>Distribution column<select value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
     <label>Histogram bins<select value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</select></label></div>
     <p className="note">{d.count} finite numeric values · {table.rows.length-d.count} excluded · source units. Quantiles use linear interpolation (type 7).</p>
     {d.count ? <><div className="table-scroll"><table><thead><tr>{['P05','P25','Median','P75','P95'].map(q=><th key={q}>{q}</th>)}</tr></thead><tbody><tr>{d.quantiles.map((q,i)=><td key={i}>{fmt(q)}</td>)}</tr></tbody></table></div>
-    <svg className="crossplot" viewBox="0 0 560 220" role="img" aria-label={'Histogram of '+table.headers[column]}>
-    <path d="M45 15 V180 H540" stroke="#49615b" fill="none"/>
-    {d.bins.map((b,i)=><rect key={i} x={45+i*495/d.bins.length} y={180-b.count/peak*155} width={Math.max(1,495/d.bins.length-2)} height={b.count/peak*155} fill="#176b62"><title>{fmt(b.lower)} to {fmt(b.upper)}: {b.count}</title></rect>)}
-    <g fill="#354f49" fontSize="11"><text x="40" y="29" textAnchor="end">{peak}</text><text x="40" y="180" textAnchor="end">0</text><text x="45" y="195">{fmt(d.bins[0].lower)}</text><text x="540" y="195" textAnchor="end">{fmt(d.bins.at(-1)!.upper)}</text><text x="290" y="213" textAnchor="middle">{table.headers[column].slice(0,60)}</text></g></svg></>:<p>No numeric values in this column.</p>}</div>;
+    <HistogramChart bins={d.bins} label={table.headers[column]}/></>:<p>No numeric values in this column.</p>}</div>;
 }
 function Sanitizer({table,decimal}:{table:Table;decimal:Decimal}) {
   const [mapping,setMapping]=useState<Record<string,{column:number;unit:string}>>({});
