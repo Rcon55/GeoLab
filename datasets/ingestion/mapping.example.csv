@@ -1,0 +1,3 @@
+source_file_id,source_sheet_or_table,source_column,target_table,target_field,source_unit,origin,notes
+f1,Sheet1,Porosity,samples,porosity_fraction,%,measured,example only
+f1,Sheet1,Permeability,samples,absolute_permeability_m2,mD,measured,example only

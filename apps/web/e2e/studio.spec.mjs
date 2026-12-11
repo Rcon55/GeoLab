@@ -12,7 +12,7 @@ test('local file, statistics, explicit units and safe subset download', async ({
       await route.continue();
     }
   });
-  await page.goto('/');
+  await page.goto('/explorer');
   const explorer = page.locator('#explorer');
   await explorer.getByLabel('Local data file').setInputFiles({
     name: 'private-test.csv', mimeType: 'text/csv',
@@ -67,7 +67,7 @@ test('local file, statistics, explicit units and safe subset download', async ({
 });
 
 test('shared Python hydrostatic model executes in Chromium', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/capillary');
   const lab = page.locator('#lab');
   const start = Date.now();
   await lab.getByRole('button', { name: 'Calculate in Python' }).click();
@@ -79,8 +79,7 @@ test('shared Python hydrostatic model executes in Chromium', async ({ page }) =>
 });
 
 test('detached crossplot shares settings and selected rows and docks on close', async ({page})=>{
-  await page.goto('/');
-  const explorer=page.locator('#explorer');
+  await page.goto('/explorer');=page.locator('#explorer');
   await explorer.getByLabel('Local data file').setInputFiles({
     name:'window-test.csv',mimeType:'text/csv',
     buffer:Buffer.from('id;phi;k\nA;20;100\nB;25;200\nC;;300')
@@ -115,4 +114,25 @@ test('detached crossplot shares settings and selected rows and docks on close', 
   const closed=again.waitForEvent('close');
   await explorer.getByRole('button',{name:'Clear',exact:true}).click();
   await closed;
+});
+
+test('module routes, legacy links and local workspace preservation',async({page})=>{
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:'From rock properties to reproducible models.'})).toBeVisible();
+  const nav=page.getByRole('navigation',{name:'Modules'});
+  await nav.getByRole('link',{name:'Data Explorer'}).click();
+  await expect(page).toHaveURL(/\/explorer$/);
+  await page.getByRole('button',{name:'Try synthetic data'}).click();
+  await expect(page.getByRole('heading',{name:'Synthetic core sample'})).toBeVisible();
+  await nav.getByRole('link',{name:'Open Data'}).click();
+  await expect(page).toHaveURL(/\/datasets$/);
+  await expect(page.getByRole('heading',{name:'Research data catalog'})).toBeVisible();
+  await expect(page.locator('#explorer')).toBeHidden();
+  await page.goBack();
+  await expect(page.getByRole('heading',{name:'Synthetic core sample'})).toBeVisible();
+  await page.goto('/#lab');
+  await expect(page).toHaveURL(/\/capillary$/);
+  await expect(page.getByRole('heading',{name:'Hydrostatic pressure'})).toBeVisible();
+  await page.goto('/datasets');
+  await expect(page.getByRole('heading',{name:'Research data catalog'})).toBeVisible();
 });

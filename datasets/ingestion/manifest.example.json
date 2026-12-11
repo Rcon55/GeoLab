@@ -1,0 +1,30 @@
+{
+  "dataset_id": "example-replace-me",
+  "version": "source-version",
+  "title": "",
+  "publisher": "",
+  "authors": [],
+  "source_url": "",
+  "doi": null,
+  "license_id": null,
+  "license_url": null,
+  "attribution": null,
+  "rights_review": "pending",
+  "redistribution_allowed": false,
+  "commercial_training_allowed": false,
+  "retrieved_at": null,
+  "files": [
+    {
+      "file_id": "f1",
+      "original_name": "",
+      "source_url": "",
+      "sha256": null,
+      "size_bytes": null,
+      "file_license_id": null,
+      "file_license_url": null,
+      "file_rights_review": "pending",
+      "notes": ""
+    }
+  ],
+  "notes": "Template only; no dataset and no rights granted."
+}
