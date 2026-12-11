@@ -2,17 +2,20 @@
 
 Open scientific and engineering tools for geology, petrophysics and reservoir analysis.
 
-GeoLab is an early-stage independent, non-commercial initiative. Its first research track is capillary pressure and water saturation modelling, with reproducible baselines, transparent assumptions and independent validation.
+Independent, non-commercial, pre-alpha research initiative. First track: capillary pressure and water saturation models. Not validated for operational reservoir decisions.
 
-## Project areas
-- **Core** — reusable Python numerical methods.
-- **Research** — reproducible experiments and notebooks.
-- **Studio** — browser-first interactive tools.
-- **Data** — curated source catalog and standardized datasets with documented rights.
-- **Knowledge** — scientific and technical documentation.
+- **Core:** reusable Python numerical methods.
+- **Research:** reproducible experiments.
+- **Studio:** browser-first interactive tools.
+- **Data:** source catalog and standardized datasets with documented rights.
+- **Knowledge:** scientific and technical documentation.
 
-## Getting involved
-See [roadmap](ROADMAP.md), [contributing](CONTRIBUTING.md), [data policy](DATA_POLICY.md) and [agent guidelines](AGENTS.md) as they are added during Sprint 01.
+See [roadmap](ROADMAP.md), [architecture](docs/architecture/overview.md), [data policy](DATA_POLICY.md), [contributing](CONTRIBUTING.md), and [agent guidelines](AGENTS.md).
 
-## Status
-Pre-alpha; not validated for operational reservoir decisions. No proprietary or confidential data may be committed. Apache-2.0 is proposed for project code; licensing is tracked in Sprint 01 and applies separately from third-party data rights.
+## Local development
+Python 3.11+ and uv: `uv sync --group dev`, then `uv run pytest` and `uv run ruff check .`.
+Node.js 22.12+: `npm --prefix apps/web install`, then `npm --prefix apps/web run dev`.
+
+The initial demo calculates hydrostatic capillary pressure from height and density contrast. It is not a fitted saturation model. All example data are synthetic.
+
+License: Apache-2.0 proposed, pending maintainer confirmation; no third-party data rights are implied.
