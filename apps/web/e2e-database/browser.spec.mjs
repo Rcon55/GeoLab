@@ -38,3 +38,43 @@ test('authenticated dataset selection loads rows and exact drilldown filters',as
  await db.getByRole('button',{name:'Experiment results'}).click();
  await expect(db.getByRole('cell',{name:'porosity',exact:true})).toBeVisible();
 });
+
+test('query builder loads scalar groups and renders real chart components from protected fixture views',async({page})=>{
+ const base={dataset_id:'fixture',version:'1'};
+ const release={...base,title:'Pairing fixture',status:'staging',rights_review:'pending',sample_count:2,result_count:5};
+ const samples=['a','b'].map(sample_id=>({...base,sample_id,well_id:'w',original_sample_label:'Plug '+sample_id}));
+ const obs=(sample_id,property_code,value,replicate_index=0)=>({...base,sample_id,experiment_id:sample_id+'-'+property_code,series_id:'value',step_id:'0',step_index:0,replicate_index,property_code,unit_code:property_code==='porosity'?'1':'m2',method_code:property_code==='porosity'?'helium_expansion':'klinkenberg_extrapolation',origin:'measured',quality_flag:'unreviewed',value,source_file_id:'fixture',source_locator:'A1'});
+ const results=[obs('a','porosity',.2),obs('a','absolute_permeability',1e-14),obs('b','porosity',.15),obs('b','porosity',.16,1),obs('b','absolute_permeability',2e-15)];
+ const experiments=[...new Map(results.map(r=>[r.experiment_id,{...base,experiment_id:r.experiment_id,sample_id:r.sample_id,analysis_type:'RCA'}])).values()];
+ await page.route('https://fixture.supabase.co/**',async route=>{
+  const u=new URL(route.request().url());
+  const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  let body;
+  if(u.pathname==='/auth/v1/token')body={access_token:'fixture-token',user:{id:'fixture-admin'},expires_in:3600};
+  else if(u.pathname.endsWith('/geolab_admins'))body=[{user_id:'fixture-admin'}];
+  else if(u.pathname.endsWith('/geolab_browser_releases'))body=[release];
+  else if(u.pathname.includes('/geolab_browser_')){
+   expect(route.request().headers()['authorization']).toBe('Bearer fixture-token');
+   expect(u.searchParams.get('dataset_id')).toBe('eq.fixture');
+   expect(u.searchParams.get('version')).toBe('eq.1');
+   body=u.pathname.endsWith('_samples')?samples:u.pathname.endsWith('_experiments')?experiments:u.pathname.endsWith('_results')?results:[];
+  }else return route.fulfill({status:404,headers:cors});
+  return route.fulfill({status:200,headers:cors,json:body});
+ });
+ await page.goto('/database');
+ const db=page.locator('#database');
+ await db.getByLabel('Email').fill('fixture@example.invalid');
+ await db.getByLabel('Password').fill('fixture-password');
+ await db.getByRole('button',{name:'Sign in as administrator'}).click();
+ await db.getByLabel('Dataset and version').selectOption({label:'Pairing fixture · 1'});
+ await expect(db.getByText('Plug a')).toBeVisible();
+ await db.getByRole('button',{name:'Query Builder',exact:true}).click();
+ await db.getByRole('button',{name:'Load query fields'}).click();
+ await expect(db.getByTestId('query-counts')).toContainText('Paired samples1');
+ await expect(db.getByTestId('query-counts')).toContainText('Ambiguous repeats1');
+ await db.getByRole('button',{name:'Open in Crossplot'}).click();
+ await expect(db.getByRole('img',{name:'Crossplot of X: porosity [1] and Y: absolute_permeability [m2]'}).locator('canvas').first()).toBeVisible();
+ await expect(db.getByLabel('Log₁₀ Y (positive values only)')).toBeChecked();
+ await expect(db.getByText('1 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
+});

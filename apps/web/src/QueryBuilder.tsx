@@ -35,7 +35,7 @@ export default function QueryBuilder({session,release}:{session:Session;release:
  <label>X measurement group<select value={x} onChange={e=>{setPlot(false);setX(e.target.value);}}><option value="">Choose group</option>{result.groups.map(g=><option key={g.key} value={g.key}>{g.label} ({g.sampleCount} samples)</option>)}</select></label>
  <label>Y measurement group<select value={y} onChange={e=>{setPlot(false);setY(e.target.value);}}><option value="">Choose group</option>{result.groups.map(g=><option key={g.key} value={g.key}>{g.label} ({g.sampleCount} samples)</option>)}</select></label>
  <label>Well<select value={well} onChange={e=>{setPlot(false);setWell(e.target.value);}}><option value="">All wells</option>{wells.map(w=><option key={w}>{w}</option>)}</select></label></div>
- {gx&&gy&&<div className="db-detail">{[gx,gy].map((g,i)=><div key={i}><dt>{i===0?'X':'Y'} · {g.property} [{g.unit}]</dt><dd>{g.method} · {g.context||'Protocol unknown'}</dd><dd>Conditions: {g.conditions}</dd></div>)}</div>}
+ {gx&&gy&&<dl className="db-detail">{[gx,gy].map((g,i)=><div key={i}><dt>{i===0?'X':'Y'} · {g.property} [{g.unit}]</dt><dd>{g.method} · {g.context||'Protocol unknown'}</dd><dd>Conditions: {g.conditions}</dd></div>)}</dl>}
  {gx&&gy&&gx.key===gy.key&&<p role="alert">Choose two different measurement groups.</p>}
  {pairs&&<>
  <div className="db-summary" data-testid="query-counts"><div><span>Samples in scope</span><strong>{pairs.scope}</strong></div><div><span>Paired samples</span><strong>{pairs.paired}</strong></div><div><span>Missing values</span><strong>{pairs.missing}</strong></div><div><span>Ambiguous repeats</span><strong>{pairs.ambiguous}</strong></div></div>
