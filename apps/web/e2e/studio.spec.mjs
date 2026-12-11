@@ -79,7 +79,8 @@ test('shared Python hydrostatic model executes in Chromium', async ({ page }) =>
 });
 
 test('detached crossplot shares settings and selected rows and docks on close', async ({page})=>{
-  await page.goto('/explorer');=page.locator('#explorer');
+  await page.goto('/explorer');
+  const explorer=page.locator('#explorer');
   await explorer.getByLabel('Local data file').setInputFiles({
     name:'window-test.csv',mimeType:'text/csv',
     buffer:Buffer.from('id;phi;k\nA;20;100\nB;25;200\nC;;300')
