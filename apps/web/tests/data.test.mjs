@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCsv,numberCell,summarize,pairs,prepareNumericSubset,subsetCsv} from '../src/data.ts';
+import {parseCsv,numberCell,summarize,pairs,prepareNumericSubset,subsetCsv,distribution,sheetTable} from '../src/data.ts';
 
 test('CSV quoting, BOM, escaped quotes, multiline and trailing empty cell',()=>{
   const t=parseCsv('\uFEFFid;value;comment\r\nA;1,5;"a;""b""\nline"\r\nB;;\r\n',';');
@@ -33,4 +33,17 @@ test('local numeric mapping converts explicit units and keeps groups but drops i
   assert.throws(()=>prepareNumericSubset(t,[{...m[0],unit:'fraction'}],0,'.'));
   assert.throws(()=>prepareNumericSubset(t,[m[0],{...m[1],column:1}],0,'.'));
   assert.throws(()=>prepareNumericSubset(t,m,1,'.'));
+});
+
+test('sheet header selection and native Excel numeric values',()=>{
+  const t=sheetTable([['title'],['phi','k'],[0.2,10],[null,20]],2);
+  assert.deepEqual(t,{headers:['phi','k'],rows:[['0.2','10'],['','20']]});
+  assert.throws(()=>sheetTable([['a','a'],[1,2]],1));
+});
+test('type 7 quantiles and histogram counts including upper endpoint',()=>{
+  const t=parseCsv('a;b\n0;x\n1;x\n2;x\n3;x\n4;x',';');
+  const d=distribution(t,0,'.',2);
+  assert.equal(d.quantiles[2],2);
+  assert.deepEqual(d.bins.map(b=>b.count),[2,3]);
+  assert.equal(distribution(t,1,'.',10).count,0);
 });

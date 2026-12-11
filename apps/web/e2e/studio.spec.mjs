@@ -14,19 +14,21 @@ test('local file, statistics, explicit units and safe subset download', async ({
   });
   await page.goto('/');
   const explorer = page.locator('#explorer');
-  await explorer.getByLabel('Local CSV file').setInputFiles({
+  await explorer.getByLabel('Local data file').setInputFiles({
     name: 'private-test.csv', mimeType: 'text/csv',
     buffer: Buffer.from('well;phi;k;secret\nWell-X;25;100;secret-a\nWell-X;30;50;secret-b\nWell-Y;;10;secret-c'),
   });
   await expect(explorer.getByText('3 rows · 4 columns · 1 empty cells')).toBeVisible();
   await expect(explorer.getByRole('heading', { name: 'Column quality & descriptive statistics' })).toBeVisible();
+  await explorer.getByLabel('Distribution column').selectOption('1');
+  await expect(explorer.getByRole('img', {name:'Histogram of phi'})).toBeVisible();
   await explorer.getByLabel('X column').selectOption('1');
   await explorer.getByLabel('Y column').selectOption('2');
   await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
   await expect(explorer.getByText('2 valid pairs; 1 excluded; 2 plotted.')).toBeVisible();
   await explorer.getByLabel('Optional sample grouping').selectOption('0');
-  const porosity = explorer.locator('.mapping-row').filter({ has: page.getByLabel('Porosity', { exact: true }) });
-  const perm = explorer.locator('.mapping-row').filter({ has: page.getByLabel('Absolute permeability', { exact: true }) });
+  const porosity = explorer.getByTestId('mapping-porosity_fraction');
+  const perm = explorer.getByTestId('mapping-absolute_permeability_m2');
   await porosity.getByLabel('Porosity', { exact: true }).selectOption('1');
   await explorer.getByRole('button', { name: 'Prepare local preview' }).click();
   await expect(explorer.getByRole('alert')).toContainText('Unknown field or unit');

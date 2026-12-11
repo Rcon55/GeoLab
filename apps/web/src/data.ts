@@ -129,3 +129,31 @@ export function subsetCsv(table: Table): string {
   // Only call with the allow-listed numeric subset and generated sample IDs.
   return [table.headers, ...table.rows].map(r => r.map(v=>'"'+v.replaceAll('"','""')+'"').join(',')).join('\r\n')+'\r\n';
 }
+
+export function sheetTable(data: unknown[][], headerRow: number): Table {
+  if (!Number.isInteger(headerRow)||headerRow<1||headerRow>=data.length) throw new Error('Select a header row followed by data.');
+  const selected=data.slice(headerRow-1);
+  const width=selected.reduce((n,r)=>Math.max(n,r.length),0);
+  if(width>200||selected.length>50001||width*selected.length>1000000)throw new Error('Sheet exceeds table limits.');
+  const cell=(v:unknown):string=>v==null?'':v instanceof Date?v.toISOString():String(v);
+  const headers=Array.from({length:width},(_,i)=>cell(selected[0][i]).trim());
+  if(headers.some(h=>!h)||new Set(headers).size!==headers.length)throw new Error('Header names must be unique and nonempty; choose the correct header row.');
+  const rows=selected.slice(1).map(r=>Array.from({length:width},(_,i)=>cell(r[i]))).filter(r=>r.some(v=>v.trim()));
+  if(!rows.length)throw new Error('Sheet has no data rows.');
+  return {headers,rows};
+}
+
+export function distribution(table:Table,column:number,decimal:Decimal,binCount:number) {
+  if(!Number.isInteger(binCount)||binCount<1||binCount>100)throw new Error('Invalid bin count.');
+  const values=table.rows.map(r=>numberCell(r[column]??'',decimal)).filter((n):n is number=>n!==null).sort((a,b)=>a-b);
+  const count=values.length;
+  if(!count)return {count,quantiles:[],bins:[]};
+  const quantiles=[.05,.25,.5,.75,.95].map(p=>{const x=(count-1)*p,i=Math.floor(x),w=x-i;return values[i]*(1-w)+values[Math.min(i+1,count-1)]*w;});
+  const lo=values[0],hi=values[count-1];
+  if(lo===hi)return {count,quantiles,bins:[{lower:lo,upper:hi,count}]};
+  const scale=Math.max(Math.abs(lo),Math.abs(hi));
+  const a=lo/scale,b=hi/scale;
+  const bins=Array.from({length:binCount},(_,i)=>({lower:lo*(1-i/binCount)+hi*i/binCount,upper:lo*(1-(i+1)/binCount)+hi*(i+1)/binCount,count:0}));
+  for(const v of values){const fraction=(v/scale-a)/(b-a);const i=Math.min(binCount-1,Math.max(0,Math.floor((Number.isFinite(fraction)?fraction:(v===hi?1:0))*binCount)));bins[i].count++;}
+  return {count,quantiles,bins};
+}
