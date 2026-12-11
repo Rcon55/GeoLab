@@ -51,3 +51,6 @@ jobs:
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/001_petrophysics.sql
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/002_observations.sql
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/002_observations.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;'
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/003_public_catalog.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/003_public_catalog.sql

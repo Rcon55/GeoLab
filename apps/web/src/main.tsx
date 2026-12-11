@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import model from '../../../src/geolab/petrophysics/hydrostatic.py?raw';
 import './style.css';
 import DataExplorer from './DataExplorer';
+import PublishedCatalog from './PublishedCatalog';
 import catalogRaw from '../../../datasets/catalog.json?raw';
 
 type Entry = {id:string; title:string; publisher:string; url:string; license:string|null; review:string; origin:string; measurements:string[]; notes:string; priority:number};
@@ -33,7 +34,7 @@ function Catalog() {
     <p>Source metadata only. No dataset files are hosted here yet. A record-level license is not a completed file-level rights review.</p>
     <div className="catalog-notice"><strong>Preparing an open dataset?</strong><p className="note">Preserve original files and record the source, exact license and units before transformation. <a href="https://github.com/Rcon55/GeoLab/blob/main/datasets/ingestion/README.md" target="_blank" rel="noreferrer">Ingestion guide (repository)</a>. No upload endpoint is enabled yet.</p></div><div className="filters"><label>Search sources<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="MICP, resistivity, sandstone…"/></label>
     <label className="check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> Record license confirmed</label></div>
-    <p className="note">{items.length} sources</p>
+    <PublishedCatalog/><h3>Candidate research sources</h3><p className="note">{items.length} sources</p>
     {items.map(x=><article className="dataset" key={x.id}><h3><a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></h3><p className="note">{x.publisher} · {x.origin} · {x.license ?? 'License unknown'}</p>
     <p className="note">{x.review.replaceAll('-',' ')} · files not reviewed</p><p>{x.notes}</p><div className="tags">{x.measurements.map(m=><span key={m}>{m.replaceAll('_',' ')}</span>)}</div></article>)}
     {!items.length && <p>No matching sources.</p>}</section>;
