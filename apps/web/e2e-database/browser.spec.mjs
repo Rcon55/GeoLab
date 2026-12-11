@@ -1,0 +1,40 @@
+import {test,expect} from '@playwright/test';
+test('authenticated dataset selection loads rows and exact drilldown filters',async({page})=>{
+ const release={dataset_id:'mesaverde-2009',version:'pilot-0.1',title:'Synthetic fixture',status:'staging',rights_review:'pending',sample_count:1,result_count:1};
+ const sample={sample_id:'a1-10',original_sample_label:'Fixture plug A',well_id:'fixture',depth_m:100};
+ const experiment={sample_id:'a1-10',experiment_id:'a1-10-phi',analysis_type:'RCA'};
+ const result={sample_id:'a1-10',experiment_id:'a1-10-phi',series_id:'phi',step_index:0,replicate_index:0,property_code:'porosity',value:0.2,unit_code:'1'};
+ await page.route('https://fixture.supabase.co/**',async route=>{
+  const u=new URL(route.request().url());
+  const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  let body;
+  if(u.pathname==='/auth/v1/token')body={access_token:'fixture-token',user:{id:'fixture-admin'},expires_in:3600};
+  else if(u.pathname.endsWith('/geolab_admins'))body=[{user_id:'fixture-admin'}];
+  else if(u.pathname.endsWith('/geolab_browser_releases'))body=[release];
+  else if(u.pathname.includes('/geolab_browser_')){
+   expect(route.request().headers()['authorization']).toBe('Bearer fixture-token');
+   const good=u.searchParams.get('dataset_id')==='eq.mesaverde-2009'&&u.searchParams.get('version')==='eq.pilot-0.1';
+   if(!good)body=[];
+   else if(u.pathname.endsWith('_samples'))body=[sample];
+   else if(u.pathname.endsWith('_experiments'))body=u.searchParams.get('sample_id')==='eq.a1-10'?[experiment]:[];
+   else if(u.pathname.endsWith('_results'))body=u.searchParams.get('experiment_id')==='eq.a1-10-phi'?[result]:[];
+   else body=[];
+  }else return route.fulfill({status:404,headers:cors});
+  return route.fulfill({status:200,headers:cors,json:body});
+ });
+ await page.goto('/database');
+ const db=page.locator('#database');
+ await db.getByLabel('Email').fill('fixture@example.invalid');
+ await db.getByLabel('Password').fill('fixture-password');
+ await db.getByRole('button',{name:'Sign in as administrator'}).click();
+ await db.getByLabel('Dataset and version').selectOption({label:'Synthetic fixture · pilot-0.1'});
+ await expect(db.getByText('Fixture plug A')).toBeVisible();
+ await expect(db.getByRole('status')).toHaveText('Rows 1–1');
+ await db.getByRole('button',{name:'Details'}).click();
+ await db.getByRole('button',{name:'Sample experiments'}).click();
+ await expect(db.getByRole('cell',{name:'a1-10-phi',exact:true})).toBeVisible();
+ await db.getByRole('button',{name:'Details'}).click();
+ await db.getByRole('button',{name:'Experiment results'}).click();
+ await expect(db.getByRole('cell',{name:'porosity',exact:true})).toBeVisible();
+});
