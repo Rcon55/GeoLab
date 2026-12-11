@@ -3,7 +3,7 @@
 ## Sprint 01 — Foundation (v0.0.1)
 Goal: public prototype, reproducible local development, CI, data governance and a browser Python feasibility experiment.
 - GL-001: vision, roadmap and architectural decisions.
-- GL-002: confirm Apache-2.0, contribution policy and code/data separation.
+- GL-002: Apache-2.0 approved by maintainer on 2026-12-11; document contribution policy and code/data separation.
 - GL-003: monorepo and minimal Python and web scaffolds.
 - GL-004: AGENTS.md and scientific quality rules.
 - GL-005: Python dependency lock, lint and tests.
@@ -22,4 +22,4 @@ Import CSV/XLSX with explicit mapping and units; sample-level curves; baseline L
 Direct Sw prediction from measured properties; compare against baselines; physical constraints; uncertainty; independent sample/well/field validation.
 
 ## Later
-Well logs, rock typing, geostatistics, material balance, CRM, reservoir surrogates and spatial analysis. Prioritize after evidence of user need. No paid infrastructure or product commercialization in Sprint 01.
+Well logs, rock typing, geostatistics, material balance, CRM, reservoir surrogates and spatial analysis. Prioritize after evidence of user need. Explore voluntary data contributions, quality-based recognition, and versioned model extension interfaces; commercial modules are a separate future possibility. No paid infrastructure or product commercialization in Sprint 01.

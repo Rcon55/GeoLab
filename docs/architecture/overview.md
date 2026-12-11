@@ -6,4 +6,6 @@ Browser-first: Vercel serves static files; a Pyodide proof of concept loads the 
 
 Local native Python remains the reference implementation. Future backend is an adapter, not a new numerical implementation. Use Parquet for reviewed tabular data; CSV for small fixtures. Version code and dataset metadata independently.
 
-Provisional decisions: Apache-2.0 code license; English primary docs; Vercel Hobby only for eligible non-commercial use; fallback static hosting. Review each at release.
+Confirmed: Apache-2.0 for project code. Provisional decisions: English primary docs; Vercel Hobby only for eligible non-commercial use; fallback static hosting. Review each at release.
+
+See [model extensions](model-extensions.md) and [data contributions](data-contributions.md) for future design proposals. Neither requires paid infrastructure or a backend in Sprint 01.
