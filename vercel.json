@@ -19,6 +19,10 @@
     {
       "source": "/manager",
       "destination": "/index.html"
+    },
+    {
+      "source": "/database",
+      "destination": "/index.html"
     }
   ]
 }

@@ -139,3 +139,5 @@ test('module routes, legacy links and local workspace preservation',async({page}
 });
 
 test('Data Manager is separate and fails closed without configuration',async({page})=>{await page.goto('/manager');await expect(page.getByRole('heading',{name:'Data Manager'})).toBeVisible();await expect(page.locator('#manager').getByRole('status')).toContainText('not configured');await expect(page.getByRole('button',{name:'Upload original'})).toHaveCount(0);});
+
+test('Database Browser is separate and requires configured access',async({page})=>{await page.goto('/database');await expect(page.getByRole('heading',{name:'Database Browser'})).toBeVisible();await expect(page.locator('#database').getByRole('status')).toContainText('not configured');await expect(page.locator('#database table')).toHaveCount(0);});

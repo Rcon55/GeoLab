@@ -8,7 +8,7 @@ export function config(){
  catalogEndpoint(base,key);
  return {base:new URL(base).origin,key};
 }
-async function request(path:string,session?:Session,init:RequestInit={}){
+export async function request(path:string,session?:Session,init:RequestInit={}){
  const {base,key}=config();
  if(session&&Date.now()>=session.expires)throw new Error('Session expired. Sign in again.');
  const headers=new Headers(init.headers);
