@@ -20,7 +20,7 @@ jobs:
       - run: uv run pytest
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,3 +29,5 @@ jobs:
       - run: npm --prefix apps/web install
       - run: npm --prefix apps/web test
       - run: npm --prefix apps/web run build
+      - run: npx --prefix apps/web playwright install --with-deps chromium
+      - run: npm --prefix apps/web run test:browser

@@ -1,0 +1,63 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('local file, statistics, explicit units and safe subset download', async ({ page }) => {
+  const outbound = [];
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== 'http://127.0.0.1:4173') {
+      outbound.push(url.origin);
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto('/');
+  const explorer = page.locator('#explorer');
+  await explorer.getByLabel('Local CSV file').setInputFiles({
+    name: 'private-test.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('well;phi;k;secret\nWell-X;25;100;secret-a\nWell-X;30;50;secret-b\nWell-Y;;10;secret-c'),
+  });
+  await expect(explorer.getByText('3 rows · 4 columns · 1 empty cells')).toBeVisible();
+  await expect(explorer.getByRole('heading', { name: 'Column quality & descriptive statistics' })).toBeVisible();
+  await explorer.getByLabel('X column').selectOption('1');
+  await explorer.getByLabel('Y column').selectOption('2');
+  await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
+  await expect(explorer.getByText('2 valid pairs; 1 excluded; 2 plotted.')).toBeVisible();
+  await explorer.getByLabel('Optional sample grouping').selectOption('0');
+  const porosity = explorer.locator('.mapping-row').filter({ has: page.getByLabel('Porosity', { exact: true }) });
+  const perm = explorer.locator('.mapping-row').filter({ has: page.getByLabel('Absolute permeability', { exact: true }) });
+  await porosity.getByLabel('Porosity', { exact: true }).selectOption('1');
+  await explorer.getByRole('button', { name: 'Prepare local preview' }).click();
+  await expect(explorer.getByRole('alert')).toContainText('Unknown field or unit');
+  await porosity.getByLabel('Source unit').selectOption('%');
+  await perm.getByLabel('Absolute permeability', { exact: true }).selectOption('2');
+  await perm.getByLabel('Source unit').selectOption('mD');
+  await explorer.getByRole('button', { name: 'Prepare local preview' }).click();
+  const download = explorer.getByRole('button', { name: 'Download local CSV' });
+  await expect(download).toBeDisabled();
+  await explorer.getByLabel(/I have checked the selected fields/).check();
+  const pending = page.waitForEvent('download');
+  await download.click();
+  const file = await pending;
+  const path = await file.path();
+  const csv = await readFile(path, 'utf8');
+  expect(csv).toContain('"sample_id","porosity_fraction","absolute_permeability_m2"');
+  expect(csv).toContain('"sample-1","0.25"');
+  expect(csv).not.toMatch(/Well-X|Well-Y|secret|private-test/);
+  expect(outbound).toEqual([]);
+  await explorer.getByRole('button', {name:'Clear',exact:true}).click();
+  await expect(explorer.getByRole('heading', {name:'private-test.csv'})).toHaveCount(0);
+});
+
+test('shared Python hydrostatic model executes in Chromium', async ({ page }) => {
+  await page.goto('/');
+  const lab = page.locator('#lab');
+  const start = Date.now();
+  await lab.getByRole('button', { name: 'Calculate in Python' }).click();
+  await expect(lab.locator('output')).toContainText('19.6133 kPa', { timeout: 70000 });
+  console.log('Initial calculation (including Pyodide load):', Date.now() - start, 'ms');
+  await lab.getByLabel('Height (m)').fill('100');
+  await lab.getByRole('button', { name: 'Calculate in Python' }).click();
+  await expect(lab.locator('output')).toContainText('196.133 kPa');
+});
