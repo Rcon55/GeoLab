@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
-import { ScatterChart as Scatter, BarChart } from 'echarts/charts';
+import { ScatterChart as Scatter, BarChart, LineChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, ToolboxComponent, DataZoomComponent, BrushComponent, LegendComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
 import { selectedSeriesRows } from './model';
 import type { ScatterSeries, ScatterConfig, HistogramBin } from './model';
 
-use([Scatter,BarChart,GridComponent,TooltipComponent,ToolboxComponent,DataZoomComponent,BrushComponent,LegendComponent,CanvasRenderer]);
+use([Scatter,BarChart,LineChart,GridComponent,TooltipComponent,ToolboxComponent,DataZoomComponent,BrushComponent,LegendComponent,CanvasRenderer]);
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 function ChartSurface({option,label,onBrush}:{option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void}){
   const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
@@ -68,4 +68,19 @@ export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
     series:[{type:'bar',name:'Count',data:bins.map(b=>b.count),barCategoryGap:0}]
   }),[bins,label]);
   return <ChartSurface option={option} label={'Histogram of '+label}/>;
+}
+
+import type {PlotCurve} from '../curveModel';
+export function CurveChart({series,x,y,markerSize,lineWidth,opacity,mode}:{series:PlotCurve[];x:ScatterConfig['x'];y:ScatterConfig['y'];markerSize:number;lineWidth:number;opacity:number;mode:'lines'|'points'|'both'}){
+ const option=useMemo<EChartsOption>(()=>{
+  const colors=['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32','#376b9c','#9c6553'];
+  const keys=[...new Set(series.map(s=>s.colorKey))];
+  return {animation:false,legend:{type:'scroll',top:32,left:82,right:40},grid:{left:82,right:40,top:90,bottom:85},
+   xAxis:axis(x),yAxis:axis(y),tooltip:{trigger:'item',renderMode:'richText'},
+   toolbox:{right:16,feature:{dataZoom:{yAxisIndex:0},restore:{},saveAsImage:{type:'png',name:'geolab-curve-plot',backgroundColor:'#ffffff'}}},
+   dataZoom:[{type:'inside',xAxisIndex:0,filterMode:'none'},{type:'inside',yAxisIndex:0,filterMode:'none'},{type:'slider',xAxisIndex:0,filterMode:'none',bottom:8}],
+   series:series.map(s=>({type:'line' as const,id:s.id,name:s.name,data:s.points,connectNulls:false,smooth:false,showSymbol:mode!=='lines',symbol:'circle',symbolSize:markerSize,lineStyle:{width:mode==='points'?0:lineWidth,opacity,color:colors[keys.indexOf(s.colorKey)%colors.length]},itemStyle:{color:colors[keys.indexOf(s.colorKey)%colors.length],opacity}}))
+  };
+ },[series,x.label,x.scale,x.inverse,y.label,y.scale,y.inverse,markerSize,lineWidth,opacity,mode]);
+ return <ChartSurface option={option} label={'Curve plot of '+x.label+' and '+y.label}/>;
 }

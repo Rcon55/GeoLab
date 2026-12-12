@@ -5,8 +5,10 @@ import {readQueryInput} from './databaseApi';
 import {measurementGroups,pairGroups} from './scientificQuery';
 import type {QueryInput} from './scientificQuery';
 import {LinkedCharts,Preview} from './DataExplorer';
+import CurvePlot from './CurvePlot';
 export default function QueryBuilder({session,release}:{session:Session;release:Release}){
  const [data,setData]=useState<QueryInput|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [view,setView]=useState<'scalar'|'curve'>('scalar');
  const [x,setX]=useState(''),[y,setY]=useState(''),[well,setWell]=useState(''),[plot,setPlot]=useState(false);
  const result=useMemo(()=>data?measurementGroups(data):null,[data]);
  const gx=result?.groups.find(g=>g.key===x),gy=result?.groups.find(g=>g.key===y);
@@ -24,11 +26,13 @@ export default function QueryBuilder({session,release}:{session:Session;release:
   }catch(e){setError(e instanceof Error?e.message:'Query failed.');}finally{setBusy(false);}
  }
  return <div className="explorer-block" id="query-builder">
- <h3>Query Builder · sample-level pairing</h3>
- <p className="note">Private release {release.dataset_id} / {release.version}. Read-only, in-memory selection. Only scalar, single-observed-step results are considered; capillary curves require a separate experiment/step query. No averaging or many-to-many joins.</p>
+ <h3>Query Builder</h3>
+ <p className="note">Private release {release.dataset_id} / {release.version}. Read-only, in-memory selection. Choose scalar sample pairing or experiment-step curve pairing. No averaging or many-to-many joins.</p>
  <button disabled={busy} onClick={()=>void load()}>{busy?'Loading release…':data?'Reload query data':'Load query fields'}</button>
  {error&&<p role="alert">{error}</p>}
  {data&&result&&<>
+ <div className="db-tabs" role="group" aria-label="Query mode"><button className={view==='scalar'?'':'secondary'} aria-pressed={view==='scalar'} onClick={()=>setView('scalar')}>Sample crossplot</button><button className={view==='curve'?'':'secondary'} aria-pressed={view==='curve'} onClick={()=>setView('curve')}>Curve Plot</button></div>
+ {view==='curve'?<CurvePlot data={data}/>:<>
  <p className="note">{data.results.length} source results · {result.groups.length} distinct scalar groups · {result.excludedMultiStep} curve/multi-step results excluded · {result.excludedQuality} quality exclusions · {result.excludedInvalid} invalid records excluded.</p>
  <p className="notice">Staging and unreviewed results are for testing only. Groups preserve recorded methods, units, phase, basis, origin, quality and conditions. Missing conditions are unknown, not evidence of equivalent laboratory conditions. Pairing by sample does not establish physical comparability.</p>
  <div className="explorer-controls">
@@ -42,6 +46,7 @@ export default function QueryBuilder({session,release}:{session:Session;release:
  <p className="note">Exactly one result per selected group and sample. Ambiguous repeats and missing pairs are excluded, not replaced or averaged. Original result IDs and source locators travel with each row.</p>
  {pairs.paired>0&&<><Preview table={pairs.table}/><button onClick={()=>setPlot(true)} disabled={plot}>Open in Crossplot</button>{plot&&<LinkedCharts table={pairs.table} decimal="." initialLogY={gy?.property.includes('permeability')}/>}</>}
  {!pairs.paired&&<p>No unambiguous pairs for this selection.</p>}
+ </>}
  </>}
  </>}
  </div>;
