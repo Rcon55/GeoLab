@@ -35,7 +35,8 @@ export function useDetachedWindow(title: string) {
         if(style instanceof HTMLLinkElement) clone.setAttribute('href',style.href);
         doc.head.appendChild(clone);
       }
-      doc.body.className='geolab-popout-body';
+      doc.body.className='geolab-popout-body'+(document.body.classList.contains('bp6-dark')?' bp6-dark':'');
+      doc.documentElement.dataset.theme=document.documentElement.dataset.theme??'light';
       const node=doc.createElement('div');
       node.className='geolab-popout-root';
       doc.body.appendChild(node);
@@ -54,6 +55,7 @@ export function useDetachedWindow(title: string) {
       let detached=false;
       try{detached=item.win.closed||!item.win.document.body.contains(item.target);}catch{detached=true;}
       if(detached){active.current=null;setTarget(null);}
+      else {const doc=item.win.document;const dark=document.body.classList.contains('bp6-dark');doc.body.classList.toggle('bp6-dark',dark);doc.documentElement.dataset.theme=dark?'dark':'light';}
     },300);
     const closeChild=()=>{
       const item=active.current;active.current=null;

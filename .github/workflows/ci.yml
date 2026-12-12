@@ -26,11 +26,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm --prefix apps/web install
+      - run: npm --prefix apps/web ci
       - run: npm --prefix apps/web test
       - run: npm --prefix apps/web run build
       - run: npx --prefix apps/web playwright install --with-deps chromium
       - run: npm --prefix apps/web run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-browser-evidence
+          path: apps/web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - run: npx playwright test --config=playwright.database.config.mjs
         working-directory: apps/web
   database:

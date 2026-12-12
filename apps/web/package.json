@@ -14,7 +14,9 @@
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "read-excel-file": "9.3.25",
-    "echarts": "6.0.0"
+    "echarts": "6.0.0",
+    "@blueprintjs/core": "6.19.0",
+    "@blueprintjs/icons": "6.17.0"
   },
   "devDependencies": {
     "@types/react": "19.1.12",

@@ -34,3 +34,8 @@ The migration SHALL preserve existing supported import, browsing, plotting and c
 - **GIVEN** a verified synthetic fixture and unchanged calculation inputs
 - **WHEN** the user runs the existing scientific tool through the new shell
 - **THEN** the numerical output, units and validation behavior match the pre-migration baseline
+
+#### Scenario: Explicit dot-decimal fixture
+- **GIVEN** an authorized local CSV with dot-decimal porosity values and SI permeability spanning several decades
+- **WHEN** the user explicitly chooses a dot decimal separator, imports the file and enables logarithmic permeability
+- **THEN** the crossplot displays the valid pairs without silently inferring units or changing the decimal convention

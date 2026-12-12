@@ -44,3 +44,7 @@ React/TypeScript/Vite remain the frontend foundation; ECharts is already in the 
 6. Scientific tools, model comparison and future extensions.
 
 Existing Data Explorer PR must be reconciled before applying shell changes. No database redesign or new infrastructure is implied by this decision.
+
+## Shell implementation notes
+
+The shell retains the existing lightweight routing adapter. `/import` is a dedicated local intake and preview entry point; `/explorer` retains quick local import for backwards compatibility. Both use the same mounted local dataset state. `/manager` remains distinct, restricted server intake. Theme and navigation preferences contain no measurement data. Scientific chart canvases retain a light scientific plotting palette in both interface themes; detached windows follow the surrounding UI theme. Blueprint Core 6.19.0 and Icons 6.17.0 support React 19, use Apache-2.0 and are pinned in the npm lockfile. Dockview, full table migration and a redesigned multi-panel workspace remain follow-up changes.
