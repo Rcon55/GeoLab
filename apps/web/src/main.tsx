@@ -8,8 +8,16 @@ import './style.css';
 import './studio.css';
 import { Button, Card, Callout } from '@blueprintjs/core';
 import { StudioShell, type Page, pages, currentPage } from './StudioShell';
-import DataExplorer from './DataExplorer';
-import PublishedCatalog from './PublishedCatalog';
+import DataExplorer, {newSelection} from './DataExplorer';
+import type {Selection} from './DataExplorer';
+import {MAX_GROUPS} from './visualization/model';
+import LocalImport from './LocalImport';
+import type {TableSource} from './explorerData';
+import type {DatabaseAccess} from './DatabaseBrowser';
+import AvailableDataBrowser from './AvailableDataBrowser';
+import PublishedCatalog from './PublishedCatalogPanel';
+import type {PublicSource} from './publicData';
+import WorkspacePage from './workspace/WorkspacePage';
 import DataManager from './DataManager';
 import DatabaseBrowser from './DatabaseBrowser';
 import catalogRaw from '../../../datasets/catalog.json?raw';
@@ -38,16 +46,29 @@ function Catalog() {
     [x.title,x.publisher,...x.measurements,x.notes].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a,b)=>a.priority-b.priority);
   return <section className="panel" id="data"><p className="eyebrow">02 / OPEN DATA</p><h2>Research data catalog</h2>
-    <p>Source metadata only. No dataset files are hosted here yet. A record-level license is not a completed file-level rights review.</p>
+    <p>Browse candidate research sources. Published data are available in Import.</p>
     <div className="catalog-notice"><strong>Preparing an open dataset?</strong><p className="note">Preserve original files and record the source, exact license and units before transformation. <a href="https://github.com/Rcon55/GeoLab/blob/main/datasets/ingestion/README.md" target="_blank" rel="noreferrer">Ingestion guide (repository)</a>. No upload endpoint is enabled yet.</p></div><div className="filters"><label>Search sources<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="MICP, resistivity, sandstone…"/></label>
     <label className="check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> Record license confirmed</label></div>
-    <PublishedCatalog/><h3>Candidate research sources</h3><p className="note">{items.length} sources</p>
+    <p><a href="/import">Load public datasets in Import</a></p><h3>Candidate research sources</h3><p className="note">{items.length} sources</p>
     {items.map(x=><article className="dataset" key={x.id}><h3><a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></h3><p className="note">{x.publisher} · {x.origin} · {x.license ?? 'License unknown'}</p>
     <p className="note">{x.review.replaceAll('-',' ')} · files not reviewed</p><p>{x.notes}</p><div className="tags">{x.measurements.map(m=><span key={m}>{m.replaceAll('_',' ')}</span>)}</div></article>)}
     {!items.length && <p>No matching sources.</p>}</section>;
 }
 function App() {
   const [page,setPage]=useState(currentPage);
+  const [datasets,setDatasets]=useState<TableSource[]>([]);
+  const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
+  const [access,setAccess]=useState<DatabaseAccess|null>(null);
+  const [selections,setSelections]=useState<Selection[]>([]);
+  function removeDataset(id:string){
+    setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
+    setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
+    setSelections(previous=>previous.filter(selection=>selection.sourceId!==id));
+  }
+  function updateDatabaseAccess(next:DatabaseAccess|null){
+    setAccess(next);
+    if(!next)setSelections(previous=>previous.filter(selection=>!selection.sourceId.startsWith('release:')));
+  }
   useEffect(()=>{
     const update=()=>setPage(currentPage());
     window.addEventListener('popstate',update);
@@ -96,9 +117,23 @@ function App() {
     <p className="note">Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.</p></section>
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
-    <div className="module-page" hidden={page!=='/explorer'&&page!=='/import'}><DataExplorer mode={page==='/import'?'import':'analysis'} openAnalysis={()=>{history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);}}/></div>
+    <div className="module-page" hidden={page!=='/import'}>
+      <section className="panel"><h2>Import public data</h2>
+        <PublishedCatalog datasets={publicDatasets} add={dataset=>setPublicDatasets(previous=>
+          previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
+      </section>
+      <LocalImport datasets={datasets} publicDatasets={publicDatasets}
+        add={dataset=>setDatasets(previous=>[...previous,dataset])}
+        updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
+        remove={removeDataset} openAnalysis={(id,name)=>{
+          setSelections(previous=>(previous.length>=MAX_GROUPS||previous.some(selection=>selection.sourceId===id))?previous:[...previous,newSelection(id,name)]);
+          history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);
+        }}/>
+    </div>
+    <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
-    {page==='/database'&&<DatabaseBrowser/>}
+    <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

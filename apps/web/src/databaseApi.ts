@@ -9,7 +9,21 @@ async function getRows<T extends Row>(path:string,s:Session):Promise<T[]>{
  if(!Array.isArray(data)||data.length>PAGE_SIZE+1||data.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw new Error('Unexpected database response.');
  return data as T[];
 }
-export const listReleases=(s:Session)=>getRows<Release>('/rest/v1/geolab_browser_releases?select=*&order=dataset_id.asc,version.asc&limit=101',s);
+export async function listReleases(session:Session):Promise<Release[]>{
+ const releases:Release[]=[];
+ const identities=new Set<string>();
+ for(let offset=0;;offset+=PAGE_SIZE){
+  const query=new URLSearchParams({select:'*',order:'dataset_id.asc,version.asc',limit:String(PAGE_SIZE+1),offset:String(offset)});
+  const rows=await getRows<Release>('/rest/v1/geolab_browser_releases?'+query,session);
+  for(const release of rows.slice(0,PAGE_SIZE)){
+   const key=JSON.stringify([release.dataset_id,release.version]);
+   if(identities.has(key))throw new Error('Release catalog changed while loading. Sign in again to refresh it.');
+   identities.add(key);
+   releases.push(release);
+  }
+  if(rows.length<=PAGE_SIZE)return releases;
+ }
+}
 export const readPage=(s:Session,tab:BrowserTab,r:Release,p:number,sample:string,experiment:string,property:string)=>getRows<Row>(browserQuery(tab,r,p,sample,experiment,property),s);
 
 const QUERY_LIMIT=5000;

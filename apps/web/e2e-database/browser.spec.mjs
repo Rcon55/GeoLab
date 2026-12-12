@@ -52,6 +52,7 @@ test('query builder loads scalar groups and renders real chart components from p
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
   let body;
   if(u.pathname==='/auth/v1/token')body={access_token:'fixture-token',user:{id:'fixture-admin'},expires_in:3600};
+  else if(u.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers:cors});
   else if(u.pathname.endsWith('/geolab_admins'))body=[{user_id:'fixture-admin'}];
   else if(u.pathname.endsWith('/geolab_browser_releases'))body=[release];
   else if(u.pathname.includes('/geolab_browser_')){
@@ -77,15 +78,54 @@ test('query builder loads scalar groups and renders real chart components from p
  await expect(db.getByRole('img',{name:'Crossplot of X: porosity [1] and Y: absolute_permeability [m2]'}).locator('canvas').first()).toBeVisible();
  await expect(db.getByLabel('Log₁₀ Y (positive values only)')).toBeChecked();
  await expect(db.getByText('1 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
+
+ const nav=page.getByRole('navigation',{name:'Modules'});
+ await nav.getByRole('link',{name:'Data Explorer'}).click();
+ const explorer=page.locator('#explorer');
+ await expect(explorer.getByLabel('Available dataset')).toContainText('Pairing fixture · 1');
+ await explorer.getByRole('button',{name:'Add selection'}).click();
+ await explorer.getByRole('button',{name:'Load release',exact:true}).click();
+ const gx=explorer.getByLabel('X measurement group'),gy=explorer.getByLabel('Y measurement group');
+ await gx.selectOption({index:2});
+ await gy.selectOption({index:1});
+ await expect(explorer.getByText('2 of 2 records match')).toBeVisible();
+ await expect(explorer.getByText('1 valid pairs; 1 excluded; 1 plotted.')).toBeVisible();
+ await explorer.getByRole('button',{name:'Add filter'}).click();
+ await explorer.getByLabel('Filter field').selectOption({label:'sample_id'});
+ await explorer.getByLabel('Operator').selectOption('exact');
+ await explorer.getByLabel('Text',{exact:true}).fill('a');
+ await expect(explorer.getByText('1 of 2 records match')).toBeVisible();
+
+ await nav.getByRole('link',{name:'Import',exact:true}).click();
+ const importer=page.locator('#local-import');
+ await importer.getByLabel('Local data file').setInputFiles({name:'local.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k\n20;10')});
+ await importer.getByRole('button',{name:'Measurement quantities and source units',exact:true}).click();
+ await importer.getByLabel('phi quantity',{exact:true}).selectOption('porosity_fraction');
+ await importer.getByLabel('phi source unit',{exact:true}).selectOption('%');
+ await importer.getByLabel('k quantity',{exact:true}).selectOption('absolute_permeability_m2');
+ await importer.getByLabel('k source unit',{exact:true}).selectOption('mD');
+ await importer.getByRole('button',{name:'Open in Data Explorer'}).click();
+ await explorer.getByLabel('X quantity').selectOption('porosity_fraction');
+ await explorer.getByLabel('Y quantity').selectOption('absolute_permeability_m2');
+ const local=explorer.getByRole('region',{name:'local.csv'});
+ await local.getByLabel('X source column').selectOption({label:'phi'});
+ await local.getByLabel('Y source column').selectOption({label:'k'});
+ await expect(explorer.getByText('2 series',{exact:true})).toBeVisible();
+
+ await nav.getByRole('link',{name:'Database Browser'}).click();
+ await db.getByRole('button',{name:'Sign out'}).click();
+ await nav.getByRole('link',{name:'Data Explorer'}).click();
+ await expect(explorer.getByRole('heading',{name:'Pairing fixture · 1'})).toHaveCount(0);
+ await expect(explorer.getByLabel('Available dataset').locator('option')).toHaveText(['local.csv (Local)']);
 });
 
 test('curve plot pairs experimental steps, renders and switches display units',async({page})=>{
  const base={dataset_id:'curve-fixture',version:'1'};
- const release={...base,title:'Curve fixture',status:'staging',rights_review:'pending',sample_count:1,result_count:7};
+ const release={...base,title:'Curve fixture',status:'staging',rights_review:'pending',sample_count:1,result_count:8};
  const samples=[{...base,sample_id:'a',well_id:'w',original_sample_label:'Plug A'}];
- const experiments=[{...base,experiment_id:'e',sample_id:'a',analysis_type:'MICP'}];
+ const experiments=[{...base,experiment_id:'e',sample_id:'a',analysis_type:'MICP'},{...base,experiment_id:'rca',sample_id:'a',analysis_type:'RCA'}];
  const obs=(property_code,step_index,value)=>({...base,sample_id:'a',experiment_id:'e',series_id:property_code,step_id:'t'+step_index,step_index,replicate_index:0,branch:'drainage',property_code,unit_code:property_code==='saturation'?'1':'Pa',method_code:'micp',phase:property_code==='saturation'?'gas':null,origin:'calculated',quality_flag:'unreviewed',value,source_locator:'fixture!A'+step_index});
- const results=[obs('saturation',0,1),obs('saturation',1,.95),obs('capillary_pressure',1,1000),obs('saturation',2,.8),obs('capillary_pressure',2,10000),obs('saturation',3,.6),obs('capillary_pressure',3,100000)];
+ const results=[obs('saturation',0,1),obs('saturation',1,.95),obs('capillary_pressure',1,1000),obs('saturation',2,.8),obs('capillary_pressure',2,10000),obs('saturation',3,.6),obs('capillary_pressure',3,100000),{...base,sample_id:'a',experiment_id:'rca',series_id:'phi',step_id:'0',step_index:0,replicate_index:0,property_code:'porosity',unit_code:'1',method_code:'helium_expansion',origin:'measured',quality_flag:'unreviewed',value:.2}];
  await page.route('https://fixture.supabase.co/**',async route=>{
   const u=new URL(route.request().url());
   const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
@@ -115,6 +155,23 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
  await expect(curve.getByTestId('curve-audit')).toContainText('1 unpaired steps');
  await expect(curve.getByRole('cell',{name:'missing axis value'})).toBeVisible();
+ await curve.getByText('Series appearance',{exact:true}).click();
+ await curve.getByLabel('Series label',{exact:true}).fill('Reference curve');
+ await curve.getByLabel('Series line width').fill('5');
+ await curve.getByLabel('Custom series color').check();
+ await curve.getByLabel('Numeric color property').selectOption({index:1});
+ await expect(curve.getByLabel('Series color',{exact:true})).toBeDisabled();
+ await curve.getByLabel('Numeric color property').selectOption('');
+ await expect(curve.getByLabel('Series color',{exact:true})).toBeEnabled();
+ await expect(curve.getByLabel('Series line width')).toHaveValue('5');
+ await curve.getByLabel('Numeric color property').selectOption({index:1});
+ await expect(curve.getByTestId('numeric-color-counts')).toContainText('1 colored · 0 missing');
+ await expect(curve.getByLabel('Color display unit')).toHaveValue('%');
+ await curve.getByText('Grid, legend & histograms',{exact:true}).click();
+ await curve.getByLabel('Show series legend').uncheck();
+ await curve.getByLabel('Y tick step',{exact:true}).fill('1');
+ await curve.getByRole('button',{name:'Apply Y step',exact:true}).click();
+ await curve.getByLabel('X grid',{exact:true}).uncheck();
  await curve.getByRole('group',{name:'Axis scales'}).getByLabel('X histogram').check();
  await curve.getByRole('group',{name:'Axis scales'}).getByLabel('Y histogram').check();
  await curve.getByLabel('Y display unit').selectOption('kPa');
@@ -127,6 +184,9 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await curve.getByLabel('Accepted quality only').check();
  await expect(curve.getByText(/No plottable curves/)).toBeVisible();
  await curve.getByLabel('Accepted quality only').uncheck();
+ await expect(curve.getByLabel('Series label',{exact:true})).toHaveValue('Reference curve');
+ await curve.getByRole('button',{name:'Reset series appearance'}).click();
+ await expect(curve.getByLabel('Series label',{exact:true})).toHaveValue('');
  await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
  const pending=page.waitForEvent('popup');
  await curve.getByRole('button',{name:/Open in separate window/}).click();
@@ -134,4 +194,22 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(popup.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await popup.close();
  await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
+ await db.getByRole('button',{name:'Dockable workspace'}).click();
+ const workspace=db.getByTestId('dock-workspace');
+ await expect(workspace.getByTestId('dock-panel-curve')).toBeVisible();
+ await expect(workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
+ await expect(workspace.getByRole('button',{name:'Add crossplot'})).toBeDisabled();
+ await workspace.getByRole('button',{name:'Add curve plot'}).click();
+ await expect(workspace.getByTestId('dock-panel-curve')).toHaveCount(2);
+ const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
+ const chart=inspector.getByLabel('Chart to configure');
+ const unit=inspector.getByRole('combobox',{name:/Y display unit/});
+ await chart.selectOption({label:'Curve plot 2'});
+ await unit.selectOption('kPa');
+ await chart.selectOption({label:'Curve plot 1'});
+ await expect(unit).toHaveValue('MPa');
+ await chart.selectOption({label:'Curve plot 2'});
+ await expect(unit).toHaveValue('kPa');
+ await db.getByRole('button',{name:'Sign out'}).click();
+ await expect(workspace).toHaveCount(0);
 });

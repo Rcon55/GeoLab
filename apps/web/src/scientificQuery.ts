@@ -40,7 +40,7 @@ export function measurementGroups(input:QueryInput){
  for(const g of groups.values())g.sampleCount=new Set(g.rows.map(r=>r.sample_id)).size;
  return {groups:[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label)||a.key.localeCompare(b.key)),excludedMultiStep,excludedQuality,excludedInvalid};
 }
-export function pairGroups(samples:Row[],x:Group,y:Group,well=''){
+export function pairGroups(samples:Row[],x:Group,y:Group,well='',includeUnpaired=false){
  if(x.key===y.key)throw new Error('Choose two different measurement groups.');
  const xm=index(x.rows,r=>text(r.sample_id)),ym=index(y.rows,r=>text(r.sample_id));
  const table:Table={headers:['X: '+x.property+' ['+x.unit+']','Y: '+y.property+' ['+y.unit+']','sample_id','sample_label','well_id','depth_m','X experiment','X series','X step','X replicate','X source file','X source locator','Y experiment','Y series','Y step','Y replicate','Y source file','Y source locator'],rows:[]};
@@ -50,10 +50,14 @@ export function pairGroups(samples:Row[],x:Group,y:Group,well=''){
   if(well&&s.well_id!==well)continue;
   const sid=text(s.sample_id);if(!sid||seen.has(sid))throw new Error('Duplicate or missing sample identity. Reload query data.');seen.add(sid);scope++;
   const a=xm.get(sid)??[],b=ym.get(sid)??[];
-  if(a.length>1||b.length>1){ambiguous++;continue;}
-  if(a.length!==1||b.length!==1){missing++;continue;}
+  const metadata=[sid,text(s.original_sample_label),text(s.well_id),text(s.depth_m)];
+  if(a.length!==1||b.length!==1){
+   if(a.length>1||b.length>1)ambiguous++;else missing++;
+   if(includeUnpaired)table.rows.push(['','',...metadata,...Array<string>(12).fill('')]);
+   continue;
+  }
   const provenance=(r:Row)=>['experiment_id','series_id','step_id','replicate_index','source_file_id','source_locator'].map(k=>text(r[k]));
-  table.rows.push([text(a[0].value),text(b[0].value),sid,text(s.original_sample_label),text(s.well_id),text(s.depth_m),...provenance(a[0]),...provenance(b[0])]);
+  table.rows.push([text(a[0].value),text(b[0].value),...metadata,...provenance(a[0]),...provenance(b[0])]);
  }
- return {table,scope,missing,ambiguous,paired:table.rows.length};
+ return {table,scope,missing,ambiguous,paired:scope-missing-ambiguous};
 }

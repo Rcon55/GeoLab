@@ -6,7 +6,7 @@ const key=(...a:unknown[])=>JSON.stringify(a);
 const idx=(rows:Row[],f:(r:Row)=>string)=>{const m=new Map<string,Row[]>();for(const r of rows){const k=f(r),a=m.get(k);if(a)a.push(r);else m.set(k,[r]);}return m;};
 export type CurveAxis={key:string;property:string;unit:string;label:string;method:string};
 export type CurvePoint={step:string;index:number;x:Row|null;y:Row|null;reason:string|null;condition:string|null};
-export type Curve={id:string;name:string;sampleId:string;well:string;experiment:string;analysis:string;protocol:string;branch:string;cycle:string;replicate:string;xSeries:string;ySeries:string;points:CurvePoint[]};
+export type Curve={datasetId?:string;version?:string;id:string;name:string;sampleId:string;well:string;experiment:string;analysis:string;protocol:string;branch:string;cycle:string;replicate:string;xSeries:string;ySeries:string;points:CurvePoint[]};
 export const axisKey=(r:Row)=>key(...fields.map(f=>r[f]??null));
 export function curveAxes(data:QueryInput):CurveAxis[]{
  const experiments=idx(data.results,r=>str(r.experiment_id));
@@ -55,7 +55,7 @@ export function buildCurves(data:QueryInput,xKey:string,yKey:string,acceptedOnly
   // A single paired step is not a curve. Retain gaps in all eligible multi-step series.
   if(points.filter(p=>!p.reason).length<2)continue;
   const sampleId=str(a.sample_id),experiment=str(a.experiment_id),branch=str(a.branch)||'unknown',cycle=str(a.cycle_index),replicate=str(a.replicate_index);
-  curves.push({id:key(seg,xSeries[0],ySeries[0]),name:[str(s[0].original_sample_label)||sampleId,experiment,branch,cycle?'cycle '+cycle:'','repeat '+replicate].filter(Boolean).join(' · '),sampleId,well:str(s[0].well_id),experiment,analysis:str(e[0].analysis_type),protocol:str(e[0].protocol_reference),branch,cycle,replicate,xSeries:xSeries[0],ySeries:ySeries[0],points});
+  curves.push({datasetId:str(a.dataset_id),version:str(a.version),id:key(seg,xSeries[0],ySeries[0]),name:[str(s[0].original_sample_label)||sampleId,experiment,branch,cycle?'cycle '+cycle:'','repeat '+replicate].filter(Boolean).join(' · '),sampleId,well:str(s[0].well_id),experiment,analysis:str(e[0].analysis_type),protocol:str(e[0].protocol_reference),branch,cycle,replicate,xSeries:xSeries[0],ySeries:ySeries[0],points});
  }
  return {curves:curves.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),ambiguous,unpaired,quality,conditionMismatch,invalid};
 }
@@ -64,7 +64,7 @@ export function displayUnits(unit:string):DisplayUnit[]{
  const options:Record<string,DisplayUnit[]>={'1':[{label:'%',factor:100}],Pa:[{label:'kPa',factor:1e-3},{label:'MPa',factor:1e-6},{label:'psi',factor:1/6894.757293168}],m2:[{label:'mD',factor:1/9.869233e-16}], 'kg/m3':[{label:'g/cm³',factor:.001}],s:[{label:'ms',factor:1000}]};
  return [{label:unit,factor:1},...(options[unit]??[])];
 }
-export type PlotCurve={id:string;name:string;colorKey:string;points:([number,number]|[null,null])[]};
+export type PlotCurve={id:string;name:string;colorKey:string;color?:string; colorLabel?:string;points:([number,number]|[null,null])[]};
 export function plotCurves(curves:Curve[],x:DisplayUnit,y:DisplayUnit,logX:boolean,logY:boolean,colorBy:'curve'|'well'|'branch'|'sample'){
  let excluded=0,plotted=0;
  const series:PlotCurve[]=curves.map(c=>{

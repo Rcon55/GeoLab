@@ -11,3 +11,11 @@ Browser regression coverage: Chromium checks local file import, statistics, posi
 Second slice: XLSX via read-excel-file 9.3.25, local sheet and header row selection, no formula evaluation (cached values may be stale), numeric cells normalized to decimal dot. Bounds checked after workbook parsing; compressed input cap 5 MiB does not guarantee safe decompressed size, use trusted files only. Histograms use equal-width bins, type-7 quantiles (P05/P25/P50/P75/P95). Workbook browser fixture coverage pending.
 
 Third slice: ECharts charts with zoom, PNG export, axis options and local brush. No linked selection or performance benchmarks yet.
+
+## Selection workspace
+
+Use Import to preview a local table and add it to available data. The registry is shared across modules for the active browser session. Data Explorer lists imported tables and authorized scientific releases. Release records are loaded on demand with the existing bounded read-only query. Public source catalog entries describe datasets and may lack readable measurements.
+
+A selection combines conditions with AND. A category condition matches any selected value. Numeric limits use the source decimal convention and units with explicit inclusion of range boundaries. Blank and whitespace-only cells are considered empty. Chart brushing applies to the current filtered result and resets when conditions change.
+
+Declare local quantities and original units in Import. Mapped values are represented internally in canonical units. Choose shared axis quantities and compatible columns in Explorer. SI, Metric oilfield and US oilfield provide display defaults for axes and mapped source tables. A crossplot axis override also applies to the linked projected values and histograms. Changing display units leaves filter membership and source values intact. Release axes use the selected scalar measurement groups and their declared units. Only unambiguous pairs within a release produce points. The overlay table retains its source and record identities. All files and selection state are kept in memory for the active session.

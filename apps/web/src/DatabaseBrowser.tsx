@@ -16,17 +16,20 @@ const columns:Record<BrowserTab,string[]>={
 };
 const label=(v:string)=>v.replaceAll('_',' ');
 const show=(v:Row[string]|undefined)=>v==null?'—':String(v);
-export default function DatabaseBrowser(){
- const [session,setSession]=useState<Session|null>(null),[email,setEmail]=useState(''),[password,setPassword]=useState('');
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[releases,setReleases]=useState<Release[]>([]);
+export type DatabaseAccess={session:Session;releases:Release[]};
+export default function DatabaseBrowser({access,setAccess}:{access:DatabaseAccess|null;setAccess:(access:DatabaseAccess|null)=>void}){
+ const session=access?.session;
+ const releases=access?.releases??[];
+ const [email,setEmail]=useState(''),[password,setPassword]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [release,setRelease]=useState<Release|null>(null),[tab,setTab]=useState<BrowserTab>('samples');
  const [loaded,setLoaded]=useState(false),[queryMode,setQueryMode]=useState(false);
  const [rows,setRows]=useState<Row[]>([]),[page,setPage]=useState(0),[sample,setSample]=useState(''),[experiment,setExperiment]=useState(''),[property,setProperty]=useState(''),[detail,setDetail]=useState<Row|null>(null);
  let configured=true;try{config();}catch{configured=false;}
- function clear(){setQueryMode(false);setSession(null);setReleases([]);setRelease(null);setRows([]);setDetail(null);setSample('');setExperiment('');setProperty('');setPage(0);}
+ function clear(){setQueryMode(false);setAccess(null);setRelease(null);setRows([]);setDetail(null);setSample('');setExperiment('');setProperty('');setPage(0);}
  useEffect(()=>{if(!session)return;const timer=window.setTimeout(()=>{clear();setError('Session expired. Sign in again.');},Math.max(0,session.expires-Date.now()));return ()=>window.clearTimeout(timer);},[session]);
  async function run(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Database request failed.');}finally{setBusy(false);}}
- async function login(e:FormEvent){e.preventDefault();const pw=password;setPassword('');await run(async()=>{const s=await signIn(email,pw);const rs=await listReleases(s);setSession(s);setReleases(rs.slice(0,PAGE_SIZE));});}
+ async function login(e:FormEvent){e.preventDefault();const pw=password;setPassword('');await run(async()=>{const s=await signIn(email,pw);const rs=await listReleases(s);setAccess({session:s,releases:rs});});}
  async function logout(){const s=session;clear();if(s)await run(()=>signOut(s));}
  async function load(r:Release,t:BrowserTab,p=0,sa='',ex='',pr=''){
   if(!session)return;
