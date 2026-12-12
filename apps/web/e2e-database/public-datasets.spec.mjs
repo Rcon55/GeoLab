@@ -31,6 +31,10 @@ test('loads public and local data into the shared workspace without signing in',
   await page.getByRole('button',{name:'Load published catalog'}).click();
   await page.getByRole('button',{name:'Add public dataset'}).click();
   await expect(page.getByRole('button',{name:'Added to available data'})).toBeDisabled();
+  const catalog=page.getByRole('article').filter({hasText:'Published core tests'});
+  await catalog.getByText('Capillary quality check',{exact:true}).click();
+  await catalog.getByRole('button',{name:'Run quality check'}).click();
+  await expect(catalog.getByRole('status',{name:'Quality check results'})).toContainText('Usable pairs2');
   const local=page.locator('#local-import');
   await local.getByLabel('Local data file').setInputFiles({
     name:'local.csv',mimeType:'text/csv',buffer:Buffer.from('x;y\n1;2\n3;4'),
@@ -48,6 +52,11 @@ test('loads public and local data into the shared workspace without signing in',
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Capillary Lab'}).click();
   await page.getByLabel('Capillary dataset').selectOption({label:'Published core tests · preview'});
   const lab=page.locator('[aria-labelledby="capillary-lab-heading"]');
+  const review=lab.getByRole('button',{name:/Review curves/});
+  await expect(review).toBeDisabled();
+  await lab.getByRole('button',{name:'Run quality check'}).click();
+  await expect(lab.getByRole('status',{name:'Quality check results'})).toContainText('Usable pairs2');
+  await review.click();
   await expect(lab.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
   expect(reads).toBe(initialReads);
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Database Browser'}).click();

@@ -1,4 +1,5 @@
 import {useTranslation} from "./i18n";
+import CapillaryQuality from './CapillaryQualityPanel';
 import { useState } from 'react';
 import { loadPublicDataset, publicSourceId } from './publicData';
 import type { PublicSource } from './publicData';
@@ -27,7 +28,19 @@ export default function PublishedCatalog({datasets,add}:{datasets:PublicSource[]
       <button type="button" disabled={busy||!!importing} onClick={()=>void load()}>{busy?t("Loading…"):t("Load published catalog")}</button>
       {error&&<p role="alert"> {t(error)}</p>}
       {rows!==null&&<><p role="status">{rows.length===0?t("Connected — no published datasets yet."):rows.length+t(" published releases (first 100 maximum).")}</p>
-      {rows.map(r=><article className="dataset" key={JSON.stringify([r.dataset_id,r.version])}><h3>{r.title}</h3><p className="note">{r.publisher} · {r.version} · {r.license_id}</p><p>{r.attribution}</p><button type="button" disabled={!!importing||datasets.some(source=>source.id===publicSourceId(r))} onClick={()=>void addRelease(r)}>{datasets.some(source=>source.id===publicSourceId(r))?t("Added to available data"):importing===publicSourceId(r)?t("Loading public dataset…"):t("Add public dataset")}</button></article>)}</>}
+      {rows.map(release=>{
+        const id=publicSourceId(release);
+        const source=datasets.find(dataset=>dataset.id===id);
+        return <article className="dataset" key={id}>
+          <h3>{release.title}</h3>
+          <p className="note">{release.publisher} · {release.version} · {release.license_id}</p>
+          <p>{release.attribution}</p>
+          <button type="button" disabled={!!importing||!!source} onClick={()=>void addRelease(release)}>
+            {source?t('Added to available data'):importing===id?t('Loading public dataset…'):t('Add public dataset')}
+          </button>
+          {source&&<details><summary>{t('Capillary quality check')}</summary><CapillaryQuality data={source.data}/></details>}
+        </article>;
+      })}</>}
     </>}
   </div>;
 }
