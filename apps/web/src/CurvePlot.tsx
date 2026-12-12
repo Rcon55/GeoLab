@@ -42,16 +42,16 @@ export default function CurvePlot({data}:{data:QueryInput}){
  const bx=xBounds??autoX,by=yBounds??autoY;
  const visibleCount=points.filter(p=>inBounds(p[0],bx)&&inBounds(p[1],by)).length;
  const active=selected.find(c=>c.id===inspect)??selected[0];
- const changeAxis=(axis:'x'|'y',k:string)=>{const a=axes.find(a=>a.key===k);if(axis==='x'){setXBounds(null);setX(k);setXUnit(a?.property==='saturation'?'%':a?.unit??'');setLogX(false);}else{setYBounds(null);setY(k);setYUnit(a?.unit==='Pa'?'MPa':a?.unit??'');setLogY(a?.property==='capillary_pressure');}setWell('');setBranch('');setSelection(null);setInspect('');};
+ const changeAxis=(axis:'x'|'y',k:string)=>{const a=axes.find(a=>a.key===k);if(axis==='x'){setXBounds(null);setStyle(s=>({...s,xStep:null}));setX(k);setXUnit(a?.property==='saturation'?'%':a?.unit??'');setLogX(false);}else{setYBounds(null);setStyle(s=>({...s,yStep:null}));setY(k);setYUnit(a?.unit==='Pa'?'MPa':a?.unit??'');setLogY(a?.property==='capillary_pressure');}setWell('');setBranch('');setSelection(null);setInspect('');};
  const toggle=(id:string,checked:boolean)=>{const ids=selected.map(c=>c.id);setSelection(checked?[...ids,id]:ids.filter(k=>k!==id));};
  const unitTitle=(a:typeof x,u:string)=>a?a.label+' ['+u+']':'';
  const left=()=> <aside className="chart-side"><details open><summary>Data & axes</summary>
  <label>Curve X<select value={xKey} onChange={e=>changeAxis('x',e.target.value)}>{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
  <label>Curve Y<select value={yKey} onChange={e=>changeAxis('y',e.target.value)}>{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
- <label>X display unit<select value={xu.label} onChange={e=>{setXUnit(e.target.value);setXBounds(null);}}>{displayUnits(x?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
- <label>Y display unit<select value={yu.label} onChange={e=>{setYUnit(e.target.value);setYBounds(null);}}>{displayUnits(y?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
- <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);}}/> Log₁₀ X</label>
- <label className="check"><input type="checkbox" checked={logY} onChange={e=>{setLogY(e.target.checked);setYBounds(null);}}/> Log₁₀ Y</label>
+ <label>X display unit<select value={xu.label} onChange={e=>{setXUnit(e.target.value);setXBounds(null);setStyle(s=>({...s,xStep:null}));}}>{displayUnits(x?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
+ <label>Y display unit<select value={yu.label} onChange={e=>{setYUnit(e.target.value);setYBounds(null);setStyle(s=>({...s,yStep:null}));}}>{displayUnits(y?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
+ <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);setStyle(s=>({...s,xStep:null}));}}/> Log₁₀ X</label>
+ <label className="check"><input type="checkbox" checked={logY} onChange={e=>{setLogY(e.target.checked);setYBounds(null);setStyle(s=>({...s,yStep:null}));}}/> Log₁₀ Y</label>
  <label className="check"><input type="checkbox" checked={reverse} onChange={e=>setReverse(e.target.checked)}/> Reverse Y</label></details>
  <details open><summary>Filter curves</summary><label>Curve well<select value={well} onChange={e=>{setWell(e.target.value);setSelection(null);}}><option value="">All wells</option>{wells.map(w=><option key={w}>{w}</option>)}</select></label>
  <label>Branch<select value={branch} onChange={e=>{setBranch(e.target.value);setSelection(null);}}><option value="">All branches</option>{branches.map(b=><option key={b}>{b}</option>)}</select></label>

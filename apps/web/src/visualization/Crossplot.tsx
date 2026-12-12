@@ -29,13 +29,13 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   const columns=table.headers.map((h,i)=><option key={i} value={i}>{h}</option>);
   const left=()=> <aside className="chart-side" aria-label="Data and axes">
     <details open><summary>Data & series</summary>
-      <label>X column<select aria-label="X column" value={x} onChange={e=>{setX(Number(e.target.value));setXBounds(null);resetSelection();}}>{columns}</select></label>
-      <label>Y column<select aria-label="Y column" value={y} onChange={e=>{setY(Number(e.target.value));setYBounds(null);resetSelection();}}>{columns}</select></label>
+      <label>X column<select aria-label="X column" value={x} onChange={e=>{setX(Number(e.target.value));setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}>{columns}</select></label>
+      <label>Y column<select aria-label="Y column" value={y} onChange={e=>{setY(Number(e.target.value));setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}>{columns}</select></label>
       <label>Color / group series by<select aria-label="Color / group series by" value={group} onChange={e=>{setGroup(Number(e.target.value));resetSelection();}}><option value={-1}>Single series</option>{columns}</select></label>
     </details>
     <details open><summary>Axes</summary>
-      <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);resetSelection();}}/> Log₁₀ X (positive values only)</label>
-      <label className="check"><input type="checkbox" checked={log} onChange={e=>{setLog(e.target.checked);setYBounds(null);resetSelection();}}/> Log₁₀ Y (positive values only)</label>
+      <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}/> Log₁₀ X (positive values only)</label>
+      <label className="check"><input type="checkbox" checked={log} onChange={e=>{setLog(e.target.checked);setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}/> Log₁₀ Y (positive values only)</label>
       <label className="check"><input type="checkbox" checked={inverseY} onChange={e=>{setInverseY(e.target.checked);resetSelection();}}/> Reverse Y</label>
     </details>
   </aside>;

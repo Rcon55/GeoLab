@@ -152,6 +152,13 @@ test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
  const scale=explorer.getByRole('group',{name:'Axis scales'});
  await expect(scale.getByLabel('X histogram')).toBeChecked();
  await expect(scale.getByLabel('Y histogram')).toBeChecked();
+ await explorer.getByText('Grid, legend & histograms',{exact:true}).click();
+ await explorer.getByLabel('X grid',{exact:true}).uncheck();
+ await explorer.getByLabel('Show series legend').uncheck();
+ await explorer.getByLabel('X tick step',{exact:true}).fill('5');
+ await explorer.getByRole('button',{name:'Apply X step',exact:true}).click();
+ await explorer.getByLabel(/Histogram bins/).fill('30');
+ await expect(graph.locator('canvas').first()).toBeVisible();
  await scale.getByLabel('X min',{exact:true}).fill('15');
  await scale.getByLabel('X max',{exact:true}).fill('25');
  await scale.getByRole('button',{name:'Apply X',exact:true}).click();

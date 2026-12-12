@@ -113,7 +113,7 @@ export function CurveChart({series,x,y,markerSize,lineWidth,opacity,mode,histX=f
   const colors=['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32','#376b9c','#9c6553'];
   const keys=[...new Set(series.map(s=>s.colorKey))];
   const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.filter((p):p is [number,number]=>p[0]!==null&&p[1]!==null)),histX,histY,style);
-  return {animation:false,legend:{type:'scroll',top:35,left:82,right,data:series.map(s=>s.name),selectedMode:false},grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
+  return {animation:false,legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:series.map(s=>s.name),selectedMode:false},grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
    toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-curve-plot',backgroundColor:'#ffffff'}}},
    series:[...series.map(s=>({type:'line' as const,id:s.id,name:s.name,dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,data:s.points.map(p=>renderPair(p,x.scale,y.scale)),connectNulls:false,smooth:false,showSymbol:mode!=='lines',symbol:'circle',symbolSize:markerSize,lineStyle:{width:mode==='points'?0:lineWidth,opacity,color:s.color??colors[keys.indexOf(s.colorKey)%colors.length]},itemStyle:{color:colors[keys.indexOf(s.colorKey)%colors.length],opacity}})),...marginals]
   };

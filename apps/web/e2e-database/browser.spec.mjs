@@ -81,11 +81,11 @@ test('query builder loads scalar groups and renders real chart components from p
 
 test('curve plot pairs experimental steps, renders and switches display units',async({page})=>{
  const base={dataset_id:'curve-fixture',version:'1'};
- const release={...base,title:'Curve fixture',status:'staging',rights_review:'pending',sample_count:1,result_count:7};
+ const release={...base,title:'Curve fixture',status:'staging',rights_review:'pending',sample_count:1,result_count:8};
  const samples=[{...base,sample_id:'a',well_id:'w',original_sample_label:'Plug A'}];
- const experiments=[{...base,experiment_id:'e',sample_id:'a',analysis_type:'MICP'}];
+ const experiments=[{...base,experiment_id:'e',sample_id:'a',analysis_type:'MICP'},{...base,experiment_id:'rca',sample_id:'a',analysis_type:'RCA'}];
  const obs=(property_code,step_index,value)=>({...base,sample_id:'a',experiment_id:'e',series_id:property_code,step_id:'t'+step_index,step_index,replicate_index:0,branch:'drainage',property_code,unit_code:property_code==='saturation'?'1':'Pa',method_code:'micp',phase:property_code==='saturation'?'gas':null,origin:'calculated',quality_flag:'unreviewed',value,source_locator:'fixture!A'+step_index});
- const results=[obs('saturation',0,1),obs('saturation',1,.95),obs('capillary_pressure',1,1000),obs('saturation',2,.8),obs('capillary_pressure',2,10000),obs('saturation',3,.6),obs('capillary_pressure',3,100000)];
+ const results=[obs('saturation',0,1),obs('saturation',1,.95),obs('capillary_pressure',1,1000),obs('saturation',2,.8),obs('capillary_pressure',2,10000),obs('saturation',3,.6),obs('capillary_pressure',3,100000),{...base,sample_id:'a',experiment_id:'rca',series_id:'phi',step_id:'0',step_index:0,replicate_index:0,property_code:'porosity',unit_code:'1',method_code:'helium_expansion',origin:'measured',quality_flag:'unreviewed',value:.2}];
  await page.route('https://fixture.supabase.co/**',async route=>{
   const u=new URL(route.request().url());
   const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
@@ -115,6 +115,14 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
  await expect(curve.getByTestId('curve-audit')).toContainText('1 unpaired steps');
  await expect(curve.getByRole('cell',{name:'missing axis value'})).toBeVisible();
+ await curve.getByLabel('Numeric color property').selectOption({index:1});
+ await expect(curve.getByTestId('numeric-color-counts')).toContainText('1 colored · 0 missing');
+ await expect(curve.getByLabel('Color display unit')).toHaveValue('%');
+ await curve.getByText('Grid, legend & histograms',{exact:true}).click();
+ await curve.getByLabel('Show series legend').uncheck();
+ await curve.getByLabel('Y tick step',{exact:true}).fill('1');
+ await curve.getByRole('button',{name:'Apply Y step',exact:true}).click();
+ await curve.getByLabel('X grid',{exact:true}).uncheck();
  await curve.getByRole('group',{name:'Axis scales'}).getByLabel('X histogram').check();
  await curve.getByRole('group',{name:'Axis scales'}).getByLabel('Y histogram').check();
  await curve.getByLabel('Y display unit').selectOption('kPa');
