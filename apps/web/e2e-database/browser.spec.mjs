@@ -78,3 +78,53 @@ test('query builder loads scalar groups and renders real chart components from p
  await expect(db.getByLabel('Log₁₀ Y (positive values only)')).toBeChecked();
  await expect(db.getByText('1 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
 });
+
+test('curve plot pairs experimental steps, renders and switches display units',async({page})=>{
+ const base={dataset_id:'curve-fixture',version:'1'};
+ const release={...base,title:'Curve fixture',status:'staging',rights_review:'pending',sample_count:1,result_count:7};
+ const samples=[{...base,sample_id:'a',well_id:'w',original_sample_label:'Plug A'}];
+ const experiments=[{...base,experiment_id:'e',sample_id:'a',analysis_type:'MICP'}];
+ const obs=(property_code,step_index,value)=>({...base,sample_id:'a',experiment_id:'e',series_id:property_code,step_id:'t'+step_index,step_index,replicate_index:0,branch:'drainage',property_code,unit_code:property_code==='saturation'?'1':'Pa',method_code:'micp',phase:property_code==='saturation'?'gas':null,origin:'calculated',quality_flag:'unreviewed',value,source_locator:'fixture!A'+step_index});
+ const results=[obs('saturation',0,1),obs('saturation',1,.95),obs('capillary_pressure',1,1000),obs('saturation',2,.8),obs('capillary_pressure',2,10000),obs('saturation',3,.6),obs('capillary_pressure',3,100000)];
+ await page.route('https://fixture.supabase.co/**',async route=>{
+  const u=new URL(route.request().url());
+  const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  let body;
+  if(u.pathname==='/auth/v1/token')body={access_token:'fixture-token',user:{id:'fixture-admin'},expires_in:3600};
+  else if(u.pathname.endsWith('/geolab_admins'))body=[{user_id:'fixture-admin'}];
+  else if(u.pathname.endsWith('/geolab_browser_releases'))body=[release];
+  else if(u.pathname.includes('/geolab_browser_')){
+   expect(route.request().headers()['authorization']).toBe('Bearer fixture-token');
+   body=u.pathname.endsWith('_samples')?samples:u.pathname.endsWith('_experiments')?experiments:u.pathname.endsWith('_results')?results:[];
+  }else return route.fulfill({status:404,headers:cors});
+  return route.fulfill({status:200,headers:cors,json:body});
+ });
+ await page.goto('/database');
+ const db=page.locator('#database');
+ await db.getByLabel('Email').fill('fixture@example.invalid');
+ await db.getByLabel('Password').fill('fixture-password');
+ await db.getByRole('button',{name:'Sign in as administrator'}).click();
+ await db.getByLabel('Dataset and version').selectOption({label:'Curve fixture · 1'});
+ await expect(db.getByText('Plug A')).toBeVisible();
+ await db.getByRole('button',{name:'Query Builder',exact:true}).click();
+ await db.getByRole('button',{name:'Load query fields'}).click();
+ await db.getByRole('button',{name:'Curve Plot',exact:true}).click();
+ const curve=db.locator('#curve-plot');
+ await expect(curve.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
+ await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
+ await expect(curve.getByTestId('curve-audit')).toContainText('1 unpaired steps');
+ await expect(curve.getByRole('cell',{name:'missing axis value'})).toBeVisible();
+ await curve.getByLabel('Y display unit').selectOption('kPa');
+ await expect(curve.getByRole('img',{name:/\[kPa\]/})).toBeVisible();
+ await curve.getByLabel('Accepted quality only').check();
+ await expect(curve.getByText(/No plottable curves/)).toBeVisible();
+ await curve.getByLabel('Accepted quality only').uncheck();
+ await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
+ const pending=page.waitForEvent('popup');
+ await curve.getByRole('button',{name:/Open in separate window/}).click();
+ const popup=await pending;
+ await expect(popup.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
+ await popup.close();
+ await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
+});
