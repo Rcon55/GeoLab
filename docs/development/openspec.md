@@ -3,15 +3,15 @@
 OpenSpec is the project workflow for substantive changes. AGENTS.md contains durable Codex rules, docs/architecture records durable decisions, openspec/specs contains accepted implemented behavior, and openspec/changes contains active proposals (archive after acceptance). ROADMAP remains high-level direction; issues/PRs track execution. Avoid duplicating entire documents.
 
 ## Initial setup (Codex)
-From the repository root, install the official OpenSpec CLI (macOS: brew install openspec; alternatively npm install -g @fission-ai/openspec@latest with Node >=22.20). Check openspec --version and openspec init --help. Run:
+From the repository root, install the official OpenSpec CLI (macOS: brew install openspec; alternatively npm install -g @fission-ai/openspec@2.4.0 with Node >=22.20). Check openspec --version and openspec init --help. Run:
 ```sh
-openspec init --tools codex --scope project
+openspec init --tools codex --scope project --profile core --language English --no-animation
 openspec list
 openspec validate --all --strict
 ```
 Keep the existing project config and proposals; inspect changes before committing generated .agents/skills/ files. Use the core profile initially. If the installed version does not support --scope, use its documented project-local option; prefer OpenSpec 2.x. Do not hand-edit generated upstream skills. Record the installed version in the setup PR and refresh using openspec update --dry-run then openspec update when intentionally upgrading.
 
-The initial config and first proposal are hand-authored; CLI-generated skills and CLI validation are pending setup. No claim that init has run.
+The pinned CLI is OpenSpec 2.4.0. The OpenSpec GitHub Actions workflow validates all changes in strict mode and generates project-local Codex skills in an isolated runner. Initial generated files must be reviewed and committed; see the workflow run for actual verification results. Do not claim validation passed unless the run succeeded.
 
 ## Change lifecycle
 1. Explore using the openspec-explore skill when needed; inspect relevant specs, docs, current branch and open PRs.

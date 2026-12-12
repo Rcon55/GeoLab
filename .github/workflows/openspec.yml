@@ -1,0 +1,58 @@
+name: OpenSpec
+on:
+  push:
+    branches: [main, chore/openspec-ci]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENSPEC_TELEMETRY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned OpenSpec
+        run: npm install -g @fission-ai/openspec@2.4.0
+      - name: Validate specs and changes
+        run: |
+          openspec --version
+          openspec list
+          openspec validate --all --strict
+      - name: Generate project-local Codex skills
+        run: |
+          openspec init --tools codex --scope project --profile core --language English --no-animation
+          git status --short
+          git diff --exit-code -- AGENTS.md openspec/config.yaml openspec/changes openspec/specs
+      - name: Capture generated files
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          files = sorted(Path('.agents/skills').glob('openspec*/**/*'))
+          files = [p for p in files if p.is_file()]
+          for p in [Path('.openspec-target'), Path('openspec/.openspec-target'), Path('.agents/.openspec-target')]:
+              if p.is_file(): files.append(p)
+          assert any(p.name == 'SKILL.md' for p in files), 'No OpenSpec skills generated'
+          for p in files:
+              print('GENERATED_OPENSPEC ' + json.dumps({'path': str(p), 'content': p.read_text()}, ensure_ascii=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openspec-codex-skills
+          path: |
+            .agents/skills/openspec*/
+            .openspec-target
+            openspec/.openspec-target
+            .agents/.openspec-target
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
