@@ -9,7 +9,7 @@ import {CurveChart} from './visualization/charts';
 import {useDetachedWindow} from './visualization/useDetachedWindow';
 const MAX_CURVES=24;
 const fmt=(v:unknown)=>v==null?'—':String(v);
-export default function CurvePlot({data}:{data:QueryInput}){
+export default function CurvePlot({data,embedded=false}:{data:QueryInput;embedded?:boolean}){
  const axes=useMemo(()=>curveAxes(data),[data]);
  const first=axes.find(a=>a.property==='saturation'&&a.method==='micp')??axes[0];
  const second=axes.find(a=>a.property==='capillary_pressure'&&a.method==='micp')??axes.find(a=>a.key!==first?.key);
@@ -59,7 +59,7 @@ export default function CurvePlot({data}:{data:QueryInput}){
  const graph=()=> <div className="chart-plot"><ScalePanel x={{name:'X',label:x?x.property+' ['+xu.label+']':'X',scale:xScale,automatic:autoX,manual:xBounds,onChange:setXBounds}} y={{name:'Y',label:y?y.property+' ['+yu.label+']':'Y',scale:yScale,automatic:autoY,manual:yBounds,onChange:setYBounds}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>{x&&y&&plot.plotted>0?<CurveChart series={plot.series} x={{label:unitTitle(x,xu.label),scale:xScale,...bx}} y={{label:unitTitle(y,yu.label),scale:yScale,inverse:reverse,...by}} markerSize={marker} lineWidth={width} opacity={opacity} mode={mode} histX={histX} histY={histY}/>:<p className="notice">No plottable curves. Choose two distinct measured quantities with at least two compatible paired steps.</p>}<div className="chart-status"><span>{selected.length} curves · {plot.plotted} plotted pairs · {plot.excluded} excluded by axis scale</span>{visibleCount!==plot.plotted&&<span>{visibleCount} points inside bounds</span>}</div></div>;
  const toolbar=(popup:boolean)=><div className="chart-toolbar"><h3>Curve Plot</h3><span className="chart-toolbar-spacer"/><button type="button" className="secondary" onClick={()=>{const show=!(histX||histY);setHistX(show);setHistY(show);}}>{histX||histY?'Hide histograms':'Show histograms'}</button><button className="secondary" onClick={()=>setShowSettings(v=>!v)}>{showSettings?'Hide settings':'Show settings'}</button>{popup?<button onClick={detached.dock}>Return to workspace</button>:<button onClick={detached.target?detached.focus:detached.detach}>{detached.target?'Focus window':'Open in separate window ↗'}</button>}</div>;
  const workspace=(popup:boolean)=><div className={'chart-workspace'+(!showSettings?' chart-workspace-wide':'')}>{showSettings&&left()}{!popup&&detached.target?<div className="chart-detached-placeholder"><p>Curve Plot is open in a separate window.</p><button onClick={detached.focus}>Focus chart window</button><button className="secondary" onClick={detached.dock}>Return chart here</button></div>:graph()}{showSettings&&right()}</div>;
- return <div id="curve-plot" className="curve-editor explorer-block">{toolbar(false)}
+ return <div id={embedded?undefined:"curve-plot"} className="curve-editor explorer-block">{toolbar(false)}
  <p className="note">Pairing uses exact experiment, step and replicate IDs; each curve is a distinct series pair / branch / cycle / repeat. Connect in acquisition order; no interpolation, smoothing, averaging or zero filling.</p>
  <p className="notice">MICP saturation represents the reported phase in the mercury–gas laboratory system, not reservoir water saturation. Missing test conditions remain unknown. Staging results are unreviewed.</p>
  {detached.error&&<p role="alert">{detached.error}</p>}
