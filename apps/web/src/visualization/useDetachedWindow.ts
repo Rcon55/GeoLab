@@ -1,9 +1,11 @@
+import {useLanguage} from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 
 type Detached = { win: Window; target: HTMLElement };
 
 // A child window of the existing workspace, not a second application or data copy.
 export function useDetachedWindow(title: string) {
+  const {language}=useLanguage();
   const active = useRef<Detached | null>(null);
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [error, setError] = useState('');
@@ -47,6 +49,12 @@ export function useDetachedWindow(title: string) {
       setError('Could not open a same-origin chart window. The chart remains in the workspace.');
     }
   }
+  useEffect(()=>{
+    if(target){
+      target.ownerDocument.title=title;
+      target.ownerDocument.documentElement.lang=language;
+    }
+  },[target,title,language]);
   useEffect(()=>{
     // Also handles manual close or navigation away from the child.
     const timer=window.setInterval(()=>{

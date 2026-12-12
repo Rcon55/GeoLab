@@ -1,3 +1,4 @@
+import {useTranslation} from "../i18n";
 import {createContext, useContext, useId, useLayoutEffect, useRef, useState} from 'react';
 import {Button, HTMLSelect} from '@blueprintjs/core';
 
@@ -27,22 +28,23 @@ export default function ChartInspector({hosts, collapsed, onToggle}: {
  collapsed: boolean;
  onToggle: () => void;
 }) {
+ const t=useTranslation();
  const [selectedId, setSelectedId] = useState('');
  const selected = hosts.find(host => host.id === selectedId) ?? hosts[0];
  const bodyId = useId();
- return <aside className="dock-inspector" aria-label="Chart settings">
+ return <aside className="dock-inspector" aria-label={t("Chart settings")}>
   <div className="dock-inspector-heading">
-   {!collapsed && <strong>Chart settings</strong>}
+   {!collapsed && <strong>{t("Chart settings")}</strong>}
    <Button small minimal icon={collapsed ? 'panel-stats' : 'chevron-right'}
-    aria-label={collapsed ? 'Restore chart settings' : 'Minimize chart settings'}
-    title={collapsed ? 'Restore chart settings' : 'Minimize chart settings'}
+    aria-label={collapsed ? t("Restore chart settings") : t("Minimize chart settings")}
+    title={collapsed ? t("Restore chart settings") : t("Minimize chart settings")}
     aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}/>
   </div>
   <div id={bodyId} className="dock-inspector-content" hidden={collapsed}>
-   {selected ? <label className="dock-inspector-select">Chart<HTMLSelect aria-label="Chart to configure"
+   {selected ? <label className="dock-inspector-select">{t("Chart")}<HTMLSelect aria-label={t("Chart to configure")}
     value={selected.id} onChange={event => setSelectedId(event.target.value)}
     options={hosts.map(host => ({value: host.id, label: host.title}))}/></label>
-    : <p className="note">Add a chart to configure it here.</p>}
+    : <p className="note">{t("Add a chart to configure it here.")}</p>}
    {hosts.map(host => <SettingsSlot key={host.id} host={host} visible={host.id === selected?.id}/>)}
   </div>
  </aside>;

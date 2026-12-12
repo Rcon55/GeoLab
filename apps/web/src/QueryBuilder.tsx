@@ -1,3 +1,4 @@
+import {useTranslation} from "./i18n";
 import {useMemo,useState} from 'react';
 import type {Session} from './adminApi';
 import type {Release} from './databaseApi';
@@ -8,6 +9,7 @@ import {LinkedCharts,Preview} from './ExplorerCharts';
 import CurvePlot from './CurvePlot';
 import DockWorkspace from './workspace/DockWorkspace';
 export default function QueryBuilder({session,release}:{session:Session;release:Release}){
+ const t=useTranslation();
  const [data,setData]=useState<QueryInput|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [view,setView]=useState<'scalar'|'curve'|'workspace'>('scalar');
  const [x,setX]=useState(''),[y,setY]=useState(''),[well,setWell]=useState(''),[plot,setPlot]=useState(false);
@@ -27,25 +29,25 @@ export default function QueryBuilder({session,release}:{session:Session;release:
   }catch(e){setError(e instanceof Error?e.message:'Query failed.');}finally{setBusy(false);}
  }
  return <div className="explorer-block" id="query-builder">
- <h3>Query Builder</h3>
- <button disabled={busy} onClick={()=>void load()}>{busy?'Loading release…':data?'Reload query data':'Load query fields'}</button>
- {error&&<p role="alert">{error}</p>}
+ <h3>{t("Query Builder")}</h3>
+ <button disabled={busy} onClick={()=>void load()}>{busy?t("Loading release…"):data?t("Reload query data"):t("Load query fields")}</button>
+ {error&&<p role="alert"> {t(error)}</p>}
  {data&&result&&<>
- <div className="db-tabs" role="group" aria-label="Query mode"><button className={view==='scalar'?'':'secondary'} aria-pressed={view==='scalar'} onClick={()=>setView('scalar')}>Sample crossplot</button><button className={view==='curve'?'':'secondary'} aria-pressed={view==='curve'} onClick={()=>setView('curve')}>Curve Plot</button><button className={view==='workspace'?'':'secondary'} aria-pressed={view==='workspace'} onClick={()=>setView('workspace')}>Dockable workspace</button></div>
+ <div className="db-tabs" role="group" aria-label={t("Query mode")}><button className={view==='scalar'?'':'secondary'} aria-pressed={view==='scalar'} onClick={()=>setView('scalar')}>{t("Sample crossplot")}</button><button className={view==='curve'?'':'secondary'} aria-pressed={view==='curve'} onClick={()=>setView('curve')}>{t("Curve Plot")}</button><button className={view==='workspace'?'':'secondary'} aria-pressed={view==='workspace'} onClick={()=>setView('workspace')}>{t("Dockable workspace")}</button></div>
  {view==='workspace'?<DockWorkspace table={pairs?.paired?pairs.table:null} decimal="." scientific={data} initialLogY={gy?.property.includes('permeability')}/>:view==='curve'?<CurvePlot data={data}/>:<>
- <p className="note">{data.results.length} source results · {result.groups.length} distinct scalar groups · {result.excludedMultiStep} curve/multi-step results excluded · {result.excludedQuality} quality exclusions · {result.excludedInvalid} invalid records excluded.</p>
- <p className="notice">Staging and unreviewed results are for testing only. Groups preserve recorded methods, units, phase, basis, origin, quality and conditions. Missing conditions are unknown, not evidence of equivalent laboratory conditions. Pairing by sample does not establish physical comparability.</p>
+ <p className="note">{data.results.length}{t(" source results · ")}{result.groups.length}{t(" distinct scalar groups · ")}{result.excludedMultiStep}{t(" curve/multi-step results excluded · ")}{result.excludedQuality}{t(" quality exclusions · ")}{result.excludedInvalid}{t(" invalid records excluded.")}</p>
+ <p className="notice">{t("Staging and unreviewed results are for testing only. Groups preserve recorded methods, units, phase, basis, origin, quality and conditions. Missing conditions are unknown, not evidence of equivalent laboratory conditions. Pairing by sample does not establish physical comparability.")}</p>
  <div className="explorer-controls">
- <label>X measurement group<select value={x} onChange={e=>{setPlot(false);setX(e.target.value);}}><option value="">Choose group</option>{result.groups.map(g=><option key={g.key} value={g.key}>{g.label} ({g.sampleCount} samples)</option>)}</select></label>
- <label>Y measurement group<select value={y} onChange={e=>{setPlot(false);setY(e.target.value);}}><option value="">Choose group</option>{result.groups.map(g=><option key={g.key} value={g.key}>{g.label} ({g.sampleCount} samples)</option>)}</select></label>
- <label>Well<select value={well} onChange={e=>{setPlot(false);setWell(e.target.value);}}><option value="">All wells</option>{wells.map(w=><option key={w}>{w}</option>)}</select></label></div>
- {gx&&gy&&<dl className="db-detail">{[gx,gy].map((g,i)=><div key={i}><dt>{i===0?'X':'Y'} · {g.property} [{g.unit}]</dt><dd>{g.method} · {g.context||'Protocol unknown'}</dd><dd>Conditions: {g.conditions}</dd></div>)}</dl>}
- {gx&&gy&&gx.key===gy.key&&<p role="alert">Choose two different measurement groups.</p>}
+ <label>{t("X measurement group")}<select value={x} onChange={e=>{setPlot(false);setX(e.target.value);}}><option value="">{t("Choose group")}</option>{result.groups.map(g=><option key={g.key} value={g.key}>{g.label} ({g.sampleCount}{t(" samples)")}</option>)}</select></label>
+ <label>{t("Y measurement group")}<select value={y} onChange={e=>{setPlot(false);setY(e.target.value);}}><option value="">{t("Choose group")}</option>{result.groups.map(g=><option key={g.key} value={g.key}>{g.label} ({g.sampleCount}{t(" samples)")}</option>)}</select></label>
+ <label>{t("Well")}<select value={well} onChange={e=>{setPlot(false);setWell(e.target.value);}}><option value="">{t("All wells")}</option>{wells.map(w=><option key={w}>{w}</option>)}</select></label></div>
+ {gx&&gy&&<dl className="db-detail">{[gx,gy].map((g,i)=><div key={i}><dt>{i===0?'X':'Y'} · {g.property} [{g.unit}]</dt><dd>{g.method} · {g.context||t("Protocol unknown")}</dd><dd>{t("Conditions: ")}{g.conditions}</dd></div>)}</dl>}
+ {gx&&gy&&gx.key===gy.key&&<p role="alert">{t("Choose two different measurement groups.")}</p>}
  {pairs&&<>
- <div className="db-summary" data-testid="query-counts"><div><span>Samples in scope</span><strong>{pairs.scope}</strong></div><div><span>Paired samples</span><strong>{pairs.paired}</strong></div><div><span>Missing values</span><strong>{pairs.missing}</strong></div><div><span>Ambiguous repeats</span><strong>{pairs.ambiguous}</strong></div></div>
- <p className="note">Exactly one result per selected group and sample. Ambiguous repeats and missing pairs are excluded, not replaced or averaged. Original result IDs and source locators travel with each row.</p>
- {pairs.paired>0&&<><Preview table={pairs.table}/><button onClick={()=>setPlot(true)} disabled={plot}>Open in Crossplot</button>{plot&&<LinkedCharts table={pairs.table} decimal="." initialLogY={gy?.property.includes('permeability')}/>}</>}
- {!pairs.paired&&<p>No unambiguous pairs for this selection.</p>}
+ <div className="db-summary" data-testid="query-counts"><div><span>{t("Samples in scope")}</span><strong>{pairs.scope}</strong></div><div><span>{t("Paired samples")}</span><strong>{pairs.paired}</strong></div><div><span>{t("Missing values")}</span><strong>{pairs.missing}</strong></div><div><span>{t("Ambiguous repeats")}</span><strong>{pairs.ambiguous}</strong></div></div>
+ <p className="note">{t("Exactly one result per selected group and sample. Ambiguous repeats and missing pairs are excluded, not replaced or averaged. Original result IDs and source locators travel with each row.")}</p>
+ {pairs.paired>0&&<><Preview table={pairs.table}/><button onClick={()=>setPlot(true)} disabled={plot}>{t("Open in Crossplot")}</button>{plot&&<LinkedCharts table={pairs.table} decimal="." initialLogY={gy?.property.includes('permeability')}/>}</>}
+ {!pairs.paired&&<p>{t("No unambiguous pairs for this selection.")}</p>}
  </>}
  </>}
  </>}

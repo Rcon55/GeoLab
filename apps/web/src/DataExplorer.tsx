@@ -1,3 +1,4 @@
+import {useTranslation} from "./i18n";
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {LinkedCharts,Preview} from './ExplorerCharts';
 import CurvePlot from './CurvePlot';
@@ -61,16 +62,18 @@ function axisOptions(selection:Selection,resolved:Resolved,axis:'x'|'y',quantity
 }
 
 function SelectionTable({resolved,system}:{resolved:Resolved;system:UnitSystem}){
+ const t=useTranslation();
   const {source,records}=resolved;
   if(!source||!records)return null;
   const {table}=displayTable(source,records.slice(0,20).map(record=>record.row),system);
-  return <><p role="status">{records.length} of {source.table.rows.length} records match</p>
-    <details><summary>Filtered table</summary><Preview table={table} rowCount={records.length}/></details></>;
+  return <><p role="status">{records.length}{t(" of ")}{source.table.rows.length}{t(" records match")}</p>
+    <details><summary>{t("Filtered table")}</summary><Preview table={table} rowCount={records.length}/></details></>;
 }
 
 export default function DataExplorer({datasets,publicDatasets,access,selections,setSelections}:{
   datasets:TableSource[];publicDatasets:PublicSource[];access:DatabaseAccess|null;selections:Selection[];setSelections:React.Dispatch<React.SetStateAction<Selection[]>>;
 }){
+ const t=useTranslation();
   const [sourceId,setSourceId]=useState('');
   const [curveSourceId,setCurveSourceId]=useState('');
   const [quantitiesByAxis,setQuantities]=useState({x:'',y:''});
@@ -151,30 +154,30 @@ export default function DataExplorer({datasets,publicDatasets,access,selections,
   const isOverlay=views.length>1;
   const showAxisOptions=isOverlay||views.some(({source})=>source.release||source.publicSource||Object.keys(source.local?.units??{}).length>0);
   const configuredAxes=showAxisOptions&&!!quantitiesByAxis.x&&!!quantitiesByAxis.y;
-  return <section className="panel" id="explorer"><h2>Data Explorer</h2>
+  return <section className="panel" id="explorer"><h2>{t("Data Explorer")}</h2>
     {registry.length?<div className="explorer-controls">
-      <label>Available dataset<select value={selectedSource?.id??''} onChange={e=>setSourceId(e.target.value)}>
-        {registry.map(source=><option key={source.id} value={source.id}>{source.name}{source.publicSource?' (Public)':source.release?' (Database)':' (Local)'}</option>)}
+      <label>{t("Available dataset")}<select value={selectedSource?.id??''} onChange={e=>setSourceId(e.target.value)}>
+        {registry.map(source=><option key={source.id} value={source.id}>{source.name}{source.publicSource?t(" (Public)"):source.release?t(" (Database)"):t(" (Local)")}</option>)}
       </select></label>
-      <button type="button" disabled={!selectedSource||views.length>=MAX_GROUPS} onClick={()=>selectedSource&&setSelections(previous=>[...previous,newSelection(selectedSource.id,selectedSource.name)])}>Add selection</button>
-      {views.length>=MAX_GROUPS&&<span>Up to {MAX_GROUPS} selections.</span>}
-    </div>:<p>Load a public dataset or a local table in Import.</p>}
-    {registry.length>0&&!views.length&&<p>Add a selection to preview or plot a dataset.</p>}
-    {showAxisOptions&&<fieldset className="selection-filters"><legend>Crossplot and table units</legend><div className="explorer-controls">
-      <label>Unit system<select value={system} onChange={e=>setSystem(e.target.value as UnitSystem)}>
-        {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{preset.label}</option>)}
+      <button type="button" disabled={!selectedSource||views.length>=MAX_GROUPS} onClick={()=>selectedSource&&setSelections(previous=>[...previous,newSelection(selectedSource.id,selectedSource.name)])}>{t("Add selection")}</button>
+      {views.length>=MAX_GROUPS&&<span>{t("Up to ")}{MAX_GROUPS}{t(" selections.")}</span>}
+    </div>:<p>{t("Load a public dataset or a local table in Import.")}</p>}
+    {registry.length>0&&!views.length&&<p>{t("Add a selection to preview or plot a dataset.")}</p>}
+    {showAxisOptions&&<fieldset className="selection-filters"><legend>{t("Crossplot and table units")}</legend><div className="explorer-controls">
+      <label>{t("Unit system")}<select value={system} onChange={e=>setSystem(e.target.value as UnitSystem)}>
+        {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{t(preset.label)}</option>)}
       </select></label>
       {axes.map(axis=>{
         const quantity=quantities.find(q=>q.key===quantitiesByAxis[axis]);
         return <div key={axis}>
-          <label>{axis.toUpperCase()} quantity<select value={quantitiesByAxis[axis]} onChange={e=>{
+          <label>{axis.toUpperCase()}{t(" quantity")}<select value={quantitiesByAxis[axis]} onChange={e=>{
             setQuantities({...quantitiesByAxis,[axis]:e.target.value});
             setAxisUnits({...axisUnits,[axis]:''});
           }}>
-            <option value="">Choose quantity</option>{quantities.map(q=><option key={q.key} value={q.key}>{q.label}</option>)}
+            <option value="">{t("Choose quantity")}</option>{quantities.map(q=><option key={q.key} value={q.key}>{t(q.label)}</option>)}
           </select></label>
-          <label>{axis.toUpperCase()} display unit<select disabled={!quantity} value={axisUnits[axis]} onChange={e=>setAxisUnits({...axisUnits,[axis]:e.target.value})}>
-            <option value="">System default{quantity?' ('+displayUnit(quantity.key,system)+')':''}</option>
+          <label>{axis.toUpperCase()}{t(" display unit")}<select disabled={!quantity} value={axisUnits[axis]} onChange={e=>setAxisUnits({...axisUnits,[axis]:e.target.value})}>
+            <option value="">{t("System default")}{quantity?' ('+displayUnit(quantity.key,system)+')':''}</option>
             {quantity?.units.map(([unit])=><option key={unit} value={unit}>{unit}</option>)}
           </select></label>
         </div>;
@@ -185,31 +188,31 @@ export default function DataExplorer({datasets,publicDatasets,access,selections,
       const groups=input?.groups;
       const points=overlay?.pointCounts.get(selection.id);
       return <section className="explorer-block" key={selection.id} aria-label={selection.name||source.name}>
-        <h3>{source.name} {source.publicSource&&<span className="dataset-origin public">Public</span>}</h3>
-        {source.publicSource&&<><p className="note">{source.publicSource.release.license_id} · Scientific review pending</p>
+        <h3>{source.name} {source.publicSource&&<span className="dataset-origin public">{t("Public")}</span>}</h3>
+        {source.publicSource&&<><p className="note">{source.publicSource.release.license_id}{t(" · Scientific review pending")}</p>
           <button type="button" className="secondary" aria-expanded={curveSourceId===selection.id}
             onClick={()=>setCurveSourceId(previous=>previous===selection.id?'':selection.id)}>
-            {curveSourceId===selection.id?'Hide Curve Plot':'Open Curve Plot'}
+            {curveSourceId===selection.id?t("Hide Curve Plot"):t("Open Curve Plot")}
           </button>
           {curveSourceId===selection.id&&<CurvePlot data={source.publicSource.data}/>}
         </>}
-        {source.release&&<p className="note">Release status: {source.release.status} · Rights review: {source.release.rights_review}</p>}
-        <div className="explorer-controls"><label>Selection name<input value={selection.name} onChange={e=>update({name:e.target.value})}/></label>
-          <button type="button" className="secondary" onClick={()=>setSelections(previous=>previous.filter(item=>item.id!==selection.id))}>Remove selection</button>
+        {source.release&&<p className="note">{t("Release status: ")}{t(source.release.status)}{t(" · Rights review: ")}{t(source.release.rights_review)}</p>}
+        <div className="explorer-controls"><label>{t("Selection name")}<input value={selection.name} onChange={e=>update({name:e.target.value})}/></label>
+          <button type="button" className="secondary" onClick={()=>setSelections(previous=>previous.filter(item=>item.id!==selection.id))}>{t("Remove selection")}</button>
         </div>
-        {source.release&&!groups&&(state&&!state.error?<p role="status">Loading release…</p>:<button type="button" onClick={()=>void load(source.release!)}>{state?.error?'Retry release':'Load release'}</button>)}
-        {state?.error&&<p role="alert">{state.error}</p>}
-        {groups&&groups.length<2&&<p>Fewer than two scalar measurement groups are available.</p>}
+        {source.release&&!groups&&(state&&!state.error?<p role="status">{t("Loading release…")}</p>:<button type="button" onClick={()=>void load(source.release!)}>{state?.error?t("Retry release"):t("Load release")}</button>)}
+        {state?.error&&<p role="alert">{t(state.error)}</p>}
+        {groups&&groups.length<2&&<p>{t("Fewer than two scalar measurement groups are available.")}</p>}
         {groups&&groups.length>=2&&<div className="explorer-controls">
           {axes.map(axis=>{
             const key=axis==='x'?'gx':'gy';
-            return <label key={axis}>{axis.toUpperCase()} measurement group<select value={selection[key]} onChange={e=>update({[key]:e.target.value})}>
-              <option value="">Choose group</option>{groups.map(g=><option key={g.key} value={g.key}>{g.label}</option>)}
+            return <label key={axis}>{axis.toUpperCase()}{t(" measurement group")}<select value={selection[key]} onChange={e=>update({[key]:e.target.value})}>
+              <option value="">{t("Choose group")}</option>{groups.map(g=><option key={g.key} value={g.key}>{g.label}</option>)}
             </select></label>;
           })}
         </div>}
         {result.source&&<SelectionFilters source={result.source} filters={selection.filters} update={filters=>update({filters})}/>}
-        {result.error&&<p role="alert">{result.error}</p>}
+        {result.error&&<p role="alert">{t(result.error)}</p>}
         <SelectionTable resolved={result} system={system}/>
         {showAxisOptions&&source.local&&<div className="explorer-controls">{axes.map(axis=>{
           const quantity=quantitiesByAxis[axis];
@@ -219,11 +222,11 @@ export default function DataExplorer({datasets,publicDatasets,access,selections,
             return mapping?.quantity===quantity&&unitFactor(quantity,mapping.unit)!==undefined?[{column,header}]:[];
           });
           const value=compatible.some(option=>option.column===selection[axis])?selection[axis]:-1;
-          return <label key={axis}>{axis.toUpperCase()} source column<select disabled={!quantity} value={value} onChange={e=>update({[axis]:Number(e.target.value)})}>
-            <option value={-1}>Choose column</option>{compatible.map(({column,header})=><option key={column} value={column}>{header}</option>)}
+          return <label key={axis}>{axis.toUpperCase()}{t(" source column")}<select disabled={!quantity} value={value} onChange={e=>update({[axis]:Number(e.target.value)})}>
+            <option value={-1}>{t("Choose column")}</option>{compatible.map(({column,header})=><option key={column} value={column}>{header}</option>)}
           </select></label>;
         })}</div>}
-        {configuredAxes&&result.source&&result.records&&(points===undefined?<p className="note">Choose fields for both axes. Declare local column quantities and units in Import.</p>:<p>{points} valid numeric pairs in chart units</p>)}
+        {configuredAxes&&result.source&&result.records&&(points===undefined?<p className="note">{t("Choose fields for both axes. Declare local column quantities and units in Import.")}</p>:<p>{points}{t(" valid numeric pairs in chart units")}</p>)}
       </section>;
     })}
     {!configuredAxes&&standalone&&<LinkedCharts key={views[0].selection.id+system} {...standalone}/>}

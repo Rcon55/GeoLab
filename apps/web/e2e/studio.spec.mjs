@@ -451,7 +451,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(yColumn).toHaveValue('2');
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
  await page.goBack();
- await expect(workspace.getByText('Histogram 2',{exact:true}).filter({visible:true})).toHaveCount(1);
+ await expect(workspace.getByRole('tab').getByText('Histogram 2',{exact:true}).filter({visible:true})).toHaveCount(1);
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Table'}).click();
  await page.getByRole('button',{name:'Switch to dark theme'}).click();
@@ -466,4 +466,41 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.getByRole('button',{name:'Remove Synthetic core sample',exact:true}).click();
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace',exact:true}).click();
  await expect(workspace).toHaveCount(0);
+});
+
+test('language changes the interface in place and survives reload', async ({page}) => {
+  await page.goto('/import');
+  await page.getByLabel('Language').selectOption('ru');
+  await expect(page.locator('html')).toHaveAttribute('lang','ru');
+  await expect(page.getByRole('heading',{name:'Импорт локальных данных'})).toBeVisible();
+  await page.getByLabel('Локальный файл').setInputFiles({
+    name:'core-source.csv',mimeType:'text/csv',
+    buffer:Buffer.from('original_phi;original_k\n10;20\n30;40'),
+  });
+  await page.getByRole('button',{name:'Добавить в доступные наборы',exact:true}).click();
+  await page.getByRole('navigation',{name:'Модули'}).getByRole('link',{name:'Рабочая область',exact:true}).click();
+  const workspace=page.getByTestId('dock-workspace');
+  await expect(workspace.getByRole('img',{name:'Кросс-плот original_phi и original_k'})).toBeVisible();
+  await workspace.getByRole('button',{name:'Добавить вкладку'}).click();
+  await page.getByRole('menuitem',{name:'Гистограмма',exact:true}).click();
+  await expect(workspace.getByRole('tab').getByText('Гистограмма 2',{exact:true})).toBeVisible();
+  await page.getByLabel('Язык').selectOption('en');
+  await expect(workspace.getByRole('tab').getByText('Histogram 2',{exact:true})).toBeVisible();
+  await expect(page.getByLabel('Workspace dataset')).toContainText('core-source.csv (Local)');
+  await page.getByLabel('Language').selectOption('ru');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang','ru');
+  await expect(page.getByRole('heading',{name:'Рабочая область',exact:true})).toBeVisible();
+});
+
+test.describe('Russian browser preference',()=>{
+  test.use({locale:'ru-RU'});
+  test('defaults to Russian and respects an explicit English choice',async({page})=>{
+    await page.goto('/');
+    await expect(page.getByRole('navigation',{name:'Модули'})).toBeVisible();
+    await page.getByLabel('Язык').selectOption('en');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang','en');
+    await expect(page.getByRole('navigation',{name:'Modules'})).toBeVisible();
+  });
 });
