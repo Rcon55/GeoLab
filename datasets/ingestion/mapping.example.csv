@@ -1,0 +1,4 @@
+source_file_id,source_sheet_or_table,source_column,target_property,source_unit,method_code,phase,basis,condition_notes,origin,notes
+f1,Sheet1,Helium porosity,porosity,%,helium_expansion,,connected,,measured,illustration only
+f1,Sheet1,Brine permeability,absolute_permeability,mD,liquid_steady_state,,,,measured,illustration only
+f1,Sheet1,Mercury saturation,saturation,%,micp,mercury,total,,measured,illustration only

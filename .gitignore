@@ -13,3 +13,6 @@ data/
 datasets/raw/
 datasets/cache/
 datasets/standardized/
+
+playwright-report/
+test-results/

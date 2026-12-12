@@ -1,0 +1,118 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { init, use } from 'echarts/core';
+import type { EChartsType } from 'echarts/core';
+import { ScatterChart as Scatter, BarChart, LineChart, CustomChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent, ToolboxComponent, BrushComponent, LegendComponent } from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+import type { EChartsOption, CustomSeriesOption } from 'echarts';
+import {marginalHistograms,renderCoordinate,logTickLabel} from './scales';
+import type {Bin,Scale} from './scales';
+import { selectedSeriesRows } from './model';
+import type { ScatterSeries, ScatterConfig, HistogramBin } from './model';
+
+use([Scatter,BarChart,LineChart,CustomChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
+type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
+function ChartSurface({option,label,onBrush}:{option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void}){
+  const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
+  const callback=useRef(onBrush);
+  useEffect(()=>{callback.current=onBrush;},[onBrush]);
+  useEffect(()=>{
+    if(!host.current)return;
+    const instance=init(host.current,undefined,{renderer:'canvas'});
+    chart.current=instance;
+    const brush=(event:unknown)=>callback.current?.(event as BrushEvent);
+    instance.on('brushSelected',brush);
+    const observer=new ResizeObserver(()=>instance.resize());
+    observer.observe(host.current);
+    const view=host.current.ownerDocument.defaultView;
+    const resize=()=>instance.resize();
+    view?.addEventListener('resize',resize);
+    return ()=>{view?.removeEventListener('resize',resize);observer.disconnect();instance.off('brushSelected',brush);instance.dispose();chart.current=null;};
+  },[]);
+  useEffect(()=>{chart.current?.setOption(option,{notMerge:true});},[option]);
+  return <div className="chart-surface" ref={host} role="img" aria-label={label}/>;
+}
+const fmt=(v:number)=>Number(v.toPrecision(6)).toString();
+// Work in log10 coordinates on an ordinary numeric axis. Actual values remain in
+// data dimensions 2/3 (tooltip), source rows, histogram bins and range inputs.
+const axis=(a:ScatterConfig['x'])=>({
+ type:'value' as const,name:a.label,nameLocation:'middle' as const,nameGap:44,inverse:a.inverse??false,scale:true,
+ min:a.min===undefined?undefined:renderCoordinate(a.min,a.scale),
+ max:a.max===undefined?undefined:renderCoordinate(a.max,a.scale),
+ ...(a.scale==='log'?{axisLabel:{formatter:logTickLabel},minInterval:a.min!==undefined&&a.max!==undefined&&Math.log10(a.max)-Math.log10(a.min)>=2?1:undefined}:{axisLabel:{formatter:fmt}})
+});
+const renderPair=(p:[number,number]|[null,null],x:Scale,y:Scale)=>p[0]===null||p[1]===null?[null,null,null,null]:[renderCoordinate(p[0],x),renderCoordinate(p[1],y),p[0],p[1]];
+const pointEncoding={x:0,y:1,tooltip:[2,3]};
+const pointDimensions=(x:string,y:string)=>['Plot X','Plot Y','X: '+x,'Y: '+y];
+
+function marginalSeries(bins:Bin[],horizontal:boolean,xAxisIndex:number,yAxisIndex:number,scale:Scale):CustomSeriesOption{
+ return {type:'custom',name:horizontal?'X histogram':'Y histogram',xAxisIndex,yAxisIndex,silent:true,clip:true,tooltip:{show:false},
+  data:bins.map(b=>[renderCoordinate(b.lower,scale),renderCoordinate(b.upper,scale),b.count]),
+  encode:{x:horizontal?[0,1]:2,y:horizontal?2:[0,1]},
+  renderItem:(_params,api)=>{
+   const lo=Number(api.value(0)),hi=Number(api.value(1)),count=Number(api.value(2));
+   if(!count)return;
+   const p=api.coord(horizontal?[lo,0]:[0,lo]),q=api.coord(horizontal?[hi,count]:[count,hi]);
+   return {type:'rect',shape:{x:Math.min(p[0],q[0]),y:Math.min(p[1],q[1]),width:Math.abs(q[0]-p[0]),height:Math.abs(q[1]-p[1])},style:{fill:'#88aaa0',stroke:'#ffffff',lineWidth:.5}};
+  }};
+}
+function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number][],histX=false,histY=false){
+ const mx=histX&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
+ const my=histY&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
+ const h=mx||my?marginalHistograms(points,{min:x.min!,max:x.max!},{min:y.min!,max:y.max!},x.scale,y.scale):null;
+ const right=my?70:35,top=mx?108:75,bottom=63,left=82;
+ const grid:NonNullable<EChartsOption['grid']>=[{left,right,top,bottom}];
+ const xs:NonNullable<EChartsOption['xAxis']>=[axis(x)],ys:NonNullable<EChartsOption['yAxis']>=[axis(y)];
+ const marginals:CustomSeriesOption[]=[];
+ const hidden=(a:ScatterConfig['x'],g:number)=>({...axis(a),gridIndex:g,name:'',axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false},splitLine:{show:false}});
+ if(mx&&h){const i=grid.length;grid.push({left,right,top:70,height:28});xs.push(hidden(x,i));ys.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.x.map(b=>b.count)),show:false});marginals.push(marginalSeries(h.x,true,i,i,x.scale));}
+ if(my&&h){const i=grid.length;grid.push({right:35,width:30,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
+ return {grid,xAxis:xs,yAxis:ys,marginals,right};
+}
+export function ScatterChart({series,config,onSelection}:{series:ScatterSeries[];config:ScatterConfig;onSelection:(ids:number[]|null)=>void}){
+  const {x,y,markerSize,opacity}=config;
+  const hadBrush=useRef(false);
+  const option=useMemo<EChartsOption>(()=>{
+    const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY);
+    return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
+    legend:{type:'scroll',top:35,left:82,right,data:series.map(s=>s.name),selectedMode:false},
+    grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
+    toolbox:{right:16,feature:{brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
+    brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:{colorAlpha:0.15}},
+    series:[...series.map(s=>({type:'scatter' as const,name:s.name,dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,data:s.points.map(p=>renderPair([p.x,p.y],x.scale,y.scale)),symbolSize:markerSize,itemStyle:{opacity},large:false,progressive:0})),...marginals]};
+  },[series,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY]);
+  const handleBrush=(event:BrushEvent)=>{
+    const b=event.batch?.[0];
+    // ECharts emits an empty brush event on initialization/remount. Do not
+    // clear the application-owned selection unless this renderer had a brush.
+    if(!b?.areas?.length){if(hadBrush.current){hadBrush.current=false;onSelection(null);}return;}
+    hadBrush.current=true;
+    onSelection(selectedSeriesRows(series,b.selected??[]));
+  };
+  return <ChartSurface option={option} label={'Crossplot of '+x.label+' and '+y.label} onBrush={handleBrush}/>;
+}
+export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
+  const option=useMemo<EChartsOption>(()=>({
+    animation:false,color:['#176b62'],grid:{left:64,right:28,top:55,bottom:65},
+    xAxis:{type:'category',name:label,nameLocation:'middle',nameGap:45,data:bins.map(b=>fmt(b.lower)+' – '+fmt(b.upper)),axisLabel:{hideOverlap:true,interval:'auto'}},
+    yAxis:{type:'value',name:'Count',minInterval:1},
+    tooltip:{trigger:'axis',renderMode:'richText'},
+    toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
+    series:[{type:'bar',name:'Count',data:bins.map(b=>b.count),barCategoryGap:0}]
+  }),[bins,label]);
+  return <ChartSurface option={option} label={'Histogram of '+label}/>;
+}
+
+import type {PlotCurve} from '../curveModel';
+export function CurveChart({series,x,y,markerSize,lineWidth,opacity,mode,histX=false,histY=false}:{series:PlotCurve[];x:ScatterConfig['x'];y:ScatterConfig['y'];markerSize:number;lineWidth:number;opacity:number;mode:'lines'|'points'|'both';histX?:boolean;histY?:boolean}){
+ const option=useMemo<EChartsOption>(()=>{
+  const colors=['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32','#376b9c','#9c6553'];
+  const keys=[...new Set(series.map(s=>s.colorKey))];
+  const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.filter((p):p is [number,number]=>p[0]!==null&&p[1]!==null)),histX,histY);
+  return {animation:false,legend:{type:'scroll',top:35,left:82,right,data:series.map(s=>s.name),selectedMode:false},grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
+   toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-curve-plot',backgroundColor:'#ffffff'}}},
+   series:[...series.map(s=>({type:'line' as const,id:s.id,name:s.name,dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,data:s.points.map(p=>renderPair(p,x.scale,y.scale)),connectNulls:false,smooth:false,showSymbol:mode!=='lines',symbol:'circle',symbolSize:markerSize,lineStyle:{width:mode==='points'?0:lineWidth,opacity,color:colors[keys.indexOf(s.colorKey)%colors.length]},itemStyle:{color:colors[keys.indexOf(s.colorKey)%colors.length],opacity}})),...marginals]
+  };
+ },[series,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY]);
+ return <ChartSurface option={option} label={'Curve plot of '+x.label+' and '+y.label}/>;
+}
