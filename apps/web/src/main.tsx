@@ -1,3 +1,4 @@
+import {LanguageProvider,useLanguage,useTranslation} from "./i18n";
 import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -40,21 +41,23 @@ function loadRuntime(): Promise<Runtime> {
   return runtime;
 }
 function Catalog() {
+ const t=useTranslation();
   const [query, setQuery] = useState('');
   const [verified, setVerified] = useState(false);
   const items = catalog.filter(x => (!verified || x.review === 'record-license-confirmed') &&
     [x.title,x.publisher,...x.measurements,x.notes].join(' ').toLowerCase().includes(query.toLowerCase()))
     .sort((a,b)=>a.priority-b.priority);
-  return <section className="panel" id="data"><p className="eyebrow">02 / OPEN DATA</p><h2>Research data catalog</h2>
-    <p>Browse candidate research sources. Published data are available in Import.</p>
-    <div className="catalog-notice"><strong>Preparing an open dataset?</strong><p className="note">Preserve original files and record the source, exact license and units before transformation. <a href="https://github.com/Rcon55/GeoLab/blob/main/datasets/ingestion/README.md" target="_blank" rel="noreferrer">Ingestion guide (repository)</a>. No upload endpoint is enabled yet.</p></div><div className="filters"><label>Search sources<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="MICP, resistivity, sandstone…"/></label>
-    <label className="check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> Record license confirmed</label></div>
-    <p><a href="/import">Load public datasets in Import</a></p><h3>Candidate research sources</h3><p className="note">{items.length} sources</p>
-    {items.map(x=><article className="dataset" key={x.id}><h3><a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></h3><p className="note">{x.publisher} · {x.origin} · {x.license ?? 'License unknown'}</p>
-    <p className="note">{x.review.replaceAll('-',' ')} · files not reviewed</p><p>{x.notes}</p><div className="tags">{x.measurements.map(m=><span key={m}>{m.replaceAll('_',' ')}</span>)}</div></article>)}
-    {!items.length && <p>No matching sources.</p>}</section>;
+  return <section className="panel" id="data"><p className="eyebrow">{t("02 / OPEN DATA")}</p><h2>{t("Research data catalog")}</h2>
+    <p>{t("Browse candidate research sources. Published data are available in Import.")}</p>
+    <div className="catalog-notice"><strong>{t("Preparing an open dataset?")}</strong><p className="note">{t("Preserve original files and record the source, exact license and units before transformation. ")}<a href="https://github.com/Rcon55/GeoLab/blob/main/datasets/ingestion/README.md" target="_blank" rel="noreferrer">{t("Ingestion guide (repository)")}</a>{t(". No upload endpoint is enabled yet.")}</p></div><div className="filters"><label>{t("Search sources")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("MICP, resistivity, sandstone…")}/></label>
+    <label className="check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/>{t(" Record license confirmed")}</label></div>
+    <p><a href="/import">{t("Load public datasets in Import")}</a></p><h3>{t("Candidate research sources")}</h3><p className="note">{items.length}{t(" sources")}</p>
+    {items.map(x=><article className="dataset" key={x.id}><h3><a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></h3><p className="note">{x.publisher} · {x.origin} · {x.license ?? t("License unknown")}</p>
+    <p className="note">{x.review.replaceAll('-',' ')}{t(" · files not reviewed")}</p><p>{x.notes}</p><div className="tags">{x.measurements.map(m=><span key={m}>{m.replaceAll('_',' ')}</span>)}</div></article>)}
+    {!items.length && <p>{t("No matching sources.")}</p>}</section>;
 }
 function App() {
+ const {language,t}=useLanguage();
   const [page,setPage]=useState(currentPage);
   const [datasets,setDatasets]=useState<TableSource[]>([]);
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
@@ -77,7 +80,7 @@ function App() {
       history.replaceState(null,'',currentPage()!+location.search);
     return ()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update);};
   },[]);
-  useEffect(()=>{document.title=(pages.find(p=>p.path===page)?.title??'Page not found')+' · GeoLab';},[page]);
+  useEffect(()=>{document.title=t(pages.find(p=>p.path===page)?.title??'Page not found')+' · GeoLab';},[page,t]);
   function navigate(e:MouseEvent<HTMLAnchorElement>,path:Page){
     if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     e.preventDefault();
@@ -101,24 +104,24 @@ function App() {
   }
   return <StudioShell page={page} navigate={navigate}>
     {page==='/'&&<section className="studio-overview">
-      <div className="overview-intro"><h1>GeoLab Studio</h1><p>Open geoscience and reproducible research. Choose a module to start working.</p></div>
-      <Callout intent="primary" icon="info-sign" title="Research workspace">Use a synthetic dataset or import authorized local measurements. Local analysis does not upload files.</Callout>
-      <div className="module-grid">{pages.filter(p=>p.path!=='/').map(p=><Card key={p.path} className="overview-card"><h2>{p.title}</h2><p>{p.description}</p><a className="bp6-button bp6-intent-primary bp6-minimal" href={p.path} onClick={e=>navigate(e,p.path)}>Open {p.title} →</a></Card>)}</div>
+      <div className="overview-intro"><h1>GeoLab Studio</h1><p>{t("Open geoscience and reproducible research. Choose a module to start working.")}</p></div>
+      <Callout intent="primary" icon="info-sign" title={t("Research workspace")}>{t("Use a synthetic dataset or import authorized local measurements. Local analysis does not upload files.")}</Callout>
+      <div className="module-grid">{pages.filter(p=>p.path!=='/').map(p=><Card key={p.path} className="overview-card"><h2>{t(p.title)}</h2><p>{t(p.description)}</p><a className="bp6-button bp6-intent-primary bp6-minimal" href={p.path} onClick={e=>navigate(e,p.path)}>{t("Open ")}{t(p.title)} →</a></Card>)}</div>
     </section>}
-    {page===null&&<Callout intent="warning" title="Page not found">Choose a module from the navigation.</Callout>}
+    {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose a module from the navigation.")}</Callout>}
     <div className="module-page" hidden={page!=='/capillary'}>
-    <section className="panel" id="lab"><p className="eyebrow">01 / CAPILLARY LAB</p><h2>Hydrostatic pressure</h2><p>First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.</p>
+    <section className="panel" id="lab"><p className="eyebrow">{t("01 / CAPILLARY LAB")}</p><h2>{t("Hydrostatic pressure")}</h2><p>{t("First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.")}</p>
     <form onSubmit={e => { e.preventDefault(); void calculate(); }}>
-      <label>Height (m)<input required type="number" min="0" step="any" value={height} disabled={busy} onChange={e => { setHeight(e.target.value); setResult(null); }}/></label>
-      <label>Water − hydrocarbon density (kg/m³)<input required type="number" min="0" step="any" value={contrast} disabled={busy} onChange={e => { setContrast(e.target.value); setResult(null); }}/></label>
-      <Button type="submit" intent="primary" loading={busy}>{busy ? 'Loading / calculating…' : 'Calculate in Python'}</Button>
+      <label>{t("Height (m)")}<input required type="number" min="0" step="any" value={height} disabled={busy} onChange={e => { setHeight(e.target.value); setResult(null); }}/></label>
+      <label>{t("Water − hydrocarbon density (kg/m³)")}<input required type="number" min="0" step="any" value={contrast} disabled={busy} onChange={e => { setContrast(e.target.value); setResult(null); }}/></label>
+      <Button type="submit" intent="primary" loading={busy}>{busy ? t("Loading / calculating…") : t("Calculate in Python")}</Button>
     </form>
-    <div aria-live="polite">{error && <p role="alert">{error}</p>}{result !== null && <output>{(result / 1000).toLocaleString('en', {maximumFractionDigits: 4})} kPa <small>({result.toLocaleString('en', {maximumFractionDigits: 2})} Pa)</small></output>}</div>
-    <p className="note">Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.</p></section>
+    <div aria-live="polite">{error && <p role="alert"> {t(error)}</p>}{result !== null && <output>{(result / 1000).toLocaleString(language, {maximumFractionDigits: 4})} kPa <small>({result.toLocaleString(language, {maximumFractionDigits: 2})} Pa)</small></output>}</div>
+    <p className="note">{t("Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.")}</p></section>
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
     <div className="module-page" hidden={page!=='/import'}>
-      <section className="panel"><h2>Import public data</h2>
+      <section className="panel"><h2>{t("Import public data")}</h2>
         <PublishedCatalog datasets={publicDatasets} add={dataset=>setPublicDatasets(previous=>
           previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
       </section>
@@ -136,4 +139,4 @@ function App() {
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(<LanguageProvider><App/></LanguageProvider>);

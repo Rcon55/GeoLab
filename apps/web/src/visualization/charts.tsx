@@ -1,3 +1,4 @@
+import {useTranslation} from "../i18n";
 import { useEffect, useMemo, useRef } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
@@ -75,6 +76,7 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
 export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle}:{series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void}){
+ const t=useTranslation();
   const {x,y,markerSize,opacity}=config;
   const hadBrush=useRef(false);
   const option=useMemo<EChartsOption>(()=>{
@@ -101,9 +103,10 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     hadBrush.current=true;
     onSelection(selectedSeriesRows(series,b.selected??[]));
   };
-  return <ChartSurface option={option} label={'Crossplot of '+x.label+' and '+y.label} onBrush={handleBrush}/>;
+  return <ChartSurface option={option} label={t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}/>;
 }
 export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
+ const t=useTranslation();
   const option=useMemo<EChartsOption>(()=>({
     animation:false,color:['#176b62'],grid:{left:64,right:28,top:55,bottom:65},
     xAxis:{type:'category',name:label,nameLocation:'middle',nameGap:45,data:bins.map(b=>axisTickLabel(b.lower)+' – '+axisTickLabel(b.upper)),axisLabel:{hideOverlap:true,interval:'auto'}},
@@ -112,11 +115,12 @@ export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
     toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
     series:[{type:'bar',name:'Count',data:bins.map(b=>b.count),barCategoryGap:0}]
   }),[bins,label]);
-  return <ChartSurface option={option} label={'Histogram of '+label}/>;
+  return <ChartSurface option={option} label={t("Histogram of ")+label}/>;
 }
 
 import type {PlotCurve} from '../curveModel';
 export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity,mode,histX=false,histY=false,style=defaultChartStyle}:{series:PlotCurve[];seriesStyles:SeriesStyles;x:ScatterConfig['x'];y:ScatterConfig['y'];markerSize:number;lineWidth:number;opacity:number;mode:'lines'|'points'|'both';histX?:boolean;histY?:boolean;style?:ChartStyle}){
+ const t=useTranslation();
  const option=useMemo<EChartsOption>(()=>{
   const colors=['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32','#376b9c','#9c6553'];
   const keys=[...new Set(series.map(s=>s.colorKey))];
@@ -136,5 +140,5 @@ export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity
    }),...marginals]
   };
  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY,style]);
- return <ChartSurface option={option} label={'Curve plot of '+x.label+' and '+y.label}/>;
+ return <ChartSurface option={option} label={t("Curve plot of ")+x.label+t(" and ")+y.label}/>;
 }
