@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fields, MAX_BYTES, parseCsv, prepareNumericSubset, subsetCsv, summarize, distribution, sheetTable } from './data';
 import type { Decimal, Delimiter, Mapping, Table } from './data';
 import { HistogramChart } from './visualization/charts';
 import { selectRows } from './visualization/model';
 import Crossplot from './visualization/Crossplot';
+import DockWorkspace from './workspace/DockWorkspace';
 import readExcelFile from 'read-excel-file/browser';
 import demo from '../../../datasets/synthetic/explorer.csv?raw';
 
@@ -56,7 +57,9 @@ export function LinkedCharts({table,decimal,initialLogY=false}:{table:Table;deci
   <Distribution table={table} decimal={decimal} selected={selected}/>
   {selected!==null&&<div className="explorer-block"><h3>Selected source rows</h3><p>{subset.rows.length} of {table.rows.length} rows. Selection does not change the original data or numeric export.</p><Preview table={subset}/></div>}</>;
 }
-export default function DataExplorer({mode='analysis',openAnalysis}:{mode?:'import'|'analysis';openAnalysis?:()=>void}={}){
+export default function DataExplorer({mode='analysis',openAnalysis}:{mode?:'import'|'analysis'|'workspace';openAnalysis?:()=>void}={}){
+  const [workspaceOpened,setWorkspaceOpened]=useState(mode==='workspace');
+  useEffect(()=>{if(mode==='workspace')setWorkspaceOpened(true);},[mode]);
   const [delimiter,setDelimiter]=useState<Delimiter>(';'),[decimal,setDecimal]=useState<Decimal>(',');
   const [workbook,setWorkbook]=useState<{sheet:string;data:unknown[][]}[]>([]),[sheetIndex,setSheetIndex]=useState(0),[headerRow,setHeaderRow]=useState(1);
   const [source,setSource]=useState(''),[table,setTable]=useState<Table|null>(null),[error,setError]=useState('');
@@ -90,14 +93,15 @@ export default function DataExplorer({mode='analysis',openAnalysis}:{mode?:'impo
     }
     catch(e){setError(String(e));}finally{setBusy(false);}
   }
-  return <section className="panel" id="explorer"><p className="eyebrow">{mode==='import'?'LOCAL INTAKE':'ANALYSIS'}</p><h2>{mode==='import'?'Import local data':'Explore your own data'}</h2><p>Open a UTF-8 CSV/TSV or XLSX locally. No account, storage service, telemetry or file upload. Limits: 5 MiB, 50,000 data rows, 200 columns, one million cells across a workbook and 30 sheets. Excel formulas are not evaluated; cached results may be stale. Use trusted files.</p>
+  return <section className="panel" id="explorer"><p className="eyebrow">{mode==='import'?'LOCAL INTAKE':'ANALYSIS'}</p><h2>{mode==='import'?'Import local data':mode==='workspace'?'Analytical workspace':'Explore your own data'}</h2><p>Open a UTF-8 CSV/TSV or XLSX locally. No account, storage service, telemetry or file upload. Limits: 5 MiB, 50,000 data rows, 200 columns, one million cells across a workbook and 30 sheets. Excel formulas are not evaluated; cached results may be stale. Use trusted files.</p>
   <div className="explorer-controls"><label>Field separator<select disabled={busy||!!workbook.length} value={delimiter} onChange={e=>{clear();setDelimiter(e.target.value as Delimiter);}}><option value=";">Semicolon (;)</option><option value=",">Comma (,)</option><option value={'\t'}>Tab</option></select></label>
   <label>Decimal separator<select disabled={busy||!!workbook.length} value={decimal} onChange={e=>{clear();setDecimal(e.target.value as Decimal);}}><option value=",">Comma (,)</option><option value=".">Dot (.)</option></select></label></div>
   <div className="explorer-controls"><label>Local data file<input ref={input} type="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void open(f);}}/></label><button disabled={busy} onClick={()=>{clear();setDelimiter(';');setDecimal(',');apply(demo,'Synthetic core sample', ';', ',');}}>Try synthetic data</button><button className="secondary" disabled={busy} onClick={clear}>Clear</button></div>
   {busy&&<p role="status">Reading local file…</p>}{error&&<p role="alert">{error}</p>}
   {workbook.length>0&&<div className="explorer-controls"><label>Excel sheet<select value={sheetIndex} onChange={e=>selectSheet(workbook,Number(e.target.value),1)}>{workbook.map((s,i)=><option key={i} value={i}>{s.sheet}</option>)}</select></label><label>Header row (1-based)<input type="number" min="1" max={Math.max(1,workbook[sheetIndex].data.length-1)} value={headerRow} onChange={e=>selectSheet(workbook,sheetIndex,Number(e.target.value))}/></label><p className="note">Native Excel numbers use a decimal dot; comma-decimal text remains text. Percent formatting is not a unit declaration.</p></div>}
-  {table&&<div key={revision}><div className="explorer-block"><h3>{source}</h3><p>{table.rows.length} rows · {table.headers.length} columns · {stats.reduce((a,s)=>a+s.missing,0)} empty cells</p><Preview table={table}/></div>
+  {table&&<div key={revision}><div hidden={mode==='workspace'}><div className="explorer-block"><h3>{source}</h3><p>{table.rows.length} rows · {table.headers.length} columns · {stats.reduce((a,s)=>a+s.missing,0)} empty cells</p><Preview table={table}/></div>
   <div className="explorer-block"><h3>Column quality & descriptive statistics</h3><p className="note">Non-numeric counts are informational for text columns. Only empty strings count as missing. Units are not inferred.</p><div className="table-scroll" tabIndex={0}><table><thead><tr>{['Column','Empty','Numeric','Other','Min','Mean','Max'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{stats.map(s=><tr key={s.name}><th>{s.name}</th><td>{s.missing}</td><td>{s.numeric}</td><td>{s.nonnumeric}</td><td>{fmt(s.min)}</td><td>{fmt(s.mean)}</td><td>{fmt(s.max)}</td></tr>)}</tbody></table></div></div>
   {mode==='import'&&<button type="button" onClick={openAnalysis}>Open in Data Explorer</button>}
-  <div hidden={mode==='import'}><LinkedCharts table={table} decimal={effectiveDecimal}/></div><Sanitizer table={table} decimal={effectiveDecimal}/></div>}</section>;
+  <div hidden={mode==='import'}><LinkedCharts table={table} decimal={effectiveDecimal}/></div><Sanitizer table={table} decimal={effectiveDecimal}/></div>
+  {workspaceOpened&&<div hidden={mode!=='workspace'}><DockWorkspace table={table} decimal={effectiveDecimal} sourceLabel={source}/></div>}</div>}</section>;
 }

@@ -1,0 +1,73 @@
+import {useEffect,useRef,useState,useMemo} from 'react';
+import {Button,Callout,HTMLSelect,Tag} from '@blueprintjs/core';
+import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type IDockviewPanelProps} from 'dockview-react';
+import 'dockview-react/dist/styles/dockview.css';
+import './workspace.css';
+import type {Table,Decimal} from '../data';
+import {distribution} from '../data';
+import type {QueryInput} from '../scientificQuery';
+import Crossplot from '../visualization/Crossplot';
+import {HistogramChart} from '../visualization/charts';
+import CurvePlot from '../CurvePlot';
+
+type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;sourceLabel:string;initialLogY?:boolean};
+type Kind='crossplot'|'histogram'|'table'|'curve';
+type Params=Source & {kind:Kind;label:string};
+const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
+const MAX_PANELS=12;
+function Histogram({table,decimal}:{table:Table;decimal:Decimal}){
+ const [column,setColumn]=useState(0),[bins,setBins]=useState(20);
+ const result=useMemo(()=>distribution(table,column,decimal,bins),[table,column,decimal,bins]);
+ return <><div className="dock-controls"><label>Histogram column<HTMLSelect value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</HTMLSelect></label><label>Bins<HTMLSelect value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div><p className="note">{result.count} finite numeric values · {table.rows.length-result.count} excluded · source units</p>{result.count?<HistogramChart bins={result.bins} label={table.headers[column]}/>:<Callout>No numeric values in this column.</Callout>}</>;
+}
+function TablePanel({table}:{table:Table}){
+ const [page,setPage]=useState(0),[size,setSize]=useState(50);
+ const total=Math.max(1,Math.ceil(table.rows.length/size));
+ return <><div className="dock-controls"><Button small icon="chevron-left" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</Button><span>Page {page+1} / {total}</span><Button small rightIcon="chevron-right" disabled={page+1>=total} onClick={()=>setPage(p=>p+1)}>Next</Button><label>Rows per page<HTMLSelect value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0);}}>{[20,50,100].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div><div className="table-scroll" tabIndex={0}><table><thead><tr>{table.headers.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{table.rows.slice(page*size,(page+1)*size).map((row,i)=><tr key={i}>{row.map((v,j)=><td title={v} key={j}>{v||'—'}</td>)}</tr>)}</tbody></table></div><p className="note">{table.rows.length} source rows · no aggregation</p></>;
+}
+function CrossplotPanel({table,decimal,initialLogY}:{table:Table;decimal:Decimal;initialLogY?:boolean}){
+ const [selected,setSelected]=useState<number[]|null>(null);
+ return <Crossplot table={table} decimal={decimal} initialLogY={initialLogY} selected={selected} setSelected={setSelected}/>;
+}
+function Panel({params,api}:IDockviewPanelProps<Params>){
+ const {kind,table,decimal,scientific,label,initialLogY}=params;
+ return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
+ <div className="dock-panel-heading"><span>{label}</span><Button small minimal icon="cross" aria-label={'Close '+label} title={'Close '+label} onClick={()=>api.close()}/></div>
+ <div className="dock-panel-content">
+ {kind==='crossplot'&&table?<CrossplotPanel table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<Histogram table={table} decimal={decimal}/>:kind==='table'&&table?<TablePanel table={table}/>:kind==='curve'&&scientific?<CurvePlot data={scientific} embedded/>:<Callout intent="warning">No compatible source data.</Callout>}
+ </div></section>;
+}
+const components={analysis:Panel};
+type Placement='right'|'below'|'within';
+export default function DockWorkspace(source:Source){
+ const api=useRef<DockviewApi|null>(null),sequence=useRef(0);
+ const [ready,setReady]=useState(false),[placement,setPlacement]=useState<Placement>('right'),[message,setMessage]=useState('');
+ const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
+ useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);
+ function add(kind:Kind,where:Placement=placement,reference?:string){
+  const dock=api.current;if(!dock)return;
+  if(dock.panels.length>=MAX_PANELS){setMessage('Limit of '+MAX_PANELS+' panels reached. Close a panel first.');return;}
+  if(kind==='curve'?!source.scientific:!source.table)return;
+  const id=++sequence.current,label=titles[kind]+' '+id;
+  const ref=reference??dock.activePanel?.id??dock.panels[0]?.id;
+  dock.addPanel({id:'analysis-'+id,component:'analysis',title:label,params:{...source,kind,label},renderer:'always',...(ref?{position:{referencePanel:ref,direction:where}}:{})});
+  setMessage('');
+ }
+ function onReady(event:DockviewReadyEvent){
+  api.current=event.api;
+  if(source.table){add('crossplot');add('table','right','analysis-1');}
+  if(source.scientific)add('curve',source.table?'below':'right',source.table?'analysis-1':undefined);
+  setReady(true);
+ }
+ return <section className="dock-workspace" data-testid="dock-workspace">
+ <div className="dock-toolbar"><div className="dock-source"><strong>{source.sourceLabel}</strong><Tag minimal>{source.table?source.table.rows.length+' scalar/table rows':'Experiment source'}</Tag></div><div className="dock-actions">
+ <label>New panel position<HTMLSelect value={placement} onChange={e=>setPlacement(e.target.value as Placement)} options={[{label:'Right split',value:'right'},{label:'Below split',value:'below'},{label:'Tab in group',value:'within'}]}/></label>
+ <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('crossplot')}>Add crossplot</Button>
+ <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('histogram')}>Add histogram</Button>
+ <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('table')}>Add table</Button>
+ <Button small icon="plus" disabled={!ready||!source.scientific} title={!source.scientific?'Requires structured experiment and step identities from the database':undefined} onClick={()=>add('curve')}>Add curve plot</Button></div></div>
+ <p className="note dock-note">Drag tabs to move, stack or split panels. Drag dividers to resize. Each panel has independent settings. Session only; closing a panel discards its settings. {!source.scientific&&'Curve plotting requires structured experiment data from Database Browser.'}</p>
+ {message&&<Callout intent="warning">{message}</Callout>}
+ <div className="dock-layout"><DockviewReact components={components} onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
+ </section>;
+}

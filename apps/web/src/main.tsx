@@ -96,7 +96,7 @@ function App() {
     <p className="note">Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.</p></section>
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
-    <div className="module-page" hidden={page!=='/explorer'&&page!=='/import'}><DataExplorer mode={page==='/import'?'import':'analysis'} openAnalysis={()=>{history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);}}/></div>
+    <div className="module-page" hidden={page!=='/explorer'&&page!=='/import'&&page!=='/workspace'}><DataExplorer mode={page==='/import'?'import':page==='/workspace'?'workspace':'analysis'} openAnalysis={()=>{history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);}}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     {page==='/database'&&<DatabaseBrowser/>}
   </StudioShell>;

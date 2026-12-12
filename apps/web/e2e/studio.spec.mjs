@@ -248,3 +248,37 @@ test('Studio shell, theme, compact navigation and local import handoff',async({p
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:'test-results/studio-mobile.png',fullPage:false});
 });
+
+test('dock workspace adds independent panels, tabs, closes and retains local source',async({page})=>{
+ await page.setViewportSize({width:1600,height:1000});
+ await page.goto('/workspace');
+ await page.getByRole('button',{name:'Try synthetic data'}).click();
+ const workspace=page.getByTestId('dock-workspace');
+ await expect(workspace.getByTestId('dock-panel-crossplot')).toBeVisible();
+ await expect(workspace.getByTestId('dock-panel-table')).toBeVisible();
+ await expect(workspace.getByRole('img',{name:/Crossplot of/}).locator('canvas').first()).toBeVisible();
+ await expect(workspace.getByRole('button',{name:'Add curve plot'})).toBeDisabled();
+ await workspace.getByLabel('New panel position').selectOption('below');
+ await workspace.getByRole('button',{name:'Add histogram'}).click();
+ await expect(workspace.getByTestId('dock-panel-histogram')).toBeVisible();
+ await workspace.getByLabel('New panel position').selectOption('within');
+ await workspace.getByRole('button',{name:'Add crossplot'}).click();
+ const crossplots=workspace.getByTestId('dock-panel-crossplot');
+ await expect(crossplots).toHaveCount(2);
+ const second=crossplots.last();
+ await second.getByLabel('Y column').selectOption('0');
+ await expect(second.getByLabel('Y column')).toHaveValue('0');
+ await workspace.getByRole('button',{name:'Close Crossplot 4',exact:true}).click();
+ await expect(crossplots).toHaveCount(1);
+ await expect(crossplots.first().getByLabel('Y column')).toHaveValue('1');
+ await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
+ await page.goBack();
+ await expect(workspace.getByTestId('dock-panel-histogram')).toBeVisible();
+ await page.getByRole('button',{name:'Switch to dark theme'}).click();
+ await expect(workspace.getByTestId('dock-panel-table')).toBeVisible();
+ await page.screenshot({path:'test-results/dock-workspace-dark.png',fullPage:false});
+ await page.getByRole('button',{name:'Switch to light theme'}).click();
+ await page.screenshot({path:'test-results/dock-workspace-light.png',fullPage:false});
+ await page.getByRole('button',{name:'Clear',exact:true}).click();
+ await expect(workspace).toHaveCount(0);
+});

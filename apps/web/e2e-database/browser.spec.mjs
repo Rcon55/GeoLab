@@ -134,4 +134,13 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(popup.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await popup.close();
  await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
+ await db.getByRole('button',{name:'Dockable workspace'}).click();
+ const workspace=db.getByTestId('dock-workspace');
+ await expect(workspace.getByTestId('dock-panel-curve')).toBeVisible();
+ await expect(workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
+ await expect(workspace.getByRole('button',{name:'Add crossplot'})).toBeDisabled();
+ await workspace.getByRole('button',{name:'Add curve plot'}).click();
+ await expect(workspace.getByTestId('dock-panel-curve')).toHaveCount(2);
+ await db.getByRole('button',{name:'Sign out'}).click();
+ await expect(workspace).toHaveCount(0);
 });

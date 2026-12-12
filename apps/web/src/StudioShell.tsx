@@ -9,6 +9,7 @@ export const pages = [
   {path:'/datasets',title:'Open Data',description:'Discover research sources and check provenance.',icon:'book',group:'Data'},
   {path:'/manager',title:'Data Manager',description:'Restricted research intake and original files.',icon:'folder-open',group:'Data'},
   {path:'/explorer',title:'Data Explorer',description:'Inspect data, build scientific charts and linked selections.',icon:'chart',group:'Analysis'},
+  {path:'/workspace',title:'Workspace',description:'Arrange independent charts and tables in dockable panels.',icon:'layout',group:'Analysis'},
   {path:'/capillary',title:'Capillary Lab',description:'Hydrostatic pressure and future saturation models.',icon:'lab-test',group:'Modeling'},
 ] as const satisfies readonly {path:string;title:string;description:string;icon:IconName;group:string}[];
 export type Page=typeof pages[number]['path'];
