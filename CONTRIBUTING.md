@@ -1,6 +1,6 @@
 # Contributing
 
-Start with a GitHub issue describing the problem, intended result and acceptance criteria. Work in a feature branch, run tests, and submit a focused PR.
+Start with a GitHub issue or named OpenSpec change describing the problem, intended result and acceptance criteria. Substantive changes follow [OpenSpec workflow](docs/development/openspec.md) and [agent rules](AGENTS.md): propose, review scope, implement in a feature branch, verify, submit a focused PR, and archive after acceptance. Small non-behavior fixes can use a focused PR alone.
 
 Scientific changes require source references, assumptions, unit conventions, validation and a reproducible example. Data contributions require a source manifest and documented permission under DATA_POLICY.md. Never upload employer or confidential information.
 
