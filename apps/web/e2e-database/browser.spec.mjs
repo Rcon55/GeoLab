@@ -197,6 +197,9 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
  await db.getByRole('button',{name:'Dockable workspace'}).click();
  const workspace=db.getByTestId('dock-workspace');
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await expect(page.getByRole('menuitem',{name:'Crossplot'})).toBeDisabled();
+ await page.getByRole('menuitem',{name:'Curve plot'}).click();
  await expect(workspace.getByTestId('dock-panel-curve')).toBeVisible();
  await expect(workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await expect.poll(()=>workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first().evaluate(canvas=>{
@@ -205,10 +208,11 @@ test('curve plot pairs experimental steps, renders and switches display units',a
   const available=content.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
   return Math.abs(available-canvas.getBoundingClientRect().width);
  })).toBeLessThanOrEqual(2);
- await expect(workspace.getByRole('button',{name:'Add crossplot'})).toBeDisabled();
- await workspace.getByRole('button',{name:'Add curve plot'}).click();
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Curve plot'}).click();
  await expect(workspace.getByTestId('dock-panel-curve')).toHaveCount(2);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
+ await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  const chart=inspector.getByLabel('Chart to configure');
  const unit=inspector.getByRole('combobox',{name:/Y display unit/});
  await chart.selectOption({label:'Curve plot 2'});

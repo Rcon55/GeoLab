@@ -1,9 +1,9 @@
-import {useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
+import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
 import type {ChartSettingsHost} from './ChartInspector';
-import {Button,Callout,HTMLSelect,Tag} from '@blueprintjs/core';
+import {Button,Callout,HTMLSelect,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type IDockviewPanelProps,type IDockviewPanelHeaderProps} from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import './workspace.css';
@@ -14,7 +14,7 @@ import Crossplot from '../visualization/Crossplot';
 import {HistogramChart} from '../visualization/charts';
 import CurvePlot from '../CurvePlot';
 
-type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;sourceLabel:string;initialLogY?:boolean};
+type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean};
 type Kind='crossplot'|'histogram'|'table'|'curve';
 type Params=Source & {kind:Kind;label:string};
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
@@ -53,12 +53,23 @@ function PanelTab({api,params}:IDockviewPanelHeaderProps<Params>){
 }
 const minHeight=380,maxHeight=2200;
 const limitHeight=(height:number)=>Math.min(maxHeight,Math.max(minHeight,Math.round(height)));
-type Placement='right'|'below'|'within';
+const kinds:Kind[]=['crossplot','histogram','curve','table'];
+const PanelMenuContext=createContext<{add:(kind:Kind)=>void;available:(kind:Kind)=>boolean}|null>(null);
+function AddPanelMenu(){
+ const actions=useContext(PanelMenuContext);
+ if(!actions)return null;
+ return <Popover placement="bottom-end" content={<Menu aria-label="Panel types">
+  {kinds.map(kind=><MenuItem key={kind} text={titles[kind]} disabled={!actions.available(kind)}
+   onClick={()=>actions.add(kind)}/>)}
+ </Menu>}>
+  <Button small minimal icon="plus" aria-label="Add tab" title="Add tab"/>
+ </Popover>;
+}
 export default function DockWorkspace(source:Source){
  const api=useRef<DockviewApi|null>(null),sequence=useRef(0);
- const [ready,setReady]=useState(false),[placement,setPlacement]=useState<Placement>('right'),[message,setMessage]=useState('');
+ const [message,setMessage]=useState('');
  const [hosts,setHosts]=useState<ChartSettingsHost[]>([]);
- const [collapsed,setCollapsed]=useState(false);
+ const [collapsed,setCollapsed]=useState(true);
  const layoutId=useId();
  const layout=useRef<HTMLDivElement>(null);
  const drag=useRef<{pointer:number;y:number;height:number}|null>(null);
@@ -70,32 +81,27 @@ export default function DockWorkspace(source:Source){
  },[]);
  const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
  useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);
- function add(kind:Kind,where:Placement=placement,reference?:string){
+ const available=(kind:Kind)=>kind==='curve'?!!source.scientific:!!source.table;
+ function add(kind:Kind){
   const dock=api.current;if(!dock)return;
   if(dock.panels.length>=MAX_PANELS){setMessage('Limit of '+MAX_PANELS+' panels reached. Close a panel first.');return;}
-  if(kind==='curve'?!source.scientific:!source.table)return;
+  if(!available(kind))return;
   const id=++sequence.current,label=titles[kind]+' '+id;
-  const ref=reference??dock.activePanel?.id??dock.panels[0]?.id;
-  dock.addPanel({id:'analysis-'+id,component:'analysis',title:label,params:{...source,kind,label},renderer:'always',...(ref?{position:{referencePanel:ref,direction:where}}:{})});
+  const ref=dock.activePanel?.id??dock.panels[0]?.id;
+  dock.addPanel({id:'analysis-'+id,component:'analysis',title:label,params:{...source,kind,label},renderer:'always',...(ref?{position:{referencePanel:ref,direction:'within'}}:{})});
   setMessage('');
  }
  function onReady(event:DockviewReadyEvent){
   api.current=event.api;
-  if(source.table){add('crossplot');add('table','right','analysis-1');}
-  if(source.scientific)add('curve',source.table?'below':'right',source.table?'analysis-1':undefined);
-  setReady(true);
+  if(source.table)add('crossplot');
  }
  return <section className="dock-workspace" data-testid="dock-workspace">
- <div className="dock-toolbar"><div className="dock-source"><strong>{source.sourceLabel}</strong><Tag minimal>{source.table?source.table.rows.length+' scalar/table rows':'Experiment source'}</Tag></div><div className="dock-actions">
- <label>New panel position<HTMLSelect value={placement} onChange={e=>setPlacement(e.target.value as Placement)} options={[{label:'Right split',value:'right'},{label:'Below split',value:'below'},{label:'Tab in group',value:'within'}]}/></label>
- <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('crossplot')}>Add crossplot</Button>
- <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('histogram')}>Add histogram</Button>
- <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('table')}>Add table</Button>
- <Button small icon="plus" disabled={!ready||!source.scientific} title={!source.scientific?'Requires structured experiment and step identities from the database':undefined} onClick={()=>add('curve')}>Add curve plot</Button></div></div>
  {message&&<Callout intent="warning">{message}</Callout>}
  <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
  <RegisterChartSettings.Provider value={register}>
- <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
+ <PanelMenuContext.Provider value={{add,available}}>
+ <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} rightHeaderActionsComponent={AddPanelMenu} watermarkComponent={AddPanelMenu} disableDnd onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
+ </PanelMenuContext.Provider>
  </RegisterChartSettings.Provider>
  <ChartInspector hosts={hosts} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/>
  </div>

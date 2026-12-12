@@ -30,7 +30,7 @@ export default function WorkspacePage({datasets,publicDatasets}:{
       {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
     </select></label>
     <DockWorkspace key={selected.id} table={selected.local?.table??scalar} decimal={selected.local?.decimal??'.'}
-      scientific={scientific} sourceLabel={selected.name}/></>:
+      scientific={scientific}/></>:
       <p>Load a public dataset or a local table in <a href="/import">Import</a>.</p>}
   </section>;
 }

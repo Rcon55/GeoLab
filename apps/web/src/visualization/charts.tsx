@@ -5,7 +5,7 @@ import { ScatterChart as Scatter, BarChart, LineChart, CustomChart } from 'echar
 import { GridComponent, TooltipComponent, ToolboxComponent, BrushComponent, LegendComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption, CustomSeriesOption } from 'echarts';
-import {marginalHistograms,renderCoordinate,logTickLabel} from './scales';
+import {marginalHistograms,renderCoordinate,axisTickLabel,logTickLabel} from './scales';
 import {defaultChartStyle,validTickStep} from './ChartStylePanel';
 import type {ChartStyle} from './ChartStylePanel';
 import type {Bin,Scale} from './scales';
@@ -36,7 +36,6 @@ function ChartSurface({option,label,onBrush}:{option:EChartsOption;label:string;
   useEffect(()=>{chart.current?.setOption(option,{notMerge:true});},[option]);
   return <div className="chart-surface" ref={host} role="img" aria-label={label}/>;
 }
-const fmt=(v:number)=>Number(v.toPrecision(6)).toString();
 // Work in log10 coordinates on an ordinary numeric axis. Actual values remain in
 // data dimensions 2/3 (tooltip), source rows, histogram bins and range inputs.
 const axis=(a:ScatterConfig['x'],grid=true,step:number|null=null)=>({
@@ -44,7 +43,7 @@ const axis=(a:ScatterConfig['x'],grid=true,step:number|null=null)=>({
  interval:a.min!==undefined&&a.max!==undefined?validTickStep(step,{min:a.min,max:a.max},a.scale):undefined,
  min:a.min===undefined?undefined:renderCoordinate(a.min,a.scale),
  max:a.max===undefined?undefined:renderCoordinate(a.max,a.scale),
- ...(a.scale==='log'?{axisLabel:{formatter:logTickLabel},minInterval:a.min!==undefined&&a.max!==undefined&&Math.log10(a.max)-Math.log10(a.min)>=2?1:undefined}:{axisLabel:{formatter:fmt}})
+ ...(a.scale==='log'?{axisLabel:{formatter:logTickLabel},minInterval:a.min!==undefined&&a.max!==undefined&&Math.log10(a.max)-Math.log10(a.min)>=2?1:undefined}:{axisLabel:{formatter:axisTickLabel}})
 });
 const renderPair=(p:[number,number]|[null,null],x:Scale,y:Scale)=>p[0]===null||p[1]===null?[null,null,null,null]:[renderCoordinate(p[0],x),renderCoordinate(p[1],y),p[0],p[1]];
 const pointEncoding={x:0,y:1,tooltip:[2,3]};
@@ -107,7 +106,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
 export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
   const option=useMemo<EChartsOption>(()=>({
     animation:false,color:['#176b62'],grid:{left:64,right:28,top:55,bottom:65},
-    xAxis:{type:'category',name:label,nameLocation:'middle',nameGap:45,data:bins.map(b=>fmt(b.lower)+' – '+fmt(b.upper)),axisLabel:{hideOverlap:true,interval:'auto'}},
+    xAxis:{type:'category',name:label,nameLocation:'middle',nameGap:45,data:bins.map(b=>axisTickLabel(b.lower)+' – '+axisTickLabel(b.upper)),axisLabel:{hideOverlap:true,interval:'auto'}},
     yAxis:{type:'value',name:'Count',minInterval:1},
     tooltip:{trigger:'axis',renderMode:'richText'},
     toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},

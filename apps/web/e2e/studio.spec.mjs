@@ -182,6 +182,7 @@ test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
  await scale.getByRole('button',{name:'Auto X',exact:true}).click();
  await expect(explorer.getByText('3 valid pairs; 0 excluded; 3 plotted.')).toBeVisible();
  await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
+ await expect(scale.getByLabel('Y min',{exact:true})).toHaveValue('0.1');
  await scale.getByLabel('Y min',{exact:true}).fill('0');
  await scale.getByRole('button',{name:'Apply Y',exact:true}).click();
  await expect(scale.getByRole('alert')).toContainText('positive');
@@ -207,6 +208,14 @@ test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
 });
 
 test('tiny SI permeability does not collapse on log Y; histograms can be hidden together',async({page})=>{
+ await page.addInitScript(()=>{
+  const original=CanvasRenderingContext2D.prototype.fillText;
+  window.powerTicks=new Set();
+  CanvasRenderingContext2D.prototype.fillText=function(label,...args){
+   if(/^10⁻[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(label))window.powerTicks.add(label);
+   return original.call(this,label,...args);
+  };
+ });
  const importer=await openImport(page);
  await importer.getByLabel('Decimal separator').selectOption('.');
  await importer.getByLabel('Local data file').setInputFiles({name:'tiny-permeability.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k_m2\n0.04;1e-21\n0.10;1e-18\n0.20;1e-14')});
@@ -215,6 +224,7 @@ test('tiny SI permeability does not collapse on log Y; histograms can be hidden 
  await explorer.getByLabel('Marker size', {exact:true}).fill('15');
  await explorer.getByLabel('Marker opacity').fill('100');
  const graph=explorer.getByRole('img',{name:'Crossplot of phi and k_m2'});
+ await expect.poll(()=>page.evaluate(()=>window.powerTicks.size)).toBeGreaterThan(0);
  await expect(graph.locator('canvas').first()).toBeVisible();
  await expect(explorer.getByText('3 valid pairs; 0 excluded; 3 plotted.')).toBeVisible();
  // Verify painted marker geometry, not merely that a canvas exists. The teal
@@ -379,9 +389,9 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace',exact:true}).click();
  const workspace=page.getByTestId('dock-workspace');
  await expect(workspace.getByTestId('dock-panel-crossplot')).toBeVisible();
- await expect(workspace.getByTestId('dock-panel-table')).toBeVisible();
+ await expect(workspace.getByTestId('dock-panel-table')).toHaveCount(0);
  await expect(workspace.getByRole('img',{name:/Crossplot of/}).locator('canvas').first()).toBeVisible();
- await expect(workspace.getByRole('button',{name:'Add curve plot'})).toBeDisabled();
+
  const plot=workspace.getByRole('img',{name:/Crossplot of/}).first();
  await expect.poll(()=>plot.locator('canvas').first().evaluate(canvas=>{
   const content=canvas.closest('.dock-panel-content');
@@ -404,18 +414,22 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect.poll(async()=>(await plot.boundingBox()).height).toBeGreaterThan(afterKey+40);
  await expect(workspace.getByText('Crossplot 1',{exact:true}).filter({visible:true})).toHaveCount(1);
  await expect(workspace.getByText('Drag tabs to move', {exact:false})).toHaveCount(0);
- await workspace.getByLabel('New panel position').selectOption('below');
- await workspace.getByRole('button',{name:'Add histogram'}).click();
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await expect(page.getByRole('menuitem',{name:'Curve plot'})).toBeDisabled();
+ await page.getByRole('menuitem',{name:'Histogram'}).click();
  await expect(workspace.getByTestId('dock-panel-histogram')).toBeVisible();
- await workspace.getByLabel('New panel position').selectOption('within');
- await workspace.getByRole('button',{name:'Add crossplot'}).click();
+ await expect(plot).toBeHidden();
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Crossplot'}).click();
  const crossplots=workspace.getByTestId('dock-panel-crossplot');
  await expect(crossplots).toHaveCount(2);
+ await expect(workspace.locator('.dv-groupview')).toHaveCount(1);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
  const chart=inspector.getByLabel('Chart to configure');
  const yColumn=inspector.getByRole('combobox',{name:'Y column',exact:true});
+ await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  await expect(inspector.getByRole('button',{name:/close/i})).toHaveCount(0);
- await chart.selectOption({label:'Crossplot 4'});
+ await chart.selectOption({label:'Crossplot 3'});
  await yColumn.selectOption('3');
  await expect(yColumn).toHaveValue('3');
  await inspector.getByText('Series appearance',{exact:true}).filter({visible:true}).click();
@@ -427,23 +441,25 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(yColumn).toHaveValue('3');
  await chart.selectOption({label:'Crossplot 1'});
  await expect(yColumn).toHaveValue('2');
- await chart.selectOption({label:'Histogram 3'});
+ await chart.selectOption({label:'Histogram 2'});
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
- await chart.selectOption({label:'Crossplot 4'});
+ await chart.selectOption({label:'Crossplot 3'});
  await expect(yColumn).toHaveValue('3');
  await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
- await workspace.getByRole('button',{name:'Close Crossplot 4',exact:true}).click();
+ await workspace.getByRole('button',{name:'Close Crossplot 3',exact:true}).click();
  await expect(crossplots).toHaveCount(1);
  await expect(yColumn).toHaveValue('2');
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
  await page.goBack();
- await expect(workspace.getByTestId('dock-panel-histogram')).toBeVisible();
+ await expect(workspace.getByText('Histogram 2',{exact:true}).filter({visible:true})).toHaveCount(1);
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Table'}).click();
  await page.getByRole('button',{name:'Switch to dark theme'}).click();
  await expect(workspace.getByTestId('dock-panel-table')).toBeVisible();
  await page.screenshot({path:'test-results/dock-workspace-dark.png',fullPage:false});
  await page.getByRole('button',{name:'Switch to light theme'}).click();
  await page.screenshot({path:'test-results/dock-workspace-light.png',fullPage:false});
- await workspace.getByRole('button',{name:'Close Histogram 3',exact:true}).click();
+ await workspace.getByRole('button',{name:'Close Histogram 2',exact:true}).click();
  await workspace.getByRole('button',{name:'Close Crossplot 1',exact:true}).click();
  await expect(inspector.getByText('Add a chart to configure it here.')).toBeVisible();
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Import',exact:true}).click();
