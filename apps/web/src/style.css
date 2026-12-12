@@ -50,3 +50,9 @@ main>.intro,main>#lab,main>#data{max-width:920px;margin-inline:auto}
 .scale-hist{align-items:center}.scale-hist .check{font-size:12px}.scale-hist input[type=checkbox]{width:15px;height:15px;accent-color:var(--studio-link)}
 
 input:not([type=range]):not([type=checkbox]),select{background:var(--studio-panel);color:var(--studio-text)}
+
+.histogram-editor:has(> .histogram-settings){display:grid;grid-template-columns:minmax(185px,230px) minmax(0,1fr);align-items:start;gap:10px}
+.histogram-settings select{width:100%}
+.histogram-counts{margin:0 0 6px;padding:0;list-style:none;color:var(--studio-muted);font-size:12px;overflow-wrap:anywhere}
+.histogram-editor caption{text-align:left;color:var(--studio-muted);padding:6px 0}
+@media(max-width:760px){.histogram-editor:has(> .histogram-settings){grid-template-columns:minmax(0,1fr)}}

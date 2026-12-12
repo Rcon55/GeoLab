@@ -3,7 +3,7 @@ import type {Bounds,Scale} from './scales';
 import {parseBounds} from './scales';
 type AxisProps={name:'X'|'Y';label:string;scale:Scale;automatic:Bounds;manual:Bounds|null;onChange:(b:Bounds|null)=>void;resetRevision?:number};
 const fmt=(v:number)=>String(v);
-function AxisRange({name,label,scale,automatic,manual,onChange,resetRevision}:AxisProps){
+export function AxisRange({name,label,scale,automatic,manual,onChange,resetRevision}:AxisProps){
  const actual=manual??automatic;
  const [lo,setLo]=useState(fmt(actual.min)),[hi,setHi]=useState(fmt(actual.max)),[error,setError]=useState('');
  useEffect(()=>{setLo(fmt(actual.min));setHi(fmt(actual.max));setError('');},[actual.min,actual.max,scale,label,manual===null,resetRevision]);

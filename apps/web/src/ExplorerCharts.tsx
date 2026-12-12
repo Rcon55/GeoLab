@@ -1,27 +1,23 @@
 import { useMemo, useState } from 'react';
-import { fields, prepareNumericSubset, subsetCsv, distribution } from './data';
+import { fields, prepareNumericSubset, subsetCsv } from './data';
 import type { Decimal, Mapping, Table } from './data';
-import { HistogramChart } from './visualization/charts';
+import HistogramEditor from './visualization/HistogramEditor';
 import { selectRows } from './visualization/model';
 import Crossplot from './visualization/Crossplot';
 
-const fmt = (n: number|null) => n===null ? '—' : Number(n.toPrecision(6)).toString();
 export function Preview({table,limit=20,rowCount=table.rows.length}:{table:Table;limit?:number;rowCount?:number}) {
   return <div className="table-scroll" tabIndex={0}><table><thead><tr>{table.headers.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>
     {table.rows.slice(0,limit).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{c || '—'}</td>)}</tr>)}</tbody></table>
     <p className="note">Showing {Math.min(limit,table.rows.length)} of {rowCount} data rows.</p></div>;
 }
 export function Distribution({table,decimal,selected}:{table:Table;decimal:Decimal;selected:number[]|null}) {
-  const [column,setColumn]=useState(0),[bins,setBins]=useState(20);
   const [linked,setLinked]=useState(true);
   const scope=useMemo(()=>selectRows(table,linked?selected:null),[table,linked,selected]);
-  const d=useMemo(()=>distribution(scope,column,decimal,bins),[scope,column,decimal,bins]);
-  return <div className="explorer-block"><h3>Distribution</h3><div className="explorer-controls">
-    <label>Distribution column<select value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
-    <label>Histogram bins<select value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</select></label><label className="check"><input type="checkbox" checked={linked} onChange={e=>setLinked(e.target.checked)}/> Follow crossplot selection</label></div>
-    <p className="note" data-testid="distribution-scope">{linked&&selected!==null?`Selected rows: ${scope.rows.length}`:`All rows: ${scope.rows.length}`}</p><p className="note">{d.count} finite numeric values · {scope.rows.length-d.count} excluded · source units. Quantiles use linear interpolation (type 7).</p>
-    {d.count ? <><div className="table-scroll"><table><thead><tr>{['P05','P25','Median','P75','P95'].map(q=><th key={q}>{q}</th>)}</tr></thead><tbody><tr>{d.quantiles.map((q,i)=><td key={i}>{fmt(q)}</td>)}</tr></tbody></table></div>
-    <HistogramChart bins={d.bins} label={table.headers[column]}/></>:<p>No numeric values in this column.</p>}</div>;
+  return <div className="explorer-block"><h3>Distribution</h3>
+    <label className="check"><input type="checkbox" checked={linked} onChange={e=>setLinked(e.target.checked)}/> Follow crossplot selection</label>
+    <p className="note" data-testid="distribution-scope">{linked&&selected!==null?`Selected rows: ${scope.rows.length}`:`All rows: ${scope.rows.length}`}</p>
+    <HistogramEditor table={scope} decimal={decimal} showStatistics/>
+  </div>;
 }
 export function Sanitizer({table,decimal}:{table:Table;decimal:Decimal}) {
   const [mapping,setMapping]=useState<Record<string,{column:number;unit:string}>>({});

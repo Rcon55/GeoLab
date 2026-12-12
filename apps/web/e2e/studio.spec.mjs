@@ -10,11 +10,11 @@ async function openExplorer(page, importer) {
   return page.locator('#explorer');
 }
 
-test('local file, statistics, explicit units and safe subset download', async ({ page }) => {
+test('local file, statistics, explicit units and safe subset download', async ({ page, baseURL }) => {
   const outbound = [];
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:4173') {
+    if (url.origin !== new URL(baseURL).origin) {
       outbound.push(url.origin);
       await route.abort();
     } else {
@@ -204,7 +204,7 @@ test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
  await expect(popup.getByText('3 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
  await popup.close();
  await expect(explorer.getByText('3 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
- await expect(explorer.getByLabel('X min',{exact:true})).toHaveValue('15');
+ await expect(scale.getByLabel('X min',{exact:true})).toHaveValue('15');
 });
 
 test('tiny SI permeability does not collapse on log Y; histograms can be hidden together',async({page})=>{
@@ -443,7 +443,40 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(yColumn).toHaveValue('2');
  await chart.selectOption({label:'Histogram 2'});
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
+ await inspector.getByLabel('Histogram column',{exact:true}).selectOption('2');
+ await inspector.getByLabel('Compare groups by').selectOption('0');
+ await inspector.getByLabel('Group A',{exact:true}).selectOption({label:'A'});
+ await inspector.getByLabel('Group B',{exact:true}).selectOption({label:'B'});
+ await inspector.getByLabel('Histogram X scale').selectOption('log');
+ await inspector.getByLabel('Histogram Y scale').selectOption('log');
+ await inspector.getByLabel('Bar gap').fill('28');
+ await inspector.getByLabel('Show cumulative percent').check();
+ await workspace.getByRole('tab',{name:/Histogram 2/}).click();
+ const histogram=workspace.getByTestId('dock-panel-histogram');
+ await expect(histogram.getByText('A · A: 3 plotted')).toBeVisible();
+ await expect(histogram.getByText('B · B: 3 plotted')).toBeVisible();
+ await expect(histogram.getByText('Cumulative percentages use the plotted values in each group.')).toBeVisible();
+ const graph=histogram.getByRole('img',{name:'Histogram of k_md'});
+ await expect.poll(()=>graph.evaluate(host=>{
+  const canvas=host.querySelector('canvas');
+  const top=Math.round(canvas.height*0.25);
+  const data=canvas.getContext('2d').getImageData(0,top,canvas.width,canvas.height-top).data;
+  const colors=new Set();
+  for(let i=0;i<data.length;i+=4){
+   if(data[i+3]!==255)continue;
+   const color=data[i]*65536+data[i+1]*256+data[i+2];
+   if(color===0x176b62||color===0xc0762a)colors.add(color);
+  }
+  return colors.size;
+ })).toBe(2);
+ await inspector.getByRole('textbox',{name:'X min',exact:true}).fill('1');
+ await inspector.getByRole('textbox',{name:'X max',exact:true}).fill('10');
+ await inspector.getByRole('button',{name:'Apply X',exact:true}).click();
+ await expect(histogram.getByText('B · B: 0 plotted · 3 outside X range')).toBeVisible();
+ await inspector.getByRole('button',{name:'Auto X',exact:true}).click();
+ await expect(histogram.getByText('B · B: 3 plotted')).toBeVisible();
  await chart.selectOption({label:'Crossplot 3'});
+ await workspace.getByRole('tab',{name:/Crossplot 3/}).click();
  await expect(yColumn).toHaveValue('3');
  await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
  await workspace.getByRole('button',{name:'Close Crossplot 3',exact:true}).click();

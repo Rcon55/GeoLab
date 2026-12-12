@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
-import { ScatterChart as Scatter, BarChart, LineChart, CustomChart } from 'echarts/charts';
+import { ScatterChart as Scatter, LineChart, CustomChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, ToolboxComponent, BrushComponent, LegendComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption, CustomSeriesOption } from 'echarts';
 import {marginalHistograms,renderCoordinate,axisTickLabel,logTickLabel} from './scales';
 import {defaultChartStyle,validTickStep} from './ChartStylePanel';
 import type {ChartStyle} from './ChartStylePanel';
-import type {Bin,Scale} from './scales';
+import type {Bin,Bounds,Scale} from './scales';
 import { seriesDisplayNames } from './seriesStyle';
 import type { SeriesStyles } from './seriesStyle';
+import type {HistogramSeries} from './histogram';
 import { selectedSeriesRows } from './model';
-import type { ScatterSeries, ScatterConfig, HistogramBin } from './model';
+import type { ScatterSeries, ScatterConfig } from './model';
 
-use([Scatter,BarChart,LineChart,CustomChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
+use([Scatter,LineChart,CustomChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 function ChartSurface({option,label,onBrush}:{option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void}){
   const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
@@ -103,15 +104,65 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
   };
   return <ChartSurface option={option} label={'Crossplot of '+x.label+' and '+y.label} onBrush={handleBrush}/>;
 }
-export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
-  const option=useMemo<EChartsOption>(()=>({
-    animation:false,color:['#176b62'],grid:{left:64,right:28,top:55,bottom:65},
-    xAxis:{type:'category',name:label,nameLocation:'middle',nameGap:45,data:bins.map(b=>axisTickLabel(b.lower)+' – '+axisTickLabel(b.upper)),axisLabel:{hideOverlap:true,interval:'auto'}},
-    yAxis:{type:'value',name:'Count',minInterval:1},
-    tooltip:{trigger:'axis',renderMode:'richText'},
-    toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
-    series:[{type:'bar',name:'Count',data:bins.map(b=>b.count),barCategoryGap:0}]
-  }),[bins,label]);
+const histogramColors=['#176b62','#c0762a'];
+type HistogramProps={
+  series: HistogramSeries[];
+  bounds: Bounds;
+  label: string;
+  xScale: Scale;
+  yScale: Scale;
+  gap: number;
+  cumulative: boolean;
+};
+
+export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative}:HistogramProps){
+  const option=useMemo<EChartsOption>(()=>{
+    const baseline=renderCoordinate(yScale==='log'?.5:0,yScale);
+    const maxCount=Math.max(1,...series.flatMap(item=>item.bins.map(bin=>bin.count)));
+    const bars=series.map<CustomSeriesOption>((item,index)=>({
+      type:'custom',id:'bars-'+index,name:item.name,clip:true,
+      itemStyle:{color:histogramColors[index]},
+      dimensions:['Plot lower','Plot upper','Plot count','Lower','Upper','Count'],
+      encode:{x:[0,1],y:2,tooltip:[3,4,5]},
+      data:item.bins.filter(bin=>bin.count>0).map(bin=>[
+        renderCoordinate(bin.lower,xScale),renderCoordinate(bin.upper,xScale),
+        renderCoordinate(bin.count,yScale),bin.lower,bin.upper,bin.count,
+      ]),
+      renderItem:(_params,api)=>{
+        const lower=Number(api.value(0)),upper=Number(api.value(1)),count=Number(api.value(2));
+        const left=api.coord([lower,baseline]),right=api.coord([upper,count]);
+        const span=right[0]-left[0];
+        const inset=span*gap/200;
+        const slot=(span-2*inset)/series.length;
+        const divider=series.length>1?slot*.08:0;
+        return {type:'rect',shape:{x:left[0]+inset+index*slot+divider/2,y:right[1],
+          width:Math.max(0,slot-divider),height:Math.max(0,left[1]-right[1])},
+          style:{fill:histogramColors[index]}};
+      },
+    }));
+    const curves=series.flatMap((item,index)=>cumulative&&item.count?[{
+      type:'line' as const,id:'cumulative-'+index,name:item.name+' · cumulative',yAxisIndex:1,z:5,
+      step:'end' as const,showSymbol:false,lineStyle:{color:histogramColors[index],width:2,type:'dashed' as const},
+      itemStyle:{color:histogramColors[index]},
+      dimensions:['Plot X','Cumulative (%)','X'],encode:{x:0,y:1,tooltip:[2,1]},
+      data:[[bounds.min,0] as [number,number],...item.cumulative].map(([x,percent])=>[renderCoordinate(x,xScale),percent,x]),
+    }]:[]);
+    const right=cumulative?68:24;
+    const names=[...series.map(item=>item.name),...curves.map(item=>item.name)];
+    return {
+      animation:false,grid:{left:58,right,top:74,bottom:60},
+      legend:{type:'scroll',top:35,left:58,right,data:names,selectedMode:false},
+      xAxis:{...axis({label,scale:xScale,...bounds}),axisLabel:{hideOverlap:true,formatter:xScale==='log'?logTickLabel:axisTickLabel}},
+      yAxis:[{
+        type:'value',name:yScale==='log'?'Count (log)':'Count',min:baseline,
+        ...(yScale==='log'?{max:Math.max(1,Math.ceil(Math.log10(maxCount))),interval:1,
+          axisLabel:{formatter:(value:number)=>value<0?'':logTickLabel(value)}}:{minInterval:1}),
+      },...(cumulative?[{type:'value' as const,name:'Cumulative (%)',min:0,max:100,interval:25,splitLine:{show:false}}]:[])],
+      tooltip:{trigger:'item',renderMode:'richText'},
+      toolbox:{right:16,feature:{saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
+      series:[...bars,...curves],
+    };
+  },[series,bounds,label,xScale,yScale,gap,cumulative]);
   return <ChartSurface option={option} label={'Histogram of '+label}/>;
 }
 

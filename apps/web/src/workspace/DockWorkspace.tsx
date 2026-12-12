@@ -1,6 +1,5 @@
 import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
-import {createPortal} from 'react-dom';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
 import type {ChartSettingsHost} from './ChartInspector';
 import {Button,Callout,HTMLSelect,Menu,MenuItem,Popover} from '@blueprintjs/core';
@@ -8,10 +7,10 @@ import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEv
 import 'dockview-react/dist/styles/dockview.css';
 import './workspace.css';
 import type {Table,Decimal} from '../data';
-import {distribution,numberCell} from '../data';
+import {numberCell} from '../data';
 import type {QueryInput} from '../scientificQuery';
 import Crossplot from '../visualization/Crossplot';
-import {HistogramChart} from '../visualization/charts';
+import HistogramEditor from '../visualization/HistogramEditor';
 import CurvePlot from '../CurvePlot';
 
 type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean};
@@ -20,11 +19,6 @@ type Params=Source & {kind:Kind;label:string};
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
 const MAX_PANELS=12;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
-function Histogram({table,decimal,settingsTarget}:{table:Table;decimal:Decimal;settingsTarget:HTMLElement}){
- const [column,setColumn]=useState(()=>numericColumns(table,decimal)[0]??0),[bins,setBins]=useState(20);
- const result=useMemo(()=>distribution(table,column,decimal,bins),[table,column,decimal,bins]);
- return <>{createPortal(<div className="dock-controls"><label>Histogram column<HTMLSelect value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</HTMLSelect></label><label>Bins<HTMLSelect value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div>,settingsTarget)}{result.count?<HistogramChart bins={result.bins} label={table.headers[column]}/>:<Callout>No numeric values in this column.</Callout>}</>;
-}
 function TablePanel({table}:{table:Table}){
  const [page,setPage]=useState(0),[size,setSize]=useState(50);
  const total=Math.max(1,Math.ceil(table.rows.length/size));
@@ -40,7 +34,7 @@ function Panel({params,api}:IDockviewPanelProps<Params>){
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
  return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
  <div className="dock-panel-content">
- {kind==='crossplot'&&table?<CrossplotPanel settingsTarget={settingsTarget} table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<Histogram settingsTarget={settingsTarget} table={table} decimal={decimal}/>:kind==='table'&&table?<TablePanel table={table}/>:kind==='curve'&&scientific?<CurvePlot settingsTarget={settingsTarget} data={scientific} embedded/>:<Callout intent="warning">No compatible source data.</Callout>}
+ {kind==='crossplot'&&table?<CrossplotPanel settingsTarget={settingsTarget} table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<HistogramEditor settingsTarget={settingsTarget} table={table} decimal={decimal} initialColumn={numericColumns(table,decimal)[0]}/>:kind==='table'&&table?<TablePanel table={table}/>:kind==='curve'&&scientific?<CurvePlot settingsTarget={settingsTarget} data={scientific} embedded/>:<Callout intent="warning">No compatible source data.</Callout>}
  </div></section>;
 }
 const components={analysis:Panel};
