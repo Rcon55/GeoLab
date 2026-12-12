@@ -27,32 +27,12 @@ jobs:
           openspec --version
           openspec list
           openspec validate --all --strict
-      - name: Generate project-local Codex skills
+      - name: Verify committed Codex skills
         run: |
           openspec init --tools codex --scope project --profile core --no-animation
-          git status --short
-          git diff --exit-code -- AGENTS.md openspec/config.yaml openspec/changes openspec/specs
-      - name: Capture generated files
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          files = sorted(Path('.agents/skills').glob('openspec*/**/*'))
-          files = [p for p in files if p.is_file()]
-          for p in [Path('.openspec-target'), Path('openspec/.openspec-target'), Path('.agents/.openspec-target')]:
-              if p.is_file(): files.append(p)
-          assert any(p.name == 'SKILL.md' for p in files), 'No OpenSpec skills generated'
-          for p in files:
-              print('GENERATED_OPENSPEC ' + json.dumps({'path': str(p), 'content': p.read_text()}, ensure_ascii=True))
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: openspec-codex-skills
-          path: |
-            .agents/skills/openspec*/
-            .openspec-target
-            openspec/.openspec-target
-            .agents/.openspec-target
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 3
+          git diff --exit-code -- AGENTS.md openspec .agents
+          changes="$(git status --porcelain --untracked-files=all -- .agents openspec)"
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
