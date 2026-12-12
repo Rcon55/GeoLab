@@ -4,7 +4,7 @@ import type {Release} from './databaseApi';
 import {readQueryInput} from './databaseApi';
 import {measurementGroups,pairGroups} from './scientificQuery';
 import type {QueryInput} from './scientificQuery';
-import {LinkedCharts,Preview} from './DataExplorer';
+import {LinkedCharts,Preview} from './ExplorerCharts';
 import CurvePlot from './CurvePlot';
 export default function QueryBuilder({session,release}:{session:Session;release:Release}){
  const [data,setData]=useState<QueryInput|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');

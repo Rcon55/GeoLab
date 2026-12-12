@@ -1,103 +1,232 @@
-import { useMemo, useRef, useState } from 'react';
-import { fields, MAX_BYTES, parseCsv, prepareNumericSubset, subsetCsv, summarize, distribution, sheetTable } from './data';
-import type { Decimal, Delimiter, Mapping, Table } from './data';
-import { HistogramChart } from './visualization/charts';
-import { selectRows } from './visualization/model';
-import Crossplot from './visualization/Crossplot';
-import readExcelFile from 'read-excel-file/browser';
-import demo from '../../../datasets/synthetic/explorer.csv?raw';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {LinkedCharts,Preview} from './ExplorerCharts';
+import CurvePlot from './CurvePlot';
+import type {PublicSource} from './publicData';
+import SelectionFilters from './SelectionFilters';
+import {displayTable,displayUnit,displayValue,matchingRecords,quantities,unitFactor,unitSystems,withCanonicalUnits} from './explorerData';
+import type {Filter,SourceRecord,TableSource,UnitSystem} from './explorerData';
+import {readQueryInput} from './databaseApi';
+import type {Release} from './databaseApi';
+import type {DatabaseAccess} from './DatabaseBrowser';
+import {measurementGroups,pairGroups} from './scientificQuery';
+import type {Group,QueryInput} from './scientificQuery';
+import type {Table} from './data';
+import {MAX_GROUPS} from './visualization/model';
 
-const fmt = (n: number|null) => n===null ? '—' : Number(n.toPrecision(6)).toString();
-export function Preview({table,limit=20}:{table:Table;limit?:number}) {
-  return <div className="table-scroll" tabIndex={0}><table><thead><tr>{table.headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
-    {table.rows.slice(0,limit).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{c || '—'}</td>)}</tr>)}</tbody></table>
-    <p className="note">Showing {Math.min(limit,table.rows.length)} of {table.rows.length} data rows.</p></div>;
+export type Selection={id:string;sourceId:string;name:string;filters:Filter[];x:number;y:number;gx:string;gy:string};
+type DatabaseInput={data:QueryInput;groups:Group[]};
+type LoadState={access:DatabaseAccess;input?:DatabaseInput;error?:string};
+type Resolved={source?:TableSource;records?:SourceRecord[];groups?:[Group,Group];error?:string};
+const releaseId=(release:Release)=>'release:'+JSON.stringify([release.dataset_id,release.version]);
+const releaseName=(release:Release)=>release.title+' · '+release.version;
+const axes=['x','y'] as const;
+const properties:Record<string,string>={porosity:'porosity_fraction',absolute_permeability:'absolute_permeability_m2',electrical_resistivity:'resistivity_ohm_m'};
+
+export function newSelection(sourceId:string,name:string):Selection {
+  return {id:crypto.randomUUID(),sourceId,name,filters:[],x:-1,y:-1,gx:'',gy:''};
 }
-function Distribution({table,decimal,selected}:{table:Table;decimal:Decimal;selected:number[]|null}) {
-  const [column,setColumn]=useState(0),[bins,setBins]=useState(20);
-  const [linked,setLinked]=useState(true);
-  const scope=useMemo(()=>selectRows(table,linked?selected:null),[table,linked,selected]);
-  const d=useMemo(()=>distribution(scope,column,decimal,bins),[scope,column,decimal,bins]);
-  return <div className="explorer-block"><h3>Distribution</h3><div className="explorer-controls">
-    <label>Distribution column<select value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
-    <label>Histogram bins<select value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</select></label><label className="check"><input type="checkbox" checked={linked} onChange={e=>setLinked(e.target.checked)}/> Follow crossplot selection</label></div>
-    <p className="note" data-testid="distribution-scope">{linked&&selected!==null?`Selected rows: ${scope.rows.length}`:`All rows: ${scope.rows.length}`}</p><p className="note">{d.count} finite numeric values · {scope.rows.length-d.count} excluded · source units. Quantiles use linear interpolation (type 7).</p>
-    {d.count ? <><div className="table-scroll"><table><thead><tr>{['P05','P25','Median','P75','P95'].map(q=><th key={q}>{q}</th>)}</tr></thead><tbody><tr>{d.quantiles.map((q,i)=><td key={i}>{fmt(q)}</td>)}</tr></tbody></table></div>
-    <HistogramChart bins={d.bins} label={table.headers[column]}/></>:<p>No numeric values in this column.</p>}</div>;
+
+function resolve(selection:Selection,local:TableSource|undefined,input:DatabaseInput|undefined,name:string):Resolved {
+  let source=local;
+  let groups:Resolved['groups'];
+  if(input){
+    const gx=input.groups.find(g=>g.key===selection.gx);
+    const gy=input.groups.find(g=>g.key===selection.gy);
+    if(!gx||!gy)return {};
+    if(gx===gy)return {error:'Choose two different measurement groups.'};
+    groups=[gx,gy];
+    const {table}=pairGroups(input.data.samples,gx,gy,'',true);
+    const rowQuality=[gx,gy].map(group=>String(group.rows[0]?.quality_flag??''));
+    source=withCanonicalUnits({id:selection.sourceId,name,decimal:'.',units:{
+      0:{quantity:properties[gx.property]??'',unit:gx.unit},
+      1:{quantity:properties[gy.property]??'',unit:gy.unit},
+      5:{quantity:'depth_m',unit:'m'},
+    },table:{
+      headers:[...table.headers,'X quality flag','Y quality flag'],
+      rows:table.rows.map(row=>[...row,...(row[0]?rowQuality:['',''])]),
+    }});
+  }
+  if(!source)return {};
+  try{
+    return {source,groups,records:matchingRecords(source.table,source.decimal,selection.filters,input?2:undefined)};
+  }catch(error){
+    return {source,groups,error:error instanceof Error?error.message:String(error)};
+  }
 }
-function Sanitizer({table,decimal}:{table:Table;decimal:Decimal}) {
-  const [mapping,setMapping]=useState<Record<string,{column:number;unit:string}>>({});
-  const [sample,setSample]=useState(-1),[preview,setPreview]=useState<Table|null>(null),[error,setError]=useState('');
-  const [confirmed,setConfirmed]=useState(false);
-  function reset(){setPreview(null);setError('');setConfirmed(false);}
-  function generate(){
-    reset();
-    const selected:Mapping[]=fields.flatMap(f=>{const m=mapping[f.key];return m&&m.column>=0?[{key:f.key,...m}]:[]});
-    try{setPreview(prepareNumericSubset(table,selected,sample<0?null:sample,decimal));}catch(e){setError(String(e));}
-  }
-  function download(){
-    if(!preview||!confirmed)return;
-    const url=URL.createObjectURL(new Blob([subsetCsv(preview)],{type:'text/csv;charset=utf-8'}));
-    const a=document.createElement('a');a.href=url;a.download='geolab-numeric-subset.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }
-  return <div className="explorer-block"><h3>Prepare a numeric subset</h3><p>Explicitly map authorized measurements to canonical units. Only the selected numeric fields and optional generated sample IDs are exported. This is not guaranteed anonymity or a complete experiment dataset; never relabel mercury saturation as water saturation.</p>
-    <label>Optional sample grouping<select value={sample} onChange={e=>{setSample(Number(e.target.value));reset();}}><option value={-1}>None</option>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>
-    <div className="mapping-grid">{fields.map(f=><div className="mapping-row" data-testid={`mapping-${f.key}`} key={f.key}><label>{f.label}<select aria-label={f.label} value={mapping[f.key]?.column??-1} onChange={e=>{setMapping(old=>({...old,[f.key]:{column:Number(e.target.value),unit:old[f.key]?.unit??''}}));reset();}}><option value={-1}>Do not include</option>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label><label>Source unit<select aria-label="Source unit" value={mapping[f.key]?.unit??''} disabled={(mapping[f.key]?.column??-1)<0} onChange={e=>{setMapping(old=>({...old,[f.key]:{column:old[f.key].column,unit:e.target.value}}));reset();}}><option value="">Select unit</option>{f.units.map(u=><option key={u[0]}>{u[0]}</option>)}</select></label></div>)}</div>
-    <button type="button" onClick={generate}>Prepare local preview</button>{error&&<p role="alert">{error}</p>}
-    {preview&&<><p className="notice">Check the full export before any sharing. Exact values and sample groupings can still reveal sensitive information. No data is submitted to GeoLab.</p><Preview table={preview}/>
-    <label className="check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I have checked the selected fields and units and understand this is not guaranteed anonymous.</label>
-    <button type="button" disabled={!confirmed} onClick={download}>Download local CSV</button></>}
-  </div>;
+
+function axisOptions(selection:Selection,resolved:Resolved,axis:'x'|'y',quantity:string) {
+  const column=resolved.groups?(axis==='x'?0:1):selection[axis];
+  const mapping=resolved.source?.units?.[column];
+  return {column,factor:mapping?.quantity===quantity?unitFactor(quantity,mapping.unit):undefined};
 }
-export function LinkedCharts({table,decimal,initialLogY=false}:{table:Table;decimal:Decimal;initialLogY?:boolean}){
-  const [selected,setSelected]=useState<number[]|null>(null);
-  const subset=useMemo(()=>selectRows(table,selected),[table,selected]);
-  return <><Crossplot table={table} decimal={decimal} selected={selected} setSelected={setSelected} initialLogY={initialLogY}/>
-  <Distribution table={table} decimal={decimal} selected={selected}/>
-  {selected!==null&&<div className="explorer-block"><h3>Selected source rows</h3><p>{subset.rows.length} of {table.rows.length} rows. Selection does not change the original data or numeric export.</p><Preview table={subset}/></div>}</>;
+
+function SelectionTable({resolved,system}:{resolved:Resolved;system:UnitSystem}){
+  const {source,records}=resolved;
+  if(!source||!records)return null;
+  const {table}=displayTable(source,records.slice(0,20).map(record=>record.row),system);
+  return <><p role="status">{records.length} of {source.table.rows.length} records match</p>
+    <details><summary>Filtered table</summary><Preview table={table} rowCount={records.length}/></details></>;
 }
-export default function DataExplorer({mode='analysis',openAnalysis}:{mode?:'import'|'analysis';openAnalysis?:()=>void}={}){
-  const [delimiter,setDelimiter]=useState<Delimiter>(';'),[decimal,setDecimal]=useState<Decimal>(',');
-  const [workbook,setWorkbook]=useState<{sheet:string;data:unknown[][]}[]>([]),[sheetIndex,setSheetIndex]=useState(0),[headerRow,setHeaderRow]=useState(1);
-  const [source,setSource]=useState(''),[table,setTable]=useState<Table|null>(null),[error,setError]=useState('');
-  const [busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
-  const input=useRef<HTMLInputElement>(null);
-  const effectiveDecimal:Decimal=workbook.length?'.':decimal;
-  const stats=useMemo(()=>table?summarize(table,effectiveDecimal):[],[table,effectiveDecimal]);
-  function apply(text:string,name:string,d:Delimiter,dec:Decimal){
-    setTable(null);setError('');setSource(name);setRevision(r=>r+1);
-    if(d===dec){setError('Choose different field and decimal separators.');return;}
-    try{setTable(parseCsv(text,d));}catch(e){setError(String(e));}
-  }
-  function clear(){setWorkbook([]);setSheetIndex(0);setHeaderRow(1);setTable(null);setSource('');setError('');setRevision(r=>r+1);if(input.current)input.current.value='';}
-  function selectSheet(sheets:{sheet:string;data:unknown[][]}[],index:number,header:number){
-    setSheetIndex(index);setHeaderRow(header);setTable(null);setError('');setRevision(r=>r+1);
-    try{setTable(sheetTable(sheets[index].data,header));}catch(e){setError(String(e));}
-  }
-  async function open(file:File){
-    clear();setBusy(true);
-    try{
-      if(file.size>MAX_BYTES)throw new Error('File exceeds 5 MiB.');
-      if(/\.xlsx$/i.test(file.name)){
-        const sheets=await readExcelFile(file);
-        if(!sheets.length || sheets.length>30)throw new Error('Expected 1–30 sheets.');
-        let cells=0;
-        for(const s of sheets){for(const r of s.data){cells+=r.length;if(r.length>200||cells>1000000)throw new Error('Workbook exceeds column or total cell limit.');}if(s.data.length>50001)throw new Error('Sheet exceeds row limit.');}
-        setSource(file.name);setWorkbook(sheets);selectSheet(sheets,0,1);
-      }else if(/\.(csv|tsv)$/i.test(file.name)){
-        const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());apply(text,file.name,delimiter,decimal);
-      }else throw new Error('Use .xlsx, .csv or .tsv.');
+
+export default function DataExplorer({datasets,publicDatasets,access,selections,setSelections}:{
+  datasets:TableSource[];publicDatasets:PublicSource[];access:DatabaseAccess|null;selections:Selection[];setSelections:React.Dispatch<React.SetStateAction<Selection[]>>;
+}){
+  const [sourceId,setSourceId]=useState('');
+  const [curveSourceId,setCurveSourceId]=useState('');
+  const [quantitiesByAxis,setQuantities]=useState({x:'',y:''});
+  const [axisUnits,setAxisUnits]=useState({x:'',y:''});
+  const [system,setSystem]=useState<UnitSystem>('si');
+  const xUnit=axisUnits.x||displayUnit(quantitiesByAxis.x,system);
+  const yUnit=axisUnits.y||displayUnit(quantitiesByAxis.y,system);
+  const [loaded,setLoaded]=useState<Record<string,LoadState>>({});
+  const liveAccess=useRef(access);
+  useEffect(()=>{
+    liveAccess.current=access;
+    setLoaded(previous=>Object.fromEntries(Object.entries(previous).filter(([,entry])=>entry.access===access)));
+    return ()=>{liveAccess.current=null;};
+  },[access]);
+
+  const publicInputs=useMemo(()=>new Map(publicDatasets.map(source=>[source.id,{data:source.data,groups:measurementGroups(source.data).groups}])),[publicDatasets]);
+  const registry=useMemo(()=>[
+    ...datasets.map(dataset=>({id:dataset.id,name:dataset.name,local:withCanonicalUnits(dataset),release:undefined,publicSource:undefined})),
+    ...publicDatasets.map(dataset=>({id:dataset.id,name:dataset.name,local:undefined,release:undefined,publicSource:dataset})),
+    ...(access?.releases??[]).map(release=>({id:releaseId(release),name:releaseName(release),local:undefined,release,publicSource:undefined})),
+  ],[datasets,publicDatasets,access]);
+  const views=useMemo(()=>selections.flatMap(selection=>{
+    const source=registry.find(entry=>entry.id===selection.sourceId);
+    if(!source)return [];
+    const cache=loaded[source.id];
+    const state=cache?.access===access?cache:undefined;
+    const input=publicInputs.get(source.id)??state?.input;
+    return [{selection,source,state,input,result:resolve(selection,source.local,input,source.name)}];
+  }),[selections,registry,loaded,access,publicInputs]);
+  const overlay=useMemo(()=>{
+    if(!views.length)return null;
+    const x=quantities.find(q=>q.key===quantitiesByAxis.x),y=quantities.find(q=>q.key===quantitiesByAxis.y);
+    if(!x||!y)return null;
+    const tx=unitFactor(x.key,xUnit),ty=unitFactor(y.key,yUnit);
+    if(tx===undefined||ty===undefined)return null;
+    const table:Table={headers:[x.label+' ['+xUnit+']',y.label+' ['+yUnit+']','Selection ID','Dataset','Source ID','Record ID'],rows:[]};
+    const series=new Map<string,string>();
+    const pointCounts=new Map<string,number>();
+    for(const {selection,result,source} of views){
+      if(!result.source||!result.records)continue;
+      const a=axisOptions(selection,result,'x',x.key),b=axisOptions(selection,result,'y',y.key);
+      if(a.factor===undefined||b.factor===undefined)continue;
+      const label=selection.name.trim()||source.name;
+      series.set(selection.id,label);
+      let count=0;
+      for(const {id,row} of result.records){
+        const vx=displayValue(result.source,row,a.column,tx);
+        const vy=displayValue(result.source,row,b.column,ty);
+        if(vx&&vy)count++;
+        table.rows.push([vx,vy,selection.id,source.name,source.id,id]);
+      }
+      pointCounts.set(selection.id,count);
     }
-    catch(e){setError(String(e));}finally{setBusy(false);}
+    return {table,series,pointCounts};
+  },[views,quantitiesByAxis,xUnit,yUnit]);
+
+  const standalone=useMemo(()=>{
+    if(views.length!==1)return null;
+    const {result}=views[0];
+    if(!result.source||!result.records)return null;
+    return displayTable(result.source,result.records.map(record=>record.row),system);
+  },[views,system]);
+  async function load(release:Release){
+    if(!access||Date.now()>=access.session.expires)return;
+    const id=releaseId(release);
+    setLoaded(previous=>({...previous,[id]:{access}}));
+    try{
+      const data=await readQueryInput(access.session,release);
+      if(liveAccess.current!==access||Date.now()>=access.session.expires)return;
+      const {groups}=measurementGroups(data);
+      setLoaded(previous=>({...previous,[id]:{access,input:{data,groups}}}));
+    }catch(error){
+      if(liveAccess.current===access)setLoaded(previous=>({...previous,[id]:{access,error:error instanceof Error?error.message:'Unable to read release.'}}));
+    }
   }
-  return <section className="panel" id="explorer"><p className="eyebrow">{mode==='import'?'LOCAL INTAKE':'ANALYSIS'}</p><h2>{mode==='import'?'Import local data':'Explore your own data'}</h2><p>Open a UTF-8 CSV/TSV or XLSX locally. No account, storage service, telemetry or file upload. Limits: 5 MiB, 50,000 data rows, 200 columns, one million cells across a workbook and 30 sheets. Excel formulas are not evaluated; cached results may be stale. Use trusted files.</p>
-  <div className="explorer-controls"><label>Field separator<select disabled={busy||!!workbook.length} value={delimiter} onChange={e=>{clear();setDelimiter(e.target.value as Delimiter);}}><option value=";">Semicolon (;)</option><option value=",">Comma (,)</option><option value={'\t'}>Tab</option></select></label>
-  <label>Decimal separator<select disabled={busy||!!workbook.length} value={decimal} onChange={e=>{clear();setDecimal(e.target.value as Decimal);}}><option value=",">Comma (,)</option><option value=".">Dot (.)</option></select></label></div>
-  <div className="explorer-controls"><label>Local data file<input ref={input} type="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void open(f);}}/></label><button disabled={busy} onClick={()=>{clear();setDelimiter(';');setDecimal(',');apply(demo,'Synthetic core sample', ';', ',');}}>Try synthetic data</button><button className="secondary" disabled={busy} onClick={clear}>Clear</button></div>
-  {busy&&<p role="status">Reading local file…</p>}{error&&<p role="alert">{error}</p>}
-  {workbook.length>0&&<div className="explorer-controls"><label>Excel sheet<select value={sheetIndex} onChange={e=>selectSheet(workbook,Number(e.target.value),1)}>{workbook.map((s,i)=><option key={i} value={i}>{s.sheet}</option>)}</select></label><label>Header row (1-based)<input type="number" min="1" max={Math.max(1,workbook[sheetIndex].data.length-1)} value={headerRow} onChange={e=>selectSheet(workbook,sheetIndex,Number(e.target.value))}/></label><p className="note">Native Excel numbers use a decimal dot; comma-decimal text remains text. Percent formatting is not a unit declaration.</p></div>}
-  {table&&<div key={revision}><div className="explorer-block"><h3>{source}</h3><p>{table.rows.length} rows · {table.headers.length} columns · {stats.reduce((a,s)=>a+s.missing,0)} empty cells</p><Preview table={table}/></div>
-  <div className="explorer-block"><h3>Column quality & descriptive statistics</h3><p className="note">Non-numeric counts are informational for text columns. Only empty strings count as missing. Units are not inferred.</p><div className="table-scroll" tabIndex={0}><table><thead><tr>{['Column','Empty','Numeric','Other','Min','Mean','Max'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{stats.map(s=><tr key={s.name}><th>{s.name}</th><td>{s.missing}</td><td>{s.numeric}</td><td>{s.nonnumeric}</td><td>{fmt(s.min)}</td><td>{fmt(s.mean)}</td><td>{fmt(s.max)}</td></tr>)}</tbody></table></div></div>
-  {mode==='import'&&<button type="button" onClick={openAnalysis}>Open in Data Explorer</button>}
-  <div hidden={mode==='import'}><LinkedCharts table={table} decimal={effectiveDecimal}/></div><Sanitizer table={table} decimal={effectiveDecimal}/></div>}</section>;
+
+  const selectedSource=registry.find(entry=>entry.id===sourceId)??registry[0];
+  const isOverlay=views.length>1;
+  const showAxisOptions=isOverlay||views.some(({source})=>source.release||source.publicSource||Object.keys(source.local?.units??{}).length>0);
+  const configuredAxes=showAxisOptions&&!!quantitiesByAxis.x&&!!quantitiesByAxis.y;
+  return <section className="panel" id="explorer"><h2>Data Explorer</h2>
+    {registry.length?<div className="explorer-controls">
+      <label>Available dataset<select value={selectedSource?.id??''} onChange={e=>setSourceId(e.target.value)}>
+        {registry.map(source=><option key={source.id} value={source.id}>{source.name}{source.publicSource?' (Public)':source.release?' (Database)':' (Local)'}</option>)}
+      </select></label>
+      <button type="button" disabled={!selectedSource||views.length>=MAX_GROUPS} onClick={()=>selectedSource&&setSelections(previous=>[...previous,newSelection(selectedSource.id,selectedSource.name)])}>Add selection</button>
+      {views.length>=MAX_GROUPS&&<span>Up to {MAX_GROUPS} selections.</span>}
+    </div>:<p>Load a public dataset or a local table in Import.</p>}
+    {registry.length>0&&!views.length&&<p>Add a selection to preview or plot a dataset.</p>}
+    {showAxisOptions&&<fieldset className="selection-filters"><legend>Crossplot and table units</legend><div className="explorer-controls">
+      <label>Unit system<select value={system} onChange={e=>setSystem(e.target.value as UnitSystem)}>
+        {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{preset.label}</option>)}
+      </select></label>
+      {axes.map(axis=>{
+        const quantity=quantities.find(q=>q.key===quantitiesByAxis[axis]);
+        return <div key={axis}>
+          <label>{axis.toUpperCase()} quantity<select value={quantitiesByAxis[axis]} onChange={e=>{
+            setQuantities({...quantitiesByAxis,[axis]:e.target.value});
+            setAxisUnits({...axisUnits,[axis]:''});
+          }}>
+            <option value="">Choose quantity</option>{quantities.map(q=><option key={q.key} value={q.key}>{q.label}</option>)}
+          </select></label>
+          <label>{axis.toUpperCase()} display unit<select disabled={!quantity} value={axisUnits[axis]} onChange={e=>setAxisUnits({...axisUnits,[axis]:e.target.value})}>
+            <option value="">System default{quantity?' ('+displayUnit(quantity.key,system)+')':''}</option>
+            {quantity?.units.map(([unit])=><option key={unit} value={unit}>{unit}</option>)}
+          </select></label>
+        </div>;
+      })}
+    </div></fieldset>}
+    {views.map(({selection,source,state,input,result})=>{
+      const update=(patch:Partial<Selection>)=>setSelections(previous=>previous.map(item=>item.id===selection.id?{...item,...patch}:item));
+      const groups=input?.groups;
+      const points=overlay?.pointCounts.get(selection.id);
+      return <section className="explorer-block" key={selection.id} aria-label={selection.name||source.name}>
+        <h3>{source.name} {source.publicSource&&<span className="dataset-origin public">Public</span>}</h3>
+        {source.publicSource&&<><p className="note">{source.publicSource.release.license_id} · Scientific review pending</p>
+          <button type="button" className="secondary" aria-expanded={curveSourceId===selection.id}
+            onClick={()=>setCurveSourceId(previous=>previous===selection.id?'':selection.id)}>
+            {curveSourceId===selection.id?'Hide Curve Plot':'Open Curve Plot'}
+          </button>
+          {curveSourceId===selection.id&&<CurvePlot data={source.publicSource.data}/>}
+        </>}
+        {source.release&&<p className="note">Release status: {source.release.status} · Rights review: {source.release.rights_review}</p>}
+        <div className="explorer-controls"><label>Selection name<input value={selection.name} onChange={e=>update({name:e.target.value})}/></label>
+          <button type="button" className="secondary" onClick={()=>setSelections(previous=>previous.filter(item=>item.id!==selection.id))}>Remove selection</button>
+        </div>
+        {source.release&&!groups&&(state&&!state.error?<p role="status">Loading release…</p>:<button type="button" onClick={()=>void load(source.release!)}>{state?.error?'Retry release':'Load release'}</button>)}
+        {state?.error&&<p role="alert">{state.error}</p>}
+        {groups&&groups.length<2&&<p>Fewer than two scalar measurement groups are available.</p>}
+        {groups&&groups.length>=2&&<div className="explorer-controls">
+          {axes.map(axis=>{
+            const key=axis==='x'?'gx':'gy';
+            return <label key={axis}>{axis.toUpperCase()} measurement group<select value={selection[key]} onChange={e=>update({[key]:e.target.value})}>
+              <option value="">Choose group</option>{groups.map(g=><option key={g.key} value={g.key}>{g.label}</option>)}
+            </select></label>;
+          })}
+        </div>}
+        {result.source&&<SelectionFilters source={result.source} filters={selection.filters} update={filters=>update({filters})}/>}
+        {result.error&&<p role="alert">{result.error}</p>}
+        <SelectionTable resolved={result} system={system}/>
+        {showAxisOptions&&source.local&&<div className="explorer-controls">{axes.map(axis=>{
+          const quantity=quantitiesByAxis[axis];
+          const dataset=source.local!;
+          const compatible=dataset.table.headers.flatMap((header,column)=>{
+            const mapping=dataset.units?.[column];
+            return mapping?.quantity===quantity&&unitFactor(quantity,mapping.unit)!==undefined?[{column,header}]:[];
+          });
+          const value=compatible.some(option=>option.column===selection[axis])?selection[axis]:-1;
+          return <label key={axis}>{axis.toUpperCase()} source column<select disabled={!quantity} value={value} onChange={e=>update({[axis]:Number(e.target.value)})}>
+            <option value={-1}>Choose column</option>{compatible.map(({column,header})=><option key={column} value={column}>{header}</option>)}
+          </select></label>;
+        })}</div>}
+        {configuredAxes&&result.source&&result.records&&(points===undefined?<p className="note">Choose fields for both axes. Declare local column quantities and units in Import.</p>:<p>{points} valid numeric pairs in chart units</p>)}
+      </section>;
+    })}
+    {!configuredAxes&&standalone&&<LinkedCharts key={views[0].selection.id+system} {...standalone}/>}
+    {overlay&&overlay.series.size>0&&<LinkedCharts key={JSON.stringify([quantitiesByAxis,xUnit,yUnit])} table={overlay.table} decimal="." overlay={overlay.series}/>}
+  </section>;
 }

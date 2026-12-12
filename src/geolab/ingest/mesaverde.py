@@ -186,11 +186,15 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('summary', type=Path)
     p.add_argument('--out', type=Path, required=True, help='New local directory; keep outside Git')
-    p.add_argument('--detail-xls', type=Path, help='Record original checksum only; not parsed')
+    p.add_argument('--detail-xls', type=Path, help='Stage the detailed Appendix 4 workbook')
     args = p.parse_args()
     data = stage(read_sheets(args.summary), digest(args.summary))
     if args.detail_xls:
-        data['report']['detail_xls'] = {'sha256': digest(args.detail_xls), 'status': 'not_parsed'}
+        from .mesaverde_detail import read_detail
+
+        detail = read_detail(args.detail_xls, digest(args.detail_xls), data)
+        data['report']['detail_xls'] = detail.pop('detail_xls')
+        data.update(detail)
     args.out.mkdir(parents=True, exist_ok=False)
     for name, records in data.items():
         path = args.out / (name + ('.json' if name == 'report' else '.jsonl'))

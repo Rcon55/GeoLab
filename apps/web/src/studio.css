@@ -50,3 +50,28 @@ main.studio-content{max-width:none;width:100%;margin:0;padding:16px;min-width:0;
 .studio-content .chart-surface{background:#fff;color-scheme:light} /* Scientific canvas/export stays light in both themes. */
 @media(max-width:960px){.studio-shell,.studio-shell.studio-collapsed{grid-template-columns:52px minmax(0,1fr)}.studio-nav-label,.studio-nav-heading{display:none}.studio-nav .studio-nav-link,.studio-side-bottom .studio-nav-link{justify-content:center;padding-inline:0}.studio-brand{justify-content:center}.studio-topbar>button:first-child{display:none}.studio-content .chart-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(max-width:600px){main.studio-content{padding:8px}.studio-content .panel{padding:10px}.studio-topbar{padding:5px 8px}.studio-breadcrumb>span,.studio-breadcrumb>.bp6-icon,.studio-topbar-end .bp6-tag{display:none}.studio-content .explorer-controls>label{min-width:0;flex-basis:100%}.studio-content .chart-workspace,.studio-content .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr)}.studio-content .chart-side{grid-row:auto}.studio-content .chart-plot,.studio-content .chart-detached-placeholder{grid-row:auto;grid-column:auto}.studio-content .db-detail{grid-template-columns:minmax(0,1fr)}.studio-content .scale-grid{grid-template-columns:minmax(0,1fr)}}
+
+.selection-filters {
+  min-width: 0;
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--studio-border);
+  border-radius: 4px;
+}
+.selection-filters select[multiple] {
+  max-width: min(28rem, 100%);
+}
+
+.dataset-origin {
+  display: inline-block;
+  padding: .1rem .45rem;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+  font-size: .78rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.dataset-origin.public {
+  background: #dcf2ec;
+  color: #075b49;
+}

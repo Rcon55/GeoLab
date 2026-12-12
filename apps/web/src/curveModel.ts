@@ -64,7 +64,7 @@ export function displayUnits(unit:string):DisplayUnit[]{
  const options:Record<string,DisplayUnit[]>={'1':[{label:'%',factor:100}],Pa:[{label:'kPa',factor:1e-3},{label:'MPa',factor:1e-6},{label:'psi',factor:1/6894.757293168}],m2:[{label:'mD',factor:1/9.869233e-16}], 'kg/m3':[{label:'g/cm³',factor:.001}],s:[{label:'ms',factor:1000}]};
  return [{label:unit,factor:1},...(options[unit]??[])];
 }
-export type PlotCurve={id:string;name:string;colorKey:string;color?:string; colorValue?:number|null;points:([number,number]|[null,null])[]};
+export type PlotCurve={id:string;name:string;colorKey:string;color?:string; colorLabel?:string;points:([number,number]|[null,null])[]};
 export function plotCurves(curves:Curve[],x:DisplayUnit,y:DisplayUnit,logX:boolean,logY:boolean,colorBy:'curve'|'well'|'branch'|'sample'){
  let excluded=0,plotted=0;
  const series:PlotCurve[]=curves.map(c=>{

@@ -20,18 +20,18 @@ export function selectedRowIds(points:Point[],indices:number[]):number[] {
   return Array.from(new Set(indices.filter(i=>Number.isInteger(i)&&i>=0&&i<points.length).map(i=>points[i].rowId)));
 }
 
-export type ScatterSeries = { name:string; points:Point[] };
+export type ScatterSeries = { id:string; name:string; points:Point[] };
 export const MAX_GROUPS=24;
 // Exact categories; missing is distinct from any nonempty source string.
 export function groupPoints(points:Point[],table:Table,column:number):ScatterSeries[] {
-  if(column<0)return [{name:'Samples',points}];
+  if(column<0)return [{id:'samples',name:'Samples',points}];
   const groups=new Map<string,ScatterSeries>();
   for(const p of points){
     const raw=table.rows[p.rowId][column]??'';
     const key=raw.trim()?raw:'';
     if(!groups.has(key)){
       if(groups.size>=MAX_GROUPS)throw new Error('More than 24 categories. Choose a lower-cardinality grouping column.');
-      groups.set(key,{name:key?'Value: '+key:'(Missing)',points:[]});
+      groups.set(key,{id:JSON.stringify([column,key]),name:key?'Value: '+key:'(Missing)',points:[]});
     }
     groups.get(key)!.points.push(p);
   }

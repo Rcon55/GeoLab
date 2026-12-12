@@ -1,6 +1,7 @@
 import pytest
 
 from geolab.ingest.mesaverde import A1, A4, BLOCKS, HEADERS, key, stage, val
+from geolab.ingest.mesaverde_detail import extract_sheet, reconcile, review_key
 
 
 def row(values):
@@ -47,3 +48,60 @@ def test_refuse_unexpected_units_and_unresolved_cells():
         val({'A': ('unresolved', '1')}, 'A')
     assert key('test', '001', '100.00', 'a') == ('test', '001', '100', 'A')
     assert key('test', '001', '100', '') is None
+
+
+def test_detail_reconciliation_requires_matching_api_and_curve_points():
+    data = stage(fixture(), 'synthetic')
+    sample = data['samples'][0]
+    sample.update(raw_api='0504506571', raw_depth_ft='100.00000000000001')
+    curve = data['capillary_candidates'][0]
+    curve.update(candidate_key=('test', '504506571', '100', ' A '), match_status='unresolved')
+    test = {
+        'candidate_key': review_key('test', '0504506571', '100', 'A'),
+        'condition_label': 'ambient', 'block': 1, 'curve_id': 'detail',
+    }
+    point = dict(curve, curve_id='detail')
+    link = next(reconcile(data, [test], [point]))
+    assert link['status'] == 'unique_candidate'
+    assert link['sample_row_ids'] == [sample['row_id']]
+    assert link['comparable_pressures'] == 1
+
+    point['reported_wetting_saturation_percent'] = 80
+    assert next(reconcile(data, [test], [point]))['status'] == 'curve_conflict'
+    assert next(reconcile(data, [test], []))['status'] == 'unresolved'
+    assert next(reconcile(data, [test, dict(test, curve_id='repeat')], []))['status'] == 'ambiguous'
+
+    curve['candidate_key'] = ('test', '504506570', '100', 'A')
+    assert next(reconcile(data, [test], [point]))['detailed_curve_ids'] == []
+
+
+def test_detail_points_preserve_missing_pressure_and_unit_conflicts():
+    class Sheet:
+        name = '#1_Amb_@_100'
+        rows = {
+            3: ('Mercury Injection Capillary Pressure Analysis', '', '', ''),
+            4: ('Well - TEST - 100 ft (A)', '', '', ''),
+            13: ('(psia)', '(MPa)', '', '(% pore vol)'),
+            14: ('', '', '', 100),
+            15: (2, 13.8, '', 95),
+        }
+
+        def row_values(self, index):
+            return self.rows.get(index, ('', '', '', ''))
+
+        def cell_value(self, index, column):
+            return self.row_values(index)[column]
+
+        def cell_type(self, index, column):
+            return 2 if isinstance(self.cell_value(index, column), (int, float)) else 0
+
+    series, points, issues = [], [], []
+    extract_sheet(Sheet(), 'synthetic', {1: ('0504506571', 'B9')}, series, points, issues)
+    assert series[0]['candidate_key'] == ('TEST', '0504506571', '100', 'A')
+    assert points[0]['reported_pc_psia'] is None
+    assert points[1]['secondary_pressure_unit'] == '(MPa)'
+    assert points[1]['reported_secondary_pressure'] == 13.8
+    assert issues == [{
+        'source_sheet': Sheet.name, 'source_cell': 'B14',
+        'issue': 'pressure_unit_conflict', 'affected_rows': 1,
+    }]

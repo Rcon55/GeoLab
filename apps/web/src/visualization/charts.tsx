@@ -9,6 +9,8 @@ import {marginalHistograms,renderCoordinate,logTickLabel} from './scales';
 import {defaultChartStyle,validTickStep} from './ChartStylePanel';
 import type {ChartStyle} from './ChartStylePanel';
 import type {Bin,Scale} from './scales';
+import { seriesDisplayNames } from './seriesStyle';
+import type { SeriesStyles } from './seriesStyle';
 import { selectedSeriesRows } from './model';
 import type { ScatterSeries, ScatterConfig, HistogramBin } from './model';
 
@@ -73,18 +75,25 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  if(my&&h){const i=grid.length;grid.push({right:35,width:thickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
-export function ScatterChart({series,config,onSelection,style=defaultChartStyle}:{series:ScatterSeries[];config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void}){
+export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle}:{series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void}){
   const {x,y,markerSize,opacity}=config;
   const hadBrush=useRef(false);
   const option=useMemo<EChartsOption>(()=>{
     const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style);
+    const names=seriesDisplayNames(series,seriesStyles);
     return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
-    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:series.map(s=>s.name),selectedMode:false},
+    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:names,selectedMode:false},
     grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
     toolbox:{right:16,feature:{brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
     brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:{colorAlpha:0.15}},
-    series:[...series.map(s=>({type:'scatter' as const,name:s.name,dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,data:s.points.map(p=>renderPair([p.x,p.y],x.scale,y.scale)),symbolSize:markerSize,itemStyle:{opacity},large:false,progressive:0})),...marginals]};
-  },[series,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style]);
+    series:[...series.map((s,i)=>{
+      const appearance=seriesStyles.get(s.id);
+      return {type:'scatter' as const,id:s.id,name:names[i],dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,
+        data:s.points.map(p=>renderPair([p.x,p.y],x.scale,y.scale)),symbol:appearance?.symbol ?? 'circle',
+        symbolSize:appearance?.markerSize ?? markerSize,itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
+        large:false,progressive:0};
+    }),...marginals]};
+  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style]);
   const handleBrush=(event:BrushEvent)=>{
     const b=event.batch?.[0];
     // ECharts emits an empty brush event on initialization/remount. Do not
@@ -108,15 +117,25 @@ export function HistogramChart({bins,label}:{bins:HistogramBin[];label:string}){
 }
 
 import type {PlotCurve} from '../curveModel';
-export function CurveChart({series,x,y,markerSize,lineWidth,opacity,mode,histX=false,histY=false,style=defaultChartStyle}:{series:PlotCurve[];x:ScatterConfig['x'];y:ScatterConfig['y'];markerSize:number;lineWidth:number;opacity:number;mode:'lines'|'points'|'both';histX?:boolean;histY?:boolean;style?:ChartStyle}){
+export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity,mode,histX=false,histY=false,style=defaultChartStyle}:{series:PlotCurve[];seriesStyles:SeriesStyles;x:ScatterConfig['x'];y:ScatterConfig['y'];markerSize:number;lineWidth:number;opacity:number;mode:'lines'|'points'|'both';histX?:boolean;histY?:boolean;style?:ChartStyle}){
  const option=useMemo<EChartsOption>(()=>{
   const colors=['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32','#376b9c','#9c6553'];
   const keys=[...new Set(series.map(s=>s.colorKey))];
   const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.filter((p):p is [number,number]=>p[0]!==null&&p[1]!==null)),histX,histY,style);
-  return {animation:false,legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:series.map(s=>s.name),selectedMode:false},grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
+  const names=seriesDisplayNames(series,seriesStyles);
+  return {animation:false,legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:names,selectedMode:false},grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
    toolbox:{right:16,feature:{restore:{},saveAsImage:{type:'png',name:'geolab-curve-plot',backgroundColor:'#ffffff'}}},
-   series:[...series.map(s=>({type:'line' as const,id:s.id,name:s.name,dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,data:s.points.map(p=>renderPair(p,x.scale,y.scale)),connectNulls:false,smooth:false,showSymbol:mode!=='lines',symbol:'circle',symbolSize:markerSize,lineStyle:{width:mode==='points'?0:lineWidth,opacity,color:s.color??colors[keys.indexOf(s.colorKey)%colors.length]},itemStyle:{color:colors[keys.indexOf(s.colorKey)%colors.length],opacity}})),...marginals]
+   series:[...series.map((s,i)=>{
+     const appearance=seriesStyles.get(s.id);
+     const color=s.color ?? appearance?.color ?? colors[keys.indexOf(s.colorKey)%colors.length];
+     const alpha=appearance?.opacity ?? opacity;
+     return {type:'line' as const,id:s.id,name:names[i],dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,
+       data:s.points.map(p=>renderPair(p,x.scale,y.scale)),connectNulls:false,smooth:false,showSymbol:mode!=='lines',
+       symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
+       lineStyle:{width:mode==='points'?0:(appearance?.lineWidth ?? lineWidth),opacity:alpha,color},
+       itemStyle:{color,opacity:alpha}};
+   }),...marginals]
   };
- },[series,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY,style]);
+ },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY,style]);
  return <ChartSurface option={option} label={'Curve plot of '+x.label+' and '+y.label}/>;
 }
