@@ -1,31 +1,30 @@
 import {useMemo,useState} from 'react';
 import type {MouseEvent} from 'react';
 import CurvePlot from './CurvePlot';
+import CapillaryQuality from './CapillaryQualityPanel';
+import {capillaryInput} from './capillaryQuality';
 import {useTranslation} from './i18n';
 import type {PublicSource} from './publicData';
 import type {QueryInput} from './scientificQuery';
 
-function capillaryInput(input:QueryInput):QueryInput {
-  const pressure = new Set<string>();
-  const saturation = new Set<string>();
-  for (const result of input.results) {
-    if(typeof result.experiment_id!=='string')continue;
-    if(result.property_code==='capillary_pressure')pressure.add(result.experiment_id);
-    if(result.property_code==='saturation')saturation.add(result.experiment_id);
-  }
-  const experiments=new Set([...pressure].filter(id=>saturation.has(id)));
-  const inExperiment=(row:QueryInput['results'][number])=>
-    typeof row.experiment_id==='string'&&experiments.has(row.experiment_id);
-  const runs=input.experiments.filter(inExperiment);
-  const samples=new Set(runs.map(experiment=>experiment.sample_id));
-  return {
-    samples:input.samples.filter(sample=>samples.has(sample.sample_id)),
-    experiments:runs,
-    results:input.results.filter(row=>inExperiment(row)&&
-      (row.property_code==='capillary_pressure'||row.property_code==='saturation')),
-    conditions:input.conditions.filter(inExperiment),
-    fluids:input.fluids.filter(inExperiment),
-  };
+function CurveWorkflow({data}:{data:QueryInput}){
+  const t=useTranslation();
+  const [checked,setChecked]=useState(false);
+  const [stage,setStage]=useState<'quality'|'curves'>('quality');
+  return <>
+    <div className="db-tabs" role="group" aria-label={t('Capillary workflow')}>
+      <button type="button" aria-pressed={stage==='quality'} onClick={()=>setStage('quality')}>
+        1. {t('Capillary quality check')}
+      </button>
+      <button type="button" aria-pressed={stage==='curves'} disabled={!checked} onClick={()=>setStage('curves')}>
+        2. {t('Review curves')}
+      </button>
+    </div>
+    <div hidden={stage!=='quality'}>
+      <CapillaryQuality data={data} onComplete={()=>setChecked(true)}/>
+    </div>
+    {stage==='curves'&&<CurvePlot data={data}/>}
+  </>;
 }
 
 export default function CapillaryLab({datasets,openImport}:{
@@ -46,7 +45,7 @@ export default function CapillaryLab({datasets,openImport}:{
         </select>
       </label>
     </div> : <p><a href="/import" onClick={openImport}>{t('Load a public dataset in Import')}</a></p>}
-    {data&&(data.results.length?<CurvePlot key={source?.id} data={data}/>:
-      <p role="status">{t('No capillary pressure and saturation experiments in this dataset.')}</p>)}
+    {data&&(data.results.length?<CurveWorkflow key={source?.id} data={data}/>:
+      <p role="status">{t('No capillary observations in this dataset.')}</p>)}
   </section>;
 }
