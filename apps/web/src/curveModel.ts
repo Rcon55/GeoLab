@@ -55,7 +55,7 @@ export function buildCurves(data:QueryInput,xKey:string,yKey:string,acceptedOnly
   // A single paired step is not a curve. Retain gaps in all eligible multi-step series.
   if(points.filter(p=>!p.reason).length<2)continue;
   const sampleId=str(a.sample_id),experiment=str(a.experiment_id),branch=str(a.branch)||'unknown',cycle=str(a.cycle_index),replicate=str(a.replicate_index);
-  curves.push({datasetId:str(a.dataset_id),version:str(a.version),id:key(seg,xSeries[0],ySeries[0]),name:[str(s[0].original_sample_label)||sampleId,experiment,branch,cycle?'cycle '+cycle:'','repeat '+replicate].filter(Boolean).join(' · '),sampleId,well:str(s[0].well_id),experiment,analysis:str(e[0].analysis_type),protocol:str(e[0].protocol_reference),branch,cycle,replicate,xSeries:xSeries[0],ySeries:ySeries[0],points});
+  curves.push({datasetId:str(a.dataset_id),version:str(a.version),id:key(seg,...[xSeries[0],ySeries[0]].sort()),name:[str(s[0].original_sample_label)||sampleId,experiment,branch,cycle?'cycle '+cycle:'','repeat '+replicate].filter(Boolean).join(' · '),sampleId,well:str(s[0].well_id),experiment,analysis:str(e[0].analysis_type),protocol:str(e[0].protocol_reference),branch,cycle,replicate,xSeries:xSeries[0],ySeries:ySeries[0],points});
  }
  return {curves:curves.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id)),ambiguous,unpaired,quality,conditionMismatch,invalid};
 }

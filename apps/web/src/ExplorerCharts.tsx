@@ -47,12 +47,12 @@ export function Sanitizer({table,decimal}:{table:Table;decimal:Decimal}) {
     <button type="button" disabled={!confirmed} onClick={download}>{t("Download local CSV")}</button></>}
   </div>;
 }
-export function LinkedCharts({table,decimal,initialLogY=false,overlay}:{table:Table;decimal:Decimal;initialLogY?:boolean;overlay?:ReadonlyMap<string,string>}){
+export function LinkedCharts({table,decimal,initialLogY=false,overlay,onSwapOverlay}:{table:Table;decimal:Decimal;initialLogY?:boolean;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void}){
  const t=useTranslation();
   const [selection,setSelection]=useState<{table:Table;rows:number[]|null}>();
   const selected=selection?.table===table?selection.rows:null;
   const subset=useMemo(()=>selectRows(table,selected),[table,selected]);
-  return <><Crossplot table={table} decimal={decimal} selected={selected} setSelected={rows=>setSelection({table,rows})} overlay={overlay} initialLogY={initialLogY}/>
+  return <><Crossplot table={table} decimal={decimal} selected={selected} setSelected={rows=>setSelection({table,rows})} overlay={overlay} onSwapOverlay={onSwapOverlay} initialLogY={initialLogY}/>
   <Distribution table={table} decimal={decimal} selected={selected}/>
   {selected!==null&&<div className="explorer-block"><h3>{t("Selected source rows")}</h3><p>{subset.rows.length}{t(" of ")}{table.rows.length}{t(" rows. Selection does not change the original data or numeric export.")}</p><Preview table={subset}/></div>}</>;
 }

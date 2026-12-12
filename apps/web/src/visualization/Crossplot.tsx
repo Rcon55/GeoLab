@@ -6,17 +6,17 @@ import { createPortal } from 'react-dom';
 import type { Table, Decimal } from '../data';
 import { ScatterChart } from './charts';
 import { scatterPoints, groupPoints } from './model';
-import {ChartStylePanel,defaultChartStyle} from './ChartStylePanel';
+import {ChartStylePanel,defaultChartStyle,swapAxisStyle} from './ChartStylePanel';
 import ScalePanel from './ScalePanel';
 import {autoBounds,inBounds} from './scales';
 import type {Bounds} from './scales';
 import { useDetachedWindow } from './useDetachedWindow';
 
-type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>};
-export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,initialX=0,initialY=Math.min(1,table.headers.length-1),settingsTarget,overlay}:Props){
+type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void};
+export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,initialX=0,initialY=Math.min(1,table.headers.length-1),settingsTarget,overlay,onSwapOverlay}:Props){
  const t=useTranslation();
   const [x,setX]=useState(initialX),[y,setY]=useState(initialY);
-  const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseY,setInverseY]=useState(false);
+  const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useState(false),[inverseY,setInverseY]=useState(false);
   const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
   const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);
   const [panels,setPanels]=useState(true);
@@ -35,6 +35,16 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
     return {...series,id:key,name:overlay.get(key)??key};
   }),error:''};}catch(e){return {series:[],error:String(e)};}},[visible,table,group,overlay]);
   const resetSelection=()=>{setSelected(null);setChartRevision(r=>r+1);};
+  const swapAxes=()=>{
+    if(overlay)onSwapOverlay?.();
+    else{setX(y);setY(x);}
+    setLogX(log);setLog(logX);
+    setXBounds(yBounds);setYBounds(xBounds);
+    setInverseX(inverseY);setInverseY(inverseX);
+    setHistX(histY);setHistY(histX);
+    setStyle(swapAxisStyle);
+    resetSelection();
+  };
   const columns=table.headers.map((h,i)=><option key={i} value={i}>{h}</option>);
   const left=()=> <aside className="chart-side" aria-label={t("Data and axes")}>
     {!overlay&&<details open><summary>{t("Data & series")}</summary>
@@ -43,8 +53,10 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
       <label>{t("Color / group series by")}<select aria-label={t("Color / group series by")} value={group} onChange={e=>{setGroup(Number(e.target.value));resetSelection();}}><option value={-1}>{t("Single series")}</option>{columns}</select></label>
     </details>}
     <details open><summary>{t("Axes")}</summary>
+      <button type="button" className="secondary" disabled={overlay?!onSwapOverlay:x===y} onClick={swapAxes}>{t("Swap X and Y")}</button>
       <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}/>{t(" Log₁₀ X (positive values only)")}</label>
       <label className="check"><input type="checkbox" checked={log} onChange={e=>{setLog(e.target.checked);setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}/>{t(" Log₁₀ Y (positive values only)")}</label>
+      <label className="check"><input type="checkbox" checked={inverseX} onChange={e=>{setInverseX(e.target.checked);resetSelection();}}/>{t(" Reverse X")}</label>
       <label className="check"><input type="checkbox" checked={inverseY} onChange={e=>{setInverseY(e.target.checked);resetSelection();}}/>{t(" Reverse Y")}</label>
     </details>
   </aside>;
@@ -65,7 +77,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   const scales=()=><ScalePanel x={{name:'X',label:table.headers[x],scale:xScale,automatic:autoX,manual:xBounds,onChange:b=>{setXBounds(b);resetSelection();}}} y={{name:'Y',label:table.headers[y],scale:yScale,automatic:autoY,manual:yBounds,onChange:b=>{setYBounds(b);resetSelection();}}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>;
  const graph=(popup:boolean)=> <div className="chart-plot">
     {(!settingsTarget||popup)&&scales()}
-    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} seriesStyles={seriesStyles} config={{x:{label:table.headers[x],scale:xScale,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected} style={style}/>:<p className="note">{t("No finite numeric pairs inside the current axis bounds.")}</p>}
+    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} seriesStyles={seriesStyles} config={{x:{label:table.headers[x],scale:xScale,inverse:inverseX,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected} style={style}/>:<p className="note">{t("No finite numeric pairs inside the current axis bounds.")}</p>}
     <div className="chart-status"><span>{points.length}{t(" valid pairs; ")}{table.rows.length-points.length}{t(" excluded; ")}{grouped.error?0:visible.length}{t(" plotted.")}</span><span>{grouped.series.length}{t(" series")}</span></div>
   </div>;
   const workspace=(popup:boolean)=> {

@@ -199,6 +199,8 @@ const russian: Readonly<Record<string, string>> = {
   "Log₁₀ Y (positive values only)": "Логарифм Y (только положительные значения)",
   "Log₁₀ X": "Логарифм X",
   "Log₁₀ Y": "Логарифм Y",
+  "Swap X and Y": "Поменять X и Y",
+  "Reverse X": "Инвертировать X",
   "Reverse Y": "Обратить ось Y",
   "Filter curves": "Фильтры кривых",
   "Curve well": "Скважина кривой",

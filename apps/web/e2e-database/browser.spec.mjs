@@ -181,6 +181,15 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await curve.getByLabel('Y max',{exact:true}).fill('20');
  await curve.getByRole('button',{name:'Apply Y',exact:true}).click();
  await expect(curve.getByText('1 points inside bounds')).toBeVisible();
+ await curve.getByRole('button',{name:'Swap X and Y'}).click();
+ await expect(curve.getByLabel('X display unit')).toHaveValue('kPa');
+ await expect(curve.getByLabel('Y display unit')).toHaveValue('%');
+ await expect(curve.getByLabel('Log₁₀ X',{exact:true})).toBeChecked();
+ await expect(curve.getByLabel('X min',{exact:true})).toHaveValue('2');
+ await expect(curve.getByLabel('X max',{exact:true})).toHaveValue('20');
+ await expect(curve.getByText('1 points inside bounds')).toBeVisible();
+ await expect(curve.getByLabel('Series label',{exact:true})).toHaveValue('Reference curve');
+ await curve.getByRole('button',{name:'Swap X and Y'}).click();
  await curve.getByRole('button',{name:'Auto Y',exact:true}).click();
  await curve.getByLabel('Accepted quality only').check();
  await expect(curve.getByText(/No plottable curves/)).toBeVisible();

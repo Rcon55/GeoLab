@@ -153,6 +153,13 @@ export default function DataExplorer({datasets,publicDatasets,access,selections,
   const selectedSource=registry.find(entry=>entry.id===sourceId)??registry[0];
   const isOverlay=views.length>1;
   const showAxisOptions=isOverlay||views.some(({source})=>source.release||source.publicSource||Object.keys(source.local?.units??{}).length>0);
+  const swapOverlayAxes=()=>{
+    setQuantities(previous=>({x:previous.y,y:previous.x}));
+    setAxisUnits(previous=>({x:previous.y,y:previous.x}));
+    setSelections(previous=>previous.map(selection=>({...selection,x:selection.y,y:selection.x,gx:selection.gy,gy:selection.gx})));
+  };
+  // The editor retains its settings when the same two quantities and units swap places.
+  const overlayKey=JSON.stringify([JSON.stringify([quantitiesByAxis.x,xUnit]),JSON.stringify([quantitiesByAxis.y,yUnit])].sort());
   const configuredAxes=showAxisOptions&&!!quantitiesByAxis.x&&!!quantitiesByAxis.y;
   return <section className="panel" id="explorer"><h2>{t("Data Explorer")}</h2>
     {registry.length?<div className="explorer-controls">
@@ -230,6 +237,6 @@ export default function DataExplorer({datasets,publicDatasets,access,selections,
       </section>;
     })}
     {!configuredAxes&&standalone&&<LinkedCharts key={views[0].selection.id+system} {...standalone}/>}
-    {overlay&&overlay.series.size>0&&<LinkedCharts key={JSON.stringify([quantitiesByAxis,xUnit,yUnit])} table={overlay.table} decimal="." overlay={overlay.series}/>}
+    {overlay&&overlay.series.size>0&&<LinkedCharts key={overlayKey} table={overlay.table} decimal="." overlay={overlay.series} onSwapOverlay={swapOverlayAxes}/>}
   </section>;
 }
