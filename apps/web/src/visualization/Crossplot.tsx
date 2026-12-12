@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Table, Decimal } from '../data';
 import { ScatterChart } from './charts';
 import { scatterPoints, groupPoints } from './model';
+import {ChartStylePanel,defaultChartStyle} from './ChartStylePanel';
 import ScalePanel from './ScalePanel';
 import {autoBounds,inBounds} from './scales';
 import type {Bounds} from './scales';
@@ -16,6 +17,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);
   const [panels,setPanels]=useState(true);
   const [xBounds,setXBounds]=useState<Bounds|null>(null),[yBounds,setYBounds]=useState<Bounds|null>(null),[histX,setHistX]=useState(true),[histY,setHistY]=useState(true);
+  const [style,setStyle]=useState(defaultChartStyle);
   const detached=useDetachedWindow('GeoLab — Crossplot');
   const points=useMemo(()=>scatterPoints(table,x,y,decimal,logX,log),[table,x,y,decimal,logX,log]);
   const xScale=logX?'log':'linear',yScale=log?'log':'linear';
@@ -42,6 +44,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
       <label>Marker size ({size}px)<input type="range" aria-label="Marker size" min="2" max="15" value={size} onChange={e=>{setSize(Number(e.target.value));resetSelection();}}/></label>
       <label>Marker opacity ({Math.round(opacity*100)}%)<input type="range" aria-label="Marker opacity" min="10" max="100" value={opacity*100} onChange={e=>{setOpacity(Number(e.target.value)/100);resetSelection();}}/></label>
     </details>
+    <ChartStylePanel value={style} onChange={setStyle} x={bx} y={by} xScale={xScale} yScale={yScale}/>
     <details open><summary>Selection</summary>
       <button type="button" disabled={!!grouped.error||!visible.length} onClick={()=>setSelected(visible.map(p=>p.rowId))}>Select all plotted rows</button>
       <button type="button" className="secondary" onClick={resetSelection}>Clear selection</button>
@@ -51,7 +54,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   </aside>;
   const graph=()=> <div className="chart-plot">
     <ScalePanel x={{name:'X',label:table.headers[x],scale:xScale,automatic:autoX,manual:xBounds,onChange:b=>{setXBounds(b);resetSelection();}}} y={{name:'Y',label:table.headers[y],scale:yScale,automatic:autoY,manual:yBounds,onChange:b=>{setYBounds(b);resetSelection();}}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>
-    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} config={{x:{label:table.headers[x],scale:xScale,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected}/>:<p className="note">No finite numeric pairs inside the current axis bounds.</p>}
+    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} config={{x:{label:table.headers[x],scale:xScale,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected} style={style}/>:<p className="note">No finite numeric pairs inside the current axis bounds.</p>}
     <div className="chart-status"><span>{points.length} valid pairs; {table.rows.length-points.length} excluded; {grouped.error?0:visible.length} plotted.</span><span>{grouped.series.length} series</span></div>
   </div>;
   const workspace=(popup:boolean)=> <div className={'chart-workspace'+(!panels?' chart-workspace-wide':'')}>
