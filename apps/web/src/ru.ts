@@ -621,7 +621,23 @@ const russian: Readonly<Record<string, string>> = {
   "Table rows": "Строки таблицы",
   "No rows match the applied filters.": "Нет строк, соответствующих фильтрам.",
   "Enter valid numbers in ascending order using decimal “,”.": "Введите числа по возрастанию. Используйте запятую как десятичный разделитель.",
-  "Enter valid numbers in ascending order using decimal “.”.": "Введите числа по возрастанию. Используйте точку как десятичный разделитель."
+  "Enter valid numbers in ascending order using decimal “.”.": "Введите числа по возрастанию. Используйте точку как десятичный разделитель.",
+  "Selection categories": "Категории выделений",
+  "selected rows": "строк выделено",
+  "Category name": "Название категории",
+  "Category color": "Цвет категории",
+  "Create and assign": "Создать и назначить",
+  "Existing category": "Существующая категория",
+  "Assign category": "Назначить категорию",
+  "Remove category from selected rows": "Снять категорию с выделенных строк",
+  "Select points on a crossplot or rows in a table.": "Выделите точки на кросс-плоте или строки в таблице.",
+  "Show selected rows only": "Только выделенные строки",
+  "Select source row": "Выделить исходную строку",
+  "No selected rows in this view.": "В этом представлении нет выделенных строк.",
+  "Select area": "Выделить область",
+  "selected points visible": "выделенных точек на графике",
+  "Selection is shared with workspace tables and crossplots.": "Выделение общее для таблиц и кросс-плотов рабочей области.",
+  "Category": "Категория"
 };
 
 export default russian;

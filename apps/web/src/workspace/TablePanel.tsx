@@ -6,30 +6,39 @@ import {matchingRecords} from '../explorerData';
 import {useLanguage} from '../i18n';
 import SelectionFilters from '../SelectionFilters';
 import {sortTableRows} from './tableSort';
+import {useWorkspaceSelection} from './WorkspaceSelection';
 import type {ColumnSort} from './tableSort';
 
 export default function TablePanel({table, decimal}: {table:Table; decimal:Decimal}) {
   const {language, t} = useLanguage();
+  const selection = useWorkspaceSelection();
+  const [onlySelected, setOnlySelected] = useState(false);
   const controlsId = useId();
   const sourceOrder = useMemo(() => table.headers.map((_, column) => column), [table.headers]);
   const [order, setOrder] = useState(sourceOrder);
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set());
   const [sort, setSort] = useState<ColumnSort | null>(null);
   const [draft, setDraft] = useState<Filter[]>([]);
-  const [applied, setApplied] = useState<{rows: string[][]; count: number} | null>(null);
+  const [applied, setApplied] = useState<{rows:{row:string[];index:number}[];count:number} | null>(null);
   const [error, setError] = useState('');
   const [section, setSection] = useState<'filters' | 'columns' | null>(null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(50);
   const collator = useMemo(() => new Intl.Collator(language, {numeric: true, sensitivity: 'base'}), [language]);
-  const matching = applied?.rows ?? table.rows;
+  const sourceRows = useMemo(() => table.rows.map((row,index) => ({row,index})), [table]);
+  const matching = useMemo(() => {
+    const records = applied?.rows ?? sourceRows;
+    return onlySelected && selection ? records.filter(record => selection.selectedIds.has(record.index)) : records;
+  }, [applied, sourceRows, onlySelected, selection?.selectedIds]);
   const rows = useMemo(() => sort ? sortTableRows(matching, sort, decimal, collator) : matching, [matching, sort, decimal, collator]);
   const visible = order.filter(column => !hidden.has(column));
   const pageCount = Math.max(1, Math.ceil(rows.length / size));
 
+  const currentPage = Math.min(page, pageCount-1);
+
   function applyFilters() {
     try {
-      setApplied(draft.length ? {rows:matchingRecords(table, decimal, draft).map(record => record.row), count:draft.length} : null);
+      setApplied(draft.length ? {rows:matchingRecords(table, decimal, draft), count:draft.length} : null);
       setPage(0);
       setError('');
     } catch (failure) {
@@ -70,6 +79,8 @@ export default function TablePanel({table, decimal}: {table:Table; decimal:Decim
         <Button small minimal icon="cross" aria-label={t('Clear sorting')} title={t('Clear sorting')}
           onClick={() => {setSort(null); setPage(0);}}/>
       </span>}
+      {selection && <label className="check"><input type="checkbox" checked={onlySelected}
+        onChange={event=>{setOnlySelected(event.target.checked);setPage(0);}}/>{t('Show selected rows only')}</label>}
       <span className="workspace-table-spacer"/>
       <span className="note" aria-live="polite">{rows.length} / {table.rows.length} {t('rows')}</span>
     </div>
@@ -104,21 +115,30 @@ export default function TablePanel({table, decimal}: {table:Table; decimal:Decim
 
     {rows.length ? <div className="table-scroll" tabIndex={0} role="region" aria-label={t('Table rows')}>
       <table>
-        <thead><tr>{visible.map(column => <th key={column} scope="col" aria-sort={sort?.column === column ? sort.direction : undefined}>
+        <thead><tr>{selection&&<th scope="col" className="workspace-row-selection">{t('Selection')}</th>}{visible.map(column => <th key={column} scope="col" aria-sort={sort?.column === column ? sort.direction : undefined}>
           <button type="button" onClick={() => changeSort(column)}>
             {table.headers[column]}{sort?.column === column && <span aria-hidden="true">{sort.direction === 'ascending' ? ' ↑' : ' ↓'}</span>}
           </button>
         </th>)}</tr></thead>
-        <tbody>{rows.slice(page*size,(page+1)*size).map((row,index) => <tr key={index}>
-          {visible.map(column => <td key={column} title={row[column]}>{row[column] || '—'}</td>)}
-        </tr>)}</tbody>
+        <tbody>{rows.slice(currentPage*size,(currentPage+1)*size).map(({row,index}) => {
+          const selected=selection?.selectedIds.has(index)??false;
+          const category=selection?.categoriesByRow.get(index);
+          return <tr key={index} data-selected={selected}>
+            {selection&&<td className="workspace-row-selection">
+              <input type="checkbox" aria-label={t('Select source row ')+(index+1)} checked={selected}
+                onChange={()=>selection.toggleRow(index)}/>
+              {category&&<span className="workspace-category-color" style={{backgroundColor:category.color}} title={category.name} aria-label={category.name}/>}
+            </td>}
+            {visible.map(column => <td key={column} title={row[column]}>{row[column] || '—'}</td>)}
+          </tr>;
+        })}</tbody>
       </table>
-    </div> : <p className="note" role="status">{t('No rows match the applied filters.')}</p>}
+    </div> : <p className="note" role="status">{onlySelected?t('No selected rows in this view.'):t('No rows match the applied filters.')}</p>}
 
     <div className="dock-controls workspace-table-pages">
-      <Button small icon="chevron-left" disabled={page === 0} onClick={() => setPage(page-1)}>{t('Previous')}</Button>
-      <span>{t('Page ')}{page+1} / {pageCount}</span>
-      <Button small rightIcon="chevron-right" disabled={page+1 >= pageCount} onClick={() => setPage(page+1)}>{t('Next')}</Button>
+      <Button small icon="chevron-left" disabled={currentPage === 0} onClick={() => setPage(currentPage-1)}>{t('Previous')}</Button>
+      <span>{t('Page ')}{currentPage+1} / {pageCount}</span>
+      <Button small rightIcon="chevron-right" disabled={currentPage+1 >= pageCount} onClick={() => setPage(currentPage+1)}>{t('Next')}</Button>
       <label>{t('Rows per page')}<HTMLSelect aria-label={t('Rows per page')} options={[20,50,100]} value={size}
         onChange={event => {setSize(Number(event.target.value)); setPage(0);}}/></label>
     </div>

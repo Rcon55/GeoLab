@@ -580,6 +580,7 @@ test('workspace table sorts and filters before pagination and manages visible co
  await page.getByRole('menuitem',{name:'Table',exact:true}).click();
  const panel = workspace.getByTestId('dock-panel-table').filter({visible:true});
  const score = panel.getByRole('columnheader',{name:'score'});
+ const columns = panel.getByRole('columnheader').filter({has:page.getByRole('button')});
  const firstRow = panel.locator('tbody tr').first();
  await panel.getByLabel('Rows per page').selectOption('20');
  await score.getByRole('button').click();
@@ -606,19 +607,105 @@ test('workspace table sorts and filters before pagination and manages visible co
  await panel.getByRole('button',{name:'Columns',exact:true}).click();
  await panel.getByRole('checkbox',{name:'sample',exact:true}).uncheck();
  await panel.getByRole('button',{name:'Move column up: group',exact:true}).click();
- await expect(panel.getByRole('columnheader')).toHaveText(['group',/^score/]);
- await expect(firstRow.getByRole('cell')).toHaveText(['alpha','45,5']);
+ await expect(columns).toHaveText(['group',/^score/]);
+ await expect(firstRow.locator('td:not(.workspace-row-selection)')).toHaveText(['alpha','45,5']);
 
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Table',exact:true}).click();
- await expect(panel.getByRole('columnheader')).toHaveText(['sample','score','group']);
+ await expect(columns).toHaveText(['sample','score','group']);
  await expect(panel.getByText('46 / 46 rows')).toBeVisible();
  await workspace.getByRole('tab',{name:/Table 2/}).click();
- await expect(panel.getByRole('columnheader')).toHaveText(['group',/^score/]);
+ await expect(columns).toHaveText(['group',/^score/]);
  await expect(panel.getByText('26 / 46 rows')).toBeVisible();
  await panel.getByRole('button',{name:'Reset columns'}).click();
- await expect(panel.getByRole('columnheader')).toHaveText(['sample',/^score/,'group']);
+ await expect(columns).toHaveText(['sample',/^score/,'group']);
  await panel.getByRole('button',{name:/^Filters/}).click();
  await panel.getByRole('button',{name:'Clear filters'}).click();
  await expect(panel.getByText('46 / 46 rows')).toBeVisible();
+});
+
+test('workspace links brushed points and sorted table rows, and shares category color',async({page})=>{
+ await page.setViewportSize({width:1600,height:1050});
+ await page.goto('/import');
+ await page.getByLabel('Local data file').setInputFiles({
+  name:'linked.csv', mimeType:'text/csv',
+  buffer:Buffer.from('sample;x;y;z\nfirst;1;1;10\nmiddle;5;5;4\nlast;9;9;7'),
+ });
+ await page.getByRole('button',{name:'Add to available data',exact:true}).click();
+ await page.getByRole('link',{name:'Workspace',exact:true}).click();
+ const workspace=page.getByTestId('dock-workspace');
+ const plot=workspace.getByTestId('dock-panel-crossplot').filter({visible:true});
+ const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
+ await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+ const scales=inspector.getByRole('group',{name:'Axis scales'});
+ await scales.getByRole('checkbox',{name:'X histogram'}).uncheck();
+ await scales.getByRole('checkbox',{name:'Y histogram'}).uncheck();
+ for(const axis of ['X','Y']){
+  await scales.getByRole('textbox',{name:axis+' min'}).fill('0');
+  await scales.getByRole('textbox',{name:axis+' max'}).fill('10');
+  await scales.getByRole('button',{name:'Apply '+axis,exact:true}).click();
+ }
+ await plot.getByRole('button',{name:'Select area'}).click();
+ const canvas=plot.getByRole('img').locator('canvas').first();
+ await canvas.scrollIntoViewIfNeeded();
+ const bounds=await canvas.boundingBox();
+ const x=fraction=>bounds.x+82+fraction*(bounds.width-117);
+ const y=fraction=>bounds.y+bounds.height-63-fraction*(bounds.height-138);
+ await page.mouse.move(x(.04),y(.04));
+ await page.mouse.down();
+ await page.mouse.move(x(.2),y(.2),{steps:8});
+ await page.mouse.up();
+ await expect(plot.getByTestId('linked-plot-count')).toHaveText('1 selected points visible');
+
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Table',exact:true}).click();
+ const table=workspace.getByTestId('dock-panel-table');
+ const first=table.getByRole('checkbox',{name:'Select source row 1',exact:true});
+ const last=table.getByRole('checkbox',{name:'Select source row 3',exact:true});
+ await expect(first).toBeChecked();
+ await expect(last).not.toBeChecked();
+ await table.getByRole('columnheader',{name:'sample'}).getByRole('button').click();
+ await table.getByRole('checkbox',{name:'Show selected rows only'}).check();
+ await expect(table.locator('tbody tr')).toHaveCount(1);
+ await expect(first).toBeChecked();
+ await table.getByRole('checkbox',{name:'Show selected rows only'}).uncheck();
+ await last.check();
+
+ await workspace.locator('details.workspace-selection summary').click();
+ await workspace.getByRole('textbox',{name:'Category name'}).fill('Cluster A');
+ await workspace.getByLabel('Category color').fill('#e600ba');
+ await workspace.getByRole('button',{name:'Create and assign'}).click();
+ await expect(table.locator('tbody [title="Cluster A"]')).toHaveCount(2);
+ const category=workspace.getByRole('list',{name:'Selection categories'}).getByRole('button',{name:'Cluster A (2)'});
+ await expect(category).toBeVisible();
+ await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
+ await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
+ // Verify the visual selection stroke on the point selected from the table.
+ await expect.poll(()=>canvas.evaluate(element=>{
+  const width=element.clientWidth,height=element.clientHeight;
+  const ratio=element.width/width;
+  const x=Math.round((82+.9*(width-117))*ratio);
+  const y=Math.round((height-63-.9*(height-138))*ratio);
+  const pixels=element.getContext('2d').getImageData(x-5,y-5,11,11).data;
+  return Array.from({length:pixels.length/4},(_,index)=>index*4)
+   .some(i=>pixels[i]<35&&pixels[i+1]<45&&pixels[i+2]<65&&pixels[i+3]>230);
+ })).toBeTruthy();
+
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Crossplot',exact:true}).click();
+ await inspector.getByLabel('Chart to configure').selectOption({label:'Crossplot 3'});
+ await inspector.getByRole('combobox',{name:'Y column',exact:true}).selectOption({label:'z'});
+ await expect(plot.getByRole('img',{name:'Crossplot of x and z'})).toBeVisible();
+ await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
+ await workspace.locator('details.workspace-selection').getByRole('button',{name:'Clear selection'}).click();
+ await expect(plot.getByTestId('linked-plot-count')).toHaveText('0 selected points visible');
+ await expect.poll(()=>canvas.evaluate(element=>{
+  const pixels=element.getContext('2d').getImageData(0,0,element.width,element.height).data;
+  for(let i=0;i<pixels.length;i+=4){
+   if(pixels[i]>205&&pixels[i+1]<20&&pixels[i+2]>165&&pixels[i+3]>100)return true;
+  }
+  return false;
+ })).toBeTruthy();
+ await category.click();
+ await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
 });

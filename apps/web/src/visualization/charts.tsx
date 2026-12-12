@@ -1,5 +1,5 @@
 import {useTranslation} from "../i18n";
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
 import { ScatterChart as Scatter, LineChart, CustomChart } from 'echarts/charts';
@@ -14,28 +14,52 @@ import { seriesDisplayNames } from './seriesStyle';
 import type { SeriesStyles } from './seriesStyle';
 import type {HistogramSeries} from './histogram';
 import { selectedSeriesRows } from './model';
-import type { ScatterSeries, ScatterConfig } from './model';
+import type { ScatterSeries, ScatterConfig, RowCategory } from './model';
 
 use([Scatter,LineChart,CustomChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
-function ChartSurface({option,label,onBrush}:{option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void}){
+type PointTarget={seriesIndex:number;dataIndex:number[]};
+type PointClick={seriesType?:string;seriesIndex?:number;dataIndex?:number};
+function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0}:{
+  option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void;onPoint?:(e:PointClick)=>void;
+  highlights?:PointTarget[];clearBrush?:()=>boolean;brushRequest?:number;
+}){
   const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
-  const callback=useRef(onBrush);
-  useEffect(()=>{callback.current=onBrush;},[onBrush]);
+  const callbacks=useRef({onBrush,onPoint});
+  const previous=useRef<PointTarget[]>([]);
+  useEffect(()=>{callbacks.current={onBrush,onPoint};},[onBrush,onPoint]);
   useEffect(()=>{
     if(!host.current)return;
     const instance=init(host.current,undefined,{renderer:'canvas'});
     chart.current=instance;
-    const brush=(event:unknown)=>callback.current?.(event as BrushEvent);
-    instance.on('brushSelected',brush);
+    const brush=(event:unknown)=>callbacks.current.onBrush?.(event as BrushEvent);
+    const point=(event:unknown)=>callbacks.current.onPoint?.(event as PointClick);
     const observer=new ResizeObserver(()=>instance.resize());
+    const endBrush=()=>{if(callbacks.current.onPoint)instance.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType:false}});};
+    instance.on('brushSelected',brush);
+    instance.on('click',point);
+    instance.on('brushEnd',endBrush);
     observer.observe(host.current);
     const view=host.current.ownerDocument.defaultView;
     const resize=()=>instance.resize();
     view?.addEventListener('resize',resize);
-    return ()=>{view?.removeEventListener('resize',resize);observer.disconnect();instance.off('brushSelected',brush);instance.dispose();chart.current=null;};
+    return ()=>{view?.removeEventListener('resize',resize);observer.disconnect();instance.dispose();chart.current=null;};
   },[]);
-  useEffect(()=>{chart.current?.setOption(option,{notMerge:true});},[option]);
+  useEffect(()=>{
+    chart.current?.setOption(option,{notMerge:true});
+    previous.current=[];
+  },[option]);
+  useEffect(()=>{
+    const instance=chart.current;
+    if(!instance||!highlights)return;
+    if(clearBrush?.())instance.dispatchAction({type:'brush',areas:[]},{silent:true});
+    if(previous.current.length)instance.dispatchAction({type:'unselect',batch:previous.current},{silent:true});
+    if(highlights.length)instance.dispatchAction({type:'select',batch:highlights},{silent:true});
+    previous.current=highlights;
+  },[option,highlights,clearBrush]);
+  useEffect(()=>{
+    if(brushRequest)chart.current?.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType:'rect',brushMode:'single'}});
+  },[brushRequest]);
   return <div className="chart-surface" ref={host} role="img" aria-label={label}/>;
 }
 // Work in log10 coordinates on an ordinary numeric axis. Actual values remain in
@@ -76,10 +100,24 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  if(my&&h){const i=grid.length;grid.push({right:35,width:thickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
-export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle}:{series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void}){
- const t=useTranslation();
+export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint}:{
+  series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void;
+  selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
+}){
+  const t=useTranslation();
   const {x,y,markerSize,opacity}=config;
+  const linked=!!onTogglePoint;
   const hadBrush=useRef(false);
+  const brushSelection=useRef<number[]|null>(null);
+  const [brushRequest,setBrushRequest]=useState(0);
+  const highlights=useMemo(()=>{
+    if(!linked)return undefined;
+    const ids=new Set(selected??[]);
+    return series.flatMap((item,seriesIndex)=>{
+      const dataIndex=item.points.flatMap((point,index)=>ids.has(point.rowId)?[index]:[]);
+      return dataIndex.length?[{seriesIndex,dataIndex}]:[];
+    });
+  },[series,selected,linked]);
   const option=useMemo<EChartsOption>(()=>{
     const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style);
     const names=seriesDisplayNames(series,seriesStyles);
@@ -87,24 +125,54 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:names,selectedMode:false},
     grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
     toolbox:{right:16,feature:{brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
-    brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:{colorAlpha:0.15}},
+    brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:linked?{}:{colorAlpha:0.15}},
     series:[...series.map((s,i)=>{
       const appearance=seriesStyles.get(s.id);
-      return {type:'scatter' as const,id:s.id,name:names[i],dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,
-        data:s.points.map(p=>renderPair([p.x,p.y],x.scale,y.scale)),symbol:appearance?.symbol ?? 'circle',
-        symbolSize:appearance?.markerSize ?? markerSize,itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
+      const dimensions=pointDimensions(x.label,y.label);
+      return {type:'scatter' as const,id:s.id,name:names[i],
+        dimensions:linked?[...dimensions,{name:t('Category'),type:'ordinal' as const}]:dimensions,
+        encode:linked?{...pointEncoding,tooltip:[2,3,4]}:pointEncoding,
+        data:s.points.map(p=>{
+          const value=renderPair([p.x,p.y],x.scale,y.scale);
+          if(!linked)return value;
+          const category=rowCategories?.get(p.rowId);
+          return {value:[...value,category?.name??'—'],itemStyle:category?{color:category.color}:undefined};
+        }),
+        symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
+        itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
+        selectedMode:linked?'multiple' as const:false,
+        select:{itemStyle:{borderColor:'#111827',borderWidth:2,opacity:1}},
         large:false,progressive:0};
     }),...marginals]};
-  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style]);
+  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,t]);
+  useEffect(()=>{if(linked)hadBrush.current=false;},[option,linked]);
   const handleBrush=(event:BrushEvent)=>{
     const b=event.batch?.[0];
-    // ECharts emits an empty brush event on initialization/remount. Do not
-    // clear the application-owned selection unless this renderer had a brush.
+    // Ignore empty brush events on a fresh chart.
     if(!b?.areas?.length){if(hadBrush.current){hadBrush.current=false;onSelection(null);}return;}
     hadBrush.current=true;
-    onSelection(selectedSeriesRows(series,b.selected??[]));
+    const rows=selectedSeriesRows(series,b.selected??[]);
+    brushSelection.current=rows;
+    onSelection(rows);
   };
-  return <ChartSurface option={option} label={t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}/>;
+  const clearBrush=()=>{
+    if(!hadBrush.current||brushSelection.current===selected)return false;
+    hadBrush.current=false;
+    return true;
+  };
+  return <>
+    {linked&&<div className="dock-controls linked-plot-selection">
+      <button type="button" className="secondary" onClick={()=>setBrushRequest(value=>value+1)}>{t('Select area')}</button>
+      <span className="note" data-testid="linked-plot-count">{highlights?.reduce((sum,entry)=>sum+entry.dataIndex.length,0)??0}{t(' selected points visible')}</span>
+    </div>}
+    <ChartSurface option={option} label={t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}
+      highlights={highlights} clearBrush={linked?clearBrush:undefined} brushRequest={brushRequest}
+      onPoint={linked?event=>{
+        if(event.seriesType!=='scatter'||event.seriesIndex===undefined||event.dataIndex===undefined)return;
+        const point=series[event.seriesIndex]?.points[event.dataIndex];
+        if(point)onTogglePoint?.(point.rowId);
+      }:undefined}/>
+  </>;
 }
 const histogramColors=['#176b62','#c0762a'];
 type HistogramProps={

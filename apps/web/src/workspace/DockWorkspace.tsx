@@ -14,6 +14,7 @@ import Crossplot from '../visualization/Crossplot';
 import HistogramEditor from '../visualization/HistogramEditor';
 import CurvePlot from '../CurvePlot';
 import TablePanel from './TablePanel';
+import {WorkspaceSelection,useWorkspaceSelection} from './WorkspaceSelection';
 
 type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean};
 type Kind='crossplot'|'histogram'|'table'|'curve';
@@ -22,9 +23,9 @@ const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',ta
 const MAX_PANELS=12;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
 function CrossplotPanel({table,decimal,initialLogY,settingsTarget}:{table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement}){
- const [selected,setSelected]=useState<number[]|null>(null);
+ const selection=useWorkspaceSelection()!;
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
- return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selected} setSelected={setSelected}/>;
+ return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow}/>;
 }
 function Panel({params,api}:IDockviewPanelProps<Params>){
  const t=useTranslation();
@@ -62,6 +63,12 @@ function AddPanelMenu(){
  </Popover>;
 }
 export default function DockWorkspace(source:Source){
+ const [snapshot,setSnapshot]=useState({table:source.table,revision:0});
+ if(snapshot.table!==source.table)setSnapshot({table:source.table,revision:snapshot.revision+1});
+ return <DockWorkspaceLayout key={snapshot.revision} {...source}/>;
+}
+
+function DockWorkspaceLayout(source:Source){
  const t=useTranslation();
  const api=useRef<DockviewApi|null>(null),sequence=useRef(0);
  const [message,setMessage]=useState('');
@@ -93,6 +100,7 @@ export default function DockWorkspace(source:Source){
   if(source.table)add('crossplot');
  }
  return <section className="dock-workspace" data-testid="dock-workspace">
+ <WorkspaceSelection enabled={!!source.table}>
  {message&&<Callout intent="warning">{t(message)}</Callout>}
  <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
  <RegisterChartSettings.Provider value={register}>
@@ -119,5 +127,6 @@ export default function DockWorkspace(source:Source){
     event.key==='Home'?minHeight:event.key==='End'?maxHeight:null;
    if(next!==null){event.preventDefault();setHeight(limitHeight(next));}
   }}/>
+ </WorkspaceSelection>
  </section>;
 }

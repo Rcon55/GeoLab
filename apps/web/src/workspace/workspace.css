@@ -47,3 +47,16 @@
 .workspace-table-columns li .check{flex:1;min-width:0;overflow-wrap:anywhere}
 .workspace-table th button{width:100%;padding:0;text-align:left;background:none;color:inherit;border:0;border-radius:2px;font:inherit}
 .workspace-table th button:hover{text-decoration:underline}
+
+.workspace-selection{margin-block:8px;padding:6px 8px;border:1px solid var(--studio-border);border-radius:4px;background:var(--studio-subtle)}
+.workspace-selection summary{cursor:pointer}
+.workspace-selection summary .note{margin-inline-start:6px}
+.workspace-category-actions{margin-top:6px}
+.workspace-category-actions input[type=color]{width:32px;height:28px;padding:2px}
+.workspace-category-list{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px;padding:0;list-style:none}
+.workspace-category-color{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;vertical-align:middle}
+.workspace-table tr[data-selected=true]>td{background:color-mix(in srgb,var(--studio-link) 17%,var(--studio-panel))}
+.workspace-table .workspace-row-selection{white-space:nowrap}
+.workspace-row-selection input{margin-inline-end:6px}
+.linked-plot-selection{align-items:center;margin-bottom:4px}
+.linked-plot-selection button{font-size:12px;padding:4px 7px}

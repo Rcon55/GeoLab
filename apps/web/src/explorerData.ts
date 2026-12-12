@@ -15,7 +15,7 @@ export type Filter = {
   id:string;column:number;operator:keyof typeof operators;
   value:string;upper:string;categories:string[];lowerClosed:boolean;upperClosed:boolean;
 };
-export type SourceRecord = {id:string;row:string[]};
+export type SourceRecord = {id:string;index:number;row:string[]};
 
 export function matchingRecords(table:Table,decimal:Decimal,filters:Filter[],sampleColumn?:number) {
   const predicates=filters.map(filter=>{
@@ -48,7 +48,7 @@ export function matchingRecords(table:Table,decimal:Decimal,filters:Filter[],sam
     }
   });
   return table.rows.flatMap((row,index)=>predicates.every(matches=>matches(row))
-    ?[{id:sampleColumn===undefined?String(index+1):row[sampleColumn],row}]:[]);
+    ?[{id:sampleColumn===undefined?String(index+1):row[sampleColumn],index,row}]:[]);
 }
 
 const pressureUnits=[['Pa',1],['kPa',1000],['MPa',1000000],['bar',100000],['atm',101325],['at',98066.5],['psi',6894.757]] as const;
