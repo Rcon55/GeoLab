@@ -17,6 +17,7 @@ import type {DatabaseAccess} from './DatabaseBrowser';
 import AvailableDataBrowser from './AvailableDataBrowser';
 import PublishedCatalog from './PublishedCatalogPanel';
 import type {PublicSource} from './publicData';
+import WorkspacePage from './workspace/WorkspacePage';
 import DataManager from './DataManager';
 import DatabaseBrowser from './DatabaseBrowser';
 import catalogRaw from '../../../datasets/catalog.json?raw';
@@ -130,6 +131,7 @@ function App() {
         }}/>
     </div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;

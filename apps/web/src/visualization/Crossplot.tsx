@@ -11,9 +11,9 @@ import {autoBounds,inBounds} from './scales';
 import type {Bounds} from './scales';
 import { useDetachedWindow } from './useDetachedWindow';
 
-type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;overlay?:ReadonlyMap<string,string>};
-export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,overlay}:Props){
-  const [x,setX]=useState(0),[y,setY]=useState(Math.min(1,table.headers.length-1));
+type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>};
+export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,initialX=0,initialY=Math.min(1,table.headers.length-1),settingsTarget,overlay}:Props){
+  const [x,setX]=useState(initialX),[y,setY]=useState(initialY);
   const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseY,setInverseY]=useState(false);
   const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
   const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);
@@ -60,23 +60,27 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
       <p className="note">Linked to distribution and table. Changing axes or style resets selection.</p>
     </details>
   </aside>;
-  const graph=()=> <div className="chart-plot">
-    <ScalePanel x={{name:'X',label:table.headers[x],scale:xScale,automatic:autoX,manual:xBounds,onChange:b=>{setXBounds(b);resetSelection();}}} y={{name:'Y',label:table.headers[y],scale:yScale,automatic:autoY,manual:yBounds,onChange:b=>{setYBounds(b);resetSelection();}}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>
+  const scales=()=><ScalePanel x={{name:'X',label:table.headers[x],scale:xScale,automatic:autoX,manual:xBounds,onChange:b=>{setXBounds(b);resetSelection();}}} y={{name:'Y',label:table.headers[y],scale:yScale,automatic:autoY,manual:yBounds,onChange:b=>{setYBounds(b);resetSelection();}}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>;
+ const graph=(popup:boolean)=> <div className="chart-plot">
+    {(!settingsTarget||popup)&&scales()}
     {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} seriesStyles={seriesStyles} config={{x:{label:table.headers[x],scale:xScale,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected} style={style}/>:<p className="note">No finite numeric pairs inside the current axis bounds.</p>}
     <div className="chart-status"><span>{points.length} valid pairs; {table.rows.length-points.length} excluded; {grouped.error?0:visible.length} plotted.</span><span>{grouped.series.length} series</span></div>
   </div>;
-  const workspace=(popup:boolean)=> <div className={'chart-workspace'+(!panels?' chart-workspace-wide':'')}>
-    {panels&&left()}
-    {!popup&&detached.target?<div className="chart-detached-placeholder"><strong>Crossplot is open in a separate window</strong><p className="note">Data, chart settings and selection are shared with this workspace.</p><button type="button" onClick={detached.focus}>Focus chart window</button><button type="button" className="secondary" onClick={detached.dock}>Return chart here</button></div>:graph()}
-    {panels&&right()}
-  </div>;
-  const toolbar=(popup:boolean)=> <div className="chart-toolbar"><h3>Crossplot</h3><span className="chart-toolbar-spacer"/><button type="button" className="secondary" onClick={()=>{const show=!(histX||histY);setHistX(show);setHistY(show);}}>{histX||histY?'Hide histograms':'Show histograms'}</button><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button>
-    {popup?<button type="button" onClick={detached.dock}>Return to workspace</button>:!detached.target?<button type="button" onClick={detached.detach}>Open in separate window ↗</button>:<button type="button" onClick={detached.focus}>Focus window ↗</button>}
+  const workspace=(popup:boolean)=> {
+    const inlineSettings=!settingsTarget||popup;
+    return <div className={'chart-workspace'+((!panels||!inlineSettings)?' chart-workspace-wide':'')}>
+    {inlineSettings&&panels&&left()}
+    {!popup&&detached.target?<div className="chart-detached-placeholder"><strong>Crossplot is open in a separate window</strong><p className="note">Data, chart settings and selection are shared with this workspace.</p><button type="button" onClick={detached.focus}>Focus chart window</button><button type="button" className="secondary" onClick={detached.dock}>Return chart here</button></div>:graph(popup)}
+    {inlineSettings&&panels&&right()}
+    </div>;
+  };
+  const toolbar=(popup:boolean)=> <div className="chart-toolbar"><h3>Crossplot</h3><span className="chart-toolbar-spacer"/>{(!settingsTarget||popup)&&<><button type="button" className="secondary" onClick={()=>{const show=!(histX||histY);setHistX(show);setHistY(show);}}>{histX||histY?'Hide histograms':'Show histograms'}</button><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button></>}{popup?<button type="button" onClick={detached.dock}>Return to workspace</button>:!detached.target?<button type="button" onClick={detached.detach}>Open in separate window ↗</button>:<button type="button" onClick={detached.focus}>Focus window ↗</button>}
   </div>;
   return <div className="explorer-block crossplot-editor">
     {toolbar(false)}
     {detached.error&&<p role="alert">{detached.error}</p>}
     {workspace(false)}
+    {settingsTarget&&createPortal(<div className="dock-chart-settings">{left()}{scales()}{right()}</div>,settingsTarget)}
     <p className="note chart-footnote">{overlay?'Values use the units shown on the shared axes.':'Values remain in source units.'} Use Axis scales for manual or automatic bounds; the toolbar retains area selection and PNG export. Moving between windows keeps bounds, settings and selected row IDs; the brush outline resets.</p>
     {detached.target&&createPortal(<div className="chart-popout">{toolbar(true)}{workspace(true)}<p className="note chart-footnote">Linked to the original workspace. Closing or clearing the original dataset closes this window.</p></div>,detached.target)}
   </div>;
