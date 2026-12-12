@@ -1,1 +1,28 @@
-{"framework": "vite","installCommand":"npm --prefix apps/web install","buildCommand":"npm --prefix apps/web run build","outputDirectory":"apps/web/dist"}
+{
+  "framework": "vite",
+  "installCommand": "npm --prefix apps/web install",
+  "buildCommand": "npm --prefix apps/web run build",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [
+    {
+      "source": "/explorer",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/datasets",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/capillary",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/manager",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/database",
+      "destination": "/index.html"
+    }
+  ]
+}

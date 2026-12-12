@@ -1,0 +1,22 @@
+schema: spec-driven
+context: |
+  GeoLab is an open, browser-first scientific workspace for geology, petrophysics and reservoir analysis.
+  Primary documentation and code are in English. Read AGENTS.md, DATA_POLICY.md and relevant docs first.
+  Accepted Studio direction: React, TypeScript, Vite, BlueprintJS, Dockview, Apache ECharts; Python numerical core remains UI-independent.
+  Keep provenance, dataset versions, explicit units, stable scientific entity IDs and local-first workflows.
+  No employer/confidential data, implicit uploads, paid infrastructure or destructive changes without authorization.
+  Architecture: docs/architecture/studio.md. Workflow: docs/development/openspec.md.
+rules:
+  proposal:
+    - Identify user problem, scope, non-goals, affected capabilities, dependencies, impact and rollback.
+    - Distinguish proposed from existing functionality and note any open PR dependencies.
+  specs:
+    - Use normative SHALL or MUST requirements and testable Given/When/Then scenarios.
+    - For scientific behavior, state units, assumptions, identity level, missing values and validation cases.
+    - Use delta specs for changes; do not describe unimplemented proposals as current behavior.
+  design:
+    - Describe component boundaries, state ownership, data contracts and alternatives where relevant.
+    - Address migration, accessibility, privacy, performance and failure recovery proportionally to the change.
+  tasks:
+    - Use small verifiable tasks, including regression tests and relevant build/browser checks.
+    - Mark tasks complete only after implementation and verification; include documentation and rollout where relevant.

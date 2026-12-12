@@ -15,15 +15,19 @@ Goal: public prototype, reproducible local development, CI, data governance and 
 
 Exit: clean builds and tests, public URL, demonstrable calculation in browser, documented licensing and data provenance. Do not claim release until all gates pass.
 
-## Research database — cross-cutting track
+## Sprint 02 — Data Explorer and contribution preparation
+Local CSV/XLSX import, explicit format and units, QC, crossplots, numeric-only local export and pseudonymization preview. No uploads. First slice: bounded UTF-8 CSV; full schema and Excel follow.
 
-The deployed PostgreSQL/Supabase research schema, intake and Database Browser are documented in [database architecture, standards and evolution](docs/architecture/database.md). Proposed order: P0 baseline DDL/migration reproducibility and security checks; P1 Energistics unit/semantic mapping; P2 intake, provenance and QC; P3 capillary analysis; P4 multivariate rock physics; P5 geology/interoperability; P6 reservoir analysis. These are proposed dependencies, not completed sprint gates. The immediate priority is P0–P2 alongside Capillary Lab; keep numerical core independent of storage.
-
-## Sprint 02 — Capillary Lab (v0.1)
+## Sprint 03 — Capillary Lab (v0.1)
 Import CSV/XLSX with explicit mapping and units; sample-level curves; baseline Leverett J, Brooks–Corey and van Genuchten; piecewise J; fit and validate with grouped splits; error metrics and export.
 
-## Sprint 03 — multivariate petrophysics (v0.2)
+## Sprint 04–06 — Benchmark, contributions, multivariate petrophysics (v0.2)
+Build comparable cohort benchmarks, reviewed open contribution workflow and provenance before any restricted-data service.
 Direct Sw prediction from measured properties; compare against baselines; physical constraints; uncertainty; independent sample/well/field validation.
+
+## Research database — cross-cutting track
+
+See [database architecture, standards and evolution](docs/architecture/database.md) for the deployed scientific model and proposed P0–P6 dependencies: verify existing migrations and hosted security, semantic/unit mapping, intake and QC, capillary analysis, multivariate rock physics, geological interoperability and reservoir analysis. These priorities complement the sprint sequence above; they are not completed gates or a replacement sprint schedule. Existing database migrations and tests are under [database](database/README.md).
 
 ## Later
 Well logs, rock typing, geostatistics, material balance, CRM, reservoir surrogates and spatial analysis. Prioritize after evidence of user need. Explore voluntary data contributions, quality-based recognition, and versioned model extension interfaces; commercial modules are a separate future possibility. No paid infrastructure or product commercialization in Sprint 01.

@@ -1,0 +1,3 @@
+# Shared Codex project configuration. Personal model/provider and permissions stay user-controlled.
+# Keep enough context for repository-level and scoped AGENTS.md instructions.
+project_doc_max_bytes = 65536

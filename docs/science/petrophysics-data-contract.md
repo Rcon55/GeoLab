@@ -1,27 +1,26 @@
-# Petrophysics data contract — draft 0.1 (legacy interchange profile)
+# Petrophysics data contract — draft 0.2 (observation model)
 
-**Scope note (2026-12-12):** this document describes the initial flattened CSV/Parquet interchange draft, not the deployed relational schema. The deployed [research database architecture](../architecture/database.md) separates series, steps, measurements and conditions and scopes IDs by dataset release. Porosity and permeability columns in the legacy sample profile are export/import conveniences, not canonical sample attributes. Treat capillary_points as a derived interchange representation; map explicitly to series and steps. Do not assume that this draft is a complete or lossless export contract.
+For the deployed relational schema, standards crosswalk, current limitations and proposed development sequence, see [research database architecture](../architecture/database.md). This contract remains the scientific semantic reference; operational migration instructions are in [database README](../../database/README.md).
 
-Long-format tables joined by stable string IDs. Use UTF-8 CSV for fixtures and Parquet for standardized data. SI internally; preserve source units and raw values in provenance. Null means unknown, never zero. IDs are namespaced by dataset. Do not silently infer units.
+Design references (conceptual alignment, not certified compliance):
+- PPDM 3.9 Samples and Sample Analysis: https://ppdm.org/ppdm/PPDM/PDC/DM39-005_PPDM_3_9_Samples_and_Sample_Analysis.aspx
+- OSDU Sample / RockSampleAnalysis / SampleAnalysisType and measurement method reference lists: https://community.opengroup.org/osdu/data/data-definitions
+- ISO 19156:2023 / OGC OMS: https://docs.ogc.org/as/20-082r4/20-082r4.html
+- Energistics UOM: https://energistics.org/energistics-unit-of-measure-standard
+- RESQML property kinds: https://docs.energistics.org/RESQML/RESQML_TOPICS/RESQML-500-120-0-R-sv2010.html
+- API RP 40 (historical laboratory practice reference, not a database schema); verify applicable edition and method.
 
-## samples
-dataset_id, sample_id (unique within dataset), field_id?, well_id?, depth_m?, lithology?, porosity_fraction?, absolute_permeability_m2?, permeability_method?, origin (measured/calculated/synthetic). Sample properties may come from separate experiments; retain their provenance.
+## Identity and context
+datasets -> releases -> source_files. All scientific keys include dataset_id + version. samples describes physical specimen and reported geological context: parent_sample_id, original label, sample type, well/field, depth reference, descriptive lithology. Multiple laboratory runs on one sample are independent. Experiments are runs for a single specimen: analysis family, lab/instrument, date/time, protocol, sample preparation. Batch / multiple specimens per experiment and sample lineage across releases need future design. Sample lithology/depth are reported context, not canonical measured properties.
 
-## experiments
-dataset_id, experiment_id (unique), sample_id (foreign key), measurement_method (MICP/porous_plate/centrifuge/other), branch (drainage/imbibition/other/unknown), wetting_phase, nonwetting_phase, pressure_convention, temperature_k?, confining_pressure_pa?, interfacial_tension_n_m?, contact_angle_deg?, saturation_basis, origin.
+## Observation model
+experiments -> measurement_series (property, method, canonical unit, qualifiers) and measurement_steps (ordered acquisition state, cycle, branch, time). measurements is a numeric result at series + step + replicate; one result can override its step's complete condition set. Single scalar tests use one step. Multiple methods/repeats/conditions coexist; no default porosity or permeability. No automatic pairing or average of repeats. Preserve absence as no observation; unknown metadata remains null or explicit unknown. Missing/censored values, categorical observations, arrays, detection limits and computed lineage need extensions before corresponding ingestion. Source file and exact locator plus original value/unit are required for imported non-synthetic measurements and conditions. Uncertainty kind required with uncertainty; coverage factor/intervals not yet modeled.
 
-## capillary_points
-dataset_id, experiment_id (foreign key), point_index (unique within experiment), capillary_pressure_pa, saturation_fraction, saturation_phase, origin, source_file?, source_row?. Pc = P_nonwetting - P_wetting for the normalized convention; negative Pc may be physically valid in some systems. Never enforce positivity globally. For MICP retain mercury saturation, do not relabel as Sw; any conversion requires an explicit model and assumptions. Distinguish total/effective saturation.
+## Qualifiers
+Porosity total/effective/connected/unknown; permeability absolute/apparent/effective/relative, direction, method (including corrected estimates), fluid phase for effective/relative. Saturation explicitly labels water/oil/gas/mercury/supercritical/other/unknown and total/effective/unknown basis. Phase unknown is staging-only for phase-specific science, not interpreted as water. No generic sum-to-one constraint: completeness, common denominator, simultaneous measurements and compatible phases must be established. Relative permeability above one flagged for review, not universally clipped. Pc is signed with two phase identifiers and convention; unknown convention/phase blocks saturation-height use. MICP is not Sw. A source reported with reversed convention must retain original value/unit and explicit transform reference. Local codes and SI units are not yet a full Energistics/OSDU mapping.
 
-## Further tables
-Electrical and NMR measurements, repeated porosity and absolute permeability, fluid properties, relative permeability, provenance. Store measurement conditions per experiment; unknown fields remain null.
+## Conditions
+condition_sets are reusable within one experiment; conditions typed by physical property and canonical unit, with original values/units, pressure reference (absolute/gauge/differential/unknown), optional fluid IDs, and provenance. condition_fluids records phase, identity/composition notes, wetting role. Each step links a condition set; each measurement can link a complete alternative set (no implicit inheritance). Unknown conditions must not become ambient or zero. Conditions are not a fixed temperature/pressure column in experiment metadata. IFT/contact angle require fluid pair and angle convention for scientific use; latter convention still needs modeling. Support multi-phase by explicit fluid records, not one global pair.
 
-## Quality checks
-- Non-null IDs and referential integrity; unique point indices.
-- Finite numeric values; fractions in [0,1], permeability nonnegative, temperature >0 K when provided.
-- Units declared and converted explicitly. Preserve signed pressure and original convention.
-- Flag non-monotonicity by branch and method as a warning, not automatic deletion.
-- Never pool data across phases/methods blindly; separate measured, calculated and synthetic data.
-- Split train/test by sample, then well/field if available. No point-level random leakage.
-
-Initial synthetic CSV fixture under datasets/synthetic demonstrates point structure only. Schema is provisional pending review of real files; do not claim it is complete or an industry standard.
+## Query and modeling
+observations view exposes long rows and effective condition set ID. Curve builder pairs explicitly selected series by experiment, step and compatible conditions; replicate pairing must be reviewed. Wide crossplot table is a derived view with explicit method, condition, basis and repeat policy (not a storage schema). Do not randomly split points from one sample across train/test; group by sample/well/field as appropriate. No publication until file-level licensing and data validation gates implemented. No claim of full industry conformity. PostgreSQL migration 002 refuses if legacy sample/run/curve tables contain data; preserve 001 as history. Fresh installs run both in order. Existing nonempty databases require a reviewed lossless migration.
