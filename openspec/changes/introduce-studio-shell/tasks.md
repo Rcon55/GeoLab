@@ -1,7 +1,7 @@
 ## 1. Baseline and design
 
-- [ ] 1.1 Reconcile active Data Explorer PR/branch and inspect routes, package scripts, lockfile and baseline behaviors.
-- [ ] 1.2 Record representative synthetic fixtures and baseline browser checks.
+- [x] 1.1 Reconcile active Data Explorer PR/branch and inspect routes, package scripts, lockfile and baseline behaviors.
+- [x] 1.2 Record representative synthetic fixtures and baseline browser checks.
 - [ ] 1.3 Verify Blueprint package compatibility, license and dependency lock strategy.
 
 ## 2. Shell and navigation

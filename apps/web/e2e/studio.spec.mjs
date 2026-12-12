@@ -119,7 +119,7 @@ test('detached crossplot shares settings and selected rows and docks on close', 
 
 test('module routes, legacy links and local workspace preservation',async({page})=>{
   await page.goto('/');
-  await expect(page.getByRole('heading',{name:'From rock properties to reproducible models.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'GeoLab Studio'})).toBeVisible();
   const nav=page.getByRole('navigation',{name:'Modules'});
   await nav.getByRole('link',{name:'Data Explorer'}).click();
   await expect(page).toHaveURL(/\/explorer$/);
@@ -188,6 +188,7 @@ test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
 test('tiny SI permeability does not collapse on log Y; histograms can be hidden together',async({page})=>{
  await page.goto('/explorer');
  const explorer=page.locator('#explorer');
+ await explorer.getByLabel('Decimal separator').selectOption('.');
  await explorer.getByLabel('Local data file').setInputFiles({name:'tiny-permeability.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k_m2\n0.04;1e-21\n0.10;1e-18\n0.20;1e-14')});
  await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
  await explorer.getByLabel('Marker size').fill('15');
@@ -215,4 +216,35 @@ test('tiny SI permeability does not collapse on log Y; histograms can be hidden 
  await expect(explorer.getByLabel('X histogram')).toBeChecked();
  await expect(explorer.getByLabel('Y histogram')).toBeChecked();
  await expect.poll(spread).toBeGreaterThan(.25);
+});
+
+test('Studio shell, theme, compact navigation and local import handoff',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/import');
+  const nav=page.getByRole('navigation',{name:'Modules'});
+  await expect(page.getByRole('heading',{name:'Import local data'})).toBeVisible();
+  await page.getByRole('button',{name:'Collapse navigation'}).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button',{name:'Expand navigation'})).toBeVisible();
+  await expect(nav.getByRole('link',{name:'Data Explorer'})).toBeVisible();
+  await page.getByRole('button',{name:'Expand navigation'}).click();
+  await page.getByRole('button',{name:'Switch to dark theme'}).click();
+  await expect(page.locator('body')).toHaveClass(/bp6-dark/);
+  await page.reload();
+  await expect(page.locator('body')).toHaveClass(/bp6-dark/);
+  await page.getByRole('button',{name:'Try synthetic data'}).click();
+  await page.getByRole('button',{name:'Open in Data Explorer'}).click();
+  await expect(page).toHaveURL(/\/explorer$/);
+  await expect(page.getByRole('heading',{name:'Synthetic core sample'})).toBeVisible();
+  await nav.getByRole('link',{name:'Open Data'}).click();
+  await page.goBack();
+  await expect(page.getByRole('heading',{name:'Synthetic core sample'})).toBeVisible();
+  await page.screenshot({path:'test-results/studio-dark.png',fullPage:false});
+  await page.getByRole('button',{name:'Switch to light theme'}).click();
+  await expect(page.locator('body')).not.toHaveClass(/bp6-dark/);
+  await page.screenshot({path:'test-results/studio-light.png',fullPage:false});
+  await page.setViewportSize({width:390,height:844});
+  await expect(nav.getByRole('link',{name:'Data Explorer'})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({path:'test-results/studio-mobile.png',fullPage:false});
 });

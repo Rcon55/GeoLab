@@ -1,0 +1,56 @@
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Button, Icon, Tag } from '@blueprintjs/core';
+import type { IconName } from '@blueprintjs/core';
+
+export const pages = [
+  {path:'/',title:'Overview',description:'Choose a research tool and start a session.',icon:'home',group:'General'},
+  {path:'/import',title:'Import',description:'Open local CSV, TSV and Excel files, review columns and units.',icon:'import',group:'Data'},
+  {path:'/database',title:'Database Browser',description:'Browse scientific releases, samples, experiments and results.',icon:'database',group:'Data'},
+  {path:'/datasets',title:'Open Data',description:'Discover research sources and check provenance.',icon:'book',group:'Data'},
+  {path:'/manager',title:'Data Manager',description:'Restricted research intake and original files.',icon:'folder-open',group:'Data'},
+  {path:'/explorer',title:'Data Explorer',description:'Inspect data, build scientific charts and linked selections.',icon:'chart',group:'Analysis'},
+  {path:'/capillary',title:'Capillary Lab',description:'Hydrostatic pressure and future saturation models.',icon:'lab-test',group:'Modeling'},
+] as const satisfies readonly {path:string;title:string;description:string;icon:IconName;group:string}[];
+export type Page=typeof pages[number]['path'];
+export function currentPage():Page|null{
+  if(location.pathname==='/'){
+    const legacy:Record<string,Page>={'#explorer':'/explorer','#data':'/datasets','#lab':'/capillary'};
+    if(legacy[location.hash])return legacy[location.hash];
+  }
+  const path=location.pathname.replace(/\/$/,'')||'/';
+  return pages.find(p=>p.path===path)?.path??null;
+}
+type Theme='light'|'dark';
+function readPreference(key:string,fallback:string){try{return localStorage.getItem(key)??fallback;}catch{return fallback;}}
+function savePreference(key:string,value:string){try{localStorage.setItem(key,value);}catch{/* Private browsing: session only. */}}
+export function StudioShell({page,navigate,children}:{page:Page|null;navigate:(e:MouseEvent<HTMLAnchorElement>,path:Page)=>void;children:ReactNode}){
+  const [theme,setTheme]=useState<Theme>(()=>readPreference('geolab.theme','light')==='dark'?'dark':'light');
+  const [collapsed,setCollapsed]=useState(()=>readPreference('geolab.sidebar','expanded')==='collapsed');
+  useEffect(()=>{
+    document.body.classList.toggle('bp6-dark',theme==='dark');
+    document.documentElement.dataset.theme=theme;
+    savePreference('geolab.theme',theme);
+    return ()=>{document.body.classList.remove('bp6-dark');delete document.documentElement.dataset.theme;};
+  },[theme]);
+  useEffect(()=>savePreference('geolab.sidebar',collapsed?'collapsed':'expanded'),[collapsed]);
+  const active=pages.find(p=>p.path===page);
+  return <div className={'studio-shell'+(collapsed?' studio-collapsed':'')}>
+    <a className="studio-skip" href="#studio-content">Skip to content</a>
+    <aside className="studio-sidebar" aria-label="Studio sidebar">
+      <div className="studio-brand"><a href="/" onClick={e=>navigate(e,'/')} aria-label="GeoLab home"><Icon icon="layers" size={24}/><span className="studio-nav-label">GeoLab <small>STUDIO</small></span></a></div>
+      <nav aria-label="Modules" className="studio-nav">
+        {['General','Data','Analysis','Modeling'].map(group=><div key={group} className="studio-nav-group"><div className="studio-nav-heading">{group}</div>{pages.filter(p=>p.group===group).map(p=><a key={p.path} className={'bp6-button bp6-minimal studio-nav-link'+(page===p.path?' bp6-active':'')} aria-label={p.title} title={p.title} href={p.path} aria-current={page===p.path?'page':undefined} onClick={e=>navigate(e,p.path)}><Icon icon={p.icon}/><span className="studio-nav-label">{p.title}</span></a>)}</div>)}
+      </nav>
+      <div className="studio-side-bottom"><a href="https://github.com/Rcon55/GeoLab" target="_blank" rel="noreferrer" className="bp6-button bp6-minimal studio-nav-link" aria-label="Source on GitHub" title="Source on GitHub"><Icon icon="code"/><span className="studio-nav-label">Source on GitHub</span></a></div>
+    </aside>
+    <div className="studio-body">
+      <header className="studio-topbar">
+        <Button minimal icon={collapsed?'chevron-right':'chevron-left'} aria-label={collapsed?'Expand navigation':'Collapse navigation'} title={collapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}/>
+        <div className="studio-breadcrumb"><span>Studio</span><Icon icon="chevron-right" size={12}/><strong>{active?.title??'Page not found'}</strong></div>
+        <div className="studio-topbar-end"><Tag minimal>PRE-ALPHA</Tag><Button minimal icon={theme==='dark'?'flash':'moon'} aria-label={theme==='dark'?'Switch to light theme':'Switch to dark theme'} title={theme==='dark'?'Switch to light theme':'Switch to dark theme'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}/></div>
+      </header>
+      <main id="studio-content" className="studio-content" tabIndex={-1}>{children}</main>
+      <footer className="studio-status"><span>Research prototype · Not validated for operational decisions</span><span>GeoLab Studio</span></footer>
+    </div>
+  </div>;
+}
