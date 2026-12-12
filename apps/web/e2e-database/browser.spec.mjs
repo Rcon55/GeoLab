@@ -153,8 +153,9 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  const curve=db.locator('#curve-plot');
  await expect(curve.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
+ await curve.getByText('Data quality',{exact:true}).click();
  await expect(curve.getByTestId('curve-audit')).toContainText('1 unpaired steps');
- await expect(curve.getByRole('cell',{name:'missing axis value'})).toBeVisible();
+ await expect(curve.getByRole('table')).toHaveCount(0);
  await curve.getByText('Series appearance',{exact:true}).click();
  await curve.getByLabel('Series label',{exact:true}).fill('Reference curve');
  await curve.getByLabel('Series line width').fill('5');

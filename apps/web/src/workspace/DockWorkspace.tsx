@@ -1,9 +1,10 @@
-import {useCallback,useEffect,useRef,useState,useMemo} from 'react';
+import {useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
+import type {CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
 import type {ChartSettingsHost} from './ChartInspector';
 import {Button,Callout,HTMLSelect,Tag} from '@blueprintjs/core';
-import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type IDockviewPanelProps} from 'dockview-react';
+import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type IDockviewPanelProps,type IDockviewPanelHeaderProps} from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import './workspace.css';
 import type {Table,Decimal} from '../data';
@@ -22,7 +23,7 @@ function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_
 function Histogram({table,decimal,settingsTarget}:{table:Table;decimal:Decimal;settingsTarget:HTMLElement}){
  const [column,setColumn]=useState(()=>numericColumns(table,decimal)[0]??0),[bins,setBins]=useState(20);
  const result=useMemo(()=>distribution(table,column,decimal,bins),[table,column,decimal,bins]);
- return <>{createPortal(<div className="dock-controls"><label>Histogram column<HTMLSelect value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</HTMLSelect></label><label>Bins<HTMLSelect value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div>,settingsTarget)}<p className="note">{result.count} finite numeric values · {table.rows.length-result.count} excluded · source units</p>{result.count?<HistogramChart bins={result.bins} label={table.headers[column]}/>:<Callout>No numeric values in this column.</Callout>}</>;
+ return <>{createPortal(<div className="dock-controls"><label>Histogram column<HTMLSelect value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</HTMLSelect></label><label>Bins<HTMLSelect value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div>,settingsTarget)}{result.count?<HistogramChart bins={result.bins} label={table.headers[column]}/>:<Callout>No numeric values in this column.</Callout>}</>;
 }
 function TablePanel({table}:{table:Table}){
  const [page,setPage]=useState(0),[size,setSize]=useState(50);
@@ -38,18 +39,31 @@ function Panel({params,api}:IDockviewPanelProps<Params>){
  const {kind,table,decimal,scientific,label,initialLogY}=params;
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
  return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
- <div className="dock-panel-heading"><span>{label}</span><Button small minimal icon="cross" aria-label={'Close '+label} title={'Close '+label} onClick={()=>api.close()}/></div>
  <div className="dock-panel-content">
  {kind==='crossplot'&&table?<CrossplotPanel settingsTarget={settingsTarget} table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<Histogram settingsTarget={settingsTarget} table={table} decimal={decimal}/>:kind==='table'&&table?<TablePanel table={table}/>:kind==='curve'&&scientific?<CurvePlot settingsTarget={settingsTarget} data={scientific} embedded/>:<Callout intent="warning">No compatible source data.</Callout>}
  </div></section>;
 }
 const components={analysis:Panel};
+function PanelTab({api,params}:IDockviewPanelHeaderProps<Params>){
+ const label=params.label;
+ return <div className="dock-tab">
+  <span>{label}</span>
+  <Button small minimal icon="cross" aria-label={'Close '+label} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();api.close();}}/>
+ </div>;
+}
+const minHeight=380,maxHeight=2200;
+const limitHeight=(height:number)=>Math.min(maxHeight,Math.max(minHeight,Math.round(height)));
 type Placement='right'|'below'|'within';
 export default function DockWorkspace(source:Source){
  const api=useRef<DockviewApi|null>(null),sequence=useRef(0);
  const [ready,setReady]=useState(false),[placement,setPlacement]=useState<Placement>('right'),[message,setMessage]=useState('');
  const [hosts,setHosts]=useState<ChartSettingsHost[]>([]);
  const [collapsed,setCollapsed]=useState(false);
+ const layoutId=useId();
+ const layout=useRef<HTMLDivElement>(null);
+ const drag=useRef<{pointer:number;y:number;height:number}|null>(null);
+ const [height,setHeight]=useState<number|null>(null);
+ const currentHeight=()=>layout.current?.offsetHeight??minHeight;
  const register=useCallback((host:ChartSettingsHost)=>{
   setHosts(previous=>[...previous.filter(item=>item.id!==host.id),host]);
   return ()=>setHosts(previous=>previous.filter(item=>item!==host));
@@ -78,13 +92,29 @@ export default function DockWorkspace(source:Source){
  <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('histogram')}>Add histogram</Button>
  <Button small icon="plus" disabled={!ready||!source.table} onClick={()=>add('table')}>Add table</Button>
  <Button small icon="plus" disabled={!ready||!source.scientific} title={!source.scientific?'Requires structured experiment and step identities from the database':undefined} onClick={()=>add('curve')}>Add curve plot</Button></div></div>
- <p className="note dock-note">Drag tabs to move, stack or split panels. Drag dividers to resize. Each panel has independent settings. Session only; closing a panel discards its settings. {!source.scientific&&'Curve plotting requires structured experiment data from Database Browser.'}</p>
  {message&&<Callout intent="warning">{message}</Callout>}
- <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')}>
+ <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
  <RegisterChartSettings.Provider value={register}>
- <div className="dock-layout"><DockviewReact components={components} onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
+ <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
  </RegisterChartSettings.Provider>
  <ChartInspector hosts={hosts} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/>
  </div>
+ <div className="dock-resize-handle" role="separator" aria-label="Resize workspace vertically"
+  aria-orientation="horizontal" aria-controls={layoutId} aria-valuemin={minHeight}
+  aria-valuemax={maxHeight} aria-valuenow={height??Math.max(540,Math.min(1000,Math.round(window.innerHeight*.76)))} tabIndex={0}
+  onPointerDown={event=>{
+   if(event.button!==0)return;
+   drag.current={pointer:event.pointerId,y:event.clientY,height:currentHeight()};
+   event.currentTarget.setPointerCapture(event.pointerId);
+  }} onPointerMove={event=>{
+   const start=drag.current;
+   if(start?.pointer===event.pointerId)setHeight(limitHeight(start.height+event.clientY-start.y));
+  }} onLostPointerCapture={()=>{drag.current=null;}} onDoubleClick={()=>setHeight(null)}
+  onKeyDown={event=>{
+   const height=currentHeight();
+   const next=event.key==='ArrowDown'?height+40:event.key==='ArrowUp'?height-40:
+    event.key==='Home'?minHeight:event.key==='End'?maxHeight:null;
+   if(next!==null){event.preventDefault();setHeight(limitHeight(next));}
+  }}/>
  </section>;
 }

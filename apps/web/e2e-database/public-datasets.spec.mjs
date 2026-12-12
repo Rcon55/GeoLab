@@ -40,6 +40,7 @@ test('loads public and local data into the shared workspace without signing in',
     'local.csv (Local)','Published core tests · preview (Public)',
   ]);
   await explorer.getByRole('button',{name:'Open Curve Plot'}).click();
+  await explorer.getByText('Data quality',{exact:true}).click();
   await expect(explorer.getByTestId('curve-audit')).toContainText('1 eligible curves');
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Database Browser'}).click();
   await page.getByRole('combobox',{name:'Available dataset',exact:true}).selectOption({label:'Published core tests · preview (Public)'});
