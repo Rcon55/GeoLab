@@ -21,7 +21,7 @@ export function autoBounds(values:number[],scale:Scale):Bounds{
  if(scale==='log'){
   const a=Math.log10(lo),b=Math.log10(hi),pad=a===b?.12:(b-a)*.05;
   const snap=(exponent:number,upper:boolean)=>{
-   if(b-a>=1)return 10**(upper?Math.ceil(exponent):Math.floor(exponent));
+   if(b-a>=1)return Number('1e'+(upper?Math.ceil(exponent):Math.floor(exponent)));
    const decade=Math.floor(exponent);
    const ratio=10**(exponent-decade);
    const marks=[1,2,2.5,5,10];
