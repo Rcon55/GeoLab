@@ -1,0 +1,38 @@
+name: OpenSpec
+on:
+  push:
+    branches: [main, chore/openspec-ci]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OPENSPEC_TELEMETRY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned OpenSpec
+        run: npm install -g @fission-ai/openspec@2.4.0
+      - name: Validate specs and changes
+        run: |
+          openspec --version
+          openspec list
+          openspec validate --all --strict
+      - name: Verify committed Codex skills
+        run: |
+          openspec init --tools codex --scope project --profile core --no-animation
+          git diff --exit-code -- AGENTS.md openspec .agents
+          changes="$(git status --porcelain --untracked-files=all -- .agents openspec)"
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi
