@@ -8,9 +8,9 @@ import {autoBounds,inBounds} from './scales';
 import type {Bounds} from './scales';
 import { useDetachedWindow } from './useDetachedWindow';
 
-type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean};
-export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false}:Props){
-  const [x,setX]=useState(0),[y,setY]=useState(Math.min(1,table.headers.length-1));
+type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number};
+export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,initialX=0,initialY=Math.min(1,table.headers.length-1)}:Props){
+  const [x,setX]=useState(initialX),[y,setY]=useState(initialY);
   const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseY,setInverseY]=useState(false);
   const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
   const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);

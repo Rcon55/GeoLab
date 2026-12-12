@@ -4,7 +4,7 @@ import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEv
 import 'dockview-react/dist/styles/dockview.css';
 import './workspace.css';
 import type {Table,Decimal} from '../data';
-import {distribution} from '../data';
+import {distribution,numberCell} from '../data';
 import type {QueryInput} from '../scientificQuery';
 import Crossplot from '../visualization/Crossplot';
 import {HistogramChart} from '../visualization/charts';
@@ -15,8 +15,9 @@ type Kind='crossplot'|'histogram'|'table'|'curve';
 type Params=Source & {kind:Kind;label:string};
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
 const MAX_PANELS=12;
+function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
 function Histogram({table,decimal}:{table:Table;decimal:Decimal}){
- const [column,setColumn]=useState(0),[bins,setBins]=useState(20);
+ const [column,setColumn]=useState(()=>numericColumns(table,decimal)[0]??0),[bins,setBins]=useState(20);
  const result=useMemo(()=>distribution(table,column,decimal,bins),[table,column,decimal,bins]);
  return <><div className="dock-controls"><label>Histogram column<HTMLSelect value={column} onChange={e=>setColumn(Number(e.target.value))}>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</HTMLSelect></label><label>Bins<HTMLSelect value={bins} onChange={e=>setBins(Number(e.target.value))}>{[10,20,30,50].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div><p className="note">{result.count} finite numeric values · {table.rows.length-result.count} excluded · source units</p>{result.count?<HistogramChart bins={result.bins} label={table.headers[column]}/>:<Callout>No numeric values in this column.</Callout>}</>;
 }
@@ -27,7 +28,8 @@ function TablePanel({table}:{table:Table}){
 }
 function CrossplotPanel({table,decimal,initialLogY}:{table:Table;decimal:Decimal;initialLogY?:boolean}){
  const [selected,setSelected]=useState<number[]|null>(null);
- return <Crossplot table={table} decimal={decimal} initialLogY={initialLogY} selected={selected} setSelected={setSelected}/>;
+ const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
+ return <Crossplot table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selected} setSelected={setSelected}/>;
 }
 function Panel({params,api}:IDockviewPanelProps<Params>){
  const {kind,table,decimal,scientific,label,initialLogY}=params;
