@@ -153,8 +153,9 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  const curve=db.locator('#curve-plot');
  await expect(curve.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
+ await curve.getByText('Data quality',{exact:true}).click();
  await expect(curve.getByTestId('curve-audit')).toContainText('1 unpaired steps');
- await expect(curve.getByRole('cell',{name:'missing axis value'})).toBeVisible();
+ await expect(curve.getByRole('table')).toHaveCount(0);
  await curve.getByText('Series appearance',{exact:true}).click();
  await curve.getByLabel('Series label',{exact:true}).fill('Reference curve');
  await curve.getByLabel('Series line width').fill('5');
@@ -196,12 +197,22 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
  await db.getByRole('button',{name:'Dockable workspace'}).click();
  const workspace=db.getByTestId('dock-workspace');
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await expect(page.getByRole('menuitem',{name:'Crossplot'})).toBeDisabled();
+ await page.getByRole('menuitem',{name:'Curve plot'}).click();
  await expect(workspace.getByTestId('dock-panel-curve')).toBeVisible();
  await expect(workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
- await expect(workspace.getByRole('button',{name:'Add crossplot'})).toBeDisabled();
- await workspace.getByRole('button',{name:'Add curve plot'}).click();
+ await expect.poll(()=>workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first().evaluate(canvas=>{
+  const content=canvas.closest('.dock-panel-content');
+  const style=getComputedStyle(content);
+  const available=content.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  return Math.abs(available-canvas.getBoundingClientRect().width);
+ })).toBeLessThanOrEqual(2);
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Curve plot'}).click();
  await expect(workspace.getByTestId('dock-panel-curve')).toHaveCount(2);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
+ await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  const chart=inspector.getByLabel('Chart to configure');
  const unit=inspector.getByRole('combobox',{name:/Y display unit/});
  await chart.selectOption({label:'Curve plot 2'});

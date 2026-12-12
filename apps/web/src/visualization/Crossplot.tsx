@@ -74,14 +74,13 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
     {inlineSettings&&panels&&right()}
     </div>;
   };
-  const toolbar=(popup:boolean)=> <div className="chart-toolbar"><h3>Crossplot</h3><span className="chart-toolbar-spacer"/>{(!settingsTarget||popup)&&<><button type="button" className="secondary" onClick={()=>{const show=!(histX||histY);setHistX(show);setHistY(show);}}>{histX||histY?'Hide histograms':'Show histograms'}</button><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button></>}{popup?<button type="button" onClick={detached.dock}>Return to workspace</button>:!detached.target?<button type="button" onClick={detached.detach}>Open in separate window ↗</button>:<button type="button" onClick={detached.focus}>Focus window ↗</button>}
+  const toolbar=(popup:boolean)=> <div className="chart-toolbar">{(!settingsTarget||popup)&&<h3>Crossplot</h3>}<span className="chart-toolbar-spacer"/>{(!settingsTarget||popup)&&<><button type="button" className="secondary" onClick={()=>{const show=!(histX||histY);setHistX(show);setHistY(show);}}>{histX||histY?'Hide histograms':'Show histograms'}</button><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button></>}{popup?<button type="button" onClick={detached.dock}>Return to workspace</button>:!detached.target?<button type="button" onClick={detached.detach}>Open in separate window ↗</button>:<button type="button" onClick={detached.focus}>Focus window ↗</button>}
   </div>;
   return <div className="explorer-block crossplot-editor">
-    {toolbar(false)}
+    {!settingsTarget&&toolbar(false)}
     {detached.error&&<p role="alert">{detached.error}</p>}
     {workspace(false)}
-    {settingsTarget&&createPortal(<div className="dock-chart-settings">{left()}{scales()}{right()}</div>,settingsTarget)}
-    <p className="note chart-footnote">{overlay?'Values use the units shown on the shared axes.':'Values remain in source units.'} Use Axis scales for manual or automatic bounds; the toolbar retains area selection and PNG export. Moving between windows keeps bounds, settings and selected row IDs; the brush outline resets.</p>
+    {settingsTarget&&createPortal(<div className="dock-chart-settings">{toolbar(false)}{left()}{scales()}{right()}</div>,settingsTarget)}
     {detached.target&&createPortal(<div className="chart-popout">{toolbar(true)}{workspace(true)}<p className="note chart-footnote">Linked to the original workspace. Closing or clearing the original dataset closes this window.</p></div>,detached.target)}
   </div>;
 }

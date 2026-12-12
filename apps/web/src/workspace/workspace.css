@@ -1,22 +1,16 @@
 .dock-workspace{min-width:0;margin-top:12px}
-.dock-toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;border:1px solid var(--studio-border);background:var(--studio-subtle);padding:8px;border-radius:4px}
-.dock-source{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
-.dock-actions,.dock-controls{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
-.dock-actions label,.dock-controls label{display:flex;align-items:center;gap:5px;font-size:12px}
-.dock-note{margin:6px 0}
-.dock-layout{height:clamp(540px,76vh,1000px);min-width:0;border:1px solid var(--studio-border);overflow:hidden}
+.dock-controls{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
+.dock-controls label{display:flex;align-items:center;gap:5px;font-size:12px}
+.dock-layout{height:var(--dock-height,clamp(540px,76vh,1000px));min-width:0;border:1px solid var(--studio-border);overflow:hidden}
 .dock-panel{display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;background:var(--studio-panel);color:var(--studio-text);overflow:hidden;container-type:inline-size}
-.dock-panel-heading{display:flex;justify-content:space-between;align-items:center;padding:3px 8px;border-bottom:1px solid var(--studio-border);font-size:12px;font-weight:600;background:var(--studio-subtle)}
 .dock-panel-content{flex:1;min-height:0;min-width:0;overflow:auto;padding:8px}
 .dock-panel .explorer-block{margin:0;padding:0;border:0}
-.dock-panel .chart-surface{height:340px!important;min-height:240px}
 .dock-panel .table-scroll{max-height:none}
-.dock-panel .chart-toolbar h3{font-size:14px}
 @container (max-width:790px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-column:1/-1;grid-row:1}.dock-panel .chart-side{grid-row:2}.dock-panel .chart-workspace-wide{grid-template-columns:minmax(0,1fr)!important}}
 @container (max-width:420px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr)}.dock-panel .chart-side{grid-row:auto}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-row:auto;grid-column:auto}.dock-panel .scale-grid{grid-template-columns:minmax(0,1fr)}}
 .dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,270px);gap:8px}
 .dock-workspace-grid.dock-inspector-collapsed{grid-template-columns:minmax(0,1fr) 38px}
-.dock-inspector{display:flex;flex-direction:column;min-width:0;min-height:0;height:clamp(540px,76vh,1000px);border:1px solid var(--studio-border);background:var(--studio-panel);border-radius:4px}
+.dock-inspector{display:flex;flex-direction:column;min-width:0;min-height:0;height:var(--dock-height,clamp(540px,76vh,1000px));border:1px solid var(--studio-border);background:var(--studio-panel);border-radius:4px}
 .dock-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px;border-bottom:1px solid var(--studio-border);background:var(--studio-subtle)}
 .dock-inspector-content{overflow:auto;min-height:0;padding:8px}
 .dock-inspector-select{margin-bottom:8px}
@@ -28,3 +22,14 @@
  .dock-workspace-grid,.dock-workspace-grid.dock-inspector-collapsed{grid-template-columns:minmax(0,1fr)}
  .dock-inspector{grid-row:1;height:auto;max-height:50vh}
 }
+
+.dock-tab{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.dock-tab button{padding:0;min-width:20px;min-height:20px}
+.dock-panel .crossplot-editor,.dock-panel .curve-editor{display:flex;flex-direction:column;min-height:100%}
+.dock-panel .chart-workspace-wide,.dock-panel .chart-plot{display:flex;flex:1;flex-direction:column;align-items:stretch;min-height:0}
+.dock-panel .chart-surface{height:auto;min-height:150px;flex:1}
+.dock-panel [data-testid="numeric-color-counts"]{margin-block:2px}
+.dock-panel[data-testid="dock-panel-histogram"] .dock-panel-content{display:flex;flex-direction:column}
+.dock-resize-handle{display:grid;place-items:center;height:18px;cursor:ns-resize;touch-action:none;color:var(--studio-muted)}
+.dock-resize-handle::after{content:'';width:40px;height:4px;border-block:1px solid currentColor}
+.dock-resize-handle:hover,.dock-resize-handle:focus-visible{background:var(--studio-subtle);color:var(--studio-text)}
