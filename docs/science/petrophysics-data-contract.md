@@ -1,4 +1,6 @@
-# Petrophysics data contract — draft 0.1
+# Petrophysics data contract — draft 0.1 (legacy interchange profile)
+
+**Scope note (2026-12-12):** this document describes the initial flattened CSV/Parquet interchange draft, not the deployed relational schema. The deployed [research database architecture](../architecture/database.md) separates series, steps, measurements and conditions and scopes IDs by dataset release. Porosity and permeability columns in the legacy sample profile are export/import conveniences, not canonical sample attributes. Treat capillary_points as a derived interchange representation; map explicitly to series and steps. Do not assume that this draft is a complete or lossless export contract.
 
 Long-format tables joined by stable string IDs. Use UTF-8 CSV for fixtures and Parquet for standardized data. SI internally; preserve source units and raw values in provenance. Null means unknown, never zero. IDs are namespaced by dataset. Do not silently infer units.
 
