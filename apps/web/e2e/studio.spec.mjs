@@ -383,6 +383,12 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(workspace.getByRole('img',{name:/Crossplot of/}).locator('canvas').first()).toBeVisible();
  await expect(workspace.getByRole('button',{name:'Add curve plot'})).toBeDisabled();
  const plot=workspace.getByRole('img',{name:/Crossplot of/}).first();
+ await expect.poll(()=>plot.locator('canvas').first().evaluate(canvas=>{
+  const content=canvas.closest('.dock-panel-content');
+  const style=getComputedStyle(content);
+  const available=content.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  return Math.abs(available-canvas.getBoundingClientRect().width);
+ })).toBeLessThanOrEqual(2);
  const before=(await plot.boundingBox()).height;
  const resize=workspace.getByRole('separator',{name:'Resize workspace vertically'});
  await resize.focus();

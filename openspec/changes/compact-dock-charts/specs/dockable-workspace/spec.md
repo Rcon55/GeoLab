@@ -1,6 +1,6 @@
 ## ADDED Requirements
 ### Requirement: Adjustable chart height
-The workspace SHALL allow vertical resizing with a pointer and keyboard and SHALL resize docked chart canvases to fit their panels.
+The workspace SHALL allow vertical resizing with a pointer and keyboard and SHALL resize docked chart canvases to fill the usable width and height of their panels.
 
 #### Scenario: Enlarge a docked chart
 - **GIVEN** a visible chart in a docked workspace

@@ -28,7 +28,7 @@
 .dock-tab{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .dock-tab button{padding:0;min-width:20px;min-height:20px}
 .dock-panel .crossplot-editor,.dock-panel .curve-editor{display:flex;flex-direction:column;min-height:100%}
-.dock-panel .chart-workspace-wide,.dock-panel .chart-plot{display:flex;flex:1;flex-direction:column;min-height:0}
+.dock-panel .chart-workspace-wide,.dock-panel .chart-plot{display:flex;flex:1;flex-direction:column;align-items:stretch;min-height:0}
 .dock-panel .chart-surface{height:auto;min-height:150px;flex:1}
 .dock-panel [data-testid="numeric-color-counts"]{margin-block:2px}
 .dock-panel[data-testid="dock-panel-histogram"] .dock-panel-content{display:flex;flex-direction:column}
