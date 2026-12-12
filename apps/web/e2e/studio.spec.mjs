@@ -268,7 +268,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  const second=crossplots.last();
  await second.getByLabel('Y column').selectOption('3');
  await expect(second.getByLabel('Y column')).toHaveValue('3');
- await workspace.getByRole('button',{name:'Close Crossplot 4',exact:true}).click();
+ await second.getByRole('button',{name:'Close Crossplot 4',exact:true}).click();
  await expect(crossplots).toHaveCount(1);
  await expect(crossplots.first().getByLabel('Y column')).toHaveValue('2');
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
