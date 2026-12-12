@@ -141,3 +141,46 @@ test('module routes, legacy links and local workspace preservation',async({page}
 test('Data Manager is separate and fails closed without configuration',async({page})=>{await page.goto('/manager');await expect(page.getByRole('heading',{name:'Data Manager'})).toBeVisible();await expect(page.locator('#manager').getByRole('status')).toContainText('not configured');await expect(page.getByRole('button',{name:'Upload original'})).toHaveCount(0);});
 
 test('Database Browser is separate and requires configured access',async({page})=>{await page.goto('/database');await expect(page.getByRole('heading',{name:'Database Browser'})).toBeVisible();await expect(page.locator('#database').getByRole('status')).toContainText('not configured');await expect(page.locator('#database table')).toHaveCount(0);});
+
+test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
+ await page.goto('/explorer');
+ const explorer=page.locator('#explorer');
+ await explorer.getByLabel('Local data file').setInputFiles({name:'scales.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k\n10;1\n20;10\n30;100')});
+ await expect(explorer.getByText('3 valid pairs; 0 excluded; 3 plotted.')).toBeVisible();
+ const graph=explorer.getByRole('img',{name:'Crossplot of phi and k'});
+ await expect(graph.locator('canvas').first()).toBeVisible();
+ const scale=explorer.getByRole('group',{name:'Axis scales'});
+ await expect(scale.getByLabel('X histogram')).toBeChecked();
+ await expect(scale.getByLabel('Y histogram')).toBeChecked();
+ await scale.getByLabel('X min',{exact:true}).fill('15');
+ await scale.getByLabel('X max',{exact:true}).fill('25');
+ await scale.getByRole('button',{name:'Apply X',exact:true}).click();
+ await expect(explorer.getByText('3 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
+ await scale.getByLabel('Y histogram').uncheck();
+ await expect(graph.locator('canvas').first()).toBeVisible();
+ await scale.getByRole('button',{name:'Auto X',exact:true}).click();
+ await expect(explorer.getByText('3 valid pairs; 0 excluded; 3 plotted.')).toBeVisible();
+ await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
+ await scale.getByLabel('Y min',{exact:true}).fill('0');
+ await scale.getByRole('button',{name:'Apply Y',exact:true}).click();
+ await expect(scale.getByRole('alert')).toContainText('positive');
+ await scale.getByRole('button',{name:'Auto both'}).click();
+ await expect(scale.getByRole('alert')).toHaveCount(0);
+ await graph.scrollIntoViewIfNeeded();
+ const box=await graph.boundingBox();if(!box)throw new Error('No plot bounding box');
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ const before=await page.evaluate(()=>window.scrollY);
+ await page.mouse.wheel(0,300);
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(before);
+ const pending=page.waitForEvent('popup');
+ await explorer.getByRole('button',{name:/Open in separate window/}).click();
+ const popup=await pending;
+ const popScale=popup.getByRole('group',{name:'Axis scales'});
+ await popScale.getByLabel('X min',{exact:true}).fill('15');
+ await popScale.getByLabel('X max',{exact:true}).fill('25');
+ await popScale.getByRole('button',{name:'Apply X',exact:true}).click();
+ await expect(popup.getByText('3 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
+ await popup.close();
+ await expect(explorer.getByText('3 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
+ await expect(explorer.getByLabel('X min',{exact:true})).toHaveValue('15');
+});

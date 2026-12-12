@@ -115,8 +115,15 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
  await expect(curve.getByTestId('curve-audit')).toContainText('1 unpaired steps');
  await expect(curve.getByRole('cell',{name:'missing axis value'})).toBeVisible();
+ await curve.getByRole('group',{name:'Axis scales'}).getByLabel('X histogram').check();
+ await curve.getByRole('group',{name:'Axis scales'}).getByLabel('Y histogram').check();
  await curve.getByLabel('Y display unit').selectOption('kPa');
  await expect(curve.getByRole('img',{name:/\[kPa\]/})).toBeVisible();
+ await curve.getByLabel('Y min',{exact:true}).fill('2');
+ await curve.getByLabel('Y max',{exact:true}).fill('20');
+ await curve.getByRole('button',{name:'Apply Y',exact:true}).click();
+ await expect(curve.getByText('1 points inside bounds')).toBeVisible();
+ await curve.getByRole('button',{name:'Auto Y',exact:true}).click();
  await curve.getByLabel('Accepted quality only').check();
  await expect(curve.getByText(/No plottable curves/)).toBeVisible();
  await curve.getByLabel('Accepted quality only').uncheck();
