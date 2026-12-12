@@ -606,7 +606,22 @@ const russian: Readonly<Record<string, string>> = {
   "Upper": "Верхняя граница",
   "Count (log)": "Число значений (лог.)",
   "· cumulative": "· накопленный процент",
-  "Cumulative (%)": "Накопленный процент (%)"
+  "Cumulative (%)": "Накопленный процент (%)",
+  "Filters": "Фильтры",
+  "Columns": "Колонки",
+  "Sorted by": "Сортировка по",
+  "Clear sorting": "Сбросить сортировку",
+  "Apply filters": "Применить фильтры",
+  "Invalid filter.": "Недопустимый фильтр.",
+  "visible columns": "видимых колонок",
+  "Reset columns": "Сбросить колонки",
+  "Column order": "Порядок колонок",
+  "Move column up:": "Переместить колонку вверх:",
+  "Move column down:": "Переместить колонку вниз:",
+  "Table rows": "Строки таблицы",
+  "No rows match the applied filters.": "Нет строк, соответствующих фильтрам.",
+  "Enter valid numbers in ascending order using decimal “,”.": "Введите числа по возрастанию. Используйте запятую как десятичный разделитель.",
+  "Enter valid numbers in ascending order using decimal “.”.": "Введите числа по возрастанию. Используйте точку как десятичный разделитель."
 };
 
 export default russian;

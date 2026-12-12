@@ -3,7 +3,7 @@ import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,u
 import type {CSSProperties} from 'react';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
 import type {ChartSettingsHost} from './ChartInspector';
-import {Button,Callout,HTMLSelect,Menu,MenuItem,Popover} from '@blueprintjs/core';
+import {Button,Callout,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type IDockviewPanelProps,type IDockviewPanelHeaderProps} from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import './workspace.css';
@@ -13,6 +13,7 @@ import type {QueryInput} from '../scientificQuery';
 import Crossplot from '../visualization/Crossplot';
 import HistogramEditor from '../visualization/HistogramEditor';
 import CurvePlot from '../CurvePlot';
+import TablePanel from './TablePanel';
 
 type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean};
 type Kind='crossplot'|'histogram'|'table'|'curve';
@@ -20,12 +21,6 @@ type Params=Source & {kind:Kind;number:number};
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
 const MAX_PANELS=12;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
-function TablePanel({table}:{table:Table}){
- const t=useTranslation();
- const [page,setPage]=useState(0),[size,setSize]=useState(50);
- const total=Math.max(1,Math.ceil(table.rows.length/size));
- return <><div className="dock-controls"><Button small icon="chevron-left" disabled={page===0} onClick={()=>setPage(p=>p-1)}>{t("Previous")}</Button><span>{t("Page ")}{page+1} / {total}</span><Button small rightIcon="chevron-right" disabled={page+1>=total} onClick={()=>setPage(p=>p+1)}>{t("Next")}</Button><label>{t("Rows per page")}<HTMLSelect value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0);}}>{[20,50,100].map(n=><option key={n}>{n}</option>)}</HTMLSelect></label></div><div className="table-scroll" tabIndex={0}><table><thead><tr>{table.headers.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{table.rows.slice(page*size,(page+1)*size).map((row,i)=><tr key={i}>{row.map((v,j)=><td title={v} key={j}>{v||'—'}</td>)}</tr>)}</tbody></table></div><p className="note">{table.rows.length}{t(" source rows · no aggregation")}</p></>;
-}
 function CrossplotPanel({table,decimal,initialLogY,settingsTarget}:{table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement}){
  const [selected,setSelected]=useState<number[]|null>(null);
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
@@ -38,7 +33,7 @@ function Panel({params,api}:IDockviewPanelProps<Params>){
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
  return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
  <div className="dock-panel-content">
- {kind==='crossplot'&&table?<CrossplotPanel settingsTarget={settingsTarget} table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<HistogramEditor settingsTarget={settingsTarget} table={table} decimal={decimal} initialColumn={numericColumns(table,decimal)[0]}/>:kind==='table'&&table?<TablePanel table={table}/>:kind==='curve'&&scientific?<CurvePlot settingsTarget={settingsTarget} data={scientific} embedded/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+ {kind==='crossplot'&&table?<CrossplotPanel settingsTarget={settingsTarget} table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<HistogramEditor settingsTarget={settingsTarget} table={table} decimal={decimal} initialColumn={numericColumns(table,decimal)[0]}/>:kind==='table'&&table?<TablePanel table={table} decimal={decimal}/>:kind==='curve'&&scientific?<CurvePlot settingsTarget={settingsTarget} data={scientific} embedded/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
  </div></section>;
 }
 const components={analysis:Panel};

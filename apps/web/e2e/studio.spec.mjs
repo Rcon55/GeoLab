@@ -562,3 +562,63 @@ test.describe('Russian browser preference',()=>{
     await expect(page.getByRole('navigation',{name:'Modules'})).toBeVisible();
   });
 });
+
+test('workspace table sorts and filters before pagination and manages visible column order',async({page})=>{
+ await page.goto('/import');
+ const rows = Array.from({length:45},(_,index)=>{
+  const value = 45-index;
+  return `row-${value};${value},5;${value%2?'alpha':'beta'}`;
+ });
+ await page.getByLabel('Local data file').setInputFiles({
+  name:'table-demo.csv', mimeType:'text/csv',
+  buffer:Buffer.from(['sample;score;group',...rows,'missing;;beta'].join('\n')),
+ });
+ await page.getByRole('button',{name:'Add to available data',exact:true}).click();
+ await page.getByRole('link',{name:'Workspace',exact:true}).click();
+ const workspace = page.getByTestId('dock-workspace');
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Table',exact:true}).click();
+ const panel = workspace.getByTestId('dock-panel-table').filter({visible:true});
+ const score = panel.getByRole('columnheader',{name:'score'});
+ const firstRow = panel.locator('tbody tr').first();
+ await panel.getByLabel('Rows per page').selectOption('20');
+ await score.getByRole('button').click();
+ await expect(score).toHaveAttribute('aria-sort','ascending');
+ await expect(firstRow).toContainText('1,5');
+ await score.getByRole('button').click();
+ await expect(score).toHaveAttribute('aria-sort','descending');
+ await expect(firstRow).toContainText('45,5');
+ await panel.getByRole('button',{name:'Next',exact:true}).click();
+ await expect(firstRow).toContainText('25,5');
+
+ await panel.getByRole('button',{name:'Filters',exact:true}).click();
+ await panel.getByRole('button',{name:'Add filter',exact:true}).click();
+ await panel.getByLabel('Filter field').selectOption({label:'score'});
+ await panel.getByLabel('Operator').selectOption('gte');
+ await panel.getByRole('button',{name:'Apply filters'}).click();
+ await expect(panel.getByRole('alert')).toBeVisible();
+ await expect(panel.getByText('Page 2 / 3')).toBeVisible();
+ await panel.getByLabel('Number',{exact:true}).fill('20,5');
+ await panel.getByRole('button',{name:'Apply filters'}).click();
+ await expect(panel.getByText('26 / 46 rows')).toBeVisible();
+ await expect(firstRow).toContainText('45,5');
+
+ await panel.getByRole('button',{name:'Columns',exact:true}).click();
+ await panel.getByRole('checkbox',{name:'sample',exact:true}).uncheck();
+ await panel.getByRole('button',{name:'Move column up: group',exact:true}).click();
+ await expect(panel.getByRole('columnheader')).toHaveText(['group',/^score/]);
+ await expect(firstRow.getByRole('cell')).toHaveText(['alpha','45,5']);
+
+ await workspace.getByRole('button',{name:'Add tab'}).click();
+ await page.getByRole('menuitem',{name:'Table',exact:true}).click();
+ await expect(panel.getByRole('columnheader')).toHaveText(['sample','score','group']);
+ await expect(panel.getByText('46 / 46 rows')).toBeVisible();
+ await workspace.getByRole('tab',{name:/Table 2/}).click();
+ await expect(panel.getByRole('columnheader')).toHaveText(['group',/^score/]);
+ await expect(panel.getByText('26 / 46 rows')).toBeVisible();
+ await panel.getByRole('button',{name:'Reset columns'}).click();
+ await expect(panel.getByRole('columnheader')).toHaveText(['sample',/^score/,'group']);
+ await panel.getByRole('button',{name:/^Filters/}).click();
+ await panel.getByRole('button',{name:'Clear filters'}).click();
+ await expect(panel.getByText('46 / 46 rows')).toBeVisible();
+});

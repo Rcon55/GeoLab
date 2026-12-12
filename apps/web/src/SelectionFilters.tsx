@@ -3,7 +3,9 @@ import {useMemo,useState} from 'react';
 import type {TableSource,Filter} from './explorerData';
 import {operators} from './explorerData';
 
-function FilterEditor({source,filter,update,remove}:{source:TableSource;filter:Filter;update:(filter:Filter)=>void;remove:()=>void}){
+type FilterSource=Pick<TableSource,'table'|'decimal'|'units'>;
+
+function FilterEditor({source,filter,update,remove}:{source:FilterSource;filter:Filter;update:(filter:Filter)=>void;remove:()=>void}){
  const t=useTranslation();
   const {column,operator}=filter;
   const [search,setSearch]=useState('');
@@ -35,7 +37,7 @@ function FilterEditor({source,filter,update,remove}:{source:TableSource;filter:F
   </div>;
 }
 
-export default function SelectionFilters({source,filters,update}:{source:TableSource;filters:Filter[];update:(filters:Filter[])=>void}){
+export default function SelectionFilters({source,filters,update}:{source:FilterSource;filters:Filter[];update:(filters:Filter[])=>void}){
  const t=useTranslation();
   return <fieldset className="selection-filters"><legend>{t("Filters (all conditions must match)")}</legend>
     <p className="note">{t("Numeric conditions use source units and decimal separator “")}{source.decimal}{t("”.")}</p>
