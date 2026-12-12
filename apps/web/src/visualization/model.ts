@@ -3,8 +3,8 @@ import type { Decimal, Table } from '../data.ts';
 
 // Stable within a loaded table; not a global sample identifier.
 export type Point = { x:number; y:number; rowId:number };
-export type Axis = { label:string; scale:'linear'|'log'; inverse?:boolean };
-export type ScatterConfig = { x:Axis; y:Axis; markerSize:number; opacity:number };
+export type Axis = { label:string; scale:'linear'|'log'; inverse?:boolean; min?:number; max?:number };
+export type ScatterConfig = { x:Axis; y:Axis; markerSize:number; opacity:number; histX?:boolean; histY?:boolean };
 export type HistogramBin = { lower:number; upper:number; count:number };
 
 export function scatterPoints(table:Table,x:number,y:number,decimal:Decimal,logX:boolean,logY:boolean):Point[] {

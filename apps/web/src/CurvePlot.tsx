@@ -2,6 +2,9 @@ import {useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {QueryInput} from './scientificQuery';
 import {curveAxes,buildCurves,displayUnits,plotCurves} from './curveModel';
+import ScalePanel from './visualization/ScalePanel';
+import {autoBounds,inBounds} from './visualization/scales';
+import type {Bounds} from './visualization/scales';
 import {CurveChart} from './visualization/charts';
 import {useDetachedWindow} from './visualization/useDetachedWindow';
 const MAX_CURVES=24;
@@ -16,6 +19,7 @@ export default function CurvePlot({data}:{data:QueryInput}){
  const [quality,setQuality]=useState(false),[well,setWell]=useState(''),[branch,setBranch]=useState(''),[selection,setSelection]=useState<string[]|null>(null);
  const [mode,setMode]=useState<'both'|'lines'|'points'>('both'),[color,setColor]=useState<'curve'|'well'|'branch'|'sample'>('curve');
  const [marker,setMarker]=useState(4),[width,setWidth]=useState(2),[opacity,setOpacity]=useState(.85),[showSettings,setShowSettings]=useState(true),[inspect,setInspect]=useState('');
+ const [xBounds,setXBounds]=useState<Bounds|null>(null),[yBounds,setYBounds]=useState<Bounds|null>(null),[histX,setHistX]=useState(false),[histY,setHistY]=useState(false);
  const detached=useDetachedWindow('GeoLab — Curve Plot');
  const x=axes.find(a=>a.key===xKey),y=axes.find(a=>a.key===yKey);
  const result=useMemo(()=>buildCurves(data,xKey,yKey,quality),[data,xKey,yKey,quality]);
@@ -24,17 +28,22 @@ export default function CurvePlot({data}:{data:QueryInput}){
  const selected=filtered.filter(c=>selection===null||selection.includes(c.id)).slice(0,MAX_CURVES);
  const xu=displayUnits(x?.unit??'').find(u=>u.label===xUnit)??displayUnits(x?.unit??'')[0],yu=displayUnits(y?.unit??'').find(u=>u.label===yUnit)??displayUnits(y?.unit??'')[0];
  const plot=useMemo(()=>plotCurves(selected,xu,yu,logX,logY,color),[selected,xu,yu,logX,logY,color]);
+ const xScale=logX?'log':'linear',yScale=logY?'log':'linear';
+ const points=plot.series.flatMap(s=>s.points.filter((p):p is [number,number]=>p[0]!==null&&p[1]!==null));
+ const autoX=autoBounds(points.map(p=>p[0]),xScale),autoY=autoBounds(points.map(p=>p[1]),yScale);
+ const bx=xBounds??autoX,by=yBounds??autoY;
+ const visibleCount=points.filter(p=>inBounds(p[0],bx)&&inBounds(p[1],by)).length;
  const active=selected.find(c=>c.id===inspect)??selected[0];
- const changeAxis=(axis:'x'|'y',k:string)=>{const a=axes.find(a=>a.key===k);if(axis==='x'){setX(k);setXUnit(a?.property==='saturation'?'%':a?.unit??'');setLogX(false);}else{setY(k);setYUnit(a?.unit==='Pa'?'MPa':a?.unit??'');setLogY(a?.property==='capillary_pressure');}setWell('');setBranch('');setSelection(null);setInspect('');};
+ const changeAxis=(axis:'x'|'y',k:string)=>{const a=axes.find(a=>a.key===k);if(axis==='x'){setXBounds(null);setX(k);setXUnit(a?.property==='saturation'?'%':a?.unit??'');setLogX(false);}else{setYBounds(null);setY(k);setYUnit(a?.unit==='Pa'?'MPa':a?.unit??'');setLogY(a?.property==='capillary_pressure');}setWell('');setBranch('');setSelection(null);setInspect('');};
  const toggle=(id:string,checked:boolean)=>{const ids=selected.map(c=>c.id);setSelection(checked?[...ids,id]:ids.filter(k=>k!==id));};
  const unitTitle=(a:typeof x,u:string)=>a?a.label+' ['+u+']':'';
  const left=()=> <aside className="chart-side"><details open><summary>Data & axes</summary>
  <label>Curve X<select value={xKey} onChange={e=>changeAxis('x',e.target.value)}>{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
  <label>Curve Y<select value={yKey} onChange={e=>changeAxis('y',e.target.value)}>{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
- <label>X display unit<select value={xu.label} onChange={e=>setXUnit(e.target.value)}>{displayUnits(x?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
- <label>Y display unit<select value={yu.label} onChange={e=>setYUnit(e.target.value)}>{displayUnits(y?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
- <label className="check"><input type="checkbox" checked={logX} onChange={e=>setLogX(e.target.checked)}/> Log₁₀ X</label>
- <label className="check"><input type="checkbox" checked={logY} onChange={e=>setLogY(e.target.checked)}/> Log₁₀ Y</label>
+ <label>X display unit<select value={xu.label} onChange={e=>{setXUnit(e.target.value);setXBounds(null);}}>{displayUnits(x?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
+ <label>Y display unit<select value={yu.label} onChange={e=>{setYUnit(e.target.value);setYBounds(null);}}>{displayUnits(y?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
+ <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);}}/> Log₁₀ X</label>
+ <label className="check"><input type="checkbox" checked={logY} onChange={e=>{setLogY(e.target.checked);setYBounds(null);}}/> Log₁₀ Y</label>
  <label className="check"><input type="checkbox" checked={reverse} onChange={e=>setReverse(e.target.checked)}/> Reverse Y</label></details>
  <details open><summary>Filter curves</summary><label>Curve well<select value={well} onChange={e=>{setWell(e.target.value);setSelection(null);}}><option value="">All wells</option>{wells.map(w=><option key={w}>{w}</option>)}</select></label>
  <label>Branch<select value={branch} onChange={e=>{setBranch(e.target.value);setSelection(null);}}><option value="">All branches</option>{branches.map(b=><option key={b}>{b}</option>)}</select></label>
@@ -47,7 +56,7 @@ export default function CurvePlot({data}:{data:QueryInput}){
  <label>Opacity ({Math.round(opacity*100)}%)<input type="range" min="10" max="100" value={opacity*100} onChange={e=>setOpacity(Number(e.target.value)/100)}/></label></details>
  <details open><summary>Visible curves ({selected.length}/{filtered.length})</summary><button className="secondary" onClick={()=>setSelection(null)}>Select first {MAX_CURVES}</button><button className="secondary" onClick={()=>setSelection([])}>Clear curves</button>
  <div className="curve-list">{filtered.map(c=><label className="check" key={c.id}><input type="checkbox" checked={selected.some(s=>s.id===c.id)} disabled={selected.length>=MAX_CURVES&&!selected.some(s=>s.id===c.id)} onChange={e=>toggle(c.id,e.target.checked)}/><span title={c.name}>{c.name}</span></label>)}</div></details></aside>;
- const graph=()=> <div className="chart-plot">{x&&y&&plot.plotted>0?<CurveChart series={plot.series} x={{label:unitTitle(x,xu.label),scale:logX?'log':'linear'}} y={{label:unitTitle(y,yu.label),scale:logY?'log':'linear',inverse:reverse}} markerSize={marker} lineWidth={width} opacity={opacity} mode={mode}/>:<p className="notice">No plottable curves. Choose two distinct measured quantities with at least two compatible paired steps.</p>}<div className="chart-status"><span>{selected.length} curves · {plot.plotted} plotted pairs · {plot.excluded} excluded by axis scale</span></div></div>;
+ const graph=()=> <div className="chart-plot"><ScalePanel x={{name:'X',label:x?x.property+' ['+xu.label+']':'X',scale:xScale,automatic:autoX,manual:xBounds,onChange:setXBounds}} y={{name:'Y',label:y?y.property+' ['+yu.label+']':'Y',scale:yScale,automatic:autoY,manual:yBounds,onChange:setYBounds}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>{x&&y&&plot.plotted>0?<CurveChart series={plot.series} x={{label:unitTitle(x,xu.label),scale:xScale,...bx}} y={{label:unitTitle(y,yu.label),scale:yScale,inverse:reverse,...by}} markerSize={marker} lineWidth={width} opacity={opacity} mode={mode} histX={histX} histY={histY}/>:<p className="notice">No plottable curves. Choose two distinct measured quantities with at least two compatible paired steps.</p>}<div className="chart-status"><span>{selected.length} curves · {plot.plotted} plotted pairs · {plot.excluded} excluded by axis scale</span>{visibleCount!==plot.plotted&&<span>{visibleCount} points inside bounds</span>}</div></div>;
  const toolbar=(popup:boolean)=><div className="chart-toolbar"><h3>Curve Plot</h3><span className="chart-toolbar-spacer"/><button className="secondary" onClick={()=>setShowSettings(v=>!v)}>{showSettings?'Hide settings':'Show settings'}</button>{popup?<button onClick={detached.dock}>Return to workspace</button>:<button onClick={detached.target?detached.focus:detached.detach}>{detached.target?'Focus window':'Open in separate window ↗'}</button>}</div>;
  const workspace=(popup:boolean)=><div className={'chart-workspace'+(!showSettings?' chart-workspace-wide':'')}>{showSettings&&left()}{!popup&&detached.target?<div className="chart-detached-placeholder"><p>Curve Plot is open in a separate window.</p><button onClick={detached.focus}>Focus chart window</button><button className="secondary" onClick={detached.dock}>Return chart here</button></div>:graph()}{showSettings&&right()}</div>;
  return <div id="curve-plot" className="curve-editor explorer-block">{toolbar(false)}
