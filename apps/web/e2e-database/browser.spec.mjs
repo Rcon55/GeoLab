@@ -141,6 +141,15 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(workspace.getByRole('button',{name:'Add crossplot'})).toBeDisabled();
  await workspace.getByRole('button',{name:'Add curve plot'}).click();
  await expect(workspace.getByTestId('dock-panel-curve')).toHaveCount(2);
+ const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
+ const chart=inspector.getByLabel('Chart to configure');
+ const unit=inspector.getByRole('combobox',{name:/Y display unit/});
+ await chart.selectOption({label:'Curve plot 2'});
+ await unit.selectOption('kPa');
+ await chart.selectOption({label:'Curve plot 1'});
+ await expect(unit).toHaveValue('MPa');
+ await chart.selectOption({label:'Curve plot 2'});
+ await expect(unit).toHaveValue('kPa');
  await db.getByRole('button',{name:'Sign out'}).click();
  await expect(workspace).toHaveCount(0);
 });

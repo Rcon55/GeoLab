@@ -9,7 +9,7 @@ import './studio.css';
 import { Button, Card, Callout } from '@blueprintjs/core';
 import { StudioShell, type Page, pages, currentPage } from './StudioShell';
 import DataExplorer from './DataExplorer';
-import PublishedCatalog from './PublishedCatalog';
+import PublishedCatalog from './PublishedCatalogPanel';
 import DataManager from './DataManager';
 import DatabaseBrowser from './DatabaseBrowser';
 import catalogRaw from '../../../datasets/catalog.json?raw';

@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
-test('local file, statistics, explicit units and safe subset download', async ({ page }) => {
+test('local file, statistics, explicit units and safe subset download', async ({ page, baseURL }) => {
   const outbound = [];
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'http://127.0.0.1:4173') {
+    if (url.origin !== new URL(baseURL).origin) {
       outbound.push(url.origin);
       await route.abort();
     } else {
@@ -191,7 +191,7 @@ test('tiny SI permeability does not collapse on log Y; histograms can be hidden 
  await explorer.getByLabel('Decimal separator').selectOption('.');
  await explorer.getByLabel('Local data file').setInputFiles({name:'tiny-permeability.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k_m2\n0.04;1e-21\n0.10;1e-18\n0.20;1e-14')});
  await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
- await explorer.getByLabel('Marker size').fill('15');
+ await explorer.getByLabel('Marker size',{exact:true}).fill('15');
  await explorer.getByLabel('Marker opacity').fill('100');
  const graph=explorer.getByRole('img',{name:'Crossplot of phi and k_m2'});
  await expect(graph.locator('canvas').first()).toBeVisible();
@@ -265,12 +265,30 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await workspace.getByRole('button',{name:'Add crossplot'}).click();
  const crossplots=workspace.getByTestId('dock-panel-crossplot');
  await expect(crossplots).toHaveCount(2);
- const second=crossplots.last();
- await second.getByLabel('Y column').selectOption('3');
- await expect(second.getByLabel('Y column')).toHaveValue('3');
- await second.getByRole('button',{name:'Close Crossplot 4',exact:true}).click();
+ const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
+ const chart=inspector.getByLabel('Chart to configure');
+ const yColumn=inspector.getByRole('combobox',{name:'Y column',exact:true});
+ await expect(inspector.getByRole('button',{name:/close/i})).toHaveCount(0);
+ await chart.selectOption({label:'Crossplot 4'});
+ await yColumn.selectOption('3');
+ await expect(yColumn).toHaveValue('3');
+ await inspector.getByText('Series appearance',{exact:true}).filter({visible:true}).click();
+ await inspector.getByRole('textbox',{name:'Series label'}).fill('Reference samples');
+ await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+ await expect(chart).toBeHidden();
+ await expect(crossplots).toHaveCount(2);
+ await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+ await expect(yColumn).toHaveValue('3');
+ await chart.selectOption({label:'Crossplot 1'});
+ await expect(yColumn).toHaveValue('2');
+ await chart.selectOption({label:'Histogram 3'});
+ await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
+ await chart.selectOption({label:'Crossplot 4'});
+ await expect(yColumn).toHaveValue('3');
+ await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
+ await crossplots.last().getByRole('button',{name:'Close Crossplot 4',exact:true}).click();
  await expect(crossplots).toHaveCount(1);
- await expect(crossplots.first().getByLabel('Y column')).toHaveValue('2');
+ await expect(yColumn).toHaveValue('2');
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
  await page.goBack();
  await expect(workspace.getByTestId('dock-panel-histogram')).toBeVisible();
@@ -279,6 +297,9 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.screenshot({path:'test-results/dock-workspace-dark.png',fullPage:false});
  await page.getByRole('button',{name:'Switch to light theme'}).click();
  await page.screenshot({path:'test-results/dock-workspace-light.png',fullPage:false});
+ await workspace.getByTestId('dock-panel-histogram').getByRole('button',{name:'Close Histogram 3',exact:true}).click();
+ await crossplots.first().getByRole('button',{name:'Close Crossplot 1',exact:true}).click();
+ await expect(inspector.getByText('Add a chart to configure it here.')).toBeVisible();
  await page.getByRole('button',{name:'Clear',exact:true}).click();
  await expect(workspace).toHaveCount(0);
 });

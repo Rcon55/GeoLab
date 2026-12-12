@@ -1,3 +1,4 @@
+import {seriesDisplayNames} from '../src/visualization/seriesStyle.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {scatterPoints,selectedRowIds,groupPoints,selectedSeriesRows,selectRows} from '../src/visualization/model.ts';
@@ -21,4 +22,20 @@ test('group series preserve original row ids including missing groups and filter
 test('high-cardinality groups fail explicitly, not silently truncated',()=>{
   const table={headers:['x','y','group'],rows:Array.from({length:25},(_,i)=>['1','2',String(i)])};
   assert.throws(()=>groupPoints(scatterPoints(table,0,1,'.',false,false),table,2),/24 categories/);
+});
+
+
+test('style keys survive changes in group order and distinguish grouping columns',()=>{
+  const table={headers:['x','y','facies','well'],rows:[['1','2','A','A'],['2','3','B','B']]};
+  const points=scatterPoints(table,0,1,'.',false,false);
+  const original=groupPoints(points,table,2);
+  const filtered=groupPoints(points.slice(1),table,2);
+  assert.equal(filtered[0].id,original[1].id);
+  assert.notEqual(groupPoints(points,table,3)[0].id,original[0].id);
+});
+
+test('custom labels keep color values and give duplicate legend entries distinct names',()=>{
+  const entries=[{id:'a',name:'A',colorLabel:'5 %'},{id:'b',name:'B',colorLabel:'5 %'},{id:'c',name:'A · 5 % (2)'}];
+  const styles=new Map([['b',{label:' A '}]]);
+  assert.deepEqual(seriesDisplayNames(entries,styles),['A · 5 %','A · 5 % (3)','A · 5 % (2)']);
 });
