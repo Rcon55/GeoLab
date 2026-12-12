@@ -40,3 +40,15 @@ export function marginalHistograms(points:readonly (readonly [number,number])[],
  const visible=points.filter(p=>valid(p[0],xScale)&&valid(p[1],yScale)&&inBounds(p[0],x)&&inBounds(p[1],y));
  return {x:axisHistogram(visible.map(p=>p[0]),x,xScale,count),y:axisHistogram(visible.map(p=>p[1]),y,yScale,count),count:visible.length};
 }
+
+// Transform only renderer coordinates; scientific values and manual bounds stay in data units.
+// This avoids native log-axis rounding of very small SI values.
+export function renderCoordinate(value:number,scale:Scale):number{
+ return scale==='log'?Math.log10(value):value;
+}
+export function logTickLabel(exponent:number):string{
+ const value=10**exponent;
+ if(!Number.isFinite(value)||value<=0)return '10^'+Number(exponent.toPrecision(5));
+ if(value<.001||value>=10000)return value.toExponential(2).replace(/\.?0+e/,'e').replace('e+','e');
+ return Number(value.toPrecision(5)).toString();
+}

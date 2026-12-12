@@ -184,3 +184,35 @@ test('manual scales, marginal toggles and page wheel scrolling',async({page})=>{
  await expect(explorer.getByText('3 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
  await expect(explorer.getByLabel('X min',{exact:true})).toHaveValue('15');
 });
+
+test('tiny SI permeability does not collapse on log Y; histograms can be hidden together',async({page})=>{
+ await page.goto('/explorer');
+ const explorer=page.locator('#explorer');
+ await explorer.getByLabel('Local data file').setInputFiles({name:'tiny-permeability.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k_m2\n0.04;1e-21\n0.10;1e-18\n0.20;1e-14')});
+ await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
+ await explorer.getByLabel('Marker size').fill('15');
+ await explorer.getByLabel('Marker opacity').fill('100');
+ const graph=explorer.getByRole('img',{name:'Crossplot of phi and k_m2'});
+ await expect(graph.locator('canvas').first()).toBeVisible();
+ await expect(explorer.getByText('3 valid pairs; 0 excluded; 3 plotted.')).toBeVisible();
+ // Verify painted marker geometry, not merely that a canvas exists. The teal
+ // scatter markers are distinct from the muted histogram color.
+ const spread=()=>graph.evaluate(host=>{
+  const ys=[];
+  for(const c of host.querySelectorAll('canvas')){
+   const ctx=c.getContext('2d');if(!ctx)continue;
+   const {data}=ctx.getImageData(0,0,c.width,c.height);
+   for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4;if(data[i+3]>245&&Math.abs(data[i]-23)<=2&&Math.abs(data[i+1]-107)<=2&&Math.abs(data[i+2]-98)<=2){ys.push(y/c.height);break;}}
+  }
+  return ys.length?Math.max(...ys)-Math.min(...ys):0;
+ });
+ await expect.poll(spread).toBeGreaterThan(.25);
+ await explorer.getByRole('button',{name:'Hide histograms',exact:true}).click();
+ await expect(explorer.getByLabel('X histogram')).not.toBeChecked();
+ await expect(explorer.getByLabel('Y histogram')).not.toBeChecked();
+ await expect.poll(spread).toBeGreaterThan(.35);
+ await explorer.getByRole('button',{name:'Show histograms',exact:true}).click();
+ await expect(explorer.getByLabel('X histogram')).toBeChecked();
+ await expect(explorer.getByLabel('Y histogram')).toBeChecked();
+ await expect.poll(spread).toBeGreaterThan(.25);
+});

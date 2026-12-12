@@ -59,7 +59,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
     {!popup&&detached.target?<div className="chart-detached-placeholder"><strong>Crossplot is open in a separate window</strong><p className="note">Data, chart settings and selection are shared with this workspace.</p><button type="button" onClick={detached.focus}>Focus chart window</button><button type="button" className="secondary" onClick={detached.dock}>Return chart here</button></div>:graph()}
     {panels&&right()}
   </div>;
-  const toolbar=(popup:boolean)=> <div className="chart-toolbar"><h3>Crossplot</h3><span className="chart-toolbar-spacer"/><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button>
+  const toolbar=(popup:boolean)=> <div className="chart-toolbar"><h3>Crossplot</h3><span className="chart-toolbar-spacer"/><button type="button" className="secondary" onClick={()=>{const show=!(histX||histY);setHistX(show);setHistY(show);}}>{histX||histY?'Hide histograms':'Show histograms'}</button><button type="button" className="secondary" aria-pressed={!panels} onClick={()=>setPanels(v=>!v)}>{panels?'Hide settings':'Show settings'}</button>
     {popup?<button type="button" onClick={detached.dock}>Return to workspace</button>:!detached.target?<button type="button" onClick={detached.detach}>Open in separate window ↗</button>:<button type="button" onClick={detached.focus}>Focus window ↗</button>}
   </div>;
   return <div className="explorer-block crossplot-editor">
