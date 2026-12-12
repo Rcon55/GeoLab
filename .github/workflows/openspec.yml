@@ -29,7 +29,7 @@ jobs:
           openspec validate --all --strict
       - name: Generate project-local Codex skills
         run: |
-          openspec init --tools codex --scope project --profile core --language English --no-animation
+          openspec init --tools codex --scope project --profile core --no-animation
           git status --short
           git diff --exit-code -- AGENTS.md openspec/config.yaml openspec/changes openspec/specs
       - name: Capture generated files

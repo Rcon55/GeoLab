@@ -5,7 +5,7 @@ OpenSpec is the project workflow for substantive changes. AGENTS.md contains dur
 ## Initial setup (Codex)
 From the repository root, install the official OpenSpec CLI (macOS: brew install openspec; alternatively npm install -g @fission-ai/openspec@2.4.0 with Node >=22.20). Check openspec --version and openspec init --help. Run:
 ```sh
-openspec init --tools codex --scope project --profile core --language English --no-animation
+openspec init --tools codex --scope project --profile core --no-animation
 openspec list
 openspec validate --all --strict
 ```
