@@ -1,8 +1,10 @@
+import {useTranslation} from "./i18n";
 import {useMemo,useState} from 'react';
 import type {TableSource,Filter} from './explorerData';
 import {operators} from './explorerData';
 
 function FilterEditor({source,filter,update,remove}:{source:TableSource;filter:Filter;update:(filter:Filter)=>void;remove:()=>void}){
+ const t=useTranslation();
   const {column,operator}=filter;
   const [search,setSearch]=useState('');
   const options=useMemo(()=>operator==='category'?[...new Set(source.table.rows.map(row=>row[column]).filter(value=>value.trim()))].sort():[],[source.table,column,operator]);
@@ -11,34 +13,35 @@ function FilterEditor({source,filter,update,remove}:{source:TableSource;filter:F
   const set=(patch:Partial<Filter>)=>update({...filter,...patch});
   const numeric=operator==='gte'||operator==='lte'||operator==='range';
   return <div className="explorer-controls">
-    <label>Filter field<select value={column} onChange={e=>{setSearch('');set({column:Number(e.target.value),categories:[]});}}>
+    <label>{t("Filter field")}<select value={column} onChange={e=>{setSearch('');set({column:Number(e.target.value),categories:[]});}}>
       {source.table.headers.map((header,index)=><option key={index} value={index}>{header}{source.units?.[index]?.unit?' ['+source.units[index].unit+']':''}</option>)}
     </select></label>
-    <label>Operator<select value={operator} onChange={e=>set({operator:e.target.value as Filter['operator']})}>
-      {Object.entries(operators).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+    <label>{t("Operator")}<select value={operator} onChange={e=>set({operator:e.target.value as Filter['operator']})}>
+      {Object.entries(operators).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}
     </select></label>
     {operator==='category'&&<>
-      {options.length>200&&<label>Search category values<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
-      <label>Values (select one or more)<select multiple size={Math.min(5,Math.max(2,displayed.length))} value={filter.categories} onChange={e=>set({categories:Array.from(e.target.selectedOptions,o=>o.value)})}>
+      {options.length>200&&<label>{t("Search category values")}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
+      <label>{t("Values (select one or more)")}<select multiple size={Math.min(5,Math.max(2,displayed.length))} value={filter.categories} onChange={e=>set({categories:Array.from(e.target.selectedOptions,o=>o.value)})}>
         {displayed.map(option=><option key={option} value={option}>{option}</option>)}
       </select></label>
     </>}
-    {(numeric||operator==='exact'||operator==='contains')&&<label>{operator==='range'?'Lower bound':numeric?'Number':'Text'}<input inputMode={numeric?'decimal':undefined} value={filter.value} onChange={e=>set({value:e.target.value})}/></label>}
+    {(numeric||operator==='exact'||operator==='contains')&&<label>{operator==='range'?t("Lower bound"):numeric?t("Number"):t("Text")}<input inputMode={numeric?'decimal':undefined} value={filter.value} onChange={e=>set({value:e.target.value})}/></label>}
     {operator==='range'&&<>
-      <label>Upper bound<input inputMode="decimal" value={filter.upper} onChange={e=>set({upper:e.target.value})}/></label>
-      <label className="check"><input type="checkbox" checked={filter.lowerClosed} onChange={e=>set({lowerClosed:e.target.checked})}/> Include lower bound</label>
-      <label className="check"><input type="checkbox" checked={filter.upperClosed} onChange={e=>set({upperClosed:e.target.checked})}/> Include upper bound</label>
+      <label>{t("Upper bound")}<input inputMode="decimal" value={filter.upper} onChange={e=>set({upper:e.target.value})}/></label>
+      <label className="check"><input type="checkbox" checked={filter.lowerClosed} onChange={e=>set({lowerClosed:e.target.checked})}/>{t(" Include lower bound")}</label>
+      <label className="check"><input type="checkbox" checked={filter.upperClosed} onChange={e=>set({upperClosed:e.target.checked})}/>{t(" Include upper bound")}</label>
     </>}
-    <button type="button" className="secondary" onClick={remove}>Remove filter</button>
+    <button type="button" className="secondary" onClick={remove}>{t("Remove filter")}</button>
   </div>;
 }
 
 export default function SelectionFilters({source,filters,update}:{source:TableSource;filters:Filter[];update:(filters:Filter[])=>void}){
-  return <fieldset className="selection-filters"><legend>Filters (all conditions must match)</legend>
-    <p className="note">Numeric conditions use source units and decimal separator “{source.decimal}”.</p>
+ const t=useTranslation();
+  return <fieldset className="selection-filters"><legend>{t("Filters (all conditions must match)")}</legend>
+    <p className="note">{t("Numeric conditions use source units and decimal separator “")}{source.decimal}{t("”.")}</p>
     {filters.map(filter=><FilterEditor key={filter.id} source={source} filter={filter}
       update={next=>update(filters.map(f=>f.id===next.id?next:f))}
       remove={()=>update(filters.filter(f=>f.id!==filter.id))}/>)}
-    <button type="button" className="secondary" onClick={()=>update([...filters,{id:crypto.randomUUID(),column:0,operator:'filled',value:'',upper:'',categories:[],lowerClosed:true,upperClosed:false}])}>Add filter</button>
+    <button type="button" className="secondary" onClick={()=>update([...filters,{id:crypto.randomUUID(),column:0,operator:'filled',value:'',upper:'',categories:[],lowerClosed:true,upperClosed:false}])}>{t("Add filter")}</button>
   </fieldset>;
 }

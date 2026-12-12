@@ -6,14 +6,15 @@ import type {Bounds, Scale} from './scales.ts';
 export type HistogramSamples = {name: string; values: number[]; missing: number};
 export type HistogramComparison = {column: number; groups: [string, string]};
 
-export function histogramSamples(table: Table, column: number, decimal: Decimal, comparison?: HistogramComparison) {
+export function histogramSamples(table: Table, column: number, decimal: Decimal, comparison?: HistogramComparison,
+  labels = {all: 'All rows', blank: '(Blank)'}) {
   const samples: HistogramSamples[] = comparison
     ? comparison.groups.map((value, index) => ({
-        name: (index === 0 ? 'A · ' : 'B · ') + (value || '(Blank)'),
+        name: (index === 0 ? 'A · ' : 'B · ') + (value || labels.blank),
         values: [],
         missing: 0,
       }))
-    : [{name: 'All rows', values: [], missing: 0}];
+    : [{name: labels.all, values: [], missing: 0}];
 
   for (const row of table.rows) {
     const group = comparison ? comparison.groups.indexOf(row[comparison.column] ?? '') : 0;

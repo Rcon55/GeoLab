@@ -1,3 +1,4 @@
+import {useTranslation} from "../i18n";
 import { useEffect, useMemo, useRef } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
@@ -76,6 +77,7 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
 export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle}:{series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void}){
+ const t=useTranslation();
   const {x,y,markerSize,opacity}=config;
   const hadBrush=useRef(false);
   const option=useMemo<EChartsOption>(()=>{
@@ -102,7 +104,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     hadBrush.current=true;
     onSelection(selectedSeriesRows(series,b.selected??[]));
   };
-  return <ChartSurface option={option} label={'Crossplot of '+x.label+' and '+y.label} onBrush={handleBrush}/>;
+  return <ChartSurface option={option} label={t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}/>;
 }
 const histogramColors=['#176b62','#c0762a'];
 type HistogramProps={
@@ -116,13 +118,14 @@ type HistogramProps={
 };
 
 export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative}:HistogramProps){
+  const t=useTranslation();
   const option=useMemo<EChartsOption>(()=>{
     const baseline=renderCoordinate(yScale==='log'?.5:0,yScale);
     const maxCount=Math.max(1,...series.flatMap(item=>item.bins.map(bin=>bin.count)));
     const bars=series.map<CustomSeriesOption>((item,index)=>({
       type:'custom',id:'bars-'+index,name:item.name,clip:true,
       itemStyle:{color:histogramColors[index]},
-      dimensions:['Plot lower','Plot upper','Plot count','Lower','Upper','Count'],
+      dimensions:['Plot lower','Plot upper','Plot count',t('Lower'),t('Upper'),t('Count')],
       encode:{x:[0,1],y:2,tooltip:[3,4,5]},
       data:item.bins.filter(bin=>bin.count>0).map(bin=>[
         renderCoordinate(bin.lower,xScale),renderCoordinate(bin.upper,xScale),
@@ -141,10 +144,10 @@ export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative
       },
     }));
     const curves=series.flatMap((item,index)=>cumulative&&item.count?[{
-      type:'line' as const,id:'cumulative-'+index,name:item.name+' · cumulative',yAxisIndex:1,z:5,
+      type:'line' as const,id:'cumulative-'+index,name:item.name+t(' · cumulative'),yAxisIndex:1,z:5,
       step:'end' as const,showSymbol:false,lineStyle:{color:histogramColors[index],width:2,type:'dashed' as const},
       itemStyle:{color:histogramColors[index]},
-      dimensions:['Plot X','Cumulative (%)','X'],encode:{x:0,y:1,tooltip:[2,1]},
+      dimensions:['Plot X',t('Cumulative (%)'),'X'],encode:{x:0,y:1,tooltip:[2,1]},
       data:[[bounds.min,0] as [number,number],...item.cumulative].map(([x,percent])=>[renderCoordinate(x,xScale),percent,x]),
     }]:[]);
     const right=cumulative?68:24;
@@ -154,20 +157,21 @@ export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative
       legend:{type:'scroll',top:35,left:58,right,data:names,selectedMode:false},
       xAxis:{...axis({label,scale:xScale,...bounds}),axisLabel:{hideOverlap:true,formatter:xScale==='log'?logTickLabel:axisTickLabel}},
       yAxis:[{
-        type:'value',name:yScale==='log'?'Count (log)':'Count',min:baseline,
+        type:'value',name:yScale==='log'?t('Count (log)'):t('Count'),min:baseline,
         ...(yScale==='log'?{max:Math.max(1,Math.ceil(Math.log10(maxCount))),interval:1,
           axisLabel:{formatter:(value:number)=>value<0?'':logTickLabel(value)}}:{minInterval:1}),
-      },...(cumulative?[{type:'value' as const,name:'Cumulative (%)',min:0,max:100,interval:25,splitLine:{show:false}}]:[])],
+      },...(cumulative?[{type:'value' as const,name:t('Cumulative (%)'),min:0,max:100,interval:25,splitLine:{show:false}}]:[])],
       tooltip:{trigger:'item',renderMode:'richText'},
       toolbox:{right:16,feature:{saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
       series:[...bars,...curves],
     };
-  },[series,bounds,label,xScale,yScale,gap,cumulative]);
-  return <ChartSurface option={option} label={'Histogram of '+label}/>;
+  },[series,bounds,label,xScale,yScale,gap,cumulative,t]);
+  return <ChartSurface option={option} label={t('Histogram of ')+label}/>;
 }
 
 import type {PlotCurve} from '../curveModel';
 export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity,mode,histX=false,histY=false,style=defaultChartStyle}:{series:PlotCurve[];seriesStyles:SeriesStyles;x:ScatterConfig['x'];y:ScatterConfig['y'];markerSize:number;lineWidth:number;opacity:number;mode:'lines'|'points'|'both';histX?:boolean;histY?:boolean;style?:ChartStyle}){
+ const t=useTranslation();
  const option=useMemo<EChartsOption>(()=>{
   const colors=['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32','#376b9c','#9c6553'];
   const keys=[...new Set(series.map(s=>s.colorKey))];
@@ -187,5 +191,5 @@ export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity
    }),...marginals]
   };
  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY,style]);
- return <ChartSurface option={option} label={'Curve plot of '+x.label+' and '+y.label}/>;
+ return <ChartSurface option={option} label={t("Curve plot of ")+x.label+t(" and ")+y.label}/>;
 }

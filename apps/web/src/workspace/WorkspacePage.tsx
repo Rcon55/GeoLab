@@ -1,3 +1,4 @@
+import {useTranslation} from "../i18n";
 import {useMemo,useState} from 'react';
 import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
@@ -8,6 +9,7 @@ export default function WorkspacePage({datasets,publicDatasets}:{
   datasets:TableSource[];
   publicDatasets:PublicSource[];
 }) {
+ const t=useTranslation();
   const [id,setId]=useState('');
   const sources=[
     ...datasets.map(source=>({id:source.id,name:source.name+' (Local)',local:source,public:undefined})),
@@ -25,12 +27,12 @@ export default function WorkspacePage({datasets,publicDatasets}:{
     return pairs.paired?pairs.table:null;
   },[scientific]);
   return <section className="panel">
-    <h2>Workspace</h2>
-    {selected?<><label>Workspace dataset<select value={selected.id} onChange={event=>setId(event.target.value)}>
+    <h2>{t("Workspace")}</h2>
+    {selected?<><label>{t("Workspace dataset")}<select value={selected.id} onChange={event=>setId(event.target.value)}>
       {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
     </select></label>
     <DockWorkspace key={selected.id} table={selected.local?.table??scalar} decimal={selected.local?.decimal??'.'}
       scientific={scientific}/></>:
-      <p>Load a public dataset or a local table in <a href="/import">Import</a>.</p>}
+      <p>{t("Load a public dataset or a local table in ")}<a href="/import">{t("Import")}</a>.</p>}
   </section>;
 }

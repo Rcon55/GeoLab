@@ -1,3 +1,4 @@
+import {useTranslation} from '../i18n';
 import {useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {HTMLSelect} from '@blueprintjs/core';
@@ -18,6 +19,7 @@ type Props = {
 };
 
 export default function HistogramEditor({table, decimal, initialColumn = 0, settingsTarget, showStatistics}: Props) {
+  const t = useTranslation();
   const [column, setColumn] = useState(initialColumn);
   const [bins, setBins] = useState(20);
   const [xScale, setXScale] = useState<Scale>('linear');
@@ -36,38 +38,38 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
     const b = groupB !== undefined && groups.includes(groupB) && groupB !== a ? groupB : groups.find(value => value !== a)!;
     return {column: groupColumn, groups: [a, b]};
   }, [groupColumn, groups, groupA, groupB]);
-  const samples = useMemo(() => histogramSamples(table, column, decimal, comparison), [table, column, decimal, comparison]);
+  const samples = useMemo(() => histogramSamples(table, column, decimal, comparison, {all: t('All rows'), blank: t('(Blank)')}), [table, column, decimal, comparison, t]);
   const result = useMemo(() => histogramDistribution(samples, xScale, bins, bounds), [samples, xScale, bins, bounds]);
   const statistics = useMemo(() => showStatistics ? distribution(table, column, decimal, bins) : null, [table, column, decimal, bins, showStatistics]);
   const title = table.headers[column];
-  const columnLabel = settingsTarget ? 'Histogram column' : 'Distribution column';
+  const columnLabel = t(settingsTarget ? 'Histogram column' : 'Distribution column');
   const columns = table.headers.map((header, index) => ({label: header, value: index}));
-  const groupOptions = groups.map((value, index) => ({label: value || '(Blank)', value: index}));
-  const scales = [{label: 'Linear', value: 'linear'}, {label: 'Logarithmic', value: 'log'}];
+  const groupOptions = groups.map((value, index) => ({label: value || t('(Blank)'), value: index}));
+  const scales = [{label: t('Linear'), value: 'linear'}, {label: t('Logarithmic'), value: 'log'}];
 
   const controls = <div className="chart-side histogram-settings">
-    <details open><summary>Data &amp; bars</summary>
+    <details open><summary>{t('Data & bars')}</summary>
       <label>{columnLabel}<HTMLSelect aria-label={columnLabel} options={columns} value={column}
         onChange={event => {setColumn(Number(event.target.value)); setBounds(null);}}/></label>
-      <label>Compare groups by<HTMLSelect aria-label="Compare groups by" options={[{label: 'Off', value: -1}, ...columns]} value={groupColumn}
+      <label>{t('Compare groups by')}<HTMLSelect aria-label={t('Compare groups by')} options={[{label: t('Off'), value: -1}, ...columns]} value={groupColumn}
         onChange={event => {setGroupColumn(Number(event.target.value)); setGroupA(undefined); setGroupB(undefined);}}/></label>
       {comparison && <>
-        <label>Group A<HTMLSelect aria-label="Group A" options={groupOptions} value={groups.indexOf(comparison.groups[0])}
+        <label>{t('Group A')}<HTMLSelect aria-label={t('Group A')} options={groupOptions} value={groups.indexOf(comparison.groups[0])}
           onChange={event => setGroupA(groups[Number(event.target.value)])}/></label>
-        <label>Group B<HTMLSelect aria-label="Group B" options={groupOptions.filter(option => groups[option.value] !== comparison.groups[0])}
+        <label>{t('Group B')}<HTMLSelect aria-label={t('Group B')} options={groupOptions.filter(option => groups[option.value] !== comparison.groups[0])}
           value={groups.indexOf(comparison.groups[1])} onChange={event => setGroupB(groups[Number(event.target.value)])}/></label>
       </>}
-      {groupColumn >= 0 && !comparison && <p className="note">Choose a column with at least two groups.</p>}
-      <label>Histogram bins<HTMLSelect aria-label="Histogram bin count" options={[5, 10, 20, 30, 50, 100]} value={bins}
+      {groupColumn >= 0 && !comparison && <p className="note">{t('Choose a column with at least two groups.')}</p>}
+      <label>{t('Histogram bins')}<HTMLSelect aria-label={t('Histogram bin count')} options={[5, 10, 20, 30, 50, 100]} value={bins}
         onChange={event => setBins(Number(event.target.value))}/></label>
-      <label>Bar gap ({gap}%)<input type="range" aria-label="Bar gap" min="0" max="60" step="1" value={gap}
+      <label>{t('Bar gap')} ({gap}%)<input type="range" aria-label={t('Bar gap')} min="0" max="60" step="1" value={gap}
         onChange={event => setGap(Number(event.target.value))}/></label>
-      <label className="check"><input type="checkbox" checked={cumulative} onChange={event => setCumulative(event.target.checked)}/> Show cumulative percent</label>
+      <label className="check"><input type="checkbox" checked={cumulative} onChange={event => setCumulative(event.target.checked)}/>{t(' Show cumulative percent')}</label>
     </details>
-    <details open><summary>Histogram axes</summary>
-      <label>Histogram X scale<HTMLSelect aria-label="Histogram X scale" options={scales} value={xScale}
+    <details open><summary>{t('Histogram axes')}</summary>
+      <label>{t('Histogram X scale')}<HTMLSelect aria-label={t('Histogram X scale')} options={scales} value={xScale}
         onChange={event => {setXScale(event.target.value as Scale); setBounds(null);}}/></label>
-      <label>Histogram Y scale<HTMLSelect aria-label="Histogram Y scale" options={scales} value={yScale}
+      <label>{t('Histogram Y scale')}<HTMLSelect aria-label={t('Histogram Y scale')} options={scales} value={yScale}
         onChange={event => setYScale(event.target.value as Scale)}/></label>
       <div className="scale-panel"><AxisRange name="X" label={title} scale={xScale} automatic={result.automatic} manual={bounds} onChange={setBounds}/></div>
     </details>
@@ -76,20 +78,20 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
   return <div className="histogram-editor">
     {settingsTarget ? createPortal(controls, settingsTarget) : controls}
     <div>
-      <ul className="histogram-counts" aria-label="Histogram sample counts">
-        {result.series.map(series => <li key={series.name}>{series.name}: {series.count} plotted
-          {series.missing > 0 && ' · ' + series.missing + ' missing or nonnumeric'}
-          {series.nonpositive > 0 && ' · ' + series.nonpositive + ' nonpositive'}
-          {series.outside > 0 && ' · ' + series.outside + ' outside X range'}
+      <ul className="histogram-counts" aria-label={t('Histogram sample counts')}>
+        {result.series.map(series => <li key={series.name}>{series.name}: {series.count}{t(' plotted')}
+          {series.missing > 0 && ' · ' + series.missing + t(' missing or nonnumeric')}
+          {series.nonpositive > 0 && ' · ' + series.nonpositive + t(' nonpositive')}
+          {series.outside > 0 && ' · ' + series.outside + t(' outside X range')}
         </li>)}
       </ul>
       {result.series.some(series => series.count > 0) ?
         <HistogramChart series={result.series} bounds={result.bounds} label={title} xScale={xScale} yScale={yScale} gap={gap} cumulative={cumulative}/> :
-        <p className="note">No numeric values in the current groups and X range.</p>}
-      {cumulative && <p className="note">Cumulative percentages use the plotted values in each group.</p>}
+        <p className="note">{t('No numeric values in the current groups and X range.')}</p>}
+      {cumulative && <p className="note">{t('Cumulative percentages use the plotted values in each group.')}</p>}
       {!!statistics?.count && <div className="table-scroll"><table>
-        <caption>Column quantiles for the current row selection, in source units</caption>
-        <thead><tr>{['P05', 'P25', 'Median', 'P75', 'P95'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+        <caption>{t('Column quantiles for the current row selection, in source units')}</caption>
+        <thead><tr>{['P05', 'P25', t('Median'), 'P75', 'P95'].map(label => <th key={label}>{label}</th>)}</tr></thead>
         <tbody><tr>{statistics.quantiles.map((value, index) => <td key={index}>{Number(value.toPrecision(6))}</td>)}</tr></tbody>
       </table></div>}
     </div>
