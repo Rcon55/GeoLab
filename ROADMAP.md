@@ -25,5 +25,9 @@ Import CSV/XLSX with explicit mapping and units; sample-level curves; baseline L
 Build comparable cohort benchmarks, reviewed open contribution workflow and provenance before any restricted-data service.
 Direct Sw prediction from measured properties; compare against baselines; physical constraints; uncertainty; independent sample/well/field validation.
 
+## Research database — cross-cutting track
+
+See [database architecture, standards and evolution](docs/architecture/database.md) for the deployed scientific model and proposed P0–P6 dependencies: verify existing migrations and hosted security, semantic/unit mapping, intake and QC, capillary analysis, multivariate rock physics, geological interoperability and reservoir analysis. These priorities complement the sprint sequence above; they are not completed gates or a replacement sprint schedule. Existing database migrations and tests are under [database](database/README.md).
+
 ## Later
 Well logs, rock typing, geostatistics, material balance, CRM, reservoir surrogates and spatial analysis. Prioritize after evidence of user need. Explore voluntary data contributions, quality-based recognition, and versioned model extension interfaces; commercial modules are a separate future possibility. No paid infrastructure or product commercialization in Sprint 01.

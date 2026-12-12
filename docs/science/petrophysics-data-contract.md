@@ -1,5 +1,7 @@
 # Petrophysics data contract — draft 0.2 (observation model)
 
+For the deployed relational schema, standards crosswalk, current limitations and proposed development sequence, see [research database architecture](../architecture/database.md). This contract remains the scientific semantic reference; operational migration instructions are in [database README](../../database/README.md).
+
 Design references (conceptual alignment, not certified compliance):
 - PPDM 3.9 Samples and Sample Analysis: https://ppdm.org/ppdm/PPDM/PDC/DM39-005_PPDM_3_9_Samples_and_Sample_Analysis.aspx
 - OSDU Sample / RockSampleAnalysis / SampleAnalysisType and measurement method reference lists: https://community.opengroup.org/osdu/data/data-definitions

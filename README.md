@@ -10,7 +10,7 @@ Independent, non-commercial, pre-alpha research initiative. First track: capilla
 - **Data:** source catalog and standardized datasets with documented rights.
 - **Knowledge:** scientific and technical documentation.
 
-See [roadmap](ROADMAP.md), [architecture](docs/architecture/overview.md), [data policy](DATA_POLICY.md), [contributing](CONTRIBUTING.md), and [agent guidelines](AGENTS.md).
+See [roadmap](ROADMAP.md), [architecture](docs/architecture/overview.md), [research database and standards](docs/architecture/database.md), [data policy](DATA_POLICY.md), [contributing](CONTRIBUTING.md), and [agent guidelines](AGENTS.md).
 
 ## Local development
 Python 3.11+ and uv: `uv sync --group dev`, then `uv run pytest` and `uv run ruff check .`.

@@ -1,4 +1,6 @@
-# Data platform decision proposal
+# Data platform: migration and application history
+
+**Current-state note (2026-12-12):** the historical sections below record incremental design and migration decisions. A live Supabase project now exists; the [deployed schema snapshot, industry standards and development roadmap](../docs/architecture/database.md) describe the inspected state. Statements below about infrastructure not yet created or verified are historical, not a current status report. The checked-in migrations 001–005 and tests are the repository baseline; reconcile with hosted history before applying anything to an existing database.
 
 PostgreSQL is the relational store. Proposed managed host: Supabase Free (500 MB database / 1 GB object storage at review date 2026-12-11; inactivity pause applies). No account, project, bucket, credentials or remote database created yet. Neon is an alternative. Stay on free plan; no billing activation. PostgreSQL migration 001 is provider-independent, private schema geolab, RLS enabled and no client grants. Do not expose schema or connection strings to browser. SQL tests run against disposable PostgreSQL 16 in CI. Before any production import, review schema, file-level rights gates, authenticated admin ingestion, reviewed public API, backups and limits. Release status constraints are a minimal safeguard, not a complete publication gate; file-level review and validation must be checked by the future publish transaction. No public write endpoints.
 
