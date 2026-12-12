@@ -15,6 +15,10 @@ Goal: public prototype, reproducible local development, CI, data governance and 
 
 Exit: clean builds and tests, public URL, demonstrable calculation in browser, documented licensing and data provenance. Do not claim release until all gates pass.
 
+## Research database — cross-cutting track
+
+The deployed PostgreSQL/Supabase research schema, intake and Database Browser are documented in [database architecture, standards and evolution](docs/architecture/database.md). Proposed order: P0 baseline DDL/migration reproducibility and security checks; P1 Energistics unit/semantic mapping; P2 intake, provenance and QC; P3 capillary analysis; P4 multivariate rock physics; P5 geology/interoperability; P6 reservoir analysis. These are proposed dependencies, not completed sprint gates. The immediate priority is P0–P2 alongside Capillary Lab; keep numerical core independent of storage.
+
 ## Sprint 02 — Capillary Lab (v0.1)
 Import CSV/XLSX with explicit mapping and units; sample-level curves; baseline Leverett J, Brooks–Corey and van Genuchten; piecewise J; fit and validate with grouped splits; error metrics and export.
 
