@@ -78,13 +78,15 @@ def test_detail_reconciliation_requires_matching_api_and_curve_points():
 def test_detail_points_preserve_missing_pressure_and_unit_conflicts():
     class Sheet:
         name = '#1_Amb_@_100'
-        rows = {
-            3: ('Mercury Injection Capillary Pressure Analysis', '', '', ''),
-            4: ('Well - TEST - 100 ft (A)', '', '', ''),
-            13: ('(psia)', '(MPa)', '', '(% pore vol)'),
-            14: ('', '', '', 100),
-            15: (2, 13.8, '', 95),
-        }
+
+        def __init__(self):
+            self.rows = {
+                3: ('Mercury Injection Capillary Pressure Analysis', '', '', ''),
+                4: ('Well - TEST - 100 ft (A)', '', '', ''),
+                13: ('(psia)', '(MPa)', '', '(% pore vol)'),
+                14: ('', '', '', 100),
+                15: (2, 13.8, '', 95),
+            }
 
         def row_values(self, index):
             return self.rows.get(index, ('', '', '', ''))
