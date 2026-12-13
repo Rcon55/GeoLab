@@ -1,20 +1,16 @@
-import type {Decimal} from '../data.ts';
-import {unitFactor, displayUnit} from '../explorerData.ts';
+import {
+  readProjectIdentifier as identifier, readProjectInteger as integer,
+  readProjectRecord as record, readProjectString as string,
+} from '../../../../src/geolab/project_io/source.ts';
+import type {ProjectSource} from '../../../../src/geolab/project_io/source.ts';
 
-export const projectFormat = 'geolab-studio-project';
-export const projectVersion = 1;
+export {canonicalMapping, observationFields, readSource} from '../../../../src/geolab/project_io/source.ts';
+export type {
+  Field, FieldMapping, LocalProjectSource, ObservationMapping, ProjectSource, PublicProjectSource,
+} from '../../../../src/geolab/project_io/source.ts';
+
 export const panelKinds = ['crossplot', 'histogram', 'table', 'curve'] as const;
 export type PanelKind = typeof panelKinds[number];
-export type FieldMapping = {quantity: string; inputUnit: string; analysisUnit: string; conversion?: 'geolab-units-v1'};
-export type Field = {name: string; reportedUnit: string | null; mapping: FieldMapping | null};
-export const observationFields = ['experiment', 'series', 'method', 'branch', 'step', 'conditions', 'replicate'] as const;
-export type ObservationMapping = Record<typeof observationFields[number], number>;
-export type LocalProjectSource = {
-  kind: 'local'; id: string; name: string; decimal: Decimal; columns: Field[]; observations: boolean;
-  observationMapping?: ObservationMapping;
-};
-export type PublicProjectSource = {kind: 'public'; datasetId: string; version: string};
-export type ProjectSource = LocalProjectSource | PublicProjectSource;
 export type PanelSettings = {
   x: number; y: number; field: number; min: string; max: string; bins: number;
   experiment: string; xSeries: string; ySeries: string; xMethod: string; yMethod: string;
@@ -35,68 +31,6 @@ export function newPanel(kind: PanelKind): ProjectPanel {
 export function defaultWorkspace(): ProjectWorkspace {
   const panel = newPanel('crossplot');
   return {panels: [panel], active: panel.id, height: null};
-}
-
-function record(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Studio project metadata.');
-  return value as Record<string, unknown>;
-}
-
-function string(value: unknown, max = 1024): string {
-  if (typeof value !== 'string' || value.length > max) throw new Error('Invalid Studio project metadata.');
-  return value;
-}
-
-function identifier(value: unknown): string {
-  const id = string(value, 256);
-  if (!id.trim()) throw new Error('Invalid Studio project reference.');
-  return id;
-}
-
-function integer(value: unknown, lower: number, upper: number): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < lower || value > upper) {
-    throw new Error('Invalid Studio project settings.');
-  }
-  return value;
-}
-
-export function readMapping(value: unknown): FieldMapping | null {
-  if (value === null) return null;
-  const item = record(value);
-  const quantity = identifier(item.quantity);
-  const inputUnit = string(item.inputUnit, 80);
-  const analysisUnit = string(item.analysisUnit, 80);
-  if (item.conversion !== undefined && item.conversion !== 'geolab-units-v1') {
-    throw new Error('Unsupported analytical conversion.');
-  }
-  if (quantity === 'unitless') {
-    if (inputUnit || analysisUnit) throw new Error('Invalid unitless field mapping.');
-  } else if (unitFactor(quantity, inputUnit) === undefined || unitFactor(quantity, analysisUnit) === undefined) {
-    throw new Error('Unknown analytical field unit.');
-  }
-  return {quantity, inputUnit, analysisUnit, conversion: 'geolab-units-v1'};
-}
-
-export function canonicalMapping(quantity: string, inputUnit: string) {
-  return readMapping({quantity, inputUnit, analysisUnit: displayUnit(quantity, 'si')});
-}
-
-export function readSource(value: unknown): ProjectSource {
-  const item = record(value);
-  if (item.kind === 'public') return {kind: 'public', datasetId: identifier(item.datasetId), version: identifier(item.version)};
-  if (item.kind !== 'local' || (item.decimal !== '.' && item.decimal !== ',') ||
-      !Array.isArray(item.columns) || !item.columns.length || item.columns.length > 200 ||
-      typeof item.observations !== 'boolean') throw new Error('Invalid Studio project source.');
-  const columns = item.columns.map(value => {
-    const field = record(value);
-    return {name: string(field.name), reportedUnit: field.reportedUnit === null ? null : string(field.reportedUnit, 80),
-      mapping: readMapping(field.mapping)};
-  });
-  const mapping = item.observationMapping === undefined ? undefined : record(item.observationMapping);
-  const observationMapping = mapping && Object.fromEntries(observationFields.map(field =>
-    [field, integer(mapping[field], 0, columns.length - 1)])) as ObservationMapping | undefined;
-  return {kind: 'local', id: identifier(item.id), name: string(item.name), decimal: item.decimal, columns,
-    observations: item.observations, observationMapping};
 }
 
 export function readWorkspace(value: unknown, source: ProjectSource): ProjectWorkspace {

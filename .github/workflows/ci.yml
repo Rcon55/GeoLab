@@ -26,11 +26,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install uv
+      - run: uv sync --project research --locked --python 3.11
+      - run: uv run --project research --locked --offline --python 3.11 jupyter execute --timeout=30 research/notebooks/local-project-exchange.ipynb
       - run: npm --prefix apps/web ci
       - run: npm --prefix apps/web test
       - run: npm --prefix apps/web run build
       - run: npx --prefix apps/web playwright install --with-deps chromium
       - run: npm --prefix apps/web run test:browser
+        env:
+          GEOLAB_PROJECT_PYTHON: ${{ github.workspace }}/research/.venv/bin/python
       - uses: actions/upload-artifact@v4
         if: always()
         with:

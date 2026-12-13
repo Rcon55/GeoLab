@@ -1,4 +1,42 @@
+import {readFileSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
+
+const sharedFixture = JSON.parse(readFileSync(new URL('../../../tests/fixtures/local_project_v1.json', import.meta.url), 'utf8'));
+
+test('opens portable Core data with the browser adapter and no Studio schema parsing', async ({page}) => {
+  await page.goto('/workspace');
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
+  const output = await page.evaluate(async fixture => {
+    const {BrowserProjectFile} = await import('/src/adapters/project/database.ts');
+    const payload = '{"unknownToCurrentStudio":{"schema":7}}';
+    const project = await BrowserProjectFile.create(fixture.source,
+      fixture.rows.map(([id, cells]) => [String(id), cells]), fixture.observations.map(row => row.map(String)),
+      payload);
+    try {
+      const root = await navigator.storage.getDirectory();
+      const handle = await root.getFileHandle('portable.geolab.duckdb', {create:true});
+      await project.storage.export(handle);
+      const reopened = await BrowserProjectFile.open(await handle.getFile());
+      try {
+        const raw = await reopened.query('SELECT ordinal, cells FROM studio_rows ORDER BY ordinal');
+        const values = await reopened.query('SELECT ordinal, field, value, status FROM studio_values ORDER BY ordinal');
+        const observations = await reopened.query('SELECT * FROM studio_observations ORDER BY ordinal');
+        return {
+          unit: reopened.source.columns[0].reportedUnit, payload: reopened.workspacePayload,
+          rows: raw.toArray().map(row => [Number(row.ordinal), Array.from(row.cells)]),
+          values: values.toArray().map(row => [Number(row.ordinal), row.field, row.value, row.status]),
+          observations: observations.toArray().map(row => [Number(row.ordinal), row.experiment, row.series, row.method,
+            row.branch, Number(row.step), row.conditions, row.replicate]),
+        };
+      } finally {await reopened.storage.dispose();}
+    } finally {await project.storage.dispose();}
+  }, sharedFixture);
+  expect(output.rows).toEqual(sharedFixture.rows);
+  expect(output.values).toEqual(sharedFixture.values);
+  expect(output.observations).toEqual(sharedFixture.observations);
+  expect(output.unit).toBe('bar');
+  expect(output.payload).toBe('{"unknownToCurrentStudio":{"schema":7}}');
+});
 
 test('validates version and layout and cleans up aborted staging without replacing the workspace', async ({page}) => {
   await page.goto('/workspace');
@@ -85,7 +123,7 @@ test('validates version and layout and cleans up aborted staging without replaci
   await expect(heading).toBeVisible();
   const stagedCount = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle('geolab-studio-projects');
+    const directory = await root.getDirectoryHandle('geolab-local-projects');
     let count = 0;
     for await (const _ of directory.keys()) count++;
     return count;

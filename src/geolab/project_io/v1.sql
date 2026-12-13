@@ -1,3 +1,4 @@
+-- Physical table names are retained for existing Studio v1 readers.
 CREATE TABLE studio_project (
   format VARCHAR NOT NULL,
   version INTEGER NOT NULL,

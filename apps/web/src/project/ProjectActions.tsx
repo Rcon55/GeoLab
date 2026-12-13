@@ -9,7 +9,7 @@ import {StudioProject} from './database';
 import {queryPanel} from './ProjectPanel';
 import type {PanelResult} from './ProjectPanel';
 import {projectReleaseView, resolveProjectRelease} from './publicProject';
-import {prepareProjectRuntime} from './storage';
+import {prepareProjectRuntime} from '../adapters/project/storage';
 import ProjectDock from './ProjectDock';
 import ProjectMappings from './ProjectMappings';
 import './project.css';

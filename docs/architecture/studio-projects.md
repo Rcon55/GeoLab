@@ -8,14 +8,7 @@ Use **Analytical field mappings** to declare which source fields and units to an
 
 ## Version 1 database
 
-Studio v1 pins DuckDB-Wasm `1.33.1-dev129.0` with DuckDB engine `v2.0.1`. This prerelease supports updating a file staged in OPFS. DuckDB-Wasm `1.32.0` could read the staged file but failed to commit changes to it in Chromium. New projects start from a small, empty database created with DuckDB's `v1.4.0` storage compatibility option. Studio's schema version identifies application metadata and is independent of the DuckDB file version. The tested reader and writer is the pinned Wasm engine.
-
-| Table | Contents |
-| --- | --- |
-| `studio_project` | One row with the format marker, schema version, source metadata, and the versioned workspace document. The workspace document holds ordered panels, their settings, the active panel and the height. |
-| `studio_rows` | Original source strings in column order keyed by stable source-scoped ordinal. The source metadata holds the decimal convention and reported units, when provided by the source. A user-declared unit for a field is stored separately in its mapping. |
-| `studio_values` | Mapped analytical values keyed by source ordinal and field index. The field mapping records the quantity, declared input unit, analysis unit and conversion policy. A status distinguishes a valid value from missing or invalid input. Unmapped fields have no analytical values. |
-| `studio_observations` | Explicit observation identities and context linked by source ordinal. Curve points are ordered by acquisition step within branch. |
+The [shared Core contract](project-io.md) defines the data tables and the native API that Research uses. Studio's workspace payload holds ordered panels, their settings, the active panel and the height. Studio pins DuckDB-Wasm `1.33.1-dev129.0` for updating a file staged in OPFS.
 
 A public project stores the exact catalog dataset ID and release version and its workspace settings. The resolved public data use a separate local working copy. That copy is outside the export.
 

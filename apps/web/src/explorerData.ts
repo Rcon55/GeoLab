@@ -1,5 +1,7 @@
 import {fields,numberCell} from './data.ts';
 import type {Decimal,Table} from './data.ts';
+import {unitEntries,unitFactor} from '../../../src/geolab/project_io/source.ts';
+export {unitFactor} from '../../../src/geolab/project_io/source.ts';
 
 export type UnitMapping = {quantity:string;unit:string};
 export type UnitMappings = Record<number,UnitMapping>;
@@ -51,11 +53,10 @@ export function matchingRecords(table:Table,decimal:Decimal,filters:Filter[],sam
     ?[{id:sampleColumn===undefined?String(index+1):row[sampleColumn],index,row}]:[]);
 }
 
-const pressureUnits=[['Pa',1],['kPa',1000],['MPa',1000000],['bar',100000],['atm',101325],['at',98066.5],['psi',6894.757]] as const;
 export const quantities = [
-  ...fields.map(field=>field.key==='capillary_pressure_pa'?{...field,units:pressureUnits}:field),
-  {key:'pressure_pa',label:'Pressure',units:pressureUnits},
-  {key:'depth_m',label:'Depth',units:[['m',1],['ft',0.3048]]},
+  ...fields.map(field=>({...field,units:unitEntries(field.key)})),
+  {key:'pressure_pa',label:'Pressure',units:unitEntries('pressure_pa')},
+  {key:'depth_m',label:'Depth',units:unitEntries('depth_m')},
 ] as const;
 
 export const unitSystems = {
@@ -68,13 +69,6 @@ export type UnitSystem=keyof typeof unitSystems;
 export function displayUnit(quantity:string,system:UnitSystem) {
   const defaults:Record<string,string>=unitSystems[system].units;
   return defaults[quantity]??quantities.find(q=>q.key===quantity)?.units[0][0]??'';
-}
-
-// Database units are codes; CSV/XLSX units are explicit user mappings.
-const unitCodes:Record<string,string>={'1':'fraction','ohm.m':'Ω·m',one:'fraction',fraction:'fraction',percent:'%',pct:'%',
-  m2:'m²',md:'mD',mD:'mD',d:'D',pa:'Pa',kpa:'kPa',mpa:'MPa',ohm_m:'Ω·m'};
-export function unitFactor(quantity:string,unit:string) {
-  return quantities.find(q=>q.key===quantity)?.units.find(([name])=>name===(unitCodes[unit]??unit))?.[1];
 }
 
 export function withCanonicalUnits(source:TableSource):TableSource {

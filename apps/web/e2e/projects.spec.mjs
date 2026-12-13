@@ -1,7 +1,15 @@
-import {copyFile, mkdtemp, readdir, readFile, rm, stat} from 'node:fs/promises';
+import {copyFile, mkdtemp, readdir, readFile, rm, stat, writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {chromium, expect, test} from '@playwright/test';
+
+const nativeTestDriver = fileURLToPath(new URL('./project_interchange.py', import.meta.url));
+const nativePython = process.env.GEOLAB_PROJECT_PYTHON;
+const runFile = promisify(execFile);
+const runNative = (...args) => runFile(nativePython, [nativeTestDriver, ...args]);
 
 async function projectPage(page) {
   await page.goto('/workspace');
@@ -29,6 +37,58 @@ async function expectExport(page) {
     return area.locator(':scope > [role=status]').textContent();
   }, {timeout:60000}).toBe('Project exported.');
 }
+
+test('exchanges project files between Studio and the native Core adapter', async ({page, browser}) => {
+  test.skip(!nativePython, 'Set GEOLAB_PROJECT_PYTHON to the locked Research Python interpreter.');
+  const directory = await mkdtemp(join(tmpdir(), 'geolab-project-interchange-'));
+  const nativePath = join(directory, 'native.geolab.duckdb');
+  const publicPath = join(directory, 'public.geolab.duckdb');
+  try {
+    await runNative('create', nativePath, publicPath);
+    await projectPage(page);
+    await page.getByTestId('project-file-input').setInputFiles(nativePath);
+    const dock = page.getByTestId('project-dock');
+    await expect(dock.getByRole('tab')).toHaveCount(0);
+    await dock.getByRole('button', {name:'Add tab'}).click();
+    await page.getByRole('menuitem', {name:'Table'}).click();
+    const table = page.getByTestId('project-panel-table');
+    await expect(table.locator('tbody tr')).toHaveCount(4);
+    await expect(table.locator('tbody tr').first()).toHaveAttribute('data-row-id', '11');
+    await table.getByLabel('Minimum').fill('100000');
+    await table.getByRole('button', {name:'Apply settings'}).click();
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    await useLocalTestDestination(page);
+    await page.getByRole('button', {name:'Export project'}).click();
+    await expectExport(page);
+    const studioPath = join(directory, 'studio.geolab.duckdb');
+    const bytes = await page.evaluate(async () => {
+      const directory = await navigator.storage.getDirectory();
+      const file = await (await directory.getFileHandle('exported.geolab.duckdb')).getFile();
+      return Array.from(new Uint8Array(await file.arrayBuffer()));
+    });
+    await writeFile(studioPath, Buffer.from(bytes));
+    const copiedPath = join(directory, 'core-export.geolab.duckdb');
+    await runNative('copy', studioPath, copiedPath);
+
+    const fresh = await browser.newPage({locale:'en-US'});
+    try {
+      await projectPage(fresh);
+      await fresh.getByTestId('project-file-input').setInputFiles(copiedPath);
+      const restored = fresh.getByTestId('project-panel-table');
+      await expect(restored.getByLabel('Minimum')).toHaveValue('100000');
+      await expect(restored.locator('tbody tr')).toHaveCount(1);
+      await expect(restored.locator('tbody tr').first()).toHaveAttribute('data-row-id', '11');
+      await expect(restored.getByRole('cell', {name:'1,5', exact:true})).toBeVisible();
+      const requested = [];
+      fresh.on('request', request => requested.push(request.url()));
+      await fresh.getByTestId('project-file-input').setInputFiles(publicPath);
+      await expect(fresh.getByRole('button', {name:'Load pinned release'})).toBeEnabled();
+      await expect(fresh.locator('.project-area')).toContainText('synthetic/capillary · 2026.1');
+      await expect(restored).toBeVisible();
+      expect(requested.filter(url => url.startsWith('http'))).toEqual([]);
+    } finally {await fresh.close();}
+  } finally {await rm(directory, {recursive:true, force:true});}
+});
 
 test('creates, maps, exports and restores a local project', async ({page, browser}) => {
   await page.goto('/import');
@@ -243,7 +303,13 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
       await expect(page.getByText('Closing project…', {exact: true})).toHaveCount(0, {timeout:30000});
     } finally {await initial.close();}
     const exportedPath = join(directory, 'exported.geolab.duckdb');
-    await copyFile(await findExport(join(profile, 'Default', 'File System'), metrics.exportedSize), exportedPath);
+    const studioExport = await findExport(join(profile, 'Default', 'File System'), metrics.exportedSize);
+    if (nativePython) {
+      const {stdout} = await runNative('copy', studioExport, exportedPath, '--large');
+      metrics.native = JSON.parse(stdout);
+    } else {
+      await copyFile(studioExport, exportedPath);
+    }
     const fresh = await chromium.launchPersistentContext(join(directory, 'fresh-profile'),
       {baseURL, locale:'en-US', viewport:{width:1440,height:900}});
     try {

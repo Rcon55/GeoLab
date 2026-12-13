@@ -10,7 +10,7 @@ import duckdb
 def create_project(path: Path, large: bool) -> None:
     if path.exists():
         raise FileExistsError(path)
-    schema = Path(__file__).resolve().parents[1] / "src/project/schema.sql"
+    schema = Path(__file__).resolve().parents[3] / "src/geolab/project_io/v1.sql"
     settings = {
         "x": 0, "y": 1, "field": 1, "min": "", "max": "", "bins": 10, "experiment": "E-1",
         "xSeries": "water", "ySeries": "pressure", "xMethod": "M-A", "yMethod": "M-B",

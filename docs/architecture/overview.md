@@ -4,7 +4,7 @@ GeoLab uses modular domain-driven design in one repository. Its three components
 
 | Component | Ownership |
 | --- | --- |
-| Core | Reference Python models and scientific data tools, including loading, normalization, validation and transformation. Owns shared contracts for measurement identity, units, conditions and provenance. |
+| Core | Reference Python models and scientific data tools, including loading, normalization, validation and transformation. Owns shared contracts for measurement identity, units, conditions, provenance and [portable project IO](project-io.md). |
 | [Studio](studio.md) | The current browser application. Owns the graphical interface, local projects, workspaces and interactive analysis workflows. Calls Core through a local browser adapter. |
 | [Research](research.md) | The planned library of runnable example notebooks and a place to work with your own notebooks. Calls Core through its Python interface. |
 

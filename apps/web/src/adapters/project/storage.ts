@@ -3,7 +3,7 @@ import type {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
 import workerUrl from '@duckdb/duckdb-wasm/dist/duckdb-browser-base.worker.js?url';
 import moduleUrl from '@duckdb/duckdb-wasm/dist/duckdb-base.wasm?url';
 
-const directoryName = 'geolab-studio-projects';
+const directoryName = 'geolab-local-projects';
 const databaseName = 'project.duckdb';
 export const projectChunkBytes = 8 * 1024 * 1024;
 let runtime: Promise<{worker: string; module: string}> | undefined;
