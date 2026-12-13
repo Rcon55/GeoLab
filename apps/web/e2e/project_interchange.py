@@ -41,7 +41,7 @@ def copy(source: Path, destination: Path, large: bool) -> None:
             assert values[3].value == 150000.0
             assert observations[0].experiment == "E-1"
         else:
-            assert project.source["id"] == FIXTURE["source"]["id"]
+            assert project.source == FIXTURE["source"]
             assert [list(row) for row in rows] == FIXTURE["rows"]
             assert [list(row) for row in values] == FIXTURE["values"]
             assert [list(row) for row in observations] == FIXTURE["observations"]

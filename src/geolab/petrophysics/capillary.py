@@ -4,16 +4,12 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from math import isfinite
-from typing import Literal
 
-Quantity = Literal["capillary_pressure", "saturation"]
+from geolab.units import CapillaryQuantity as Quantity
+from geolab.units import capillary_factor
+
 Scalar = str | int | float | bool | None
 Row = Mapping[str, Scalar]
-
-_UNIT_FACTORS = {
-    "capillary_pressure": {"Pa": 1.0, "kPa": 1000.0, "MPa": 1e6, "bar": 1e5},
-    "saturation": {"1": 1.0, "%": 0.01},
-}
 
 
 @dataclass(frozen=True)
@@ -137,7 +133,7 @@ def _observation(
     release: bool = False,
 ) -> Observation:
     raw = row.get(column.name)
-    factor = _UNIT_FACTORS[quantity].get(column.unit or "")
+    factor = capillary_factor(quantity, column.unit)
     # Tabular parsers supply numeric cells. Interpret neither text nor boolean as a number.
     value = None
     if factor is not None and type(raw) in (int, float):
@@ -213,7 +209,7 @@ def adapt_local(
     unsupported_units = tuple(
         Diagnostic("unsupported_unit", segment, None, series=(column.series,))
         for quantity, column in (("capillary_pressure", pressure), ("saturation", saturation))
-        if column.unit not in _UNIT_FACTORS[quantity]
+        if capillary_factor(quantity, column.unit) is None
     )
     if unsupported_units:
         return Input((), unsupported_units)

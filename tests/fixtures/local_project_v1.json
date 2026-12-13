@@ -8,13 +8,28 @@
       {
         "name": "Pressure",
         "reportedUnit": "bar",
-        "mapping": {"quantity": "pressure_pa", "inputUnit": "bar", "analysisUnit": "Pa"}
+        "mapping": {"quantity": "pressure_pa", "inputUnit": "bar", "analysisUnit": "Pa", "conversion": "geolab-units-v1"}
+      },
+      {
+        "name": "Pressure in psi",
+        "reportedUnit": "psi",
+        "mapping": {"quantity": "capillary_pressure_pa", "inputUnit": "psi", "analysisUnit": "Pa", "conversion": "geolab-units-v1"}
+      },
+      {
+        "name": "Water saturation",
+        "reportedUnit": "%",
+        "mapping": {"quantity": "water_saturation_fraction", "inputUnit": "%", "analysisUnit": "fraction", "conversion": "geolab-units-v1"}
       }
     ],
     "observations": true
   },
-  "rows": [[11, ["1,5"]], [17, ["0"]], [23, [""]], [29, ["invalid"]]],
-  "values": [[11, 0, 150000, "valid"], [17, 0, 0, "valid"], [23, 0, null, "missing"], [29, 0, null, "invalid"]],
+  "rows": [[11, ["1,5", "2", "25"]], [17, ["0", "0", "0"]], [23, ["", "", ""]], [29, ["invalid", "invalid", "invalid"]]],
+  "values": [
+    [11, 0, 150000, "valid"], [11, 1, 13789.514, "valid"], [11, 2, 0.25, "valid"],
+    [17, 0, 0, "valid"], [17, 1, 0, "valid"], [17, 2, 0, "valid"],
+    [23, 0, null, "missing"], [23, 1, null, "missing"], [23, 2, null, "missing"],
+    [29, 0, null, "invalid"], [29, 1, null, "invalid"], [29, 2, null, "invalid"]
+  ],
   "observations": [[11, "e01", "pc", "m01", "drainage", 4, "c01", "r01"]],
   "public": {"kind": "public", "datasetId": "synthetic/capillary", "version": "2026.1"}
 }
