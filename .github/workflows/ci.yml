@@ -48,6 +48,8 @@ jobs:
           retention-days: 7
       - run: npx playwright test --config=playwright.database.config.mjs
         working-directory: apps/web
+      - run: npx playwright test --config=playwright.compute.config.mjs
+        working-directory: apps/web
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 5

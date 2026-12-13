@@ -1,13 +1,12 @@
-import {LanguageProvider,useLanguage,useTranslation} from "./i18n";
+import {LanguageProvider,useTranslation} from "./i18n";
 import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import model from '../../../src/geolab/petrophysics/hydrostatic.py?raw';
 import '@blueprintjs/core/lib/css/blueprint.css';
 import '@blueprintjs/icons/lib/css/blueprint-icons.css';
 import './style.css';
 import './studio.css';
-import { Button, Card, Callout } from '@blueprintjs/core';
+import { Card, Callout } from '@blueprintjs/core';
 import { StudioShell, type Page, pages, currentPage } from './StudioShell';
 import DataExplorer, {newSelection} from './DataExplorer';
 import type {Selection} from './DataExplorer';
@@ -27,20 +26,6 @@ import catalogRaw from '../../../datasets/catalog.json?raw';
 type Entry = {id:string; title:string; publisher:string; url:string; license:string|null; review:string; origin:string; measurements:string[]; notes:string; priority:number};
 const catalog: Entry[] = JSON.parse(catalogRaw);
 
-type Runtime = { runPython: (code: string) => unknown; globals: { set: (key: string, value: number) => void } };
-let runtime: Promise<Runtime> | undefined;
-function loadRuntime(): Promise<Runtime> {
-  if (!runtime) {
-    runtime = (async () => {
-      const base = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
-      const module = await import(/* @vite-ignore */ base + 'pyodide.mjs');
-      const py: Runtime = await module.loadPyodide({ indexURL: base });
-      py.runPython(model);
-      return py;
-    })().catch(error => { runtime = undefined; throw error; });
-  }
-  return runtime;
-}
 function Catalog() {
  const t=useTranslation();
   const [query, setQuery] = useState('');
@@ -58,7 +43,7 @@ function Catalog() {
     {!items.length && <p>{t("No matching sources.")}</p>}</section>;
 }
 function App() {
- const {language,t}=useLanguage();
+ const t=useTranslation();
   const [page,setPage]=useState(currentPage);
   const [datasets,setDatasets]=useState<TableSource[]>([]);
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
@@ -87,22 +72,6 @@ function App() {
     e.preventDefault();
     if(page!==path){history.pushState(null,'',path);setPage(path);window.scrollTo(0,0);}
   }
-  const [height, setHeight] = useState('10');
-  const [contrast, setContrast] = useState('200');
-  const [result, setResult] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  async function calculate() {
-    setBusy(true); setError(''); setResult(null);
-    try {
-      if (!height.trim() || !contrast.trim()) throw new Error('Enter both values.');
-      const py = await loadRuntime();
-      py.globals.set('demo_height', Number(height));
-      py.globals.set('demo_contrast', Number(contrast));
-      setResult(Number(py.runPython('capillary_pressure_pa(demo_height, demo_contrast)')));
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setBusy(false); }
-  }
   return <StudioShell page={page} navigate={navigate}>
     {page==='/'&&<section className="studio-overview">
       <div className="overview-intro"><h1>GeoLab Studio</h1><p>{t("Open geoscience and reproducible research. Choose a module to start working.")}</p></div>
@@ -112,14 +81,6 @@ function App() {
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose a module from the navigation.")}</Callout>}
     <div className="module-page" hidden={page!=='/capillary'}>
     <CapillaryLab datasets={publicDatasets} openImport={event=>navigate(event,'/import')}/>
-    <details className="panel" id="lab"><summary>{t("Hydrostatic pressure")}</summary><p>{t("First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.")}</p>
-    <form onSubmit={e => { e.preventDefault(); void calculate(); }}>
-      <label>{t("Height (m)")}<input required type="number" min="0" step="any" value={height} disabled={busy} onChange={e => { setHeight(e.target.value); setResult(null); }}/></label>
-      <label>{t("Water − hydrocarbon density (kg/m³)")}<input required type="number" min="0" step="any" value={contrast} disabled={busy} onChange={e => { setContrast(e.target.value); setResult(null); }}/></label>
-      <Button type="submit" intent="primary" loading={busy}>{busy ? t("Loading / calculating…") : t("Calculate in Python")}</Button>
-    </form>
-    <div aria-live="polite">{error && <p role="alert"> {t(error)}</p>}{result !== null && <output>{(result / 1000).toLocaleString(language, {maximumFractionDigits: 4})} kPa <small>({result.toLocaleString(language, {maximumFractionDigits: 2})} Pa)</small></output>}</div>
-    <p className="note">{t("Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.")}</p></details>
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
     <div className="module-page" hidden={page!=='/import'}>
