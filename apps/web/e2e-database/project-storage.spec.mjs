@@ -39,6 +39,8 @@ test('opens portable Core data with the browser adapter and no Studio schema par
 });
 
 test('validates version and layout and cleans up aborted staging without replacing the workspace', async ({page}) => {
+  // This scenario creates and reopens several disk-backed fixtures in one browser session.
+  test.setTimeout(90_000);
   await page.goto('/workspace');
   await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
   const fixtures = await page.evaluate(async () => {
