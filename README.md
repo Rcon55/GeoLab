@@ -4,11 +4,11 @@ Open scientific and engineering tools for geology, petrophysics and reservoir an
 
 Independent, non-commercial, pre-alpha research initiative. First track: capillary pressure and water saturation models. Not validated for operational reservoir decisions.
 
-- **Core:** reusable Python numerical methods.
-- **Research:** reproducible experiments.
-- **Studio:** browser-first interactive tools.
-- **Data:** source catalog and standardized datasets with documented rights.
-- **Knowledge:** scientific and technical documentation.
+- **Core:** reusable Python models and scientific data tools used by Studio and Research.
+- **Studio:** browser-first, single-user analysis with on-device inputs and computation. Portable projects are planned.
+- **Research:** [a first local notebook](research/README.md) for reproducible calculations with Python Core. Workflows for public datasets and shared publication are planned.
+
+The data catalog, reviewed datasets and scientific documentation support these three components.
 
 See [roadmap](ROADMAP.md), [architecture](docs/architecture/overview.md), [research database and standards](docs/architecture/database.md), [data policy](DATA_POLICY.md), [contributing](CONTRIBUTING.md), and [agent guidelines](AGENTS.md).
 

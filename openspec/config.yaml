@@ -3,9 +3,11 @@ context: |
   GeoLab is an open, browser-first scientific workspace for geology, petrophysics and reservoir analysis.
   Primary documentation and code are in English. Read AGENTS.md, DATA_POLICY.md and relevant docs first.
   Accepted Studio direction: React, TypeScript, Vite, BlueprintJS, Dockview, Apache ECharts; Python numerical core remains UI-independent.
+  Modular DDD boundaries: Core owns scientific models, data tools and contracts. Studio owns single-user local projects and the graphical UI. Research owns example and user notebooks. Studio and Research depend on Core.
+  Private Studio data and calculations stay on-device. Research uses local execution and requires explicit review and authorization for notebook publication.
   Keep provenance, dataset versions, explicit units, stable scientific entity IDs and local-first workflows.
   No employer/confidential data, implicit uploads, paid infrastructure or destructive changes without authorization.
-  Architecture: docs/architecture/studio.md. Workflow: docs/development/openspec.md.
+  Architecture: docs/architecture/overview.md. Workflow: docs/development/openspec.md.
 rules:
   proposal:
     - Identify user problem, scope, non-goals, affected capabilities, dependencies, impact and rollback.

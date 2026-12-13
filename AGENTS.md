@@ -5,13 +5,23 @@
 - GeoLab is an independent, open, browser-first scientific workspace for geology, petrophysics and reservoir analysis; not validated for operational decisions.
 - Use English for code, identifiers and primary repository documentation; Russian is welcome for maintainer discussion and translations.
 
+## Product boundaries
+- Follow the modular DDD boundaries in [architecture overview](docs/architecture/overview.md). Keep product state in its owning module and exchange data through explicit contracts. Move existing code when a change needs the boundary.
+- Core owns scientific models, data tools and their shared contracts. Studio and Research call Core through supported interfaces. Keep Core independent of their UI, project state and notebook runtimes.
+- Studio is a single-user, local-first product. Keep user projects, imported private data and calculations on-device. Project export and reopen are planned capabilities. Fetching public releases and authorized server intake are separate flows.
+- Research is the planned notebook product. Reuse supported Python model and data interfaces. Keep local execution and private inputs local. Shared publication needs a separate approved workflow with explicit user action and review of inputs and outputs. See [Research architecture](docs/architecture/research.md).
+
 ## Spec-driven development (required)
-- Use OpenSpec (spec-driven schema) for features, architectural changes, UI workflows, API/schema changes and scientific behavior changes. See docs/development/openspec.md and openspec/config.yaml.
+- Use OpenSpec (spec-driven schema) for features, architectural changes, UI workflows, API/schema changes and scientific behavior changes. See [workflow](docs/development/openspec.md) and [configuration](openspec/config.yaml).
+- Check GitHub Issues, overlapping OpenSpec changes and open PRs before starting. Issues own backlog and priority. OpenSpec owns agreed behavior and implementation checklists. PRs own verification evidence and review. Link the relevant records.
+- Within assigned work, agents may create GitHub issues for concrete outcomes or follow-up work and open draft PRs without separate approval. Check for duplicates and link the relevant OpenSpec change where applicable.
 - Explore existing implementation, then produce proposal, design, delta specs with SHALL/MUST and Given/When/Then scenarios, and a testable task checklist. Identify affected capabilities, data contracts, migration/rollback, dependencies and non-goals.
 - Do not implement a new proposal until the maintainer approves its scope or explicitly requests implementation. Ask only for unresolved material scientific, security or architectural decisions. Keep changes focused; coordinate open changes and PRs.
 - Implement the agreed tasks, keep artifacts consistent, run relevant tests/builds, and report actual results. Check off only completed, verified tasks; document blockers. Archive and sync specs only after verification and maintainer acceptance. Never treat an active proposal as shipped functionality.
 - Small typo/comment-only fixes or mechanical maintenance without behavior changes may use a small PR without a new OpenSpec change; record why. Bug fixes changing behavior need a regression scenario, updating an existing spec/change or creating one.
+- When using an OpenSpec change for documentation or tooling without a behavior change, set `skip_specs: true` and explain the scope in the proposal.
 - Use feature branches/PRs. Do not merge without maintainer approval. No paid resources, destructive changes, new external data transfers or production migrations without explicit approval.
+- Make focused local commits after completed, verified steps. Push only after the maintainer approves publication for the work at hand. Keep machine-local configuration and credentials out of commits.
 
 ## Studio architecture — accepted direction
 - React + TypeScript + Vite; BlueprintJS (core, icons, table where appropriate) is the sole primary UI system. Do not add Mantine, Ant Design, shadcn/ui or a competing UI system without an approved architecture change.
