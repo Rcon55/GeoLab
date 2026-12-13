@@ -2,6 +2,18 @@
 
 OpenSpec is the project workflow for substantive changes. AGENTS.md contains durable Codex rules, docs/architecture records durable decisions, openspec/specs contains accepted implemented behavior, and openspec/changes contains active proposals (archive after acceptance). ROADMAP remains high-level direction; issues/PRs track execution. Avoid duplicating entire documents.
 
+## Work tracking
+
+| Record | Owns |
+| --- | --- |
+| GitHub issue | Problem, intended outcome, priority, dependencies and status of backlog work. |
+| OpenSpec change | Scope in `proposal.md`, decisions in `design.md`, requirements and scenarios in delta specs, and the verifiable execution checklist in `tasks.md`. |
+| Pull request | Implementation, test evidence, review, limitations and rollback. |
+
+Link the issue and change ID from the PR when they exist. Record checklist progress in OpenSpec and keep the issue focused on the outcome. Before starting, check overlapping changes and PRs and reuse existing work where possible. When a documentation or tooling change uses OpenSpec and has no behavior delta, declare `skip_specs: true` and explain why in the proposal.
+
+Agents may create issues and open draft PRs within assigned work under [the contributor rules](../../AGENTS.md). Creating an issue or opening a draft does not approve a proposed scope or authorize merging.
+
 ## Initial setup (Codex)
 From the repository root, install the official OpenSpec CLI (macOS: brew install openspec; alternatively npm install -g @fission-ai/openspec@2.4.0 with Node >=22.20). Check openspec --version and openspec init --help. Run:
 ```sh
@@ -21,6 +33,6 @@ The pinned CLI is OpenSpec 2.4.0. Official core-profile Codex skills were genera
 5. After maintainer acceptance and integration of implementation, sync delta specs and archive the completed change using OpenSpec skills/CLI; ensure canonical specs reflect shipped behavior. Never archive unfinished work.
 6. Link the change ID and evidence in PR. Do not bypass a proposal for substantial changes. Small non-behavior maintenance may be exempt under AGENTS.md.
 
-For an existing codebase, establish baseline specs incrementally from verified behavior. Do not populate canonical specs from unimplemented proposals. The first active change is introduce-studio-shell. It depends on the Data Explorer work and must be reconciled with the active implementation branch.
+Establish baseline specs incrementally from verified behavior. Treat a complete checkbox list as a signal to review the implementation and acceptance status. Reconcile active changes with the actual implementation branch and PR before syncing or archiving.
 
 References: https://github.com/Fission-AI/OpenSpec ; https://learn.chatgpt.com/docs/agent-configuration/agents-md .

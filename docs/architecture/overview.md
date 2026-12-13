@@ -1,6 +1,16 @@
 # Architecture
 
-Modular monorepo: src/geolab (Python), apps/web (React/TypeScript/Vite), research (Marimo later), datasets (manifests and synthetic fixtures), docs (science and decisions).
+GeoLab uses modular domain-driven design in one repository. Its three components are Core, Studio and Research.
+
+| Component | Ownership |
+| --- | --- |
+| Core | Reference Python models and scientific data tools, including loading, normalization, validation and transformation. Owns shared contracts for measurement identity, units, conditions and provenance. |
+| [Studio](studio.md) | The current browser application. Owns the graphical interface, local projects, workspaces and interactive analysis workflows. Calls Core through a local browser adapter. |
+| [Research](research.md) | The planned library of runnable example notebooks and a place to work with your own notebooks. Calls Core through its Python interface. |
+
+The dependency direction is **Studio → Core ← Research**. Core is independent of both products, their runtime environments and their state. File and database adapters connect Core's data tools to concrete sources. The [database and catalog](database.md) provide reviewed releases and separately authorized intake as supporting infrastructure. Future products can call Core through its supported interfaces.
+
+Existing code lives in `src/geolab`, `apps/web` and `database`. The component map describes target ownership. Consolidate existing scientific logic into Core incrementally as relevant workflows change.
 
 Browser-first: Vercel serves static files; a Pyodide proof of concept loads the same Python source and runs in the browser. Evaluate load latency, compatibility, worker isolation, failure handling and numerical parity before adopting it for large analyses. The original prototype required no backend. The optional Supabase research database, authenticated admin intake and Database Browser now exist; see [database architecture, standards and evolution](database.md) and [database operations](../../database/README.md). Keep local scientific calculations independent of the database and avoid paid infrastructure without approval.
 

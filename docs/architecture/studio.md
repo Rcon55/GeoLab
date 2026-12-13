@@ -9,14 +9,20 @@ GeoLab is a scientific engineering workspace, not a marketing site or a reportin
 | Module | Responsibility | Existing route to preserve or redirect |
 | --- | --- | --- |
 | Home | Recent datasets, workspaces, entry points | / |
-| Import / Data Manager | Local file parsing, explicit mapping/units, validation; separately authorized server intake | /manager; local import currently /explorer |
+| Import / Data Manager | Local file parsing, explicit mapping/units, validation; separately authorized server intake | /import; /manager for authorized intake |
 | Database | Browse releases, samples, experiments and measurements | /database |
 | Sources | Research sources, DOI, publisher, rights, provenance and reviewed catalog | /datasets |
-| Workspace | Query/filter, linked graphs and tables, saved layouts | /explorer (transition path) |
+| Workspace | Dockable graphs and tables; saved layouts are planned | /workspace; /explorer remains the Data Explorer |
 | Modeling | Capillary lab and future petrophysical models | /capillary |
 | Quality | Validation issues and quality views; separate page when warranted | future |
 
 Navigation: collapsible left sidebar, compact header/context actions, central work area and optional inspector. Do not add empty future modules just for appearance. Route changes must retain deep links and document migration.
+
+## Local projects
+
+The target workflow is to create or open a project, import local data or select public releases, analyze and calculate on-device, then export the project as a local file. The user can reopen that file in Studio and resume work in a later session. Studio projects belong to one user. Local project files, private datasets, and results remain on the user's device. Fetching public releases is a separate read flow.
+
+The future project format will have a schema version and preserve workspace settings, explicit data references, and the local data needed to reopen a project. Keep raw data and derived results distinct from configuration within the format. The portability change will specify which data are embedded, how public versions are resolved, and how the importer handles missing data, unsupported versions and failures. The current workspace does not yet implement this round trip.
 
 ## Visual system
 
@@ -31,6 +37,8 @@ Keep dataset/source, query/selection, workspace, and panel settings distinct. So
 Persist versioned workspace JSON (dataset/release references, query, filters, panel configuration, dock layout, schema version). Do not persist raw scientific datasets or credentials in layout storage. Start local-first with graceful reset/recovery and explicit export/import later. Shared workspaces and multi-user server persistence need their own approved spec. Plan templates: general petrophysics, capillary analysis, QA and model comparison.
 
 ## Boundaries and dependencies
+
+Studio calls Core through a local browser adapter for scientific models and data operations. Studio owns file selection, import mapping controls, workspace state and visual presentation. Shared validation and transformations belong to Core.
 
 React/TypeScript/Vite remain the frontend foundation; ECharts is already in the active Data Explorer branch. Keep Python numerical core, data adapters, query logic, panel registry and UI shell separate. Blueprint Table is a candidate for scientific tables; measure virtualized performance and keyboard behavior before replacing existing tables. React Router and Zustand are candidates for routing and workspace state; React Hook Form/TanStack Query are optional, not required upfront. Do not introduce all dependencies at once.
 
@@ -47,4 +55,4 @@ Existing Data Explorer PR must be reconciled before applying shell changes. No d
 
 ## Shell implementation notes
 
-The shell retains the existing lightweight routing adapter. `/import` is the local intake and preview entry point. Validated tables can be added to the in-memory application registry and selected in `/explorer`. Authenticated scientific releases appear in the same dataset picker and are read on demand. Explorer selections carry independent filters and can be overlaid with explicit unit mapping. `/manager` remains distinct, restricted server intake. Theme and navigation preferences contain no measurement data. Scientific chart canvases retain a light scientific plotting palette in both interface themes; detached windows follow the surrounding UI theme. Blueprint Core 6.19.0 and Icons 6.17.0 support React 19, use Apache-2.0 and are pinned in the npm lockfile. Dockview, full table migration and a redesigned multi-panel workspace remain follow-up changes.
+The shell retains the existing lightweight routing adapter. `/import` is the local intake and preview entry point. Validated local tables and public datasets can be selected in `/explorer` and `/workspace`. Workspace uses Dockview for charts and tables. Explorer selections carry independent filters and can be overlaid with explicit unit mapping. `/manager` is the restricted server intake route. Theme and navigation preferences contain no measurement data. Scientific chart canvases retain a light scientific plotting palette in both interface themes. Detached windows follow the surrounding UI theme.
