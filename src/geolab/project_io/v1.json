@@ -1,0 +1,14 @@
+{
+  "format": "geolab-studio-project",
+  "version": 1,
+  "maxMetadataChars": 524288,
+  "maxColumns": 200,
+  "observationFields": ["experiment", "series", "method", "branch", "step", "conditions", "replicate"],
+  "emptyWorkspace": {"panels": [], "active": null, "height": null},
+  "tables": {
+    "studio_project": "format:VARCHAR,version:INTEGER,source:VARCHAR,workspace:VARCHAR",
+    "studio_rows": "ordinal:BIGINT,cells:VARCHAR[]",
+    "studio_values": "ordinal:BIGINT,field:INTEGER,value:DOUBLE,status:VARCHAR",
+    "studio_observations": "ordinal:BIGINT,experiment:VARCHAR,series:VARCHAR,method:VARCHAR,branch:VARCHAR,step:BIGINT,conditions:VARCHAR,replicate:VARCHAR"
+  }
+}

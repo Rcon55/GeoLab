@@ -1,3 +1,5 @@
+import {unitEntries} from '../../../src/geolab/project_io/source.ts';
+
 export const MAX_BYTES = 5 * 1024 * 1024;
 export type Delimiter = ',' | ';' | '\t';
 export type Decimal = '.' | ',';
@@ -81,11 +83,11 @@ export function pairs(table: Table, x: number, y: number, decimal: Decimal, logY
 }
 
 export const fields = [
-  {key:'porosity_fraction', label:'Porosity', units:[['fraction',1],['%',0.01]], min:0,max:1},
-  {key:'absolute_permeability_m2', label:'Absolute permeability', units:[['m²',1],['mD',9.869233e-16],['D',9.869233e-13]], min:0,max:Infinity},
-  {key:'capillary_pressure_pa', label:'Capillary pressure (nonwetting − wetting)', units:[['Pa',1],['kPa',1000],['MPa',1000000],['bar',100000]], min:-Infinity,max:Infinity},
-  {key:'water_saturation_fraction', label:'Water saturation (not mercury saturation)', units:[['fraction',1],['%',0.01]], min:0,max:1},
-  {key:'resistivity_ohm_m', label:'Electrical resistivity', units:[['Ω·m',1]], min:0,max:Infinity},
+  {key:'porosity_fraction', label:'Porosity', units:unitEntries('porosity_fraction'), min:0,max:1},
+  {key:'absolute_permeability_m2', label:'Absolute permeability', units:unitEntries('absolute_permeability_m2'), min:0,max:Infinity},
+  {key:'capillary_pressure_pa', label:'Capillary pressure (nonwetting − wetting)', units:unitEntries('capillary_pressure_pa').filter(([unit])=>['Pa','kPa','MPa','bar'].includes(unit)), min:-Infinity,max:Infinity},
+  {key:'water_saturation_fraction', label:'Water saturation (not mercury saturation)', units:unitEntries('water_saturation_fraction'), min:0,max:1},
+  {key:'resistivity_ohm_m', label:'Electrical resistivity', units:unitEntries('resistivity_ohm_m'), min:0,max:Infinity},
 ] as const;
 export type Mapping = {key: string; column: number; unit: string};
 

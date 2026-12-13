@@ -81,6 +81,7 @@ test('local file, statistics, explicit units and safe subset download', async ({
 test('shared Python hydrostatic model executes in Chromium', async ({ page }) => {
   await page.goto('/capillary');
   const lab = page.locator('#lab');
+  await lab.getByText('Hydrostatic pressure',{exact:true}).click();
   const start = Date.now();
   await lab.getByRole('button', { name: 'Calculate in Python' }).click();
   await expect(lab.locator('output')).toContainText('19.6133 kPa', { timeout: 70000 });
@@ -147,7 +148,7 @@ test('module routes, legacy links and local workspace preservation',async({page}
   await expect(page.getByRole('heading',{name:'Synthetic core sample'})).toBeVisible();
   await page.goto('/#lab');
   await expect(page).toHaveURL(/\/capillary$/);
-  await expect(page.getByRole('heading',{name:'Hydrostatic pressure'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Capillary Lab',exact:true})).toBeVisible();
   await page.goto('/datasets');
   await expect(page.getByRole('heading',{name:'Research data catalog'})).toBeVisible();
 });

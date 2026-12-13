@@ -1,0 +1,177 @@
+import {useEffect, useMemo, useRef, useState} from 'react';
+import type {EChartsOption} from 'echarts';
+import {Button, Callout, HTMLTable, Spinner} from '@blueprintjs/core';
+import {useTranslation} from '../i18n';
+import {ChartSurface} from '../visualization/charts';
+import type {LocalProjectSource, PanelSettings, ProjectPanel as Definition} from './contract';
+import type {StudioProject} from './database';
+import {numericRange, projectHistogram, projectPage, projectPoints} from './queries';
+import type {ProjectPoint} from './queries';
+
+export type PanelResult =
+  | {kind: 'table'; data: Awaited<ReturnType<typeof projectPage>>}
+  | {kind: 'histogram'; data: Awaited<ReturnType<typeof projectHistogram>>}
+  | {kind: 'chart'; data: Awaited<ReturnType<typeof projectPoints>>};
+
+export async function queryPanel(project: StudioProject, source: LocalProjectSource, panel: Definition): Promise<PanelResult> {
+  switch (panel.kind) {
+    case 'table': return {kind: 'table', data: await projectPage(project, panel.settings)};
+    case 'histogram': return {kind: 'histogram', data: await projectHistogram(project, panel.settings)};
+    default: return {kind: 'chart', data: await projectPoints(project, source, panel.settings, panel.kind === 'curve')};
+  }
+}
+
+function label(source: LocalProjectSource, field: number) {
+  const column = source.columns[field];
+  const unit = column.mapping?.analysisUnit;
+  return unit ? column.name.replace(/ \[.*\]$/, '') + ' [' + unit + ']' : column.name;
+}
+
+export function ProjectPanel({project, source, panel, update, selected, toggle, suspended, initialResult}: {
+  project: StudioProject; source: LocalProjectSource; panel: Definition; update: (settings: PanelSettings) => void;
+  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; suspended: boolean; initialResult?: PanelResult;
+}) {
+  const t = useTranslation();
+  const [draft, setDraft] = useState(panel.settings);
+  const [result, setResult] = useState(initialResult);
+  const [error, setError] = useState('');
+  const completed = useRef(initialResult ? {project, source, panel} : undefined);
+  useEffect(() => {
+    if (suspended || (completed.current?.project === project &&
+        completed.current.source === source && completed.current.panel === panel)) return;
+    let current = true;
+    completed.current = undefined;
+    setResult(undefined);
+    setError('');
+    void queryPanel(project, source, panel).then(
+      result => {
+        if (!current) return;
+        completed.current = {project, source, panel};
+        setResult(result);
+      },
+      error => { if (current) setError(String(error.message ?? error)); },
+    );
+    return () => { current = false; };
+  }, [project, source, panel, suspended]);
+
+  const set = <K extends keyof PanelSettings,>(key: K, value: PanelSettings[K]) =>
+    setDraft(current => ({...current, [key]: value}));
+  const fields = (name: string, key: 'field' | 'x' | 'y') => <label>{t(name)}
+    <select aria-label={t(name)} value={draft[key]} onChange={event => set(key, Number(event.target.value))}>
+      {source.columns.map((column, index) => <option key={index} value={index}
+        disabled={!column.mapping && draft[key] !== index}>{label(source, index)}</option>)}
+    </select>
+  </label>;
+  const science = (name: string, key: 'experiment' | 'xSeries' | 'ySeries' | 'xMethod' | 'yMethod') =>
+    <label>{t(name)}<input value={draft[key]} maxLength={256} onChange={event => set(key, event.target.value)}/></label>;
+  const pointChart = panel.kind === 'curve' || panel.kind === 'crossplot';
+  const current = panel.settings;
+
+  return <section className="project-analysis" data-testid={'project-panel-' + panel.kind}>
+    <form className="explorer-controls" onSubmit={event => {
+      event.preventDefault();
+      try {
+        numericRange(draft);
+        update({...draft, page: 0});
+        setError('');
+      } catch (error) { setError((error as Error).message); }
+    }}>
+      {pointChart ? <>{fields('X field', 'x')}{fields('Y field', 'y')}</> : <>
+        {fields('Analysis field', 'field')}
+        <label>{t('Minimum')}<input value={draft.min} onChange={event => set('min', event.target.value)}/></label>
+        <label>{t('Maximum')}<input value={draft.max} onChange={event => set('max', event.target.value)}/></label>
+        {panel.kind === 'histogram' && <label>{t('Bins')}<input type="number" min="1" max="100" required
+          value={draft.bins} onChange={event => set('bins', Number(event.target.value))}/></label>}
+      </>}
+      {pointChart && source.observations && <>
+        {science('Experiment ID', 'experiment')}{science('X series ID', 'xSeries')}{science('Y series ID', 'ySeries')}
+        {science('X method', 'xMethod')}{science('Y method', 'yMethod')}
+        <label>{t('Replicate pairing')}<select aria-label={t('Replicate pairing')} value={draft.replicates}
+          onChange={event => set('replicates', event.target.value === 'same-label' ? 'same-label' : 'unique')}>
+          <option value="unique">{t('Unique pair only')}</option>
+          <option value="same-label">{t('Match explicit replicate IDs')}</option>
+        </select></label>
+      </>}
+      <Button type="submit" intent="primary" disabled={suspended}>{t('Apply settings')}</Button>
+    </form>
+    {error && <Callout role="alert" intent="danger">{t(error)}</Callout>}
+    {!result && !error && <Spinner size={24}/>}
+    {result?.kind === 'table' && <>
+      <div className="project-data-table"><HTMLTable compact striped>
+        <thead><tr><th>{t('Select')}</th><th>{t('Row ID')}</th>
+          {source.columns.map((column, index) => <th key={index}>{column.name}{column.reportedUnit ? ' [' + column.reportedUnit + ']' : ''}</th>)}
+        </tr></thead>
+        <tbody>{result.data.rows.map(row => <tr key={row.id} data-row-id={row.id}>
+          <td><input type="checkbox" aria-label={t('Select row') + ' ' + row.id} checked={selected.has(row.id)}
+            onChange={() => toggle([row.id])}/></td><td>{row.id}</td>
+          {source.columns.map((_, index) => <td key={index}>{row.cells[index]}</td>)}
+        </tr>)}</tbody>
+      </HTMLTable></div>
+      <div className="dock-controls">
+        <Button disabled={!current.page || suspended} onClick={() => update({...current, page: current.page - 1})}>{t('Previous')}</Button>
+        <span>{t('Page')} {current.page + 1}</span>
+        <Button disabled={!result.data.more || suspended} onClick={() => update({...current, page: current.page + 1})}>{t('Next')}</Button>
+      </div>
+    </>}
+    {result?.kind === 'histogram' && <Histogram result={result.data} title={label(source, current.field)}/>}
+    {result?.kind === 'chart' && <Points result={result.data.points} more={result.data.more} curve={panel.kind === 'curve'}
+      x={label(source, current.x)} y={label(source, current.y)} selected={selected} toggle={toggle}/>}
+  </section>;
+}
+
+function Histogram({result, title}: {result: Awaited<ReturnType<typeof projectHistogram>>; title: string}) {
+  const t = useTranslation();
+  const option = useMemo<EChartsOption>(() => ({
+    animation: false, tooltip: {trigger: 'axis', renderMode: 'richText'},
+    xAxis: {type: 'category', name: title, data: result.map(bin => String(bin.lo))},
+    yAxis: {type: 'value', name: t('Count')},
+    series: [{type: 'bar', data: result.map(bin => bin.count)}],
+  }), [result, title, t]);
+  return result.length ? <>
+    <ChartSurface option={option} label={t('Histogram') + ' · ' + title}/>
+    <output data-testid="project-histogram-count">{result.reduce((sum, bin) => sum + bin.count, 0)}</output>
+  </> : <p>{t('No analytical values match the current settings.')}</p>;
+}
+
+function Points({result, more, curve, x, y, selected, toggle}: {
+  result: ProjectPoint[]; more: boolean; curve: boolean; x: string; y: string;
+  selected: ReadonlySet<string>; toggle: (ids: string[]) => void;
+}) {
+  const t = useTranslation();
+  const groups = useMemo(() => {
+    const grouped = new Map<string, ProjectPoint[]>();
+    for (const point of result) {
+      const key = curve ? [point.branch, point.replicate].filter(Boolean).join(' · ') : '';
+      const group = grouped.get(key);
+      if (group) group.push(point);
+      else grouped.set(key, [point]);
+    }
+    return [...grouped];
+  }, [result, curve]);
+  const option = useMemo<EChartsOption>(() => ({
+    animation: false, tooltip: {trigger: 'item', renderMode: 'richText'},
+    grid: {left: 75, right: 30, bottom: 65}, legend: {show: curve},
+    xAxis: {type: 'value', name: x, nameLocation: 'middle', nameGap: 42, scale: true},
+    yAxis: {type: 'value', name: y, nameLocation: 'middle', nameGap: 55, scale: true},
+    series: groups.map(([name, points]) => ({
+      name, type: curve ? 'line' as const : 'scatter' as const, symbolSize: 7,
+      data: points.map(point => ({value: [point.x, point.y], itemStyle:
+        selected.has(point.xId) || selected.has(point.yId) ? {color: '#b74512'} : undefined})),
+    })),
+  }), [groups, selected, curve, x, y]);
+  if (!result.length) return <p>{t('No analytical values match the current settings.')}</p>;
+  return <>
+    {more && <Callout intent="warning">{t('Point limit reached. Refine the query to see more detail.')}</Callout>}
+    <ChartSurface option={option} label={t(curve ? 'Curve plot' : 'Crossplot')} onPoint={event => {
+      const point = groups[event.seriesIndex ?? -1]?.[1][event.dataIndex ?? -1];
+      if (point) toggle([...new Set([point.xId, point.yId])]);
+    }}/>
+    <details><summary>{t('Measurement pairs')} ({result.length})</summary>
+      <ol className="project-point-ids">
+        {result.map(point => <li key={point.xId + ':' + point.yId} data-pair={point.xId + ':' + point.yId}>
+          {point.xId} → {point.yId}{point.branch && ' · ' + point.branch + ' · ' + point.step} · {point.x}, {point.y}
+        </li>)}
+      </ol>
+    </details>
+  </>;
+}

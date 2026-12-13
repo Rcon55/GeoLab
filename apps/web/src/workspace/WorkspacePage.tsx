@@ -4,13 +4,16 @@ import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
 import {measurementGroups,pairGroups} from '../scientificQuery';
 import DockWorkspace from './DockWorkspace';
+import ProjectActions from '../project/ProjectActions';
 
-export default function WorkspacePage({datasets,publicDatasets}:{
+export default function WorkspacePage({datasets,publicDatasets,visible}:{
   datasets:TableSource[];
   publicDatasets:PublicSource[];
+  visible:boolean;
 }) {
  const t=useTranslation();
   const [id,setId]=useState('');
+  const [projectActive,setProjectActive]=useState(false);
   const sources=[
     ...datasets.map(source=>({id:source.id,name:source.name+' (Local)',local:source,public:undefined})),
     ...publicDatasets.map(source=>({id:source.id,name:source.name+' (Public)',local:undefined,public:source})),
@@ -28,11 +31,12 @@ export default function WorkspacePage({datasets,publicDatasets}:{
   },[scientific]);
   return <section className="panel">
     <h2>{t("Workspace")}</h2>
-    {selected?<><label>{t("Workspace dataset")}<select value={selected.id} onChange={event=>setId(event.target.value)}>
+    <ProjectActions enabled={visible} table={selected?.local} release={selected?.public} activation={setProjectActive}/>
+    <div hidden={projectActive}>{selected?<><label>{t("Workspace dataset")}<select value={selected.id} onChange={event=>setId(event.target.value)}>
       {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
     </select></label>
     <DockWorkspace key={selected.id} table={selected.local?.table??scalar} decimal={selected.local?.decimal??'.'}
       scientific={scientific}/></>:
-      <p>{t("Load a public dataset or a local table in ")}<a href="/import">{t("Import")}</a>.</p>}
+      <p>{t("Load a public dataset or a local table in ")}<a href="/import">{t("Import")}</a>.</p>}</div>
   </section>;
 }

@@ -1,0 +1,27 @@
+{
+  "conversion": "geolab-units-v1",
+  "aliases": {
+    "1": "fraction",
+    "ohm.m": "Ω·m",
+    "one": "fraction",
+    "percent": "%",
+    "pct": "%",
+    "m2": "m²",
+    "md": "mD",
+    "d": "D",
+    "pa": "Pa",
+    "kpa": "kPa",
+    "mpa": "MPa",
+    "ohm_m": "Ω·m"
+  },
+  "quantities": {
+    "porosity_fraction": {"fraction": 1, "%": 0.01},
+    "absolute_permeability_m2": {"m²": 1, "mD": 9.869233e-16, "D": 9.869233e-13},
+    "capillary_pressure_pa": {"Pa": 1, "kPa": 1000, "MPa": 1000000, "bar": 100000, "atm": 101325, "at": 98066.5, "psi": 6894.757},
+    "water_saturation_fraction": {"fraction": 1, "%": 0.01},
+    "resistivity_ohm_m": {"Ω·m": 1},
+    "pressure_pa": {"Pa": 1, "kPa": 1000, "MPa": 1000000, "bar": 100000, "atm": 101325, "at": 98066.5, "psi": 6894.757},
+    "depth_m": {"m": 1, "ft": 0.3048},
+    "unitless": {"": 1}
+  }
+}

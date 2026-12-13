@@ -1,0 +1,20 @@
+{
+  "source": {
+    "kind": "local",
+    "id": "synthetic-interchange",
+    "name": "Synthetic project exchange",
+    "decimal": ",",
+    "columns": [
+      {
+        "name": "Pressure",
+        "reportedUnit": "bar",
+        "mapping": {"quantity": "pressure_pa", "inputUnit": "bar", "analysisUnit": "Pa"}
+      }
+    ],
+    "observations": true
+  },
+  "rows": [[11, ["1,5"]], [17, ["0"]], [23, [""]], [29, ["invalid"]]],
+  "values": [[11, 0, 150000, "valid"], [17, 0, 0, "valid"], [23, 0, null, "missing"], [29, 0, null, "invalid"]],
+  "observations": [[11, "e01", "pc", "m01", "drainage", 4, "c01", "r01"]],
+  "public": {"kind": "public", "datasetId": "synthetic/capillary", "version": "2026.1"}
+}
