@@ -38,4 +38,48 @@ Curves are grouped by dataset, version, sample, experiment, branch, cycle and re
 
 The result exposes compatibility curves and diagnostics. Missing axes, ambiguous steps or series, incompatible conditions, invalid values and excluded quality flags explain gaps or unavailable curves. Unsupported local units fail the mapping. Curves require at least two usable pairs. A finite saturation outside the interval from zero to one raises `saturation_range` while retaining the value for compatibility with the current display. Use diagnostics before scientific interpretation.
 
-The [shared synthetic fixture](../../datasets/fixtures/synthetic-capillary-curves.json) checks assembly parity with Studio's TypeScript implementation. Studio still owns display units and log-axis breaks. The Core interface does not replace the Capillary Lab UI workflow or the applicability-aware monotonicity checks proposed in [PR #27](https://github.com/Rcon55/GeoLab/pull/27). Browser integration requires a separate caller switch and replay of the browser baseline.
+The [shared synthetic fixture](../../datasets/fixtures/synthetic-capillary-curves.json) checks assembly parity with Studio's TypeScript implementation. Studio still owns display units and log-axis breaks. Studio runs the browser quality check described below. Switching Studio callers to Core requires a separate change and a replay of the browser baseline.
+
+## Reusable quality control
+
+Quality control is an independent operation on normalized measurements. Run it at
+intake to inspect a source and at the start of model preparation to document the
+selected data. Both callers use the same implementation and receive a report
+with counts, severity, experiment/step IDs, and original cell locators. The report
+does not change measurements or act as a scientific approval. Intake can keep
+a dataset with issues. Model preparation must explicitly record the selected
+series, interval, and how any blocking issues were resolved before a fit is run.
+
+### Modeling stages
+
+1. Choose the dataset and map local columns explicitly when local curve mapping is available.
+2. Run quality control and review the flagged steps. This precedes model setup.
+3. Select eligible branches, conditions and fit intervals, then fit the model.
+4. Evaluate on held-out sample or well groups and export results with provenance.
+
+The first implementation runs at public dataset intake and as the first action in
+Capillary Lab. Curve review becomes available after the check, including when issues
+exist, so they can be investigated. Local file mapping and model fitting are later
+work. There is no automatic editing, smoothing, deletion, or zero filling.
+
+The base checks cover missing identities, missing or ambiguous pairs, inconsistent
+acquisition indices, finite values, canonical Pa and fraction units, saturation
+in [0,1], matching step conditions, and source quality exclusions. A segment
+with fewer than two usable pairs is flagged. Signed differential pressures and
+initial zero-pressure rows are allowed. Branches, cycles, and replicates are
+checked separately. The optional direction check only flags a decrease in
+explicitly identified mercury saturation across adjacent, increasing-pressure
+MICP drainage steps in the same pressure/saturation series and recorded condition
+identity. Its 1e-10 fraction tolerance accounts for floating-point noise only.
+Unknown saturation phase or branch is not guessed. In Mesaverde, this means the
+initial direction check may be unavailable until metadata are confirmed.
+
+### Mesaverde baseline for the first rules
+
+The read-only run on public snapshot `mesaverde-2009/paired-0.2` checked 759
+source series and 24,815 acquisition steps. It found 22,726 usable pairs under
+the base rules, 2,089 steps with a missing axis, and one segment with fewer than
+two usable pairs. No base rule errors were reported. No points met the explicit
+phase and branch requirements for the monotonicity comparison. The two known
+secondary pressure-unit conflicts remain in the source import report. This
+first QC pass reads canonical pressure and saturation observations.

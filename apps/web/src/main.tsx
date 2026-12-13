@@ -111,7 +111,7 @@ function App() {
     </section>}
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose a module from the navigation.")}</Callout>}
     <div className="module-page" hidden={page!=='/capillary'}>
-    {page==='/capillary'&&<CapillaryLab datasets={publicDatasets} openImport={event=>navigate(event,'/import')}/>}
+    <CapillaryLab datasets={publicDatasets} openImport={event=>navigate(event,'/import')}/>
     <details className="panel" id="lab"><summary>{t("Hydrostatic pressure")}</summary><p>{t("First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.")}</p>
     <form onSubmit={e => { e.preventDefault(); void calculate(); }}>
       <label>{t("Height (m)")}<input required type="number" min="0" step="any" value={height} disabled={busy} onChange={e => { setHeight(e.target.value); setResult(null); }}/></label>
