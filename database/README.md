@@ -42,3 +42,26 @@ Only payloads referenced by the published catalog are visible. Application roles
 have SELECT only, and the private scientific schema remains inaccessible to anon.
 Apply migration 006 separately from a reviewed, release-specific publication script.
 Removing the catalog entry also withdraws the public database pages.
+
+### Native reader
+
+Use `geolab.public_data` from Python to read one published release through the same
+public views. Pass the configured HTTPS Supabase project URL and its publishable
+key to `supabase_public_request`. Use `read_release_metadata(ref, request)` to inspect
+the catalog provenance and applicable terms before retrieving measurements.
+
+```python
+from geolab.public_data import ReleaseRef, load_public_release, supabase_public_request
+
+request = supabase_public_request(project_url, publishable_key)
+ref = ReleaseRef(dataset_id, version)
+snapshot = load_public_release(ref, request)
+```
+
+The snapshot contains catalog metadata and ordered tuples of records for samples,
+experiments, results, conditions and fluids. The reader checks all five sections,
+record counts and release identities before returning data. It preserves reported
+values and provenance. `PublicReleaseUnavailable` covers a missing catalog entry or
+snapshot. `InvalidPublicSnapshot` covers inconsistent responses and the 100,000-record
+budget. `PublicRequestError` covers transport failures. See the
+[Research example](../research/README.md#pinned-public-release) for replay commands.
