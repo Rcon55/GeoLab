@@ -134,7 +134,7 @@ function App() {
         }}/>
     </div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
-    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;

@@ -48,3 +48,72 @@ test('loads public and local data into the shared workspace without signing in',
   await page.getByRole('combobox',{name:'Available dataset',exact:true}).selectOption({label:'local.csv (Local)'});
   await expect(page.getByRole('cell',{name:'4',exact:true})).toBeVisible();
 });
+
+test('a portable public project resolves only its pinned release after an explicit action', async ({page}) => {
+  const dataset = {dataset_id:'fixture',version:'old',title:'Published fixture',publisher:'Fixture publisher',
+    source_url:'https://example.org/source',license_id:'Test terms',license_url:'https://example.org/terms',
+    attribution:'Fixture',published_at:'2026-12-12'};
+  const requests = [];
+  let failure = false;
+  let withdrawn = false;
+  await page.route('https://fixture.supabase.co/rest/v1/**', async route => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    expect(route.request().headers().authorization).toBeUndefined();
+    expect(route.request().headers().apikey).toBe('sb_publishable_fixture');
+    if (url.pathname.endsWith('geolab_published_catalog')) {
+      if (!url.searchParams.has('version')) return route.fulfill({json:[dataset]});
+      expect(url.searchParams.get('version')).toBe('eq.old');
+      expect(url.searchParams.get('dataset_id')).toBe('eq.fixture');
+      if (failure) return route.fulfill({status:503, json:{message:'Temporary failure'}});
+      return route.fulfill({json:withdrawn ? [] : [dataset]});
+    }
+    expect(url.searchParams.get('version')).toBe('eq.old');
+    expect(url.searchParams.get('dataset_id')).toBe('eq.fixture');
+    return route.fulfill({json:url.searchParams.has('section') ? [{page:0, records:[]}] : ['samples','experiments','results','conditions','fluids'].map(section =>
+      ({section, page:0, row_count:0}))});
+  });
+  await page.goto('/import');
+  await page.getByRole('button', {name:'Load published catalog'}).click();
+  await page.getByRole('button', {name:'Add public dataset'}).click();
+  await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
+  await page.getByRole('navigation', {name:'Modules'}).getByRole('link', {name:'Workspace'}).click();
+  await expect(page.getByRole('button', {name:'Create project from dataset'})).toBeEnabled({timeout:30000});
+  await page.getByRole('button', {name:'Create project from dataset'}).click();
+  await expect(page.getByTestId('project-dock')).toBeVisible();
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => (await navigator.storage.getDirectory())
+      .getFileHandle('public.geolab.duckdb', {create:true});
+  });
+  await page.getByRole('button', {name:'Export project'}).click();
+  await expect(page.getByText('Project exported.', {exact:true})).toBeVisible({timeout:30000});
+  const bytes = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await root.getFileHandle('public.geolab.duckdb')).getFile();
+    return Array.from(new Uint8Array(await file.arrayBuffer()));
+  });
+  const before = requests.length;
+  await page.getByTestId('project-file-input').setInputFiles({
+    name:'public.geolab.duckdb', mimeType:'application/octet-stream', buffer:Buffer.from(bytes),
+  });
+  const load = page.getByRole('button', {name:'Load pinned release'});
+  await expect(load).toBeEnabled();
+  expect(requests).toHaveLength(before);
+
+  failure = true;
+  await load.click();
+  const alert = page.locator('.project-area > [role=alert]');
+  await expect(alert).toContainText('fixture · old');
+  await expect(page.getByTestId('project-dock')).toBeVisible();
+  failure = false;
+  withdrawn = true;
+  await load.click();
+  await expect(alert).toContainText('The pinned public release is unavailable.');
+  await expect(page.getByTestId('project-dock')).toBeVisible();
+  withdrawn = false;
+  await load.click();
+  await expect(load).toHaveCount(0);
+  await expect(page.getByRole('heading', {name:'Published fixture · old'})).toBeVisible();
+  const lookups = requests.slice(before).filter(url => url.pathname.endsWith('geolab_published_catalog'));
+  expect(lookups).toHaveLength(3);
+});

@@ -22,7 +22,7 @@ Navigation: collapsible left sidebar, compact header/context actions, central wo
 
 The target workflow is to create or open a project, import local data or select public releases, analyze and calculate on-device, then export the project as a local file. The user can reopen that file in Studio and resume work in a later session. Studio projects belong to one user. Local project files, private datasets, and results remain on the user's device. Fetching public releases is a separate read flow.
 
-The future project format will have a schema version and preserve workspace settings, explicit data references, and the local data needed to reopen a project. Keep raw data and derived results distinct from configuration within the format. The portability change will specify which data are embedded, how public versions are resolved, and how the importer handles missing data, unsupported versions and failures. The current workspace does not yet implement this round trip.
+The Studio project workflow and database schema are described in [Portable Studio projects](studio-projects.md).
 
 ## Visual system
 

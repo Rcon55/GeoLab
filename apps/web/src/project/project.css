@@ -1,0 +1,11 @@
+.project-toolbar{align-items:center;margin-block:8px}
+.project-area [role=status]:empty{display:none}
+.project-area [role=status]{margin-block:6px}
+.project-analysis{height:100%;overflow:auto;padding:10px;color:var(--studio-text);background:var(--studio-panel)}
+.project-analysis .explorer-controls,.project-mappings .explorer-controls{align-items:end;gap:8px}
+.project-analysis .explorer-controls input,.project-mappings select{max-width:13rem}
+.project-analysis .chart-surface{height:clamp(235px,44vh,500px);background:#fff}
+.project-data-table{max-height:calc(100% - 120px);min-height:100px;overflow:auto}
+.project-data-table td{max-width:38ch;overflow-wrap:anywhere}
+.project-point-ids{overflow:auto;max-height:12rem}
+.project-mappings{margin-block:8px}

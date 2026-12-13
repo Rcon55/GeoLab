@@ -2,7 +2,7 @@ import {useTranslation} from "../i18n";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
-import { ScatterChart as Scatter, LineChart, CustomChart } from 'echarts/charts';
+import { ScatterChart as Scatter, LineChart, CustomChart, BarChart } from 'echarts/charts';
 import { GridComponent, TooltipComponent, ToolboxComponent, BrushComponent, LegendComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption, CustomSeriesOption } from 'echarts';
@@ -16,11 +16,11 @@ import type {HistogramSeries} from './histogram';
 import { selectedSeriesRows } from './model';
 import type { ScatterSeries, ScatterConfig, RowCategory } from './model';
 
-use([Scatter,LineChart,CustomChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
+use([Scatter,LineChart,CustomChart,BarChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 type PointTarget={seriesIndex:number;dataIndex:number[]};
 type PointClick={seriesType?:string;seriesIndex?:number;dataIndex?:number};
-function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0}:{
+export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0}:{
   option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void;onPoint?:(e:PointClick)=>void;
   highlights?:PointTarget[];clearBrush?:()=>boolean;brushRequest?:number;
 }){

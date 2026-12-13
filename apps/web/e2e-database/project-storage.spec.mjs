@@ -1,0 +1,125 @@
+import {expect, test} from '@playwright/test';
+
+test('validates version and layout and cleans up aborted staging without replacing the workspace', async ({page}) => {
+  await page.goto('/workspace');
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
+  const fixtures = await page.evaluate(async () => {
+    const {StudioProject} = await import('/src/project/database.ts');
+    const {canonicalMapping} = await import('/src/project/contract.ts');
+    const root = await navigator.storage.getDirectory();
+    const project = await StudioProject.createFromRows({
+      kind:'local', id:'synthetic-errors', name:'Synthetic storage checks', decimal:',', observations:false,
+      columns:[{name:'Pressure', reportedUnit:'bar', mapping:canonicalMapping('pressure_pa', 'bar')}],
+    }, [['1,5'], ['0'], [''], ['bad']]);
+    const bytes = async name => {
+      const handle = await root.getFileHandle(name, {create:true});
+      await project.storage.export(handle);
+      return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
+    };
+    try {
+      const mapped = (await project.query('SELECT value, status FROM studio_values ORDER BY ordinal')).toArray()
+        .map(row => [row.value, row.status]);
+      await project.setMapping(0, canonicalMapping('pressure_pa', 'kPa'));
+      const remapped = (await project.query('SELECT value, status FROM studio_values ORDER BY ordinal')).toArray()
+        .map(row => [row.value, row.status]);
+      const valid = await bytes('valid.duckdb');
+      await project.query('UPDATE studio_project SET version = 2');
+      const future = await bytes('future.duckdb');
+      await project.query('UPDATE studio_project SET version = 1, workspace = ?', [
+        JSON.stringify({...project.workspace, active:'project-missing'}),
+      ]);
+      const broken = await bytes('broken.duckdb');
+      const definition = project.workspace.panels[0];
+      await project.query('UPDATE studio_project SET workspace = ?', [JSON.stringify({
+        ...project.workspace, panels:[{...definition, kind:'table', settings:{...definition.settings, min:'invalid'}}],
+      })]);
+      return {valid, future, broken, queryFailure:await bytes('query-failure.duckdb'), mapped, remapped};
+    } finally {await project.storage.dispose();}
+  });
+  expect(fixtures.mapped).toEqual([[150000,'valid'], [0,'valid'], [null,'missing'], [null,'invalid']]);
+  expect(fixtures.remapped).toEqual([[1500,'valid'], [0,'valid'], [null,'missing'], [null,'invalid']]);
+  async function open(name) {
+    await page.getByTestId('project-file-input').setInputFiles({
+      name:name + '.geolab.duckdb', mimeType:'application/octet-stream', buffer:Buffer.from(fixtures[name]),
+    });
+  }
+  await open('valid');
+  const heading = page.getByRole('heading', {name:'Synthetic storage checks'});
+  await expect(heading).toBeVisible();
+  const alert = page.locator('.project-area > [role=alert]');
+  await open('future');
+  await expect(alert).toContainText('Unsupported Studio project version: 2');
+  await expect(heading).toBeVisible();
+  await open('broken');
+  await expect(alert).toContainText('Invalid project active tab.');
+  await expect(heading).toBeVisible();
+  await open('queryFailure');
+  await expect(alert).toContainText('Enter a valid numerical range.');
+  await expect(heading).toBeVisible();
+  await page.evaluate(() => {
+    const original = FileSystemFileHandle.prototype.createWritable;
+    FileSystemFileHandle.prototype.createWritable = function (...args) {
+      if (this.name === 'project.duckdb') {
+        FileSystemFileHandle.prototype.createWritable = original;
+        throw new DOMException('Test quota', 'QuotaExceededError');
+      }
+      return original.apply(this, args);
+    };
+  });
+  await open('valid');
+  await expect(alert).toContainText('There is not enough browser storage for this project.');
+  await expect(heading).toBeVisible();
+  await page.evaluate(() => {
+    const original = Blob.prototype.arrayBuffer;
+    let delayNext = true;
+    Blob.prototype.arrayBuffer = function (...args) {
+      if (!delayNext) return original.apply(this, args);
+      delayNext = false;
+      Blob.prototype.arrayBuffer = original;
+      return new Promise(resolve => setTimeout(resolve, 750)).then(() => original.apply(this, args));
+    };
+  });
+  await open('valid');
+  await page.getByRole('button', {name:'Cancel'}).click();
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled();
+  await expect(heading).toBeVisible();
+  const stagedCount = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const directory = await root.getDirectoryHandle('geolab-studio-projects');
+    let count = 0;
+    for await (const _ of directory.keys()) count++;
+    return count;
+  });
+  expect(stagedCount).toBe(1);
+  await open('valid');
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled();
+  await expect(heading).toBeVisible();
+});
+
+test('bounds crossplot results and can retry after DuckDB runs out of managed memory', async ({page}) => {
+  await page.goto('/workspace');
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
+  const result = await page.evaluate(async () => {
+    const {StudioProject} = await import('/src/project/database.ts');
+    const {defaultPanelSettings} = await import('/src/project/contract.ts');
+    const {projectPointLimit, projectPoints} = await import('/src/project/queries.ts');
+    const mapping = {quantity:'unitless', inputUnit:'', analysisUnit:''};
+    const project = await StudioProject.createFromRows({
+      kind:'local', id:'synthetic-limit', name:'Synthetic point limit', decimal:'.', observations:false,
+      columns:['X', 'Y'].map(name => ({name, reportedUnit:null, mapping})),
+    }, Array.from({length:projectPointLimit + 1}, (_, index) => [String(index), String(index * 2)]));
+    try {
+      await project.query("SET memory_limit = '1 MiB'");
+      let error = '';
+      try {await projectPoints(project, project.source, defaultPanelSettings, false);}
+      catch (cause) {error = String(cause);}
+      await project.query("SET memory_limit = '512 MiB'");
+      const recovered = await projectPoints(project, project.source, defaultPanelSettings, false);
+      return {error, count:recovered.points.length, more:recovered.more, first:recovered.points[0]};
+    } finally {await project.storage.dispose();}
+  });
+  expect(result.error).toMatch(/out of memory/i);
+  expect(result.count).toBe(5000);
+  expect(result.more).toBe(true);
+  expect(result.first).toMatchObject({xId:'1', yId:'1', x:0, y:0});
+});

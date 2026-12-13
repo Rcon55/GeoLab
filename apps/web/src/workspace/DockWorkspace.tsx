@@ -18,7 +18,11 @@ import {WorkspaceSelection,useWorkspaceSelection} from './WorkspaceSelection';
 
 type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean};
 type Kind='crossplot'|'histogram'|'table'|'curve';
-type Params=Source & {kind:Kind;number:number};
+const DockSource=createContext<Source|null>(null);
+function panelIdentity(id:string){
+ const [,kind,number]=id.split('-');
+ return {kind:kind as Kind,number:Number(number)};
+}
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
 const MAX_PANELS=12;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
@@ -27,9 +31,10 @@ function CrossplotPanel({table,decimal,initialLogY,settingsTarget}:{table:Table;
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
  return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow}/>;
 }
-function Panel({params,api}:IDockviewPanelProps<Params>){
+function Panel({api}:IDockviewPanelProps){
  const t=useTranslation();
- const {kind,table,decimal,scientific,number,initialLogY}=params;
+ const {table,decimal,scientific,initialLogY}=useContext(DockSource)!;
+ const {kind,number}=panelIdentity(api.id);
  const label=t(titles[kind])+' '+number;
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
  return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
@@ -38,9 +43,10 @@ function Panel({params,api}:IDockviewPanelProps<Params>){
  </div></section>;
 }
 const components={analysis:Panel};
-function PanelTab({api,params}:IDockviewPanelHeaderProps<Params>){
+function PanelTab({api}:IDockviewPanelHeaderProps){
  const t=useTranslation();
- const label=t(titles[params.kind])+' '+params.number;
+ const {kind,number}=panelIdentity(api.id);
+ const label=t(titles[kind])+' '+number;
  useEffect(()=>{api.setTitle(label);},[api,label]);
  return <div className="dock-tab">
   <span>{label}</span>
@@ -92,7 +98,7 @@ function DockWorkspaceLayout(source:Source){
   if(!available(kind))return;
   const id=++sequence.current,label=titles[kind]+' '+id;
   const ref=dock.activePanel?.id??dock.panels[0]?.id;
-  dock.addPanel({id:'analysis-'+id,component:'analysis',title:label,params:{...source,kind,number:id},renderer:'always',...(ref?{position:{referencePanel:ref,direction:'within'}}:{})});
+  dock.addPanel({id:'analysis-'+kind+'-'+id,component:'analysis',title:label,renderer:'always',...(ref?{position:{referencePanel:ref,direction:'within'}}:{})});
   setMessage('');
  }
  function onReady(event:DockviewReadyEvent){
@@ -104,9 +110,11 @@ function DockWorkspaceLayout(source:Source){
  {message&&<Callout intent="warning">{t(message)}</Callout>}
  <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
  <RegisterChartSettings.Provider value={register}>
+ <DockSource.Provider value={source}>
  <PanelMenuContext.Provider value={{add,available}}>
  <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} rightHeaderActionsComponent={AddPanelMenu} watermarkComponent={AddPanelMenu} disableDnd onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
  </PanelMenuContext.Provider>
+ </DockSource.Provider>
  </RegisterChartSettings.Provider>
  <ChartInspector hosts={hosts} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/>
  </div>
