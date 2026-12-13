@@ -6,7 +6,7 @@ Independent, non-commercial, pre-alpha research initiative. First track: capilla
 
 - **Core:** reusable Python models and scientific data tools used by Studio and Research.
 - **Studio:** browser-first, single-user analysis with on-device inputs and computation. Portable projects are planned.
-- **Research:** planned notebook workflows, reproducible example studies, and Python access to datasets and models.
+- **Research:** [a first local notebook](research/README.md) for reproducible calculations with Python Core. Workflows for public datasets and shared publication are planned.
 
 The data catalog, reviewed datasets and scientific documentation support these three components.
 
