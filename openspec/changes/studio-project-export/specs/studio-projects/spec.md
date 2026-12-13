@@ -16,16 +16,29 @@ Studio SHALL offer Open Project and Export Project at `/workspace` for a single 
 - **WHEN** the user exports the project and opens it in a fresh browser context with an empty Studio session
 - **THEN** the source values and units, applied filter results, panel settings, order, active tab and workspace height are restored
 
+### Requirement: Source values and typed analytical fields
+
+Studio SHALL preserve original local values and reported units as received. It SHALL persist typed analytical fields using explicit field and unit mappings and retain the link to each source value. Unit-dependent analysis MUST require resolved units. Typed numeric fields MUST distinguish missing or invalid input from a valid zero. Changing a mapping MUST preserve the original values and reported units.
+
+#### Scenario: Convert mapped values and reopen
+
+- **GIVEN** a local pressure column explicitly reported in bar, with cells `1,5`, `0`, an empty cell and an invalid text cell, and an explicit comma decimal convention
+- **WHEN** the user maps it to pressure in Pa, exports the project and reopens it
+- **THEN** the original cells and unit `bar` are preserved, and the valid typed values are `150000` and `0` Pa
+- **AND** the empty and invalid cells remain separately identifiable without contributing numeric values to the analysis
+
 ### Requirement: Disk-backed project operations
 
 Studio SHALL use DuckDB-Wasm in a worker with disk-backed project storage. Open and export MUST transfer file data in bounded chunks. Panels MUST query bounded pages, filtered points or aggregates without materializing the complete table in the UI. Studio MUST report when a point limit applies or when the browser cannot complete an operation because of storage, memory or file access limits.
 
 #### Scenario: Analyze and export a multi-gigabyte project
 
-- **GIVEN** a generated project database of at least 3 GiB and a supported desktop browser with sufficient disk space
-- **WHEN** the user opens it, inspects the first page, applies a filter, renders a histogram and exports the project
+- **GIVEN** a generated project database of at least 3 GiB with multiple experiments, methods and replicate measurements, and a supported desktop browser with sufficient disk space
+- **WHEN** the user opens it, inspects the first page, applies a filter, renders a histogram, opens one selected experimental curve, builds a crossplot with explicit method and replicate settings, and exports the project
 - **THEN** those operations complete without whole-file buffering or handing a full table to the UI
-- **AND** the exported file reopens in a fresh session with the same filter, page results and histogram counts
+- **AND** the curve contains the expected measurements in acquisition order within each branch
+- **AND** the crossplot contains the expected measurement pairs for the chosen methods and replicate policy, with ambiguous or incompatible observations left unpaired
+- **AND** the exported file reopens in a fresh session with the same filter, page results, histogram counts, curve and crossplot results
 
 #### Scenario: Local storage is full during reopen
 

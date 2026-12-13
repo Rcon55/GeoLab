@@ -8,7 +8,8 @@ Studio keeps imported tables and workspace edits in the current browser session.
 
 - Add Open Project and Export Project actions to `/workspace` for an analysis backed by one local table or one pinned public release. Verify the first round trip with a synthetic local table.
 - Store a project as one checkpointed DuckDB database file (`.geolab.duckdb`). Version the Studio schema inside the database, store measurements and workspace metadata in separate tables, and resolve public sources by exact catalog release through the existing public read flow.
-- Run DuckDB-Wasm in a Web Worker with disk-backed working storage in the browser's Origin Private File System (OPFS). Stream file transfers and query bounded panel results. Verify the complete workflow on a generated database of at least 3 GiB before claiming support at that size.
+- Preserve original values and reported units. Store typed analytical fields alongside them using explicit field and unit mappings, with traceability to the source values.
+- Run DuckDB-Wasm in a Web Worker with disk-backed working storage in the browser's Origin Private File System (OPFS). Stream file transfers and query bounded panel results. Verify the complete workflow on a generated database of at least 3 GiB, including opening one experimental curve and building a crossplot from data with multiple methods and replicates.
 - Validate the file and resolve its source before replacing the workspace. Report unsupported versions, missing releases and restore failures while preserving the current session.
 - Defer autosave, shared storage, multiple sources per project, and project files for Explorer or Capillary Lab. Preserve existing routes.
 
