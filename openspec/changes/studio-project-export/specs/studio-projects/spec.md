@@ -8,13 +8,30 @@ Portable Studio projects let users resume an analysis from a file stored on thei
 
 ### Requirement: Versioned project file
 
-Studio SHALL offer explicit Open Project and Export Project actions at `/workspace`. The file MUST carry a format identifier and version, one source reference, panel IDs and definitions, per-panel settings, applied filters, explicit units and the dock layout. The local table MUST be embedded as a separate payload with its original cell strings, column order and decimal convention. Dock parameters MUST contain only panel IDs.
+Studio SHALL offer Open Project and Export Project at `/workspace` for a single checkpointed `.geolab.duckdb` file. The database MUST carry a Studio format identifier and schema version, one source reference, panel definitions and settings, applied filters, explicit units and layout. Local measurements MUST live in separate database tables that preserve original cell strings, column order, the decimal convention and stable row IDs. Dock parameters MUST contain only panel IDs.
 
 #### Scenario: Reopen a local project in a fresh session
 
 - **GIVEN** a synthetic local table containing both empty and zero-valued cells, explicit units, and a workspace with independently configured panels and an applied table filter
 - **WHEN** the user exports the project and opens it in a fresh browser context with an empty Studio session
 - **THEN** the source values and units, applied filter results, panel settings, order, active tab and workspace height are restored
+
+### Requirement: Disk-backed project operations
+
+Studio SHALL use DuckDB-Wasm in a worker with disk-backed project storage. Open and export MUST transfer file data in bounded chunks. Panels MUST query bounded pages, filtered points or aggregates without materializing the complete table in the UI. Studio MUST report when a point limit applies or when the browser cannot complete an operation because of storage, memory or file access limits.
+
+#### Scenario: Analyze and export a multi-gigabyte project
+
+- **GIVEN** a generated project database of at least 3 GiB and a supported desktop browser with sufficient disk space
+- **WHEN** the user opens it, inspects the first page, applies a filter, renders a histogram and exports the project
+- **THEN** those operations complete without whole-file buffering or handing a full table to the UI
+- **AND** the exported file reopens in a fresh session with the same filter, page results and histogram counts
+
+#### Scenario: Local storage is full during reopen
+
+- **GIVEN** an active workspace and insufficient local disk quota for staging a different project
+- **WHEN** the user opens the other project
+- **THEN** Studio reports the storage failure, preserves the active workspace and cleans up the incomplete staged file
 
 ### Requirement: Private project file operations
 
