@@ -13,12 +13,14 @@ test('loads public and local data into the shared workspace without signing in',
   ]).flat().map(result=>({...experiment,...result,method_code:'micp',quality_flag:'unreviewed',replicate_index:0,
     origin:'measured',branch:'unknown'}));
   const data = {samples:[sample],experiments:[experiment],results:measurements,conditions:[],fluids:[]};
+  let reads=0;
   await page.route('https://fixture.supabase.co/rest/v1/**', async route => {
     expect(route.request().headers().authorization).toBeUndefined();
     expect(route.request().headers().apikey).toBe('sb_publishable_fixture');
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('geolab_published_catalog')) return route.fulfill({json:[dataset]});
     expect(url.pathname).toBe('/rest/v1/geolab_public_dataset_pages');
+    reads++;
     expect(url.searchParams.get('dataset_id')).toBe('eq.fixture');
     expect(url.searchParams.get('version')).toBe('eq.preview');
     const section = url.searchParams.get('section')?.slice(3);
@@ -42,6 +44,12 @@ test('loads public and local data into the shared workspace without signing in',
   await explorer.getByRole('button',{name:'Open Curve Plot'}).click();
   await explorer.getByText('Data quality',{exact:true}).click();
   await expect(explorer.getByTestId('curve-audit')).toContainText('1 eligible curves');
+  const initialReads=reads;
+  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Capillary Lab'}).click();
+  await page.getByLabel('Capillary dataset').selectOption({label:'Published core tests · preview'});
+  const lab=page.locator('[aria-labelledby="capillary-lab-heading"]');
+  await expect(lab.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
+  expect(reads).toBe(initialReads);
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Database Browser'}).click();
   await page.getByRole('combobox',{name:'Available dataset',exact:true}).selectOption({label:'Published core tests · preview (Public)'});
   await expect(page.getByText('Published sample',{exact:true})).toBeVisible();

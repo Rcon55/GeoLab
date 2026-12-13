@@ -11,7 +11,7 @@ export const pages = [
   {path:'/manager',title:'Data Manager',description:'Restricted research intake and original files.',icon:'folder-open',group:'Data'},
   {path:'/explorer',title:'Data Explorer',description:'Inspect data, build scientific charts and linked selections.',icon:'chart',group:'Analysis'},
   {path:'/workspace',title:'Workspace',description:'Arrange independent charts and tables in dockable panels.',icon:'layout',group:'Analysis'},
-  {path:'/capillary',title:'Capillary Lab',description:'Hydrostatic pressure and future saturation models.',icon:'lab-test',group:'Modeling'},
+  {path:'/capillary',title:'Capillary Lab',description:'Experimental pressure–saturation curves and hydrostatic pressure.',icon:'lab-test',group:'Modeling'},
 ] as const satisfies readonly {path:string;title:string;description:string;icon:IconName;group:string}[];
 export type Page=typeof pages[number]['path'];
 export function currentPage():Page|null{

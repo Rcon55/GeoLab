@@ -19,6 +19,7 @@ import AvailableDataBrowser from './AvailableDataBrowser';
 import PublishedCatalog from './PublishedCatalogPanel';
 import type {PublicSource} from './publicData';
 import WorkspacePage from './workspace/WorkspacePage';
+import CapillaryLab from './CapillaryLab';
 import DataManager from './DataManager';
 import DatabaseBrowser from './DatabaseBrowser';
 import catalogRaw from '../../../datasets/catalog.json?raw';
@@ -110,14 +111,15 @@ function App() {
     </section>}
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose a module from the navigation.")}</Callout>}
     <div className="module-page" hidden={page!=='/capillary'}>
-    <section className="panel" id="lab"><p className="eyebrow">{t("01 / CAPILLARY LAB")}</p><h2>{t("Hydrostatic pressure")}</h2><p>{t("First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.")}</p>
+    {page==='/capillary'&&<CapillaryLab datasets={publicDatasets} openImport={event=>navigate(event,'/import')}/>}
+    <details className="panel" id="lab"><summary>{t("Hydrostatic pressure")}</summary><p>{t("First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.")}</p>
     <form onSubmit={e => { e.preventDefault(); void calculate(); }}>
       <label>{t("Height (m)")}<input required type="number" min="0" step="any" value={height} disabled={busy} onChange={e => { setHeight(e.target.value); setResult(null); }}/></label>
       <label>{t("Water − hydrocarbon density (kg/m³)")}<input required type="number" min="0" step="any" value={contrast} disabled={busy} onChange={e => { setContrast(e.target.value); setResult(null); }}/></label>
       <Button type="submit" intent="primary" loading={busy}>{busy ? t("Loading / calculating…") : t("Calculate in Python")}</Button>
     </form>
     <div aria-live="polite">{error && <p role="alert"> {t(error)}</p>}{result !== null && <output>{(result / 1000).toLocaleString(language, {maximumFractionDigits: 4})} kPa <small>({result.toLocaleString(language, {maximumFractionDigits: 2})} Pa)</small></output>}</div>
-    <p className="note">{t("Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.")}</p></section>
+    <p className="note">{t("Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.")}</p></details>
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
     <div className="module-page" hidden={page!=='/import'}>
