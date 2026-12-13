@@ -26,3 +26,70 @@ test('ambiguous series not joined and nonpositive log values break line',()=>{
  const a=run([...pair(0,1,1),...pair(1,.8,2),obs('saturation',1,.7,{series_id:'other'})]);
  assert.equal(a.ambiguous,1);assert.equal(a.curves.length,0);
 });
+
+test('does not pair complementary observations across datasets or release versions', () => {
+ const result = run([
+  ...pair(0, 1, 1000),
+  ...pair(1, .9, 2000),
+  obs('saturation', 2, .8),
+  obs('capillary_pressure', 2, 3000, {version: '2'}),
+  obs('capillary_pressure', 2, 4000, {dataset_id: 'other'}),
+ ]);
+
+ assert.equal(result.curves.length, 1);
+ assert.equal(result.unpaired, 3);
+ const [curve] = result.curves;
+ assert.equal(curve.datasetId, 'd');
+ assert.equal(curve.version, '1');
+ assert.deepEqual(curve.points.map(point => [point.step, point.y?.value ?? null, point.reason]), [
+  ['t0', 1000, null],
+  ['t1', 2000, null],
+  ['t2', null, 'missing axis value'],
+ ]);
+});
+
+test('keeps quality exclusions and invalid values as gaps with a two-pair minimum', () => {
+ const rows = [
+  ...pair(0, 1, 0, {quality_flag: 'accepted'}),
+  ...pair(1, .9, 5000),
+  ...pair(2, .8, 6000, {quality_flag: 'suspect'}),
+  ...pair(3, .7, null, {quality_flag: 'accepted'}),
+ ];
+ const result = run(rows);
+
+ assert.equal(result.quality, 1);
+ assert.equal(result.invalid, 1);
+ assert.deepEqual(result.curves[0].points.map(point => point.reason), [
+  null, null, 'quality excluded', 'invalid value',
+ ]);
+ const accepted = run(rows, true);
+ assert.equal(accepted.curves.length, 0);
+ assert.equal(accepted.quality, 2);
+ assert.equal(accepted.invalid, 1);
+});
+
+test('converts display units without changing stored measurements or curve identity', () => {
+ const rows = [
+  ...pair(0, 1, 0),
+  ...pair(1, .75, 2000),
+ ];
+ const original = structuredClone(rows);
+ const input = data(rows);
+ const axes = curveAxes(input);
+ const saturation = axes.find(axis => axis.property === 'saturation');
+ const pressure = axes.find(axis => axis.property === 'capillary_pressure');
+ assert.match(saturation.label, /MICP reported saturation/);
+
+ const forward = buildCurves(input, saturation.key, pressure.key);
+ const swapped = buildCurves(input, pressure.key, saturation.key);
+ assert.equal(forward.curves[0].id, swapped.curves[0].id);
+
+ const percent = displayUnits('1').find(unit => unit.label === '%');
+ const kilopascal = displayUnits('Pa').find(unit => unit.label === 'kPa');
+ const linear = plotCurves(forward.curves, percent, kilopascal, false, false, 'curve');
+ assert.deepEqual(linear.series[0].points, [[100, 0], [75, 2]]);
+ const logarithmic = plotCurves(forward.curves, percent, kilopascal, false, true, 'curve');
+ assert.deepEqual(logarithmic.series[0].points, [[null, null], [75, 2]]);
+ assert.equal(logarithmic.excluded, 1);
+ assert.deepEqual(rows, original);
+});
