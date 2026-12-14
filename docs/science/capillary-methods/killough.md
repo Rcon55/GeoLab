@@ -1,5 +1,7 @@
 # Killough scanning curves after reversal
 
+[Русская версия](ru/killough.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 A plug partly drained before imbibition generally follows an intermediate path. Fit bounding drainage $P_d(S_w)$ and imbibition $P_i(S_w)$ curves with compatible pressure sign and saturation basis. Store the water fraction $S_r$ at the drainage-to-imbibition reversal and specify a reachable upper fraction $S_m>S_r$. One Killough-style pressure interpolation for this first return uses

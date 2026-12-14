@@ -1,5 +1,7 @@
 # van Genuchten retention
 
+[Русская версия](ru/van-genuchten.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 A smooth knee avoids a sharp entry discontinuity. Use positive pressure magnitude $P$ on drainage and $\alpha>0$ in inverse pressure units.

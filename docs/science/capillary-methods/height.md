@@ -1,5 +1,7 @@
 # From free-water level to capillary pressure
 
+[Русская версия](ru/height.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 At static equilibrium the pressure gradient in each phase is its density times gravity in the downward direction. Subtract the gradients starting where the phase pressures agree. With elevation $h$ positive upward from that free-water level (FWL),

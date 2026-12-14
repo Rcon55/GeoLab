@@ -1,5 +1,7 @@
 # Thomeer hyperbola for mercury intrusion
 
+[Русская версия](ru/thomeer.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 Fit cumulative corrected mercury volume divided by sample **bulk** volume, $B$. If the instrument reports intruded pore fraction $S_{Hg}$, then $B=\phi S_{Hg}$ only for a matched pore basis. For displacement pressure $P_d>0$, limiting accessible fraction $0<B_\infty\le\phi$ and dimensionless shape $G>0$, use the natural-log convention

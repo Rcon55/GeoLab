@@ -1,5 +1,7 @@
 # Johnson permeability averaging
 
+[Русская версия](ru/johnson.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 At several common desaturation pressures plot log saturation against log absolute permeability for plugs of one facies. Roughly parallel straight lines suggest that the main permeability effect is a shared slope. An explicit pressure-slice implementation of this idea is

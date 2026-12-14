@@ -1,5 +1,7 @@
 # Fractal scaling of a mercury intrusion interval
 
+[Русская версия](ru/fractal.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 This diagnostic asks whether the remaining accessible fraction follows a power law over a **finite** pressure interval. Under a cumulative pore count proportional to $r^{-D}$, similar pore volumes proportional to $r^3$, negligible lower radius cutoff and $r\propto1/P$, the integrated volume below radius $r$ scales as $r^{3-D}$. Thus

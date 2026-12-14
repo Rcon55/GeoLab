@@ -1,5 +1,7 @@
 # Durner multimodal retention
 
+[Русская версия](ru/durner.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 Two pore populations can drain over different pressure bands. Superpose two [van Genuchten](van-genuchten.md) components on one effective saturation scale,

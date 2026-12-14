@@ -1,5 +1,7 @@
 # Hassler–Brunner centrifuge inversion
 
+[Русская версия](ru/centrifuge.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 A centrifuge often reports expelled volume. Convert cumulative production to mean water saturation $\bar S$ using initial saturation and calibrated pore volume. A radial plug spanning inner radius $r_i$ to outer radius $r_o$ experiences different pressures along its length. For constant positive density difference, equilibrium and zero outlet pressure difference,

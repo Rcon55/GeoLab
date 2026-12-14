@@ -1,5 +1,7 @@
 # Multiple Thomeer pore systems
 
+[Русская версия](ru/multi-thomeer.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 A resolved early intrusion followed by a second rise may indicate two access populations. Sum [Thomeer](thomeer.md) contributions on the **same bulk-volume denominator**,

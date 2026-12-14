@@ -1,5 +1,7 @@
 # Piecewise Leverett J
 
+[Русская версия](ru/piecewise-j.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 This teaching variant represents a [scaled drainage curve](leverett.md) with straight segments between knots in $(\ln J,S_w)$. It avoids fitting one exponent across a changing slope. It is an interpolation choice, without a unique industry coefficient set.

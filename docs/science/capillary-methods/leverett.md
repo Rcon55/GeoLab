@@ -1,5 +1,7 @@
 # Leverett J scaling
 
+[Русская версия](ru/leverett.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 Can a common pressure scale explain differences among plugs of one rock type? Permeability divided by porosity has dimensions of area. Using its square root as a characteristic length gives the dimensionless wettability-adjusted convention
