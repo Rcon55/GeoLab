@@ -2,6 +2,8 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 from geolab.petrophysics.capillary import (
     Input,
     LocalColumn,
@@ -10,11 +12,45 @@ from geolab.petrophysics.capillary import (
     adapt_release,
     assemble_curves,
 )
+from geolab.units import capillary_factor
 
 FIXTURE = Path(__file__).resolve().parents[1] / "datasets/fixtures/synthetic-capillary-curves.json"
 SEGMENT = Segment("local-file", "1", "sample-a", "experiment-a", "drainage", 1)
 PRESSURE = LocalColumn("pressure", "kPa", "pc", pressure_convention="P_hc - P_w", method="micp")
 SATURATION = LocalColumn("sat", "%", "sat", method="micp")
+
+
+@pytest.mark.parametrize(
+    ("quantity", "unit", "expected"),
+    [
+        ("capillary_pressure", "Pa", 1.0),
+        ("capillary_pressure", "kPa", 1000.0),
+        ("capillary_pressure", "MPa", 1e6),
+        ("capillary_pressure", "bar", 1e5),
+        ("saturation", "1", 1.0),
+        ("saturation", "%", 0.01),
+        ("capillary_pressure", "psi", None),
+        ("capillary_pressure", None, None),
+        ("capillary_pressure", "%", None),
+        ("saturation", "percent", None),
+        ("saturation", "Pa", None),
+    ],
+)
+def test_capillary_factor_requires_a_supported_explicit_unit(quantity, unit, expected):
+    assert capillary_factor(quantity, unit) == expected
+
+
+def test_release_unit_diagnostic_keeps_original_provenance():
+    fixture = json.loads(FIXTURE.read_text())
+    pressure = next(
+        row for row in fixture["releaseRows"] if row["property_code"] == "capillary_pressure"
+    )
+    reported = dict(pressure, value=2, unit_code="psi", original_value=2, original_unit="psi")
+    (observation,) = adapt_release([reported]).observations
+    assert observation.value is None
+    assert observation.reason == "unsupported_unit"
+    assert (observation.original_value, observation.original_unit) == (2, "psi")
+    assert observation.locator == pressure["source_locator"]
 
 
 def test_local_mapping_preserves_provenance_and_matches_normalized_release():

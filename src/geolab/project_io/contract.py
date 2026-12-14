@@ -4,9 +4,10 @@ import json
 from importlib.resources import files
 from typing import Literal, NotRequired, TypedDict
 
+from geolab.units import V1_CONVERSION, v1_unit_factor
+
 _RESOURCES = files(__package__)
 V1 = json.loads(_RESOURCES.joinpath("v1.json").read_text(encoding="utf-8"))
-_UNITS = json.loads(_RESOURCES.joinpath("units-v1.json").read_text(encoding="utf-8"))
 
 
 class ProjectFormatError(ValueError):
@@ -51,7 +52,7 @@ def project_sql(name: str) -> str:
 
 def unit_factor(quantity: str, unit: str) -> float:
     try:
-        return _UNITS["quantities"][quantity][_UNITS["aliases"].get(unit, unit)]
+        return v1_unit_factor(quantity, unit)
     except KeyError as error:
         raise ProjectFormatError("Unknown analytical field unit.") from error
 
@@ -82,8 +83,7 @@ def _mapping(value) -> FieldMapping | None:
     quantity = _identifier(mapping.get("quantity"))
     input_unit = _string(mapping.get("inputUnit"), 80)
     analysis_unit = _string(mapping.get("analysisUnit"), 80)
-    conversion = _UNITS["conversion"]
-    if mapping.get("conversion", conversion) != conversion:
+    if mapping.get("conversion", V1_CONVERSION) != V1_CONVERSION:
         raise ProjectFormatError("Unsupported analytical conversion.")
     unit_factor(quantity, input_unit)
     unit_factor(quantity, analysis_unit)
@@ -91,7 +91,7 @@ def _mapping(value) -> FieldMapping | None:
         "quantity": quantity,
         "inputUnit": input_unit,
         "analysisUnit": analysis_unit,
-        "conversion": conversion,
+        "conversion": V1_CONVERSION,
     }
 
 

@@ -1,5 +1,5 @@
 import manifest from './v1.json' with {type:'json'};
-import units from './units-v1.json' with {type:'json'};
+import units from '../units/units-v1.json' with {type:'json'};
 
 export const projectV1 = manifest;
 export type FieldMapping = {quantity: string; inputUnit: string; analysisUnit: string; conversion?: 'geolab-units-v1'};
