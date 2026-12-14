@@ -16,7 +16,9 @@ Browser-first: Vercel serves static files; a Pyodide proof of concept loads the 
 
 Local native Python remains the reference implementation. Future backend is an adapter, not a new numerical implementation. Use Parquet for reviewed tabular data; CSV for small fixtures. Version code and dataset metadata independently.
 
-Confirmed: Apache-2.0 for project code. Provisional decisions: English primary docs; Vercel Hobby only for eligible non-commercial use; fallback static hosting. Review each at release.
+Confirmed: Apache-2.0 for project code. Vercel Hobby is provisional for eligible non-commercial use, with static hosting as the fallback.
+
+Новые задачи, спецификации и документацию пишем в первую очередь на русском. Переводы привязываем к исходнику и версии. В пользовательских интерфейсах возможность переключения языка учитываем при проектировании. См. [правила Studio](studio.md) и [руководство OpenSpec](../development/openspec.md).
 
 See [model extensions](model-extensions.md) and [data contributions](data-contributions.md) for future design proposals. These remain proposals and do not become implemented features merely because a research database exists.
 

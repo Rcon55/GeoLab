@@ -3,7 +3,7 @@
 ## Orientation
 - Read README.md, ROADMAP.md, DATA_POLICY.md, CONTRIBUTING.md, the relevant architecture/scientific documents and OpenSpec artifacts before changing code. Inspect the actual branch, dependencies and existing behavior; main may lag active PRs.
 - GeoLab is an independent, open, browser-first scientific workspace for geology, petrophysics and reservoir analysis; not validated for operational decisions.
-- Use English for code, identifiers and primary repository documentation; Russian is welcome for maintainer discussion and translations.
+- Пишите новые GitHub Issues, описания PR, артефакты OpenSpec, документацию и обсуждения проекта в первую очередь на русском. Код, технические идентификаторы и служебные маркеры инструментов сохраняйте на английском. Переводы связывайте с исходным документом и его версией. Существующие документы можно переводить постепенно.
 
 ## Product boundaries
 - Follow the modular DDD boundaries in [architecture overview](docs/architecture/overview.md). Keep product state in its owning module and exchange data through explicit contracts. Move existing code when a change needs the boundary.
@@ -28,6 +28,7 @@
 - Dockview for IDE-style tabs, docking and resizable analytical panels; Apache ECharts for plots. Preserve existing scientific components, API contracts and visualization behavior. Introduce libraries incrementally, verify React compatibility, licenses and builds, and update lockfiles.
 - React Router, Zustand, React Hook Form and TanStack Query are candidate supporting tools; use when justified, not mandatory dependencies. Keep domain state independent of UI libraries. See docs/architecture/studio.md.
 - Desktop-first, compact and accessible engineering UI: collapsible sidebar, persistent navigation, contextual toolbars/properties, light/dark themes, readable keyboard focus, explicit units and scientific legends. No marketing landing page as primary working screen. Mobile may offer reduced layouts but never silently lose data.
+- Закладывайте локализацию в дизайн новых пользовательских сценариев. Выносите пользовательские строки в каталог переводов, используйте стабильные ключи и предусмотрите подстановки и формы множественного числа. Проверяйте переключение языка и запасной перевод для отсутствующей строки. Переключение языка сохраняет состояние проекта и рабочей области, научные значения и выбранные единицы.
 - Separate import/intake, database browsing, source catalog/provenance, analytical workspaces and modeling. Preserve existing URLs or document tested redirects. Keep local analysis distinct from authorized server-side ingestion.
 - Workspaces have multiple independent instances of registered panels (crossplot, histogram, curve plot, table initially), configurable axes/units/scale, shared selection and filters with explicit scope. Use stable namespaced sample/experiment/measurement identities, not row offsets; distinguish selection from filtering and missing values from zero. Never accidentally join unrelated measurements.
 - Save versioned workspace configuration (layout, panel settings, query/filter and dataset/release references) separately from raw data. Local-first persistence initially; shared/server storage only through an approved change. Keep model/compute engine separate from React, Dockview and ECharts.
