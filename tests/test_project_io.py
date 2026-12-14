@@ -30,8 +30,7 @@ def test_write_read_and_export_with_stable_source_ids(tmp_path):
         db.execute("CHECKPOINT")
 
     with open_project(path) as project:
-        assert project.source["columns"][0]["reportedUnit"] == "bar"
-        assert project.source["columns"][0]["mapping"]["analysisUnit"] == "Pa"
+        assert project.source == FIXTURE["source"]
         batches = list(project.row_batches(2))
         assert [[row.ordinal for row in batch] for batch in batches] == [[11, 17], [23, 29]]
         assert [list(row) for batch in batches for row in batch] == FIXTURE["rows"]
@@ -48,7 +47,7 @@ def test_write_read_and_export_with_stable_source_ids(tmp_path):
 
     with open_project(copy) as project:
         assert project.workspace_payload == payload
-        assert project.source["id"] == FIXTURE["source"]["id"]
+        assert project.source == FIXTURE["source"]
 
 
 def test_public_project_preserves_only_the_exact_reference(tmp_path):
@@ -91,7 +90,7 @@ def test_invalid_metadata_is_rejected_and_failed_write_keeps_destination(tmp_pat
         write_project(
             path,
             FIXTURE["source"],
-            [RawRow(2, ["0"]), RawRow(2, ["1"])],
+            [RawRow(2, ["0", "0", "0"]), RawRow(2, ["1", "1", "1"])],
             overwrite=True,
         )
     assert path.read_bytes() == original
@@ -100,7 +99,7 @@ def test_invalid_metadata_is_rejected_and_failed_write_keeps_destination(tmp_pat
         write_project(
             path,
             FIXTURE["source"],
-            [RawRow(17, ["0"])],
+            [RawRow(17, ["0", "0", "0"])],
             observations=[Observation(*FIXTURE["observations"][0])],
             overwrite=True,
         )

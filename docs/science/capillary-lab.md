@@ -1,5 +1,7 @@
 # Capillary Lab — initial specification
 
+See the [capillary modelling handbook](capillary-methods/README.md) for theory and exercises beyond the current implementation.
+
 Research question: can direct prediction of Sw from measured rock properties improve generalization versus Leverett J?
 
 Input: sample identifiers, porosity fraction, permeability with explicit unit, capillary pressure, saturation, measurement method and drainage/imbibition branch. Record fluid pair, wettability, interfacial tension, contact angle and pressure convention when known; do not mix incompatible experiments.
@@ -33,6 +35,8 @@ result = assemble_curves(source)
 ```
 
 Pressure is normalized to Pa from Pa, kPa, MPa or bar. Saturation is normalized to a fraction from `1` or `%`. Original values, units and available source locations are retained. Pressure signs and reported pressure and saturation semantics are retained. In the example the pressure convention, saturation phase and effective conditions remain unknown.
+
+For unit lookup outside curve assembly, use `geolab.units.capillary_factor(quantity, unit)`. For example, `capillary_factor("capillary_pressure", "kPa")` returns `1000.0`, and `capillary_factor("saturation", "%")` returns `0.01`. Multiply a numeric source value by the factor. A result of `None` indicates a missing or unsupported unit. The factors use the [versioned Core resource](../../src/geolab/units/units-v1.json) shared with portable projects. The capillary contract accepts the exact codes listed above.
 
 Curves are grouped by dataset, version, sample, experiment, branch, cycle and replicate. Pairing requires matching step identity, index and effective conditions. Two unknown condition references allow a compatibility pair with unknown conditions. By default, accepted and unreviewed observations are eligible. Set `accepted_only=True` to restrict eligibility to accepted observations. If a segment has multiple candidate series, pass an explicit `selected_series` mapping from segment to pressure and saturation series IDs.
 

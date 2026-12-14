@@ -1,7 +1,7 @@
 schema: spec-driven
 context: |
   GeoLab is an open, browser-first scientific workspace for geology, petrophysics and reservoir analysis.
-  Primary documentation and code are in English. Read AGENTS.md, DATA_POLICY.md and relevant docs first.
+  Пишите задачи GitHub, описания PR, тексты OpenSpec и документацию в первую очередь на русском. Код, технические идентификаторы и служебные маркеры OpenSpec остаются на английском. Читайте AGENTS.md, DATA_POLICY.md и относящиеся к изменению документы.
   Accepted Studio direction: React, TypeScript, Vite, BlueprintJS, Dockview, Apache ECharts; Python numerical core remains UI-independent.
   Modular DDD boundaries: Core owns scientific models, data tools and contracts. Studio owns single-user local projects and the graphical UI. Research owns example and user notebooks. Studio and Research depend on Core.
   Private Studio data and calculations stay on-device. Research uses local execution and requires explicit review and authorization for notebook publication.
@@ -14,11 +14,14 @@ rules:
     - Distinguish proposed from existing functionality and note any open PR dependencies.
   specs:
     - Use normative SHALL or MUST requirements and testable Given/When/Then scenarios.
+    - Пишите содержание требований и сценариев на русском, сохраняя заголовки формата, SHALL или MUST и маркеры GIVEN, WHEN, THEN, AND. При изменении существующего требования сохраняйте его точное имя.
     - For scientific behavior, state units, assumptions, identity level, missing values and validation cases.
     - Use delta specs for changes; do not describe unimplemented proposals as current behavior.
   design:
     - Describe component boundaries, state ownership, data contracts and alternatives where relevant.
+    - Для пользовательского интерфейса опишите каталог переводов, запасной язык и сохранение состояния при переключении языка.
     - Address migration, accessibility, privacy, performance and failure recovery proportionally to the change.
   tasks:
     - Use small verifiable tasks, including regression tests and relevant build/browser checks.
+    - Для изменений интерфейса предусмотрите проверку переключения языка и сохранения состояния на затронутых экранах.
     - Mark tasks complete only after implementation and verification; include documentation and rollout where relevant.

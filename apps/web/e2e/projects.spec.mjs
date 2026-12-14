@@ -47,6 +47,16 @@ test('exchanges project files between Studio and the native Core adapter', async
     await runNative('create', nativePath, publicPath);
     await projectPage(page);
     await page.getByTestId('project-file-input').setInputFiles(nativePath);
+    await page.getByText('Analytical field mappings', {exact:true}).click();
+    const mappings = page.locator('.project-mappings');
+    const applyMapping = mappings.getByRole('button', {name:'Apply field mapping'});
+    // Rebuild the typed values in Studio before the native reader verifies the export.
+    for (const [field, unit] of [['0', 'bar'], ['1', 'psi'], ['2', '%']]) {
+      await mappings.getByLabel('Source field', {exact:true}).selectOption(field);
+      await expect(mappings.getByLabel('Source unit', {exact:true})).toHaveValue(unit);
+      await applyMapping.click();
+      await expect(applyMapping).toBeEnabled();
+    }
     const dock = page.getByTestId('project-dock');
     await expect(dock.getByRole('tab')).toHaveCount(0);
     await dock.getByRole('button', {name:'Add tab'}).click();

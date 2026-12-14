@@ -64,6 +64,12 @@ test('loads public and local data into the shared workspace without signing in',
   await review.click();
   const curve=lab.getByRole('img',{name:/Curve plot of/}).locator('canvas').first();
   await expect(curve).toBeVisible();
+  const calculator=page.locator('#lab');
+  await calculator.getByText('Hydrostatic pressure',{exact:true}).click();
+  await calculator.getByRole('button',{name:'Calculate in Python'}).click();
+  await expect(calculator.locator('output')).toContainText('19.6133 kPa',{timeout:70000});
+  await expect(review).toHaveAttribute('aria-pressed','true');
+  await expect(curve).toBeVisible();
   await page.getByRole('button',{name:'Switch to dark theme'}).click();
   await expect(curve).toBeVisible();
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Import'}).click();

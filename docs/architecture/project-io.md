@@ -4,7 +4,7 @@ GeoLab Core owns the versioned `.geolab.duckdb` data contract. Research uses the
 
 ## Version 1
 
-The native and browser builds use the same [schema](../../src/geolab/project_io/v1.sql), [format metadata](../../src/geolab/project_io/v1.json) and [unit rules](../../src/geolab/project_io/units-v1.json). Existing Studio v1 exports retain their original format marker and table names.
+The native and browser builds use the same [schema](../../src/geolab/project_io/v1.sql), [format metadata](../../src/geolab/project_io/v1.json) and [unit rules](../../src/geolab/units/units-v1.json). Existing Studio v1 exports retain their original format marker and table names.
 
 | Table | Contents |
 | --- | --- |

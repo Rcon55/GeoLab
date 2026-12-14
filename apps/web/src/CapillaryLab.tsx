@@ -2,6 +2,7 @@ import {useMemo,useState} from 'react';
 import type {MouseEvent} from 'react';
 import CurvePlot from './CurvePlot';
 import CapillaryQuality from './CapillaryQualityPanel';
+import HydrostaticCalculator from './HydrostaticCalculator';
 import {capillaryInput} from './capillaryQuality';
 import {useTranslation} from './i18n';
 import type {PublicSource} from './publicData';
@@ -35,7 +36,7 @@ export default function CapillaryLab({datasets,openImport}:{
   const [selectedId,setSelectedId]=useState('');
   const source=datasets.find(dataset=>dataset.id===selectedId);
   const data=useMemo(()=>source?capillaryInput(source.data):null,[source]);
-  return <section className="panel" aria-labelledby="capillary-lab-heading">
+  return <><section className="panel" aria-labelledby="capillary-lab-heading">
     <h2 id="capillary-lab-heading">{t('Capillary Lab')}</h2>
     {datasets.length ? <div className="explorer-controls">
       <label>{t('Capillary dataset')}
@@ -47,5 +48,5 @@ export default function CapillaryLab({datasets,openImport}:{
     </div> : <p><a href="/import" onClick={openImport}>{t('Load a public dataset in Import')}</a></p>}
     {data&&(data.results.length?<CurveWorkflow key={source?.id} data={data}/>:
       <p role="status">{t('No capillary observations in this dataset.')}</p>)}
-  </section>;
+  </section><HydrostaticCalculator/></>;
 }

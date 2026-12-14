@@ -12,11 +12,13 @@ The dependency direction is **Studio → Core ← Research**. Core is independen
 
 Existing code lives in `src/geolab`, `apps/web` and `database`. The component map describes target ownership. Consolidate existing scientific logic into Core incrementally as relevant workflows change.
 
-Browser-first: Vercel serves static files; a Pyodide proof of concept loads the same Python source and runs in the browser. Evaluate load latency, compatibility, worker isolation, failure handling and numerical parity before adopting it for large analyses. The original prototype required no backend. The optional Supabase research database, authenticated admin intake and Database Browser now exist; see [database architecture, standards and evolution](database.md) and [database operations](../../database/README.md). Keep local scientific calculations independent of the database and avoid paid infrastructure without approval.
+Vercel serves the browser application as static files. Studio runs the shared Core hydrostatic function through a typed [Pyodide adapter](../development/studio-compute.md). The adapter's parity checks and browser timings provide a baseline for assessing worker isolation and larger workloads. The original prototype required no backend. The optional Supabase research database supports authenticated admin intake and the Database Browser. See the [database architecture](database.md) and [database operations](../../database/README.md). Keep local scientific calculations independent of the database and avoid paid infrastructure without approval.
 
 Local native Python remains the reference implementation. Future backend is an adapter, not a new numerical implementation. Use Parquet for reviewed tabular data; CSV for small fixtures. Version code and dataset metadata independently.
 
-Confirmed: Apache-2.0 for project code. Provisional decisions: English primary docs; Vercel Hobby only for eligible non-commercial use; fallback static hosting. Review each at release.
+Confirmed: Apache-2.0 for project code. Vercel Hobby is provisional for eligible non-commercial use, with static hosting as the fallback.
+
+Новые задачи, спецификации и документацию пишем в первую очередь на русском. Переводы привязываем к исходнику и версии. В пользовательских интерфейсах возможность переключения языка учитываем при проектировании. См. [правила Studio](studio.md) и [руководство OpenSpec](../development/openspec.md).
 
 See [model extensions](model-extensions.md) and [data contributions](data-contributions.md) for future design proposals. These remain proposals and do not become implemented features merely because a research database exists.
 

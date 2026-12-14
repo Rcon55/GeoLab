@@ -2,6 +2,12 @@
 
 OpenSpec is the project workflow for substantive changes. AGENTS.md contains durable Codex rules, docs/architecture records durable decisions, openspec/specs contains accepted implemented behavior, and openspec/changes contains active proposals (archive after acceptance). ROADMAP remains high-level direction; issues/PRs track execution. Avoid duplicating entire documents.
 
+## Язык артефактов
+
+Предложения, дизайн, требования, сценарии и чек-листы пишем в первую очередь на русском. Сохраняем служебные заголовки OpenSpec (`## ADDED Requirements`, `### Requirement:`, `#### Scenario:`), ключевые слова `SHALL` и `MUST`, маркеры `GIVEN`, `WHEN`, `THEN` и `AND`. Идентификаторы изменений и возможностей остаются на английском. При обновлении существующего требования оставляем его имя, чтобы OpenSpec сопоставил дельту с канонической спецификацией.
+
+Переводы храним отдельно от валидируемых артефактов OpenSpec и даём ссылку на исходник и его версию. Для изменений интерфейса в дизайне описываем локализацию, а в чек-листе проверяем переключение языка с сохранением рабочего состояния.
+
 ## Work tracking
 
 | Record | Owns |

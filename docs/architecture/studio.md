@@ -24,6 +24,12 @@ The target workflow is to create or open a project, import local data or select 
 
 The Studio project workflow and database schema are described in [Portable Studio projects](studio-projects.md).
 
+## Локализация
+
+Используйте действующий механизм переключения языка Studio и каталоги переводов. В новых сценариях храните подписи, подсказки, сообщения об ошибках и доступные имена элементов отдельно от состояния и научных данных. Используйте стабильные ключи, именованные подстановки и формы множественного числа. Для отсутствующего перевода предусмотрите запасной язык.
+
+Смена языка должна сохранять открытый проект, раскладку, фильтры, выделение и выбранные единицы. Локаль может менять формат отображения чисел и дат. Исходные значения, явные настройки импорта, научные идентификаторы и единицы хранения от неё не зависят. При проверке интерфейса учитывайте длинные переводы и читаемость на обоих поддерживаемых языках.
+
 ## Visual system
 
 Use Blueprint Core, Icons and Table where suitable; one primary UI library. Centralize design tokens and theme adapters for Blueprint, Dockview and ECharts. Proposed starting defaults: Inter/system fallback, 13–14 px text, small spacing, restrained borders, minimal shadows, neutral slate with blue accent and semantic warning/error colors. Tune for legibility and accessibility; color alone never conveys selection or quality. Provide light and dark theme, export-friendly chart styling and keyboard navigation. Do not copy Petrel branding.

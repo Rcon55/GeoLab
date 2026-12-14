@@ -1,0 +1,17 @@
+{
+  "absoluteTolerancePa": 1e-9,
+  "relativeTolerance": 1e-12,
+  "cases": [
+    {"id": "free-water-level", "heightM": 0, "densityContrastKgM3": 200, "pressurePa": 0},
+    {"id": "ten-metres", "heightM": 10, "densityContrastKgM3": 200, "pressurePa": 19613.3},
+    {"id": "hundred-metres", "heightM": 100, "densityContrastKgM3": 200, "pressurePa": 196133},
+    {"id": "equal-densities", "heightM": 10, "densityContrastKgM3": 0, "pressurePa": 0},
+    {"id": "fractional-inputs", "heightM": 0.25, "densityContrastKgM3": 123.4, "pressurePa": 302.5351525},
+    {"id": "negative-height", "heightM": -1, "densityContrastKgM3": 200, "error": "Height must be finite and nonnegative."},
+    {"id": "negative-density-contrast", "heightM": 1, "densityContrastKgM3": -2, "error": "Density contrast must be finite and nonnegative."},
+    {"id": "nan-height", "heightM": "NaN", "densityContrastKgM3": 1, "error": "Height must be finite and nonnegative."},
+    {"id": "infinite-density-contrast", "heightM": 1, "densityContrastKgM3": "Infinity", "error": "Density contrast must be finite and nonnegative."},
+    {"id": "negative-infinite-height", "heightM": "-Infinity", "densityContrastKgM3": 1, "error": "Height must be finite and nonnegative."},
+    {"id": "overflowing-product", "heightM": 1e308, "densityContrastKgM3": 1e308, "error": "Calculated pressure is not finite."}
+  ]
+}
