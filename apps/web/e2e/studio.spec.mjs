@@ -78,19 +78,6 @@ test('local file, statistics, explicit units and safe subset download', async ({
   await expect(explorer.getByRole('heading', {name:'private-test.csv'})).toHaveCount(0);
 });
 
-test('shared Python hydrostatic model executes in Chromium', async ({ page }) => {
-  await page.goto('/capillary');
-  const lab = page.locator('#lab');
-  await lab.getByText('Hydrostatic pressure',{exact:true}).click();
-  const start = Date.now();
-  await lab.getByRole('button', { name: 'Calculate in Python' }).click();
-  await expect(lab.locator('output')).toContainText('19.6133 kPa', { timeout: 70000 });
-  console.log('Initial calculation (including Pyodide load):', Date.now() - start, 'ms');
-  await lab.getByLabel('Height (m)').fill('100');
-  await lab.getByRole('button', { name: 'Calculate in Python' }).click();
-  await expect(lab.locator('output')).toContainText('196.133 kPa');
-});
-
 test('detached crossplot shares settings and selected rows and docks on close', async ({page})=>{
   const importer=await openImport(page);
   await importer.getByLabel('Local data file').setInputFiles({

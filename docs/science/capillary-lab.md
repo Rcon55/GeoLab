@@ -1,5 +1,7 @@
 # Capillary Lab — initial specification
 
+See the [capillary modelling handbook](capillary-methods/README.md) for theory and exercises beyond the current implementation.
+
 Research question: can direct prediction of Sw from measured rock properties improve generalization versus Leverett J?
 
 Input: sample identifiers, porosity fraction, permeability with explicit unit, capillary pressure, saturation, measurement method and drainage/imbibition branch. Record fluid pair, wettability, interfacial tension, contact angle and pressure convention when known; do not mix incompatible experiments.
