@@ -9,9 +9,19 @@ export const projectChunkBytes = 8 * 1024 * 1024;
 let runtime: Promise<{worker: string; module: string}> | undefined;
 let emptyProject: Promise<File> | undefined;
 
+export type ProjectStage = 'Starting local project engine…' | 'Preparing local storage…' | 'Reading project data…' | 'Validating project…' | 'Writing project data…' | 'Restoring workspace…';
+export type ProjectProgress = (stage: ProjectStage) => void;
+
+async function measure<T>(stage: string, action: () => Promise<T>): Promise<T> {
+  const start = performance.now();
+  try {return await action();}
+  finally {performance.measure('geolab.project.' + stage, {start, end: performance.now()});}
+}
+
 export function prepareProjectRuntime() {
-  runtime ??= (async () => {
-    const responses = await Promise.all([fetch(workerUrl), fetch(moduleUrl)]);
+  runtime ??= measure('resources', async () => {
+    const signal = AbortSignal.timeout(30000);
+    const responses = await Promise.all([fetch(workerUrl, {signal}), fetch(moduleUrl, {signal})]);
     if (responses.some(response => !response.ok || response.headers.get('content-type')?.includes('text/html'))) {
       throw new Error('Could not load the local project engine.');
     }
@@ -20,32 +30,35 @@ export function prepareProjectRuntime() {
       worker: URL.createObjectURL(new Blob([worker], {type: 'text/javascript'})),
       module: URL.createObjectURL(new Blob([module], {type: 'application/wasm'})),
     };
-  })().catch(error => {runtime = undefined; throw error;});
+  }).catch(() => {runtime = undefined; throw new Error('Could not load the local project engine.');});
   return runtime;
 }
 
-async function makeDatabaseWorker() {
+async function makeDatabaseWorker(progress?: ProjectProgress) {
+  progress?.('Starting local project engine…');
   const bundle = await prepareProjectRuntime();
-  const worker = new Worker(bundle.worker);
+  let worker: Worker;
+  try {worker = new Worker(bundle.worker);}
+  catch {throw new Error('Could not start the local project engine.');}
   const db = new AsyncDuckDB(new VoidLogger(), worker);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([db.instantiate(bundle.module), new Promise<never>((_, reject) => {
+    await measure('worker', () => Promise.race([db.instantiate(bundle.module), new Promise<never>((_, reject) => {
       worker.addEventListener('error', () => reject(new Error('Could not start the local project engine.')), {once: true});
       timer = setTimeout(() => reject(new Error('Could not start the local project engine.')), 30000);
-    })]);
+    })]));
     return db;
   } catch (error) {
     await db.terminate();
-    throw error;
+    throw new Error('Could not start the local project engine.');
   } finally {
     clearTimeout(timer);
   }
 }
 
-function newProjectFile() {
+function newProjectFile(progress?: ProjectProgress) {
   emptyProject ??= (async () => {
-    const db = await makeDatabaseWorker();
+    const db = await makeDatabaseWorker(progress);
     try {
       // A newly allocated OPFS file has no DuckDB header. Create a valid empty
       // database in a worker buffer before moving it to persistent storage.
@@ -90,7 +103,9 @@ export class ProjectStorage {
     private readonly directory: FileSystemDirectoryHandle,
   ) {}
 
-  static async stage(file?: File, signal?: AbortSignal) {
+  static async stage(file?: File, signal?: AbortSignal, progress?: ProjectProgress) {
+    progress?.('Preparing local storage…');
+    signal?.throwIfAborted();
     if (!navigator.storage?.getDirectory) throw new Error('Browser project storage is unavailable.');
     const origin = await navigator.storage.getDirectory();
     const root = await origin.getDirectoryHandle(directoryName, {create: true});
@@ -99,7 +114,9 @@ export class ProjectStorage {
     const storage = new ProjectStorage(root, id, directory);
     try {
       const handle = await directory.getFileHandle(databaseName, {create: true});
-      await transferProject(file ?? await newProjectFile(), handle, signal);
+      const source = file ?? await newProjectFile(progress);
+      progress?.(file ? 'Reading project data…' : 'Writing project data…');
+      await measure('stage', () => transferProject(source, handle, signal));
       return storage;
     } catch (error) {
       await storage.dispose();
@@ -114,9 +131,9 @@ export class ProjectStorage {
 
   get key() {return this.id;}
 
-  async open(readOnly: boolean) {
+  async open(readOnly: boolean, progress?: ProjectProgress) {
     await this.close();
-    const db = await makeDatabaseWorker();
+    const db = await makeDatabaseWorker(progress);
     try {
       const path = 'opfs://' + directoryName + '/' + this.id;
       await db.open({
@@ -138,15 +155,17 @@ export class ProjectStorage {
     }
   }
 
-  async export(destination: FileSystemFileHandle, signal?: AbortSignal) {
+  async export(destination: FileSystemFileHandle, signal?: AbortSignal, progress?: ProjectProgress) {
+    progress?.('Writing project data…');
     await this.connection.query('CHECKPOINT');
     await this.running?.db.flushFiles();
     await this.close();
     try {
       const handle = await this.directory.getFileHandle(databaseName);
-      await transferProject(await handle.getFile(), destination, signal);
+      const source = await handle.getFile();
+      await measure('export', () => transferProject(source, destination, signal));
     } finally {
-      await this.open(false);
+      await this.open(false, progress);
     }
   }
 

@@ -725,7 +725,18 @@ const russian: Readonly<Record<string, string>> = {
   "Open the session workspace? You can return to the current project.": "Открыть сеансовую рабочую область? Вы сможете вернуться к текущему проекту.",
   "Return to current project": "Вернуться к текущему проекту",
   "Choose a dataset": "Выберите набор данных",
-  "The selected workspace dataset is unavailable.": "Выбранный набор данных недоступен."
+  "The selected workspace dataset is unavailable.": "Выбранный набор данных недоступен.",
+  "Loading local project engine resources…": "Загрузка ресурсов движка локальных проектов…",
+  "Local project engine resources ready.": "Ресурсы движка локальных проектов готовы.",
+  "Starting local project engine…": "Запуск движка локальных проектов…",
+  "Preparing local storage…": "Подготовка локального хранилища…",
+  "Reading project data…": "Чтение данных проекта…",
+  "Validating project…": "Проверка проекта…",
+  "Writing project data…": "Запись данных проекта…",
+  "Restoring workspace…": "Восстановление рабочей области…",
+  "Session analysis remains available.": "Анализ в текущем сеансе остаётся доступен.",
+  "Browser denied access to project storage or the selected file.": "Браузер отказал в доступе к хранилищу проекта или выбранному файлу.",
+  "Project operation cancelled.": "Операция с проектом отменена."
 };
 
 export default russian;
