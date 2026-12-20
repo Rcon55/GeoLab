@@ -2,7 +2,7 @@
 
 ## Why
 
-Studio currently assembles experimental curves from database-shaped rows. Issue [#28](https://github.com/Rcon55/GeoLab/issues/28) needs a reusable Core contract that gives Studio and Research consistent scientific inputs and preserves the verified [Studio baseline](../../../docs/development/refactoring-baseline.md).
+Studio currently assembles experimental curves from database-shaped rows. Issue [#28](https://github.com/Rcon55/GeoLab/issues/28) needs a reusable Core contract that gives Studio and Research consistent scientific inputs and preserves the verified [Studio baseline](../../../../docs/development/refactoring-baseline.md).
 
 ## What Changes
 

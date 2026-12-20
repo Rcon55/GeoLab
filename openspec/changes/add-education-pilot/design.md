@@ -2,7 +2,7 @@
 
 ## Context
 
-В [справочнике](../../../docs/science/capillary-methods/ru/README.md) уже есть главы, графики, расчёты и вопросы. [Практикум](../../../docs/science/capillary-methods/ru/studies.md) описывает внешние данные. [Research](../../../research/README.md) даёт окружение Python 3.11 и три примера. Только первый из них нужен для запуска пилота. Для дальнейшей сборки кривых есть [пример фиксированного выпуска](../load-pinned-public-release/proposal.md).
+В [справочнике](../../../docs/science/capillary-methods/ru/README.md) уже есть главы, графики, расчёты и вопросы. [Практикум](../../../docs/science/capillary-methods/ru/studies.md) описывает внешние данные. [Research](../../../research/README.md) даёт окружение Python 3.11 и три примера. Только первый из них нужен для запуска пилота. Для дальнейшей сборки кривых есть [пример фиксированного выпуска](../archive/2026-12-20-load-pinned-public-release/proposal.md).
 
 ## Goals / Non-Goals
 
