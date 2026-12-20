@@ -24,4 +24,4 @@
 
 ## Workflow follow-up
 
-- Link the [local verification evidence](../../../docs/architecture/studio-projects.md#verification-for-issue-30) from the PR after publication is approved.
+- Link the [local verification evidence](../../../../docs/architecture/studio-projects.md#verification-for-issue-30) from the PR after publication is approved.

@@ -1,5 +1,7 @@
 # Practical guide to public data and worked studies
 
+[Русская версия](ru/studies.md)
+
 [Handbook](README.md) · [GeoLab data policy](../../../DATA_POLICY.md)
 
 Start with Berea to check a published curve by hand. Use GFZ for a first independent laboratory fit, DaRUS for a numerical benchmark and Mesaverde for a multi-well project. Each section distinguishes source material from suggested work. The calculations here use published coefficients or synthetic examples. No external archive has been run through GeoLab for this guide.

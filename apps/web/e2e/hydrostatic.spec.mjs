@@ -104,7 +104,8 @@ for (const asset of ['pyodide.mjs', 'pyodide.asm.js', 'pyodide-lock.json']) {
     const timeOrigin = await page.evaluate(() => performance.timeOrigin);
     await calculate(page).click();
     const error = lab(page).getByRole('alert');
-    await expect(error).toHaveText('The Python calculation could not run. Try again.');
+    // Other runtime assets can still be loading from the CDN after the injected failure.
+    await expect(error).toHaveText('The Python calculation could not run. Try again.', {timeout:30000});
     await expect(lab(page).locator('output')).toHaveCount(0);
     await calculate(page).click();
     await expect(lab(page).locator('output')).toContainText('19.6133 kPa', {timeout:70000});

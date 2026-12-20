@@ -1,5 +1,7 @@
 # Skjæveland mixed-wet capillary pressure
 
+[Русская версия](ru/skjaeveland.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 Keep the sign $P=P_o-P_w$ across both lobes. A positive water-side term and a negative oil-side term allow a zero crossing. For two phases on a common pore basis define $S_o=1-S_w$ and

@@ -1,5 +1,7 @@
 # Lambda saturation–height function
 
+[Русская версия](ru/lambda.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 This chapter uses the shifted power law in the Mesaverde comparison. The name Lambda also occurs in pore-size models. Specify the actual equation when comparing fits. For positive height $h$ above the [FWL](height.md),

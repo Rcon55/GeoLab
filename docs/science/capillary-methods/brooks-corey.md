@@ -1,5 +1,7 @@
 # Brooks–Corey drainage
 
+[Русская версия](ru/brooks-corey.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 A connected nonwetting phase enters above a threshold $P_e>0$. A power law approximates the remaining wetting fraction after entry. With positive pore-size index $\lambda$,

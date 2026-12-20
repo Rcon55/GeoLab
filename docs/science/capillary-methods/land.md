@@ -1,5 +1,7 @@
 # Land residual trapping
 
+[Русская версия](ru/land.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 After drainage, a return of wetting fluid can disconnect the nonwetting phase. Predict the residual nonwetting saturation $R$ after imbibition from its initial value $I$ at reversal. Use the same saturation basis for both. In this total pore fraction convention,

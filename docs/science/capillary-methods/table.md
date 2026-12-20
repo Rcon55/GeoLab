@@ -1,5 +1,7 @@
 # Tabulated drainage curves
 
+[Русская версия](ru/table.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 A table provides a baseline when a parametric knee is hard to justify. Inspect acquisition order before selecting a monotone branch. For distinct adjacent pressures bracketing the query, set

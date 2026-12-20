@@ -9,6 +9,9 @@ Independent, non-commercial, pre-alpha research initiative. First track: capilla
 - **Research:** [a first local notebook](research/README.md) for reproducible calculations with Python Core. Workflows for public datasets and shared publication are planned.
 
 The data catalog, reviewed datasets and scientific documentation support these three components.
+
+[Капиллярные модели на русском — руководство и практикум](docs/science/capillary-methods/ru/README.md)
+
 Start with the [capillary modelling handbook](docs/science/capillary-methods/README.md) for worked examples, literature and public datasets.
 
 See [roadmap](ROADMAP.md), [architecture](docs/architecture/overview.md), [research database and standards](docs/architecture/database.md), [data policy](DATA_POLICY.md), [contributing](CONTRIBUTING.md), and [agent guidelines](AGENTS.md).

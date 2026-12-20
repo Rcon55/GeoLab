@@ -1,5 +1,7 @@
 # Kosugi lognormal retention
 
+[Русская версия](ru/kosugi.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 If volume-weighted effective radii are lognormally distributed and pressure scales inversely with radius, drainage corresponds to a normal survival curve in log pressure. Use the two-parameter, zero-entry variant,

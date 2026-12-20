@@ -13,7 +13,9 @@ This baseline supports [GeoLab issue #28](https://github.com/Rcon55/GeoLab/issue
 | `enhance-chart-controls` | The checklist is empty even though `CurvePlot` exposes numeric coloring and the current chart code contains shared styling and scale controls. Verify each scenario against the current implementation before checking off the change. |
 | Capillary quality control | [PR #27](https://github.com/Rcon55/GeoLab/pull/27) was open during the audit. Studio's current curve grouping and display baseline is independent of the proposed Python quality-control workflow. |
 
-Canonical OpenSpec specs were empty at the audit. The subsequent sync captured 13 completed changes in seven canonical specs. `introduce-dockable-workspace` remains pending reconciliation with the shipped tab-only UI. `enhance-chart-controls` remains pending scenario review and acceptance. `define-project-foundation` is documentation-only. No changes were archived. A merged PR does not prove that every scenario in its original change still holds.
+Canonical OpenSpec specs were empty at the audit. The subsequent sync captured 13 completed changes in seven canonical specs. A merged PR does not prove that every scenario in its original change still holds.
+
+При итоговой сверке 25 завершённых изменений перенесены в архив, включая `enhance-chart-controls` и документационное изменение `define-project-foundation`. Канонические спецификации актуализированы. Открыты `introduce-dockable-workspace` (разделение и перемещение панелей) и `add-education-pilot` (реализация учебного пилота).
 
 ## Studio capillary curves
 

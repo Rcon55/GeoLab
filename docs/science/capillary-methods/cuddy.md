@@ -1,5 +1,7 @@
 # Cuddy bulk-volume-water method
 
+[Русская версия](ru/cuddy.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 This version tests whether the volume of water per bulk rock volume collapses against height. Use compatible porosity and water saturation fractions. The direct BVW power-law convention is

@@ -1,5 +1,7 @@
 # Skelt–Harrison saturation–height function
 
+[Русская версия](ru/skelt-harrison.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 This smooth transition describes hydrocarbon saturation rising from a low value near the contact to a limiting fraction $A$. For $h+D>0$ use

@@ -1,5 +1,7 @@
 # Building capillary pressure and saturation models
 
+[Русская версия](ru/README.md)
+
 How much water remains 20 m above the free-water level? Pressure alone cannot answer that question. The same pressure can leave one plug nearly full of water and another mostly drained. Start by identifying the experiment, then choose a curve, then test whether it transfers to another plug.
 
 These are teaching notes for two-phase, quasi-static petrophysics. All chapter calculations are original **synthetic** examples. The [practical guide](studies.md) links to external measurements, numerical studies and published fits. Only the [Capillary Lab documentation](../capillary-lab.md) describes current software. No model here is validated for operational use.

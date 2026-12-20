@@ -1,5 +1,7 @@
 # LET capillary pressure correlation
 
+[Русская версия](ru/let.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 LET uses bounded rational functions to control the two ends and the middle of a curve. For an oil–water imbibition branch let $s=(S_w-S_{wi})/(1-S_{wi}-S_{or})$ and define

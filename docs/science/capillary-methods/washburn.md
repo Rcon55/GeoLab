@@ -1,5 +1,7 @@
 # Washburn pore throats and fluid substitution
 
+[Русская версия](ru/washburn.md)
+
 [Handbook and notation](README.md) · [Public studies](studies.md)
 
 For an ideal cylindrical entrance of radius $r$, the Young–Laplace pressure jump gives a positive intrusion differential $P_{Hg}=-2\sigma_{Hg}\cos\theta_{Hg}/r$ when the angle through mercury exceeds 90°. Diameter is twice radius. The result characterizes a controlling access throat, potentially gating many larger bodies.
