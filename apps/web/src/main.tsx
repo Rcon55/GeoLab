@@ -49,6 +49,9 @@ function App() {
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
   const [access,setAccess]=useState<DatabaseAccess|null>(null);
   const [selections,setSelections]=useState<Selection[]>([]);
+  const [workspaceId,setWorkspaceId]=useState('');
+  const [projectActive,setProjectActive]=useState(false);
+  const [sessionView,setSessionView]=useState(false);
   function removeDataset(id:string){
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
@@ -72,6 +75,22 @@ function App() {
     e.preventDefault();
     if(page!==path){history.pushState(null,'',path);setPage(path);window.scrollTo(0,0);}
   }
+  function openAnalysis(id:string,name:string){
+    setSelections(previous=>(previous.length>=MAX_GROUPS||previous.some(selection=>selection.sourceId===id))?previous:[...previous,newSelection(id,name)]);
+    history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);
+  }
+  function confirmImport(dataset:TableSource,destination:'registry'|'explorer'|'workspace'){
+    if(destination==='workspace'&&projectActive&&!sessionView&&currentPage()!=='/workspace'&&!window.confirm(t('Open the session workspace? You can return to the current project.')))return false;
+    setDatasets(previous=>previous.some(existing=>existing.id===dataset.id)?previous.map(existing=>existing.id===dataset.id?{...existing,units:dataset.units}:existing):[...previous,dataset]);
+    if(destination==='explorer')openAnalysis(dataset.id,dataset.name);
+    if(destination==='workspace'){
+      setWorkspaceId(dataset.id);
+      setSessionView(true);
+      if(currentPage()!=='/workspace')history.pushState(null,'','/workspace');
+      setPage('/workspace');window.scrollTo(0,0);
+    }
+    return true;
+  }
   return <StudioShell page={page} navigate={navigate}>
     {page==='/'&&<section className="studio-overview">
       <div className="overview-intro"><h1>GeoLab Studio</h1><p>{t("Open geoscience and reproducible research. Choose a module to start working.")}</p></div>
@@ -89,15 +108,12 @@ function App() {
           previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
       </section>
       <LocalImport datasets={datasets} publicDatasets={publicDatasets}
-        add={dataset=>setDatasets(previous=>[...previous,dataset])}
+        confirmImport={confirmImport}
         updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
-        remove={removeDataset} openAnalysis={(id,name)=>{
-          setSelections(previous=>(previous.length>=MAX_GROUPS||previous.some(selection=>selection.sourceId===id))?previous:[...previous,newSelection(id,name)]);
-          history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);
-        }}/>
+        remove={removeDataset} openAnalysis={openAnalysis}/>
     </div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
-    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;

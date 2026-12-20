@@ -718,7 +718,14 @@ const russian: Readonly<Record<string, string>> = {
   "Select area": "Выделить область",
   "selected points visible": "выделенных точек на графике",
   "Selection is shared with workspace tables and crossplots.": "Выделение общее для таблиц и кросс-плотов рабочей области.",
-  "Category": "Категория"
+  "Category": "Категория",
+  "Open in workspace": "Открыть в рабочей области",
+  "Choose a compatible source unit for the field.": "Выберите совместимую исходную единицу для поля.",
+  "This preview is available in the session.": "Набор доступен в текущем сеансе.",
+  "Open the session workspace? You can return to the current project.": "Открыть сеансовую рабочую область? Вы сможете вернуться к текущему проекту.",
+  "Return to current project": "Вернуться к текущему проекту",
+  "Choose a dataset": "Выберите набор данных",
+  "The selected workspace dataset is unavailable.": "Выбранный набор данных недоступен."
 };
 
 export default russian;
