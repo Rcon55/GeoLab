@@ -13,8 +13,8 @@ import {autoBounds,inBounds} from './scales';
 import type {Bounds} from './scales';
 import { useDetachedWindow } from './useDetachedWindow';
 
-type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void};
-export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,initialX=0,initialY=Math.min(1,table.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint}:Props){
+type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
+export default function Crossplot({table,decimal,selected,setSelected,initialLogY=false,initialX=0,initialY=Math.min(1,table.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect}:Props){
  const t=useTranslation();
   const [x,setX]=useState(initialX),[y,setY]=useState(initialY);
   const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useState(false),[inverseY,setInverseY]=useState(false);
@@ -79,7 +79,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
  const graph=(popup:boolean)=> <div className="chart-plot">
     {(!settingsTarget||popup)&&scales()}
     {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} seriesStyles={seriesStyles} config={{x:{label:table.headers[x],scale:xScale,inverse:inverseX,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected} style={style} selected={selected} rowCategories={rowCategories} onTogglePoint={onTogglePoint}/>:<p className="note">{t("No finite numeric pairs inside the current axis bounds.")}</p>}
-    <div className="chart-status"><span>{points.length}{t(" valid pairs; ")}{table.rows.length-points.length}{t(" excluded; ")}{grouped.error?0:visible.length}{t(" plotted.")}</span><span>{grouped.series.length}{t(" series")}</span></div>
+    <div className="chart-status"><span>{points.length}{t(" valid pairs; ")}{table.rows.length-points.length}{t(" excluded; ")}{grouped.error?0:visible.length}{t(" plotted.")}</span><span>{grouped.series.length}{t(" series")}</span>{onInspect&&<button className="secondary" disabled={selected?.length!==1} onClick={()=>selected?.length===1&&onInspect(selected[0],[x,y])}>{t('Inspect source measurements')}</button>}</div>
   </div>;
   const workspace=(popup:boolean)=> {
     const inlineSettings=!settingsTarget||popup;

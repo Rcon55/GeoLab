@@ -5,7 +5,7 @@ import demo from '../../../datasets/synthetic/explorer.csv?raw';
 import {MAX_BYTES,parseCsv,sheetTable,summarize} from './data';
 import type {Decimal,Delimiter,Table} from './data';
 import {Preview,Sanitizer} from './ExplorerCharts';
-import {unitFactor} from './explorerData';
+import {unitFactor,sourceIdentity} from './explorerData';
 import type {TableSource,UnitMappings} from './explorerData';
 import type {PublicSource} from './publicData';
 import ImportUnits from './ImportUnits';
@@ -21,6 +21,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
   const [units,setUnits]=useState<UnitMappings>({});
   const [mappingError,setMappingError]=useState('');
   const draftId=useRef('');
+  const checksum=useRef<string|null>(null);
   const input=useRef<HTMLInputElement>(null);
   const effectiveDecimal:Decimal=workbook.length?'.':decimal;
   const stats=useMemo(()=>table?summarize(table,effectiveDecimal):[],[table,effectiveDecimal]);
@@ -29,7 +30,17 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     if(d===dec){setError('Choose different field and decimal separators.');return;}
     try{setTable(parseCsv(text,d));}catch(e){setError(e instanceof Error?e.message:String(e));}
   }
-  function clear(){draftId.current='';setMappingError('');setWorkbook([]);setSheetIndex(0);setHeaderRow(1);setRegistered('');setUnits({});setTable(null);setSource('');setError('');setRevision(r=>r+1);if(input.current)input.current.value='';}
+  function clear(){checksum.current=null;draftId.current='';setMappingError('');setWorkbook([]);setSheetIndex(0);setHeaderRow(1);setRegistered('');setUnits({});setTable(null);setSource('');setError('');setRevision(r=>r+1);if(input.current)input.current.value='';}
+  async function hash(bytes:ArrayBuffer){
+    checksum.current=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
+  }
+  async function openDemo(){
+    clear();setBusy(true);
+    try{
+      await hash(new TextEncoder().encode(demo).buffer);
+      setDelimiter(';');setDecimal(',');apply(demo,'Synthetic core sample',';',',');
+    }catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
+  }
   function selectSheet(sheets:{sheet:string;data:unknown[][]}[],index:number,header:number){
     draftId.current='';setMappingError('');setSheetIndex(index);setHeaderRow(header);setRegistered('');setUnits({});setTable(null);setError('');setRevision(r=>r+1);
     try{setTable(sheetTable(sheets[index].data,header));}catch(e){setError(e instanceof Error?e.message:String(e));}
@@ -38,6 +49,8 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     clear();setBusy(true);
     try{
       if(file.size>MAX_BYTES)throw new Error('File exceeds 5 MiB.');
+      const bytes=await file.arrayBuffer();
+      await hash(bytes);
       if(/\.xlsx$/i.test(file.name)){
         const sheets=await readExcelFile(file);
         if(!sheets.length || sheets.length>30)throw new Error('Expected 1–30 sheets.');
@@ -45,7 +58,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
         for(const s of sheets){for(const r of s.data){cells+=r.length;if(r.length>200||cells>1000000)throw new Error('Workbook exceeds column or total cell limit.');}if(s.data.length>50001)throw new Error('Sheet exceeds row limit.');}
         setSource(file.name);setWorkbook(sheets);selectSheet(sheets,0,1);
       }else if(/\.(csv|tsv)$/i.test(file.name)){
-        const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());apply(text,file.name,delimiter,decimal);
+        const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);apply(text,file.name,delimiter,decimal);
       }else throw new Error('Use .xlsx, .csv or .tsv.');
     }
     catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
@@ -58,17 +71,20 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     for(let suffix=2;names.has(name);suffix++)name=fileLabel+' ('+suffix+')';
   }
   function confirm(destination:'registry'|'explorer'|'workspace'){
-    if(!table)return;
+    if(!table||busy)return;
     const invalid=Object.entries(units).find(([,mapping])=>unitFactor(mapping.quantity,mapping.unit)===undefined);
     if(invalid){setMappingError(table.headers[Number(invalid[0])]);return;}
     setMappingError('');
     const id=draftId.current ||= 'local:'+crypto.randomUUID();
-    if(confirmImport({id,name,table,decimal:effectiveDecimal,units},destination))setRegistered(id);
+    const identity=registeredDataset?.identity??sourceIdentity(id,table,checksum.current,workbook.length
+      ?{kind:'xlsx',sheet:workbook[sheetIndex].sheet,headerRow,decimal:effectiveDecimal}
+      :{kind:'delimited',delimiter,decimal:effectiveDecimal});
+    if(confirmImport({id,name,table,decimal:effectiveDecimal,units,identity},destination))setRegistered(id);
   }
   return <section className="panel" id="local-import"><p className="eyebrow">{t("LOCAL INTAKE")}</p><h2>{t("Import local data")}</h2><p>{t("Open a UTF-8 CSV/TSV or XLSX locally. No account, storage service, telemetry or file upload. Limits: 5 MiB, 50,000 data rows, 200 columns, one million cells across a workbook and 30 sheets. Excel formulas are not evaluated; cached results may be stale. Use trusted files.")}</p>
   <div className="explorer-controls"><label>{t("Field separator")}<select disabled={busy||!!workbook.length} value={delimiter} onChange={e=>{clear();setDelimiter(e.target.value as Delimiter);}}><option value=";">{t("Semicolon (;)")}</option><option value=",">{t("Comma (,)")}</option><option value={'\t'}>{t("Tab")}</option></select></label>
   <label>{t("Decimal separator")}<select disabled={busy||!!workbook.length} value={decimal} onChange={e=>{clear();setDecimal(e.target.value as Decimal);}}><option value=",">{t("Comma (,)")}</option><option value=".">{t("Dot (.)")}</option></select></label></div>
-  <div className="explorer-controls"><label>{t("Local data file")}<input ref={input} type="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void open(f);}}/></label><button disabled={busy} onClick={()=>{clear();setDelimiter(';');setDecimal(',');apply(demo,'Synthetic core sample', ';', ',');}}>{t("Try synthetic data")}</button><button className="secondary" disabled={busy} onClick={clear}>{t("Clear")}</button></div>
+  <div className="explorer-controls"><label>{t("Local data file")}<input ref={input} type="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void open(f);}}/></label><button disabled={busy} onClick={()=>void openDemo()}>{t("Try synthetic data")}</button><button className="secondary" disabled={busy} onClick={clear}>{t("Clear")}</button></div>
   {busy&&<p role="status">{t("Reading local file…")}</p>}{error&&<p role="alert"> {t(error)}</p>}
   {workbook.length>0&&<div className="explorer-controls"><label>{t("Excel sheet")}<select value={sheetIndex} onChange={e=>selectSheet(workbook,Number(e.target.value),1)}>{workbook.map((s,i)=><option key={i} value={i}>{s.sheet}</option>)}</select></label><label>{t("Header row (1-based)")}<input type="number" min="1" max={Math.max(1,workbook[sheetIndex].data.length-1)} value={headerRow} onChange={e=>selectSheet(workbook,sheetIndex,Number(e.target.value))}/></label><p className="note">{t("Native Excel numbers use a decimal dot; comma-decimal text remains text. Percent formatting is not a unit declaration.")}</p></div>}
   {table&&<div key={revision} data-testid="active-import-preview"><div className="explorer-block"><h3>{name}</h3><p>{table.rows.length}{t(" rows · ")}{table.headers.length}{t(" columns · ")}{stats.reduce((a,s)=>a+s.missing,0)}{t(" empty cells")}</p><Preview table={table}/></div>

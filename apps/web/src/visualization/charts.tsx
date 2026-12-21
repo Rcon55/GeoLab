@@ -253,9 +253,9 @@ export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity
      const alpha=appearance?.opacity ?? opacity;
      return {type:'line' as const,id:s.id,name:names[i],dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,
        data:s.points.map(p=>renderPair(p,x.scale,y.scale)),connectNulls:false,smooth:false,showSymbol:mode!=='lines',
-       symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
-       lineStyle:{width:mode==='points'?0:(appearance?.lineWidth ?? lineWidth),opacity:alpha,color},
-       itemStyle:{color,opacity:alpha}};
+       symbol:appearance?.symbol ?? 'circle',symbolSize:(appearance?.markerSize ?? markerSize)+(s.highlighted?2:0),
+       lineStyle:{width:mode==='points'?0:(appearance?.lineWidth ?? lineWidth)+(s.highlighted?2:0),opacity:alpha,color},
+       itemStyle:{color,opacity:alpha,...(s.highlighted?{borderColor:'#111827',borderWidth:2}:{})}};
    }),...marginals]
   };
  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY,style]);

@@ -14,11 +14,21 @@ import Crossplot from '../visualization/Crossplot';
 import HistogramEditor from '../visualization/HistogramEditor';
 import CurvePlot from '../CurvePlot';
 import TablePanel from './TablePanel';
-import {WorkspaceSelection,useWorkspaceSelection} from './WorkspaceSelection';
+import {WorkspaceSelection,useWorkspaceSelection,useScientificSelection} from './WorkspaceSelection';
+import type {Row} from '../databaseQuery';
+import type {RowRef,RelationIndex} from '../../../../src/geolab/identity';
+import {localMeasurementRef,localSourceRef,rowRef} from '../../../../src/geolab/identity';
+import {sampleIdentity} from '../scientificIdentity';
+import type {Curve} from '../curveModel';
+import type {IdentifiedTable} from './relations';
+import OriginDialog,{localOrigins,observationOrigins} from './OriginDialog';
+import type {OriginRecord} from './OriginDialog';
 
-type Source={table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean};
+type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string};
+type Source=Omit<PanelSource,'id'|'rowIds'>&{id?:string;rowIds?:readonly RowRef[];related?:PanelSource;relation?:RelationIndex};
+type WorkspaceSource=PanelSource&{related?:PanelSource;relation?:RelationIndex};
 type Kind='crossplot'|'histogram'|'table'|'curve';
-const DockSource=createContext<Source|null>(null);
+const DockSource=createContext<WorkspaceSource|null>(null);
 function panelIdentity(id:string){
  const [,kind,number]=id.split('-');
  return {kind:kind as Kind,number:Number(number)};
@@ -26,20 +36,49 @@ function panelIdentity(id:string){
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
 const MAX_PANELS=12;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
-function CrossplotPanel({table,decimal,initialLogY,settingsTarget}:{table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement}){
- const selection=useWorkspaceSelection()!;
+function CrossplotPanel({table,decimal,initialLogY,settingsTarget,rowIds,onInspect}:{table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement;rowIds:readonly string[];onInspect:(row:number,fields:number[])=>void}){
+ const selection=useWorkspaceSelection(rowIds)!;
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
- return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow}/>;
+ return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect}/>;
 }
-function Panel({api}:IDockviewPanelProps){
+function LinkedCurvePanel({source,settingsTarget,inspect}:{source:PanelSource;settingsTarget:HTMLElement;inspect:(rows:Row[])=>void}){
+ const selection=useScientificSelection();
+ function curveRefs(curve:Curve):string[]{
+  const rows=curve.points.flatMap(point=>[point.x?.row_ref,point.y?.row_ref]).filter((ref):ref is string=>typeof ref==='string');
+  return rows.length?[...new Set(rows)]:[sampleIdentity({dataset_id:curve.datasetId??null,version:curve.version??null,sample_id:curve.sampleId})];
+ }
+ return <CurvePlot key={source.curveRevision??source.id} settingsTarget={settingsTarget} data={source.scientific!} embedded linked={selection?{selected:selection.selected,references:curveRefs,select:selection.setSelected,inspect:point=>inspect([point.x,point.y].filter((row):row is Row=>!!row))}:undefined}/>;
+}
+function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  const t=useTranslation();
- const {table,decimal,scientific,initialLogY}=useContext(DockSource)!;
+ const root=useContext(DockSource)!;
+ const source=params.sourceId===root.id?root:root.related?.id===params.sourceId?root.related:undefined;
+ const [origins,setOrigins]=useState<OriginRecord[]>();
  const {kind,number}=panelIdentity(api.id);
  const label=t(titles[kind])+' '+number;
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
+ function inspect(index:number,fields:number[]){
+  setOrigins(source?.local?localOrigins(source.local,index,fields):observationOrigins(source?.references?.[index]?.measurements??[]));
+ }
+ function inspectCurve(rows:Row[]){
+  const records=observationOrigins(rows);
+  const local=source?.local;
+  if(local)for(const [index,row] of rows.entries()){
+   const position=local.identity.rows.indexOf(String(row.row_ref));
+   if(position<0)continue;
+   const field=local.identity.fields.findIndex(ref=>localMeasurementRef(local.identity.rows[position],ref)===row.measurement_ref);
+   if(field<0)continue;
+   const original=localOrigins(local,position,[field])[0];
+   records[index]={...records[index],field:original.field,rowValues:original.rowValues};
+  }
+  setOrigins(records);
+ }
+
  return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
  <div className="dock-panel-content">
- {kind==='crossplot'&&table?<CrossplotPanel settingsTarget={settingsTarget} table={table} decimal={decimal} initialLogY={initialLogY}/>:kind==='histogram'&&table?<HistogramEditor settingsTarget={settingsTarget} table={table} decimal={decimal} initialColumn={numericColumns(table,decimal)[0]}/>:kind==='table'&&table?<TablePanel table={table} decimal={decimal}/>:kind==='curve'&&scientific?<CurvePlot settingsTarget={settingsTarget} data={scientific} embedded/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+ {root.related&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
+ {kind==='crossplot'&&source?.table?<CrossplotPanel settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={source.initialLogY} rowIds={source.rowIds} onInspect={inspect}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} onInspect={index=>inspect(index,source.table!.headers.map((_,field)=>field))}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+ {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
  </div></section>;
 }
 const components={analysis:Panel};
@@ -56,7 +95,7 @@ function PanelTab({api}:IDockviewPanelHeaderProps){
 const minHeight=380,maxHeight=2200;
 const limitHeight=(height:number)=>Math.min(maxHeight,Math.max(minHeight,Math.round(height)));
 const kinds:Kind[]=['crossplot','histogram','curve','table'];
-const PanelMenuContext=createContext<{add:(kind:Kind)=>void;available:(kind:Kind)=>boolean}|null>(null);
+const PanelMenuContext=createContext<{add:(kind:Kind,id?:string)=>void;available:(kind:Kind,id?:string)=>boolean;related?:PanelSource}|null>(null);
 function AddPanelMenu(){
  const t=useTranslation();
  const actions=useContext(PanelMenuContext);
@@ -64,17 +103,21 @@ function AddPanelMenu(){
  return <Popover placement="bottom-end" content={<Menu aria-label={t("Panel types")}>
   {kinds.map(kind=><MenuItem key={kind} text={t(titles[kind])} disabled={!actions.available(kind)}
    onClick={()=>actions.add(kind)}/>)}
+  {actions.related&&kinds.map(kind=><MenuItem key={'related-'+kind} text={t(titles[kind])+' · '+actions.related!.name} disabled={!actions.available(kind,actions.related!.id)} onClick={()=>actions.add(kind,actions.related!.id)}/>)}
  </Menu>}>
   <Button small minimal icon="plus" aria-label={t("Add tab")} title={t("Add tab")}/>
  </Popover>;
 }
 export default function DockWorkspace(source:Source){
+ const fallback=useId();
+ const id=source.id??fallback;
+ const rowIds=useMemo(()=>source.rowIds??source.references?.map(reference=>reference.sample)??source.table?.rows.map((_,index)=>rowRef(localSourceRef(id),String(index+1)))??[],[source.rowIds,source.references,source.table,id]);
  const [snapshot,setSnapshot]=useState({table:source.table,revision:0});
  if(snapshot.table!==source.table)setSnapshot({table:source.table,revision:snapshot.revision+1});
- return <DockWorkspaceLayout key={snapshot.revision} {...source}/>;
+ return <DockWorkspaceLayout key={snapshot.revision} {...source} id={id} rowIds={rowIds}/>;
 }
 
-function DockWorkspaceLayout(source:Source){
+function DockWorkspaceLayout(source:WorkspaceSource){
  const t=useTranslation();
  const api=useRef<DockviewApi|null>(null),sequence=useRef(0);
  const [message,setMessage]=useState('');
@@ -91,14 +134,15 @@ function DockWorkspaceLayout(source:Source){
  },[]);
  const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
  useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);
- const available=(kind:Kind)=>kind==='curve'?!!source.scientific:!!source.table;
- function add(kind:Kind){
+ const available=(kind:Kind,id=source.id)=>{const target=id===source.id?source:source.related?.id===id?source.related:undefined;return kind==='curve'?!!target?.scientific:!!target?.table;};
+ const scopeRows=useMemo(()=>[...new Set([...source.rowIds,...(source.related?.rowIds??[]),...(source.scientific?.samples.map(sampleIdentity)??[])])],[source.rowIds,source.related?.rowIds,source.scientific]);
+ function add(kind:Kind,sourceId=source.id){
   const dock=api.current;if(!dock)return;
   if(dock.panels.length>=MAX_PANELS){setMessage('Panel limit reached. Close a tab first.');return;}
-  if(!available(kind))return;
+  if(!available(kind,sourceId))return;
   const id=++sequence.current,label=titles[kind]+' '+id;
   const ref=dock.activePanel?.id??dock.panels[0]?.id;
-  dock.addPanel({id:'analysis-'+kind+'-'+id,component:'analysis',title:label,renderer:'always',...(ref?{position:{referencePanel:ref,direction:'within'}}:{})});
+  dock.addPanel({id:'analysis-'+kind+'-'+id,component:'analysis',title:label,renderer:'always',params:{sourceId},...(ref?{position:{referencePanel:ref,direction:'within'}}:{})});
   setMessage('');
  }
  function onReady(event:DockviewReadyEvent){
@@ -106,12 +150,12 @@ function DockWorkspaceLayout(source:Source){
   if(source.table)add('crossplot');
  }
  return <section className="dock-workspace" data-testid="dock-workspace">
- <WorkspaceSelection enabled={!!source.table}>
+ <WorkspaceSelection enabled={!!source.table||!!source.scientific} rows={scopeRows} relation={source.relation}>
  {message&&<Callout intent="warning">{t(message)}</Callout>}
  <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
  <RegisterChartSettings.Provider value={register}>
  <DockSource.Provider value={source}>
- <PanelMenuContext.Provider value={{add,available}}>
+ <PanelMenuContext.Provider value={{add,available,related:source.related}}>
  <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} rightHeaderActionsComponent={AddPanelMenu} watermarkComponent={AddPanelMenu} disableDnd onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
  </PanelMenuContext.Provider>
  </DockSource.Provider>

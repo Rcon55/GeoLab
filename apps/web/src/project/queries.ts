@@ -5,6 +5,7 @@ import {numberCell} from '../data';
 export const projectPageSize = 50;
 export const projectPointLimit = 5000;
 
+
 export function numericRange(settings: PanelSettings) {
   const lower = settings.min.trim() ? numberCell(settings.min, '.') : null;
   const upper = settings.max.trim() ? numberCell(settings.max, '.') : null;
@@ -23,7 +24,7 @@ export async function projectPage(project: StudioProject, settings: PanelSetting
       WHERE v.field = ? AND v.status = 'valid' AND v.value BETWEEN coalesce(?, '-Infinity'::DOUBLE) AND coalesce(?, 'Infinity'::DOUBLE)` : ''}
     ORDER BY r.ordinal LIMIT ? OFFSET ?`,
   [...(filtered ? [settings.field, lower, upper] : []), projectPageSize + 1, settings.page * projectPageSize]);
-  const rows = result.toArray().map(row => ({id: row.id as string, cells: Array.from(row.cells ?? [], String)}));
+  const rows = result.toArray().map(row => ({id: row.id as string, ref:project.rowReference(row.id),cells: Array.from(row.cells ?? [], String)}));
   return {rows: rows.slice(0, projectPageSize), more: rows.length > projectPageSize};
 }
 
@@ -52,6 +53,7 @@ export async function projectHistogram(project: StudioProject, settings: PanelSe
 
 export type ProjectPoint = {
   xId: string; yId: string; x: number; y: number; branch: string; step: string; replicate: string;
+  xRef:string;yRef:string;xMeasurementRef:string;yMeasurementRef:string;
 };
 
 export async function projectPoints(project: StudioProject, source: LocalProjectSource, settings: PanelSettings, curve: boolean) {
@@ -89,8 +91,10 @@ export async function projectPoints(project: StudioProject, source: LocalProject
     settings.experiment, settings.experiment, projectPointLimit + 1] :
     [settings.x, settings.y, projectPointLimit + 1];
   const rows = (await project.query(source.observations ? observations : wide, args)).toArray();
-  const points: ProjectPoint[] = rows.slice(0, projectPointLimit).map(row => ({
-    xId: row.x_id, yId: row.y_id, x: row.x, y: row.y, branch: row.branch, step: row.step, replicate: row.replicate,
-  }));
+  const points: ProjectPoint[] = rows.slice(0, projectPointLimit).map(row => {
+    const xRef=project.rowReference(row.x_id),yRef=project.rowReference(row.y_id);
+    return {xId:row.x_id,yId:row.y_id,x:row.x,y:row.y,branch:row.branch,step:row.step,replicate:row.replicate,xRef,yRef,
+      xMeasurementRef:project.measurementReference(row.x_id,settings.x),yMeasurementRef:project.measurementReference(row.y_id,settings.y)};
+  });
   return {points, more: rows.length > projectPointLimit};
 }

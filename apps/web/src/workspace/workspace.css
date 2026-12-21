@@ -57,6 +57,17 @@
 .workspace-category-color{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;vertical-align:middle}
 .workspace-table tr[data-selected=true]>td{background:color-mix(in srgb,var(--studio-link) 17%,var(--studio-panel))}
 .workspace-table .workspace-row-selection{white-space:nowrap}
-.workspace-row-selection input{margin-inline-end:6px}
+.workspace-row-actions{display:flex;align-items:center;gap:6px}
+.workspace-row-selection input[type=checkbox]{width:16px;height:16px;margin:0;flex:none}
+.workspace-row-actions button{flex:none}
+.panel-source{padding:3px 6px;color:var(--studio-muted);border-bottom:1px solid var(--studio-border)}
+.relation-mapping-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:65vh;overflow:auto;padding:2px}
+.relation-mapping-grid label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:12px}
+.relation-mapping-grid select,.relation-mapping-grid input{width:100%;min-width:0}
+.curve-linked-selection{align-items:center;padding:4px 0;border-bottom:1px solid var(--studio-border);margin-bottom:4px}
+.curve-linked-selection select{max-width:260px}
+.curve-linked-selection button{font-size:12px;padding:4px 7px}
+.dock-panel .curve-linked-selection+.chart-workspace .chart-surface{min-height:300px}
+@media(max-width:600px){.relation-mapping-grid{grid-template-columns:minmax(0,1fr)}}
 .linked-plot-selection{align-items:center;margin-bottom:4px}
 .linked-plot-selection button{font-size:12px;padding:4px 7px}

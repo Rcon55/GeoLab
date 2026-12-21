@@ -1,0 +1,24 @@
+{
+  "rca": {
+    "headers": ["well", "sample", "phi", "k"],
+    "rows": [["W1", "K-017", "18", "80"], ["W2", "K-017", "12", "3,2"]]
+  },
+  "scal": {
+    "headers": ["well", "sample", "experiment", "branch", "cycle", "step", "index", "replicate", "conditions", "pc", "sw"],
+    "rows": [
+      ["W1", "K-017", "E1", "drainage", "1", "d1", "0", "0", "c1", "10", "90"],
+      ["W1", "K-017", "E1", "drainage", "1", "d2", "1", "0", "c1", "20", "70"],
+      ["W1", "K-017", "E1", "drainage", "1", "d3", "2", "0", "c1", "30", "50"],
+      ["W1", "K-017", "E1", "imbibition", "1", "i1", "0", "0", "c1", "30", "50"],
+      ["W1", "K-017", "E1", "imbibition", "1", "i2", "1", "0", "c1", "20", "65"],
+      ["W1", "K-017", "E1", "imbibition", "1", "i3", "2", "0", "c1", "10", "80"],
+      ["W2", "K-017", "E1", "drainage", "1", "d1", "0", "0", "c1", "10", "95"],
+      ["W2", "K-017", "E1", "drainage", "1", "d2", "1", "0", "c1", "20", "80"],
+      ["W2", "K-017", "E1", "drainage", "1", "d3", "2", "0", "c1", "30", "65"]
+    ]
+  },
+  "expected": {"matchedKeys": 2, "potentialPairs": 9, "relatedOrdinals": [1, 2, 3, 4, 5, 6], "measurementCount": 12, "firstPcPa": 10000, "firstSwFraction": 0.9},
+  "largeOrdinal": "9007199254740993",
+  "localSource": "лаборатория:А/01",
+  "encodedSource": "[\"geolab-identity-v1\",\"local\",\"лаборатория:А/01\"]"
+}

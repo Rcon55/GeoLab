@@ -9,9 +9,9 @@ import {sortTableRows} from './tableSort';
 import {useWorkspaceSelection} from './WorkspaceSelection';
 import type {ColumnSort} from './tableSort';
 
-export default function TablePanel({table, decimal}: {table:Table; decimal:Decimal}) {
+export default function TablePanel({table, decimal,rowIds,onInspect}: {table:Table; decimal:Decimal;rowIds:readonly string[];onInspect?:(index:number)=>void}) {
   const {language, t} = useLanguage();
-  const selection = useWorkspaceSelection();
+  const selection = useWorkspaceSelection(rowIds);
   const [onlySelected, setOnlySelected] = useState(false);
   const controlsId = useId();
   const sourceOrder = useMemo(() => table.headers.map((_, column) => column), [table.headers]);
@@ -124,11 +124,12 @@ export default function TablePanel({table, decimal}: {table:Table; decimal:Decim
           const selected=selection?.selectedIds.has(index)??false;
           const category=selection?.categoriesByRow.get(index);
           return <tr key={index} data-selected={selected}>
-            {selection&&<td className="workspace-row-selection">
+            {selection&&<td className="workspace-row-selection"><div className="workspace-row-actions">
               <input type="checkbox" aria-label={t('Select source row ')+(index+1)} checked={selected}
                 onChange={()=>selection.toggleRow(index)}/>
               {category&&<span className="workspace-category-color" style={{backgroundColor:category.color}} title={category.name} aria-label={category.name}/>}
-            </td>}
+              {onInspect&&<Button small minimal icon="search" aria-label={t('Inspect source record')+' '+(index+1)} onClick={()=>onInspect(index)}/>}
+            </div></td>}
             {visible.map(column => <td key={column} title={row[column]}>{row[column] || '—'}</td>)}
           </tr>;
         })}</tbody>

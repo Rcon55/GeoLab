@@ -102,8 +102,8 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
           {source.columns.map((column, index) => <th key={index}>{column.name}{column.reportedUnit ? ' [' + column.reportedUnit + ']' : ''}</th>)}
         </tr></thead>
         <tbody>{result.data.rows.map(row => <tr key={row.id} data-row-id={row.id}>
-          <td><input type="checkbox" aria-label={t('Select row') + ' ' + row.id} checked={selected.has(row.id)}
-            onChange={() => toggle([row.id])}/></td><td>{row.id}</td>
+          <td><input type="checkbox" aria-label={t('Select row') + ' ' + row.id} checked={selected.has(row.ref)}
+            onChange={() => toggle([row.ref])}/></td><td>{row.id}</td>
           {source.columns.map((_, index) => <td key={index}>{row.cells[index]}</td>)}
         </tr>)}</tbody>
       </HTMLTable></div>
@@ -156,7 +156,7 @@ function Points({result, more, curve, x, y, selected, toggle}: {
     series: groups.map(([name, points]) => ({
       name, type: curve ? 'line' as const : 'scatter' as const, symbolSize: 7,
       data: points.map(point => ({value: [point.x, point.y], itemStyle:
-        selected.has(point.xId) || selected.has(point.yId) ? {color: '#b74512'} : undefined})),
+        selected.has(point.xRef) || selected.has(point.yRef) ? {color: '#b74512'} : undefined})),
     })),
   }), [groups, selected, curve, x, y]);
   if (!result.length) return <p>{t('No analytical values match the current settings.')}</p>;
@@ -164,7 +164,7 @@ function Points({result, more, curve, x, y, selected, toggle}: {
     {more && <Callout intent="warning">{t('Point limit reached. Refine the query to see more detail.')}</Callout>}
     <ChartSurface option={option} label={t(curve ? 'Curve plot' : 'Crossplot')} onPoint={event => {
       const point = groups[event.seriesIndex ?? -1]?.[1][event.dataIndex ?? -1];
-      if (point) toggle([...new Set([point.xId, point.yId])]);
+      if (point) toggle([...new Set([point.xRef, point.yRef])]);
     }}/>
     <details><summary>{t('Measurement pairs')} ({result.length})</summary>
       <ol className="project-point-ids">

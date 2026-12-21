@@ -1,6 +1,6 @@
 import {createContext,useContext,useEffect,useMemo,useState} from 'react';
 import type {ReactNode} from 'react';
-import russian from './ru';
+import russian,{russianCountLabels} from './ru';
 
 export type Language = 'en' | 'ru';
 type Translate = (message: string) => string;
@@ -37,3 +37,14 @@ export function LanguageProvider({children}:{children:ReactNode}) {
 
 export const useLanguage=()=>useContext(Locale);
 export const useTranslation=()=>useContext(Locale).t;
+
+const englishCounts={relatedRows:['related row','related rows'],linkedCurves:['linked curve','linked curves'],visibleLinkedSteps:['visible linked step','visible linked steps'],invalidExperimentalRows:['row has invalid experimental identity.','rows have invalid experimental identity.']} as const;
+const russianPlural=new Intl.PluralRules('ru');
+export function countLabel(language:Language,key:keyof typeof englishCounts,count:number){
+  if(language==='ru'){
+    const forms=russianCountLabels[key];
+    const category=russianPlural.select(count) as keyof typeof forms;
+    if(forms?.[category])return forms[category];
+  }
+  return englishCounts[key][count===1?0:1];
+}

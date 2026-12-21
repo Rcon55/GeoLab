@@ -36,8 +36,8 @@ function readError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default function ProjectActions({enabled, table, release, activation}: {
-  enabled: boolean; table?: TableSource; release?: PublicSource; activation: (active: boolean) => void;
+export default function ProjectActions({enabled, table, release, activation,confirmCreate}: {
+  enabled: boolean; table?: TableSource; release?: PublicSource; activation: (active: boolean) => void;confirmCreate?:()=>boolean;
 }) {
   const t = useTranslation();
   const input = useRef<HTMLInputElement>(null);
@@ -136,6 +136,7 @@ export default function ProjectActions({enabled, table, release, activation}: {
   }
 
   function create() {
+    if(confirmCreate&&!confirmCreate())return;
     void perform('Creating project…', async signal => {
       const ref = release && {kind:'public' as const, datasetId:release.release.dataset_id, version:release.release.version};
       const candidate = await StudioProject.create(table, ref, {signal,progress:reportStage});
