@@ -1,12 +1,17 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {EChartsOption} from 'echarts';
-import {Button, Callout, HTMLTable, Spinner} from '@blueprintjs/core';
+import {Button, Callout, Spinner} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
 import {ChartSurface} from '../visualization/charts';
 import type {LocalProjectSource, PanelSettings, ProjectPanel as Definition} from './contract';
 import type {StudioProject} from './database';
 import {numericRange, projectHistogram, projectPage, projectPoints} from './queries';
 import type {ProjectPoint} from './queries';
+import TableView from '../workspace/TableView';
+import {diskSchema,diskQuery,streamDiskTable} from '../workspace/tableAdapter';
+import type {TableQuery} from '../../../../src/geolab/table_query';
+import OriginDialog from '../workspace/OriginDialog';
+import type {OriginRecord} from '../workspace/OriginDialog';
 
 export type PanelResult =
   | {kind: 'table'; data: Awaited<ReturnType<typeof projectPage>>}
@@ -27,9 +32,9 @@ function label(source: LocalProjectSource, field: number) {
   return unit ? column.name.replace(/ \[.*\]$/, '') + ' [' + unit + ']' : column.name;
 }
 
-export function ProjectPanel({project, source, panel, update, selected, toggle, suspended, initialResult}: {
+export function ProjectPanel({project, source, panel, update, selected, toggle, select, suspended, inactive, initialResult,onSessionSettings}: {
   project: StudioProject; source: LocalProjectSource; panel: Definition; update: (settings: PanelSettings) => void;
-  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; suspended: boolean; initialResult?: PanelResult;
+  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; select?:(ids:string[])=>void; suspended: boolean; inactive?:boolean; onSessionSettings?:(dirty:boolean)=>void; initialResult?: PanelResult;
 }) {
   const t = useTranslation();
   const [draft, setDraft] = useState(panel.settings);
@@ -37,7 +42,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
   const [error, setError] = useState('');
   const completed = useRef(initialResult ? {project, source, panel} : undefined);
   useEffect(() => {
-    if (suspended || (completed.current?.project === project &&
+    if (panel.kind==='table'||suspended || (completed.current?.project === project &&
         completed.current.source === source && completed.current.panel === panel)) return;
     let current = true;
     completed.current = undefined;
@@ -64,10 +69,15 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
   </label>;
   const science = (name: string, key: 'experiment' | 'xSeries' | 'ySeries' | 'xMethod' | 'yMethod') =>
     <label>{t(name)}<input value={draft[key]} maxLength={256} onChange={event => set(key, event.target.value)}/></label>;
+  const schema=useMemo(()=>diskSchema(project,source),[project,source]);
+  const table=useMemo(()=>({headers:source.columns.map(c=>c.name),rows:[] as string[][]}),[source]);
+  const legacy=useMemo<TableQuery['filters']>(()=>{const [min,max]=numericRange(panel.settings);const field=schema.fields[panel.settings.field].ref;const base={field,upper:'',categories:[],lowerClosed:true,upperClosed:true,domain:'normalized' as const};return [...(min===null?[]:[{...base,operator:'gte' as const,value:String(min)}]),...(max===null?[]:[{...base,operator:'lte' as const,value:String(max)}])];},[schema,panel.settings.field,panel.settings.min,panel.settings.max]);
+  const read=useCallback((q:TableQuery)=>diskQuery(project,schema,q),[project,schema]);
+  const [origins,setOrigins]=useState<OriginRecord[]>();
   const pointChart = panel.kind === 'curve' || panel.kind === 'crossplot';
   const current = panel.settings;
 
-  return <section className="project-analysis" data-testid={'project-panel-' + panel.kind}>
+  return <section className="project-analysis" data-testid={inactive?undefined:'project-panel-' + panel.kind}>
     <form className="explorer-controls" onSubmit={event => {
       event.preventDefault();
       try {
@@ -95,24 +105,9 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
       <Button type="submit" intent="primary" disabled={suspended}>{t('Apply settings')}</Button>
     </form>
     {error && <Callout role="alert" intent="danger">{t(error)}</Callout>}
-    {!result && !error && <Spinner size={24}/>}
-    {result?.kind === 'table' && <>
-      <div className="project-data-table"><HTMLTable compact striped>
-        <thead><tr><th>{t('Select')}</th><th>{t('Row ID')}</th>
-          {source.columns.map((column, index) => <th key={index}>{column.name}{column.reportedUnit ? ' [' + column.reportedUnit + ']' : ''}</th>)}
-        </tr></thead>
-        <tbody>{result.data.rows.map(row => <tr key={row.id} data-row-id={row.id}>
-          <td><input type="checkbox" aria-label={t('Select row') + ' ' + row.id} checked={selected.has(row.ref)}
-            onChange={() => toggle([row.ref])}/></td><td>{row.id}</td>
-          {source.columns.map((_, index) => <td key={index}>{row.cells[index]}</td>)}
-        </tr>)}</tbody>
-      </HTMLTable></div>
-      <div className="dock-controls">
-        <Button disabled={!current.page || suspended} onClick={() => update({...current, page: current.page - 1})}>{t('Previous')}</Button>
-        <span>{t('Page')} {current.page + 1}</span>
-        <Button disabled={!result.data.more || suspended} onClick={() => update({...current, page: current.page + 1})}>{t('Next')}</Button>
-      </div>
-    </>}
+    {panel.kind!=='table'&&!result && !error && <Spinner size={24}/>}
+    {panel.kind==='table'&&<TableView disk schema={schema} table={table} read={read} stream={(q,signal)=>streamDiskTable(project,schema,q,signal)} legacy={legacy} initialPage={current.page} onPage={page=>update({...current,page})} suspended={suspended} onSessionSettings={onSessionSettings} selected={selected} toggle={toggle} select={select} exportable={!source.id.startsWith('public:')} inspect={(ref,fields,ordinal)=>{void project.query('SELECT CAST(ordinal AS VARCHAR) AS ordinal,cells FROM studio_rows WHERE CAST(ordinal AS VARCHAR)=?',[ordinal]).then(result=>{const row=result.toArray()[0];setOrigins(row&&project.rowReference(String(row.ordinal))===ref?fields.map(i=>({id:project.measurementReference(String(row.ordinal),i),source:source.name,locator:String(row.ordinal),field:source.columns[i].name,value:row.cells[i],unit:source.columns[i].reportedUnit??source.columns[i].mapping?.inputUnit})):[]);});}}/>}
+    {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
     {result?.kind === 'histogram' && <Histogram result={result.data} title={label(source, current.field)}/>}
     {result?.kind === 'chart' && <Points result={result.data.points} more={result.data.more} curve={panel.kind === 'curve'}
       x={label(source, current.x)} y={label(source, current.y)} selected={selected} toggle={toggle}/>}

@@ -12,7 +12,7 @@ import ImportUnits from './ImportUnits';
 
 const fmt=(value:number|null)=>value===null?'—':Number(value.toPrecision(6)).toString();
 
-export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis}:{datasets:TableSource[];publicDatasets:PublicSource[];confirmImport:(dataset:TableSource,destination:'registry'|'explorer'|'workspace')=>boolean;updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>void;openAnalysis:(id:string,name:string)=>void}){
+export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,lockedIds=[]}:{lockedIds?:string[];datasets:TableSource[];publicDatasets:PublicSource[];confirmImport:(dataset:TableSource,destination:'registry'|'explorer'|'workspace')=>boolean;updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>void;openAnalysis:(id:string,name:string)=>void}){
  const t=useTranslation();
   const [delimiter,setDelimiter]=useState<Delimiter>(';'),[decimal,setDecimal]=useState<Decimal>(',');
   const [workbook,setWorkbook]=useState<{sheet:string;data:unknown[][]}[]>([]),[sheetIndex,setSheetIndex]=useState(0),[headerRow,setHeaderRow]=useState(1);
@@ -90,7 +90,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
   {table&&<div key={revision} data-testid="active-import-preview"><div className="explorer-block"><h3>{name}</h3><p>{table.rows.length}{t(" rows · ")}{table.headers.length}{t(" columns · ")}{stats.reduce((a,s)=>a+s.missing,0)}{t(" empty cells")}</p><Preview table={table}/></div>
   <div className="explorer-block"><h3>{t("Column quality & descriptive statistics")}</h3><p className="note">{t("Non-numeric counts are informational for text columns. Only empty strings count as missing. Units are not inferred.")}</p><div className="table-scroll" tabIndex={0}><table><thead><tr>{[t("Column"),t("Empty"),t("Numeric"),t("Other"),t("Min"),t("Mean"),t("Max")].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{stats.map(s=><tr key={s.name}><th>{s.name}</th><td>{s.missing}</td><td>{s.numeric}</td><td>{s.nonnumeric}</td><td>{fmt(s.min)}</td><td>{fmt(s.mean)}</td><td>{fmt(s.max)}</td></tr>)}</tbody></table></div></div>
 
-  <ImportUnits headers={table.headers} units={units} update={next=>{setUnits(next);setMappingError('');if(registered&&Object.values(next).every(mapping=>unitFactor(mapping.quantity,mapping.unit)!==undefined))updateUnits(registered,next);}}/>
+  <ImportUnits headers={table.headers} units={units} update={next=>{if(lockedIds.includes(registered)){setError('Source units are locked by correction history. Import a new revision to remap.');return;}setUnits(next);setMappingError('');if(registered&&Object.values(next).every(mapping=>unitFactor(mapping.quantity,mapping.unit)!==undefined))updateUnits(registered,next);}}/>
   {mappingError&&<p role="alert">{t("Choose a compatible source unit for the field.")} {mappingError}</p>}
   <button type="button" onClick={()=>confirm('workspace')}>{t("Open in workspace")}</button>{' '}
   <button type="button" className="secondary" disabled={!!registeredDataset} onClick={()=>confirm('registry')}>{t("Add to available data")}</button>{' '}

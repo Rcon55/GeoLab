@@ -23,8 +23,9 @@ import type {Curve} from '../curveModel';
 import type {IdentifiedTable} from './relations';
 import OriginDialog,{localOrigins,observationOrigins} from './OriginDialog';
 import type {OriginRecord} from './OriginDialog';
+import type {CorrectionControls} from './TableView';
 
-type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string};
+type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string;original?:IdentifiedTable;revision?:string;corrections?:CorrectionControls;versions?:string[];resolveRevision?:(revision:string)=>{local:IdentifiedTable;scientific?:QueryInput}};
 type Source=Omit<PanelSource,'id'|'rowIds'>&{id?:string;rowIds?:readonly RowRef[];related?:PanelSource;relation?:RelationIndex};
 type WorkspaceSource=PanelSource&{related?:PanelSource;relation?:RelationIndex};
 type Kind='crossplot'|'histogram'|'table'|'curve';
@@ -52,24 +53,27 @@ function LinkedCurvePanel({source,settingsTarget,inspect}:{source:PanelSource;se
 function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  const t=useTranslation();
  const root=useContext(DockSource)!;
- const source=params.sourceId===root.id?root:root.related?.id===params.sourceId?root.related:undefined;
+ const currentSource=params.sourceId===root.id?root:root.related?.id===params.sourceId?root.related:undefined;
+ const [pinned,setPinned]=useState('');
+ const pinnedData=useMemo(()=>pinned&&currentSource?.versions?.includes(pinned)?currentSource.resolveRevision?.(pinned):undefined,[pinned,currentSource?.original,currentSource?.revision]);
+ const source=pinnedData&&currentSource?{...currentSource,...pinnedData,table:pinnedData.local.table,revision:pinned,corrections:undefined}:currentSource;
  const [origins,setOrigins]=useState<OriginRecord[]>();
  const {kind,number}=panelIdentity(api.id);
  const label=t(titles[kind])+' '+number;
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
  function inspect(index:number,fields:number[]){
-  setOrigins(source?.local?localOrigins(source.local,index,fields):observationOrigins(source?.references?.[index]?.measurements??[]));
+  setOrigins(source?.local?localOrigins(source.original??source.local,index,fields):observationOrigins(source?.references?.[index]?.measurements??[]));
  }
  function inspectCurve(rows:Row[]){
   const records=observationOrigins(rows);
-  const local=source?.local;
+  const local=source?.original??source?.local;
   if(local)for(const [index,row] of rows.entries()){
    const position=local.identity.rows.indexOf(String(row.row_ref));
    if(position<0)continue;
    const field=local.identity.fields.findIndex(ref=>localMeasurementRef(local.identity.rows[position],ref)===row.measurement_ref);
    if(field<0)continue;
    const original=localOrigins(local,position,[field])[0];
-   records[index]={...records[index],field:original.field,rowValues:original.rowValues};
+   records[index]={...records[index],field:original.field,value:original.value,rowValues:original.rowValues};
   }
   setOrigins(records);
  }
@@ -77,7 +81,8 @@ function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  return <section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
  <div className="dock-panel-content">
  {root.related&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
- {kind==='crossplot'&&source?.table?<CrossplotPanel settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={source.initialLogY} rowIds={source.rowIds} onInspect={inspect}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} onInspect={index=>inspect(index,source.table!.headers.map((_,field)=>field))}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+ {currentSource?.versions&&currentSource.versions.length>1&&<label>{t('Input revision')}<select value={pinned} onChange={e=>setPinned(e.target.value)}><option value="">{t('Current revision')}</option>{currentSource.versions.map(id=><option key={id} value={id}>{id}</option>)}</select></label>}
+ {kind==='crossplot'&&source?.table?<CrossplotPanel settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={source.initialLogY} rowIds={source.rowIds} onInspect={inspect}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
  {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
  </div></section>;
 }
@@ -113,7 +118,7 @@ export default function DockWorkspace(source:Source){
  const id=source.id??fallback;
  const rowIds=useMemo(()=>source.rowIds??source.references?.map(reference=>reference.sample)??source.table?.rows.map((_,index)=>rowRef(localSourceRef(id),String(index+1)))??[],[source.rowIds,source.references,source.table,id]);
  const [snapshot,setSnapshot]=useState({table:source.table,revision:0});
- if(snapshot.table!==source.table)setSnapshot({table:source.table,revision:snapshot.revision+1});
+ if(!source.local&&snapshot.table!==source.table)setSnapshot({table:source.table,revision:snapshot.revision+1});
  return <DockWorkspaceLayout key={snapshot.revision} {...source} id={id} rowIds={rowIds}/>;
 }
 

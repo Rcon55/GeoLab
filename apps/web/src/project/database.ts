@@ -17,7 +17,8 @@ export class StudioProject {
 
   get source() {return this.file.source;}
   get storage() {return this.file.storage;}
-  get sourceRevision(){return this.source.kind==='local'?localSourceRef(this.source.id):releaseSourceRef(this.source.datasetId,this.source.version);}
+  get sourceRevision(){const first=this.releaseIdentities?.values().next().value;if(first)return String(JSON.parse(first)[2]);return this.source.kind==='local'?localSourceRef(this.source.id):releaseSourceRef(this.source.datasetId,this.source.version);}
+  sourceOrdinal(ref:string){if(this.releaseIdentities){for(const [ordinal,identity] of this.releaseIdentities)if(identity===ref)return ordinal;return undefined;}try{const parsed=JSON.parse(ref);return parsed[1]==='row'&&parsed[2]===this.sourceRevision?String(parsed[3]):undefined;}catch{return undefined;}}
   rowReference(ordinal:string){return this.releaseIdentities?.get(ordinal)??rowRef(this.sourceRevision,ordinal);}
   measurementReference(ordinal:string,field:number){return this.releaseIdentities?.get(ordinal)??localMeasurementRef(this.rowReference(ordinal),fieldRef(this.sourceRevision,field));}
 

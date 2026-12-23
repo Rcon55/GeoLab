@@ -71,3 +71,13 @@
 @media(max-width:600px){.relation-mapping-grid{grid-template-columns:minmax(0,1fr)}}
 .linked-plot-selection{align-items:center;margin-bottom:4px}
 .linked-plot-selection button{font-size:12px;padding:4px 7px}
+.workspace-table .workspace-row-selection{position:sticky;left:0;z-index:1;background:var(--studio-panel);min-width:86px}
+.workspace-table thead .workspace-row-selection{z-index:3;background:var(--studio-subtle)}
+.workspace-table thead th{z-index:2}
+.workspace-table td[data-range=true]{background:color-mix(in srgb,var(--studio-link) 28%,var(--studio-panel));outline:1px solid var(--studio-link);outline-offset:-1px}
+.workspace-table td[data-cell]:focus-visible{outline:2px solid var(--studio-link);outline-offset:-2px}
+.workspace-table .workspace-table-columns input[type=number]{width:75px}
+.workspace-table .workspace-row-actions button.secondary{padding:2px 5px;min-height:24px;font-size:12px}
+.workspace-table .table-scroll td,.workspace-table .table-scroll th{padding:3px 6px}
+.workspace-table .table-scroll{max-height:420px}
+.workspace-table td[data-cell]{cursor:cell;user-select:none}

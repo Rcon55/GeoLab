@@ -266,7 +266,8 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
         await expect(panel.getByLabel('X method')).toHaveValue('M-A');
         await expect(panel.getByLabel('Y method')).toHaveValue('M-B');
         await expect(panel.getByLabel('Replicate pairing')).toHaveValue('same-label');
-        await expect(panel.getByRole('img', {name})).toBeVisible();
+        // Disk-backed chart work is timed separately; allow slow local storage to complete.
+        await expect(panel.getByRole('img', {name})).toBeVisible({timeout:20000});
         const pairs = panel.locator('[data-pair]');
         await expect(pairs).toHaveCount(4);
         expect(await pairs.evaluateAll(rows => rows.map(row => row.dataset.pair))).toEqual(expectedPairs);

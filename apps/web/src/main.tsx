@@ -52,7 +52,9 @@ function App() {
   const [workspaceId,setWorkspaceId]=useState('');
   const [projectActive,setProjectActive]=useState(false);
   const [sessionView,setSessionView]=useState(false);
+  const [correctedSources,setCorrectedSources]=useState<string[]>([]);
   function removeDataset(id:string){
+    if(correctedSources.includes(id)&&!window.confirm(t('Removing this source discards its correction history. Continue?')))return;
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setSelections(previous=>previous.filter(selection=>selection.sourceId!==id));
@@ -81,7 +83,7 @@ function App() {
   }
   function confirmImport(dataset:TableSource,destination:'registry'|'explorer'|'workspace'){
     if(destination==='workspace'&&projectActive&&!sessionView&&currentPage()!=='/workspace'&&!window.confirm(t('Open the session workspace? You can return to the current project.')))return false;
-    setDatasets(previous=>previous.some(existing=>existing.id===dataset.id)?previous.map(existing=>existing.id===dataset.id?{...existing,units:dataset.units}:existing):[...previous,dataset]);
+    setDatasets(previous=>previous.some(existing=>existing.id===dataset.id)?previous.map(existing=>existing.id===dataset.id&&!correctedSources.includes(dataset.id)?{...existing,units:dataset.units}:existing):[...previous,dataset]);
     if(destination==='explorer')openAnalysis(dataset.id,dataset.name);
     if(destination==='workspace'){
       setWorkspaceId(dataset.id);
@@ -109,11 +111,11 @@ function App() {
       </section>
       <LocalImport datasets={datasets} publicDatasets={publicDatasets}
         confirmImport={confirmImport}
-        updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
+        lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
         remove={removeDataset} openAnalysis={openAnalysis}/>
     </div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
-    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;

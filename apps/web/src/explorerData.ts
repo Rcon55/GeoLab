@@ -27,7 +27,7 @@ export const operators = {
 } as const;
 export type Filter = {
   id:string;column:number;operator:keyof typeof operators;
-  value:string;upper:string;categories:string[];lowerClosed:boolean;upperClosed:boolean;
+  value:string;upper:string;categories:string[];lowerClosed:boolean;upperClosed:boolean;domain?:'raw'|'normalized';
 };
 export type SourceRecord = {id:string;index:number;row:string[]};
 

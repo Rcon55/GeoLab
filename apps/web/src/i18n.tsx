@@ -38,7 +38,7 @@ export function LanguageProvider({children}:{children:ReactNode}) {
 export const useLanguage=()=>useContext(Locale);
 export const useTranslation=()=>useContext(Locale).t;
 
-const englishCounts={relatedRows:['related row','related rows'],linkedCurves:['linked curve','linked curves'],visibleLinkedSteps:['visible linked step','visible linked steps'],invalidExperimentalRows:['row has invalid experimental identity.','rows have invalid experimental identity.']} as const;
+const englishCounts={selectedCells:['selected cell','selected cells'],relatedRows:['related row','related rows'],linkedCurves:['linked curve','linked curves'],visibleLinkedSteps:['visible linked step','visible linked steps'],invalidExperimentalRows:['row has invalid experimental identity.','rows have invalid experimental identity.']} as const;
 const russianPlural=new Intl.PluralRules('ru');
 export function countLabel(language:Language,key:keyof typeof englishCounts,count:number){
   if(language==='ru'){

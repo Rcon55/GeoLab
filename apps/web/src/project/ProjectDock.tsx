@@ -17,17 +17,19 @@ const titles: Record<PanelKind, string> = {
 type DockContextValue = {
   project: StudioProject; source: LocalProjectSource; workspace: ProjectWorkspace; suspended: boolean;
   add: (kind: PanelKind) => void; update: (id: string, settings: PanelSettings) => void;
-  selected: ReadonlySet<string>; toggle: (ids: string[]) => void;
+  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; select:(ids:string[])=>void;
   initial?: {panel: Definition; source: LocalProjectSource; result: PanelResult};
+  sessionSettings:(id:string,dirty:boolean)=>void;
 };
 const ProjectContext = createContext<DockContextValue | null>(null);
 
 function Panel({api}: IDockviewPanelProps) {
   const state = useContext(ProjectContext)!;
   const panel = state.workspace.panels.find(item => item.id === api.id);
+  const settings=useCallback((dirty:boolean)=>state.sessionSettings(api.id,dirty),[state.sessionSettings,api.id]);
   return panel && <ProjectPanel project={state.project} source={state.source} panel={panel}
-    update={settings => state.update(panel.id, settings)} selected={state.selected}
-    toggle={state.toggle} suspended={state.suspended || state.workspace.active !== panel.id}
+    update={settings => state.update(panel.id, settings)} onSessionSettings={settings} selected={state.selected}
+    toggle={state.toggle} select={state.select} inactive={state.workspace.active !== panel.id} suspended={state.suspended || state.workspace.active !== panel.id}
     initialResult={state.initial?.panel === panel && state.initial.source === state.source ? state.initial.result : undefined}/>;
 }
 const components = {project: Panel};
@@ -56,12 +58,14 @@ function AddPanel() {
   </Popover>;
 }
 
-export default function ProjectDock({project, source, workspace, change, suspended, initial}: {
+export default function ProjectDock({project, source, workspace, change, suspended, initial, onSessionSettings}: {
   project: StudioProject; source: LocalProjectSource; workspace: ProjectWorkspace;
   change: (update: (value: ProjectWorkspace) => ProjectWorkspace) => void; suspended: boolean;
   initial?: DockContextValue['initial'];
+  onSessionSettings?:(id:string,dirty:boolean)=>void;
 }) {
   const t = useTranslation();
+  const sessionSettings=useCallback((id:string,dirty:boolean)=>onSessionSettings?.(id,dirty),[onSessionSettings]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
   const api = useRef<DockviewApi | null>(null);
@@ -91,7 +95,7 @@ export default function ProjectDock({project, source, workspace, change, suspend
       const group = dock.groups[0];
       dock.addPanel({id: panel.id, component: 'project', title: t(titles[panel.kind]),
         ...(group ? {position: {referenceGroup: group.id, direction: 'within'}} : {}),
-        renderer: 'onlyWhenVisible',
+        renderer: panel.kind==='table'?'always':'onlyWhenVisible',
       });
     }
     if (wantedActive.current) dock.getPanel(wantedActive.current)?.api.setActive();
@@ -125,11 +129,12 @@ export default function ProjectDock({project, source, workspace, change, suspend
     }
     return next;
   }), []);
+  const select = useCallback((ids:string[])=>setSelected(new Set(ids)),[]);
   const resize = (height: number | null) => change(value => ({
     ...value, height: height === null ? null : Math.min(2200, Math.max(380, Math.round(height))),
   }));
 
-  return <ProjectContext.Provider value={{project, source, workspace, suspended, add, update, selected, toggle, initial}}>
+  return <ProjectContext.Provider value={{project, source, workspace, suspended, add, update, selected, toggle, select, initial,sessionSettings}}>
     <div className="dock-workspace" data-testid="project-dock">
       <div ref={layout} className="dock-layout" style={{'--dock-height': workspace.height ? workspace.height + 'px' : undefined} as CSSProperties}>
         <DockviewReact components={components} defaultTabComponent={Tab} rightHeaderActionsComponent={AddPanel}

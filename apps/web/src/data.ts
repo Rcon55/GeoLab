@@ -1,3 +1,4 @@
+import {parseNumber as numberCell} from '../../../src/geolab/table_query.ts';
 import {unitEntries} from '../../../src/geolab/project_io/source.ts';
 
 export const MAX_BYTES = 5 * 1024 * 1024;
@@ -49,13 +50,7 @@ export function parseCsv(input: string, delimiter: Delimiter): Table {
   return {headers, rows};
 }
 
-export function numberCell(raw: string, decimal: Decimal): number | null {
-  const value = raw.trim();
-  const pattern = decimal === '.' ? /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/ : /^[+-]?(?:\d+(?:,\d*)?|,\d+)(?:[eE][+-]?\d+)?$/;
-  if (!pattern.test(value)) return null;
-  const n = Number(decimal === ',' ? value.replace(',', '.') : value);
-  return Number.isFinite(n) ? n : null;
-}
+export {parseNumber as numberCell} from '../../../src/geolab/table_query.ts';
 
 export function summarize(table: Table, decimal: Decimal) {
   return table.headers.map((name, i) => {
