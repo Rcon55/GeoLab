@@ -20,9 +20,9 @@ use([Scatter,LineChart,CustomChart,BarChart,GridComponent,TooltipComponent,Toolb
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 type PointTarget={seriesIndex:number;dataIndex:number[]};
 type PointClick={seriesType?:string;seriesIndex?:number;dataIndex?:number};
-export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0}:{
+export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0,brushType='rect'}:{
   option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void;onPoint?:(e:PointClick)=>void;
-  highlights?:PointTarget[];clearBrush?:()=>boolean;brushRequest?:number;
+  highlights?:PointTarget[];clearBrush?:()=>boolean;brushRequest?:number;brushType?:'rect'|'polygon'|false;
 }){
   const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
   const callbacks=useRef({onBrush,onPoint});
@@ -58,8 +58,8 @@ export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush
     previous.current=highlights;
   },[option,highlights,clearBrush]);
   useEffect(()=>{
-    if(brushRequest)chart.current?.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType:'rect',brushMode:'single'}});
-  },[brushRequest]);
+    if(brushRequest)chart.current?.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType,brushMode:'single'}});
+  },[brushRequest,brushType]);
   return <div className="chart-surface" ref={host} role="img" aria-label={label}/>;
 }
 // Work in log10 coordinates on an ordinary numeric axis. Actual values remain in
@@ -100,16 +100,17 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  if(my&&h){const i=grid.length;grid.push({right:35,width:thickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
-export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint}:{
+export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label}:{
   series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void;
-  selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
+  label?:string;selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
 }){
   const t=useTranslation();
   const {x,y,markerSize,opacity}=config;
   const linked=!!onTogglePoint;
   const hadBrush=useRef(false);
   const brushSelection=useRef<number[]|null>(null);
-  const [brushRequest,setBrushRequest]=useState(0);
+  const [brush,setBrush]=useState<{sequence:number;type:'rect'|'polygon'|false}>({sequence:0,type:'rect'});
+  function requestBrush(type:typeof brush.type){setBrush(value=>({sequence:value.sequence+1,type}));}
   const highlights=useMemo(()=>{
     if(!linked)return undefined;
     const ids=new Set(selected??[]);
@@ -160,19 +161,20 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     hadBrush.current=false;
     return true;
   };
-  return <>
+  return <div style={{display:'contents'}} onKeyDown={event=>{if(event.key==='Escape'&&linked)requestBrush(false);}}>
     {linked&&<div className="dock-controls linked-plot-selection">
-      <button type="button" className="secondary" onClick={()=>setBrushRequest(value=>value+1)}>{t('Select area')}</button>
+      <button type="button" className="secondary" onClick={()=>requestBrush('rect')}>{t('Select area')}</button>
+      <button type="button" className="secondary" onClick={()=>requestBrush('polygon')}>{t('Select polygon')}</button>
       <span className="note" data-testid="linked-plot-count">{highlights?.reduce((sum,entry)=>sum+entry.dataIndex.length,0)??0}{t(' selected points visible')}</span>
     </div>}
-    <ChartSurface option={option} label={t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}
-      highlights={highlights} clearBrush={linked?clearBrush:undefined} brushRequest={brushRequest}
+    <ChartSurface option={option} label={label??t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}
+      highlights={highlights} clearBrush={linked?clearBrush:undefined} brushRequest={brush.sequence} brushType={brush.type}
       onPoint={linked?event=>{
         if(event.seriesType!=='scatter'||event.seriesIndex===undefined||event.dataIndex===undefined)return;
         const point=series[event.seriesIndex]?.points[event.dataIndex];
         if(point)onTogglePoint?.(point.rowId);
       }:undefined}/>
-  </>;
+  </div>;
 }
 const histogramColors=['#176b62','#c0762a'];
 type HistogramProps={

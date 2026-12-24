@@ -128,6 +128,10 @@ function DockWorkspaceLayout(source:WorkspaceSource){
  const [message,setMessage]=useState('');
  const [hosts,setHosts]=useState<ChartSettingsHost[]>([]);
  const [collapsed,setCollapsed]=useState(true);
+ const [activeId,setActiveId]=useState<string>();
+ const [inspectorWidth,setInspectorWidth]=useState(270);
+ const activeSubscription=useRef<{dispose:()=>void}|null>(null);
+ useEffect(()=>()=>activeSubscription.current?.dispose(),[]);
  const layoutId=useId();
  const layout=useRef<HTMLDivElement>(null);
  const drag=useRef<{pointer:number;y:number;height:number}|null>(null);
@@ -152,12 +156,14 @@ function DockWorkspaceLayout(source:WorkspaceSource){
  }
  function onReady(event:DockviewReadyEvent){
   api.current=event.api;
+  activeSubscription.current?.dispose();
+  activeSubscription.current=event.api.onDidActivePanelChange(({panel})=>setActiveId(panel?.id));
   if(source.table)add('crossplot');
  }
  return <section className="dock-workspace" data-testid="dock-workspace">
  <WorkspaceSelection enabled={!!source.table||!!source.scientific} rows={scopeRows} relation={source.relation}>
  {message&&<Callout intent="warning">{t(message)}</Callout>}
- <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
+ <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={{'--inspector-width':inspectorWidth+'px',...(height===null?{}:{'--dock-height':height+'px'})} as CSSProperties}>
  <RegisterChartSettings.Provider value={register}>
  <DockSource.Provider value={source}>
  <PanelMenuContext.Provider value={{add,available,related:source.related}}>
@@ -165,7 +171,7 @@ function DockWorkspaceLayout(source:WorkspaceSource){
  </PanelMenuContext.Provider>
  </DockSource.Provider>
  </RegisterChartSettings.Provider>
- <ChartInspector hosts={hosts} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/>
+ <ChartInspector hosts={hosts} activeId={activeId} width={inspectorWidth} onWidth={setInspectorWidth} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/>
  </div>
  <div className="dock-resize-handle" role="separator" aria-label={t("Resize workspace vertically")}
   aria-orientation="horizontal" aria-controls={layoutId} aria-valuemin={minHeight}

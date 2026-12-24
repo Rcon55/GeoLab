@@ -869,7 +869,21 @@ const russian: Readonly<Record<string, string>> = {
   "Read-only measurements": "Измерения доступны для просмотра",
   "Additional table settings will be discarded. Continue?": "Дополнительные настройки таблицы будут потеряны. Продолжить?",
   "Cell range cleared because the view changed.": "Диапазон ячеек снят из-за изменения представления.",
-  "Large export requires a supported file picker.": "Для большой выгрузки требуется поддерживаемый диалог сохранения."
+  "Large export requires a supported file picker.": "Для большой выгрузки требуется поддерживаемый диалог сохранения.",
+  "Select polygon": "Выделить полигоном",
+  "Selection operation": "Операция выделения",
+  "Replace selection": "Заменить выделение",
+  "Add to selection": "Добавить к выделению",
+  "Intersect selection": "Пересечь выделение",
+  "Subtract from selection": "Вычесть из выделения",
+  "Fit selection": "Масштаб по выделению",
+  "Previous scale": "Предыдущий масштаб",
+  "Excluded pairs": "Исключённые пары",
+  "Invalid values": "Некорректные значения",
+  "Nonpositive values on log axes": "Неположительные значения на логарифмических осях",
+  "Resize chart settings": "Изменить ширину настроек графика",
+  "Follow active chart": "Следовать активному графику",
+  "Pin chart settings": "Закрепить настройки графика"
 };
 
 export const russianCountLabels = {

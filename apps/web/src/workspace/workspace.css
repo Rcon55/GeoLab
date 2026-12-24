@@ -8,7 +8,7 @@
 .dock-panel .table-scroll{max-height:none}
 @container (max-width:790px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-column:1/-1;grid-row:1}.dock-panel .chart-side{grid-row:2}.dock-panel .chart-workspace-wide{grid-template-columns:minmax(0,1fr)!important}}
 @container (max-width:420px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr)}.dock-panel .chart-side{grid-row:auto}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-row:auto;grid-column:auto}.dock-panel .scale-grid{grid-template-columns:minmax(0,1fr)}}
-.dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,270px);gap:8px}
+.dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,var(--inspector-width,270px));gap:8px}
 .dock-workspace-grid.dock-inspector-collapsed{grid-template-columns:minmax(0,1fr) 38px}
 .dock-inspector{display:flex;flex-direction:column;min-width:0;min-height:0;height:var(--dock-height,clamp(540px,76vh,1000px));border:1px solid var(--studio-border);background:var(--studio-panel);border-radius:4px}
 .dock-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px;border-bottom:1px solid var(--studio-border);background:var(--studio-subtle)}
@@ -81,3 +81,7 @@
 .workspace-table .table-scroll td,.workspace-table .table-scroll th{padding:3px 6px}
 .workspace-table .table-scroll{max-height:420px}
 .workspace-table td[data-cell]{cursor:cell;user-select:none}
+
+.dock-inspector{position:relative}
+.dock-inspector-resize{position:absolute;inset:0 auto 0 -5px;width:9px;cursor:col-resize;touch-action:none;z-index:1}
+.dock-inspector-resize:focus-visible{outline:2px solid var(--studio-link)}

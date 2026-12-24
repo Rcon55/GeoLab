@@ -6,11 +6,12 @@ import { createPortal } from 'react-dom';
 import type { Table, Decimal } from '../data';
 import { ScatterChart } from './charts';
 import type {RowCategory} from './model';
-import { scatterPoints, groupPoints } from './model';
+import { inspectScatter, groupPoints } from './model';
 import {ChartStylePanel,defaultChartStyle,swapAxisStyle} from './ChartStylePanel';
 import ScalePanel from './ScalePanel';
 import {autoBounds,inBounds} from './scales';
 import type {Bounds} from './scales';
+import {combineSelection,type SelectionOperation} from '../../../../src/geolab/crossplot_query';
 import { useDetachedWindow } from './useDetachedWindow';
 
 type Props={table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
@@ -25,7 +26,9 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   const [style,setStyle]=useState(defaultChartStyle);
   const [seriesStyles,setSeriesStyles]=useState<SeriesStyles>(()=>new Map());
   const detached=useDetachedWindow(t('GeoLab — Crossplot'));
-  const points=useMemo(()=>scatterPoints(table,x,y,decimal,logX,log),[table,x,y,decimal,logX,log]);
+  const {points,counts}=useMemo(()=>inspectScatter(table,x,y,decimal,logX,log),[table,x,y,decimal,logX,log]);
+  const [selectionOperation,setSelectionOperation]=useState<SelectionOperation>('replace');
+  const [priorBounds,setPriorBounds]=useState<{x:Bounds|null;y:Bounds|null}>();
   const xScale=logX?'log':'linear',yScale=log?'log':'linear';
   const autoX=useMemo(()=>autoBounds(points.map(p=>p.x),xScale),[points,xScale]),autoY=useMemo(()=>autoBounds(points.map(p=>p.y),yScale),[points,yScale]);
   const bx=xBounds??autoX,by=yBounds??autoY;
@@ -39,7 +42,7 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   const swapAxes=()=>{
     if(overlay)onSwapOverlay?.();
     else{setX(y);setY(x);}
-    setLogX(log);setLog(logX);
+    setPriorBounds(undefined);setLogX(log);setLog(logX);
     setXBounds(yBounds);setYBounds(xBounds);
     setInverseX(inverseY);setInverseY(inverseX);
     setHistX(histY);setHistY(histX);
@@ -49,14 +52,14 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
   const columns=table.headers.map((h,i)=><option key={i} value={i}>{h}</option>);
   const left=()=> <aside className="chart-side" aria-label={t("Data and axes")}>
     {!overlay&&<details open><summary>{t("Data & series")}</summary>
-      <label>{t("X column")}<select aria-label={t("X column")} value={x} onChange={e=>{setX(Number(e.target.value));setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}>{columns}</select></label>
-      <label>{t("Y column")}<select aria-label={t("Y column")} value={y} onChange={e=>{setY(Number(e.target.value));setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}>{columns}</select></label>
+      <label>{t("X column")}<select aria-label={t("X column")} value={x} onChange={e=>{setPriorBounds(undefined);setX(Number(e.target.value));setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}>{columns}</select></label>
+      <label>{t("Y column")}<select aria-label={t("Y column")} value={y} onChange={e=>{setPriorBounds(undefined);setY(Number(e.target.value));setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}>{columns}</select></label>
       <label>{t("Color / group series by")}<select aria-label={t("Color / group series by")} value={group} onChange={e=>{setGroup(Number(e.target.value));resetSelection();}}><option value={-1}>{t("Single series")}</option>{columns}</select></label>
     </details>}
     <details open><summary>{t("Axes")}</summary>
       <button type="button" className="secondary" disabled={overlay?!onSwapOverlay:x===y} onClick={swapAxes}>{t("Swap X and Y")}</button>
-      <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setLogX(e.target.checked);setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}/>{t(" Log₁₀ X (positive values only)")}</label>
-      <label className="check"><input type="checkbox" checked={log} onChange={e=>{setLog(e.target.checked);setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}/>{t(" Log₁₀ Y (positive values only)")}</label>
+      <label className="check"><input type="checkbox" checked={logX} onChange={e=>{setPriorBounds(undefined);setLogX(e.target.checked);setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}/>{t(" Log₁₀ X (positive values only)")}</label>
+      <label className="check"><input type="checkbox" checked={log} onChange={e=>{setPriorBounds(undefined);setLog(e.target.checked);setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}/>{t(" Log₁₀ Y (positive values only)")}</label>
       <label className="check"><input type="checkbox" checked={inverseX} onChange={e=>{setInverseX(e.target.checked);resetSelection();}}/>{t(" Reverse X")}</label>
       <label className="check"><input type="checkbox" checked={inverseY} onChange={e=>{setInverseY(e.target.checked);resetSelection();}}/>{t(" Reverse Y")}</label>
     </details>
@@ -75,11 +78,19 @@ export default function Crossplot({table,decimal,selected,setSelected,initialLog
       <p className="note">{onTogglePoint?t("Selection is shared with workspace tables and crossplots."):t("Linked to distribution and table. Changing axes or style resets selection.")}</p>
     </details>
   </aside>;
-  const scales=()=><ScalePanel x={{name:'X',label:table.headers[x],scale:xScale,automatic:autoX,manual:xBounds,onChange:b=>{setXBounds(b);resetSelection();}}} y={{name:'Y',label:table.headers[y],scale:yScale,automatic:autoY,manual:yBounds,onChange:b=>{setYBounds(b);resetSelection();}}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>;
+  const scales=()=><ScalePanel x={{name:'X',label:table.headers[x],scale:xScale,automatic:autoX,manual:xBounds,onChange:b=>{setViewBounds(b,yBounds);resetSelection();}}} y={{name:'Y',label:table.headers[y],scale:yScale,automatic:autoY,manual:yBounds,onChange:b=>{setViewBounds(xBounds,b);resetSelection();}}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>;
+ const setViewBounds=(nextX:Bounds|null,nextY:Bounds|null)=>{setPriorBounds({x:xBounds,y:yBounds});setXBounds(nextX);setYBounds(nextY);};
+ const selectedPoints=useMemo(()=>{const ids=new Set(selected??[]);return points.filter(point=>ids.has(point.rowId));},[points,selected]);
  const graph=(popup:boolean)=> <div className="chart-plot">
     {(!settingsTarget||popup)&&scales()}
-    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} seriesStyles={seriesStyles} config={{x:{label:table.headers[x],scale:xScale,inverse:inverseX,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={setSelected} style={style} selected={selected} rowCategories={rowCategories} onTogglePoint={onTogglePoint}/>:<p className="note">{t("No finite numeric pairs inside the current axis bounds.")}</p>}
+    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={grouped.series} seriesStyles={seriesStyles} config={{x:{label:table.headers[x],scale:xScale,inverse:inverseX,...bx},y:{label:table.headers[y],scale:yScale,inverse:inverseY,...by},markerSize:size,opacity,histX,histY}} onSelection={rows=>{if(rows===null){if(selectionOperation==='replace')setSelected(null);return;}setSelected(combineSelection(selected??[],rows,selectionOperation));}} style={style} selected={selected} rowCategories={rowCategories} onTogglePoint={onTogglePoint}/>:<p className="note">{t("No finite numeric pairs inside the current axis bounds.")}</p>}
+    <div className="dock-controls">
+      {onTogglePoint&&<label>{t('Selection operation')}<select value={selectionOperation} onChange={event=>setSelectionOperation(event.target.value as SelectionOperation)}>{Object.entries({replace:'Replace selection',union:'Add to selection',intersect:'Intersect selection',subtract:'Subtract from selection'}).map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}</select></label>}
+      <button type="button" className="secondary" disabled={!selectedPoints.length} onClick={()=>setViewBounds(autoBounds(selectedPoints.map(p=>p.x),xScale),autoBounds(selectedPoints.map(p=>p.y),yScale))}>{t('Fit selection')}</button>
+      <button type="button" className="secondary" disabled={!priorBounds} onClick={()=>{if(priorBounds){setXBounds(priorBounds.x);setYBounds(priorBounds.y);setPriorBounds(undefined);}}}>{t('Previous scale')}</button>
+    </div>
     <div className="chart-status"><span>{points.length}{t(" valid pairs; ")}{table.rows.length-points.length}{t(" excluded; ")}{grouped.error?0:visible.length}{t(" plotted.")}</span><span>{grouped.series.length}{t(" series")}</span>{onInspect&&<button className="secondary" disabled={selected?.length!==1} onClick={()=>selected?.length===1&&onInspect(selected[0],[x,y])}>{t('Inspect source measurements')}</button>}</div>
+    {(counts.missing>0||counts.invalid>0||counts.nonpositive>0)&&<details><summary>{t('Excluded pairs')}</summary><ul><li>{t('Missing values')}: {counts.missing}</li><li>{t('Invalid values')}: {counts.invalid}</li><li>{t('Nonpositive values on log axes')}: {counts.nonpositive}</li></ul></details>}
   </div>;
   const workspace=(popup:boolean)=> {
     const inlineSettings=!settingsTarget||popup;

@@ -2,7 +2,10 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {EChartsOption} from 'echarts';
 import {Button, Callout, Spinner} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
-import {ChartSurface} from '../visualization/charts';
+import {ChartSurface,ScatterChart} from '../visualization/charts';
+import {autoBounds,inBounds} from '../visualization/scales';
+import ScalePanel from '../visualization/ScalePanel';
+import type {Bounds,Scale} from '../visualization/scales';
 import type {LocalProjectSource, PanelSettings, ProjectPanel as Definition} from './contract';
 import type {StudioProject} from './database';
 import {numericRange, projectHistogram, projectPage, projectPoints} from './queries';
@@ -110,7 +113,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
     {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
     {result?.kind === 'histogram' && <Histogram result={result.data} title={label(source, current.field)}/>}
     {result?.kind === 'chart' && <Points result={result.data.points} more={result.data.more} curve={panel.kind === 'curve'}
-      x={label(source, current.x)} y={label(source, current.y)} selected={selected} toggle={toggle}/>}
+      x={label(source, current.x)} y={label(source, current.y)} selected={selected} toggle={toggle} select={select}/>}
   </section>;
 }
 
@@ -128,9 +131,9 @@ function Histogram({result, title}: {result: Awaited<ReturnType<typeof projectHi
   </> : <p>{t('No analytical values match the current settings.')}</p>;
 }
 
-function Points({result, more, curve, x, y, selected, toggle}: {
+function Points({result, more, curve, x, y, selected, toggle, select}: {
   result: ProjectPoint[]; more: boolean; curve: boolean; x: string; y: string;
-  selected: ReadonlySet<string>; toggle: (ids: string[]) => void;
+  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; select?:(ids:string[])=>void;
 }) {
   const t = useTranslation();
   const groups = useMemo(() => {
@@ -157,10 +160,10 @@ function Points({result, more, curve, x, y, selected, toggle}: {
   if (!result.length) return <p>{t('No analytical values match the current settings.')}</p>;
   return <>
     {more && <Callout intent="warning">{t('Point limit reached. Refine the query to see more detail.')}</Callout>}
-    <ChartSurface option={option} label={t(curve ? 'Curve plot' : 'Crossplot')} onPoint={event => {
+    {curve?<ChartSurface option={option} label={t('Curve plot')} onPoint={event => {
       const point = groups[event.seriesIndex ?? -1]?.[1][event.dataIndex ?? -1];
       if (point) toggle([...new Set([point.xRef, point.yRef])]);
-    }}/>
+    }}/>:<FileScatter result={result} x={x} y={y} selected={selected} toggle={toggle} select={select}/>}
     <details><summary>{t('Measurement pairs')} ({result.length})</summary>
       <ol className="project-point-ids">
         {result.map(point => <li key={point.xId + ':' + point.yId} data-pair={point.xId + ':' + point.yId}>
@@ -168,5 +171,28 @@ function Points({result, more, curve, x, y, selected, toggle}: {
         </li>)}
       </ol>
     </details>
+  </>;
+}
+
+
+const emptySeriesStyles = new Map();
+function FileScatter({result,x,y,selected,toggle,select}:{result:ProjectPoint[];x:string;y:string;selected:ReadonlySet<string>;toggle:(ids:string[])=>void;select?:(ids:string[])=>void}){
+  const t=useTranslation();
+  const [xScale,setXScale]=useState<Scale>('linear'),[yScale,setYScale]=useState<Scale>('linear');
+  const [xBounds,setXBounds]=useState<Bounds|null>(null),[yBounds,setYBounds]=useState<Bounds|null>(null);
+  const [histX,setHistX]=useState(false),[histY,setHistY]=useState(false);
+  const automaticX=useMemo(()=>autoBounds(result.map(point=>point.x),xScale),[result,xScale]);
+  const automaticY=useMemo(()=>autoBounds(result.map(point=>point.y),yScale),[result,yScale]);
+  const bx=xBounds??automaticX,by=yBounds??automaticY;
+  const series=useMemo(()=>[{id:'project-pairs',name:'Samples',points:result.flatMap((point,rowId)=>inBounds(point.x,bx)&&inBounds(point.y,by)?[{x:point.x,y:point.y,rowId}]:[])}],[result,bx,by]);
+  const selection=useMemo(()=>result.flatMap((point,index)=>selected.has(point.xRef)||selected.has(point.yRef)?[index]:[]),[result,selected]);
+  const refs=(indices:number[])=>[...new Set(indices.flatMap(index=>{const point=result[index];return point?[point.xRef,point.yRef]:[];}))];
+  return <>
+    <div className="dock-controls">
+      <label><input type="checkbox" checked={xScale==='log'} onChange={event=>{setXScale(event.target.checked?'log':'linear');setXBounds(null);}}/>{t('Log X')}</label>
+      <label><input type="checkbox" checked={yScale==='log'} onChange={event=>{setYScale(event.target.checked?'log':'linear');setYBounds(null);}}/>{t('Log Y')}</label>
+    </div>
+    <ScalePanel x={{name:'X',label:x,scale:xScale,automatic:automaticX,manual:xBounds,onChange:setXBounds}} y={{name:'Y',label:y,scale:yScale,automatic:automaticY,manual:yBounds,onChange:setYBounds}} histX={histX} histY={histY} onHistX={setHistX} onHistY={setHistY}/>
+    <ScatterChart label={t('Crossplot')} series={series} seriesStyles={emptySeriesStyles} config={{x:{label:x,scale:xScale,...bx},y:{label:y,scale:yScale,...by},markerSize:7,opacity:.8,histX,histY}} selected={selection} onSelection={indices=>select?.(refs(indices??[]))} onTogglePoint={index=>toggle(refs([index]))}/>
   </>;
 }
