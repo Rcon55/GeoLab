@@ -1,6 +1,7 @@
 import type {LocalProjectSource, PanelSettings} from './contract';
 import type {StudioProject} from './database';
 import {numberCell} from '../data';
+import {axisHistogram,type Scale} from '../visualization/scales';
 
 export const projectPageSize = 50;
 export const projectPointLimit = 5000;
@@ -56,15 +57,15 @@ export type ProjectPoint = {
   xRef:string;yRef:string;xMeasurementRef:string;yMeasurementRef:string;
 };
 
-export async function projectPoints(project: StudioProject, source: LocalProjectSource, settings: PanelSettings, curve: boolean) {
+function pairStatement(source: LocalProjectSource, settings: PanelSettings, curve: boolean) {
   const wide = `
     SELECT CAST(x.ordinal AS VARCHAR) AS x_id, CAST(y.ordinal AS VARCHAR) AS y_id,
       x.value AS x, y.value AS y, '' AS branch, '' AS step, '' AS replicate
     FROM studio_values x JOIN studio_values y USING (ordinal)
     WHERE x.field = ? AND y.field = ? AND x.status = 'valid' AND y.status = 'valid'
-    ORDER BY x.ordinal LIMIT ?`;
+    ORDER BY x.ordinal`;
   if (source.observations && (!settings.xSeries || !settings.ySeries || !settings.xMethod ||
-      !settings.yMethod || (curve && !settings.experiment))) return {points: [], more: false};
+      !settings.yMethod || (curve && !settings.experiment))) return null;
   const replicateKey = settings.replicates === 'same-label' ? 'replicate' : "''";
   const observations = `
     WITH candidates AS (
@@ -85,16 +86,98 @@ export async function projectPoints(project: StudioProject, source: LocalProject
     SELECT CAST(x_id AS VARCHAR) AS x_id, CAST(y_id AS VARCHAR) AS y_id, x, y, branch,
       CAST(step AS VARCHAR) AS step, replicate_key AS replicate
     FROM pairs WHERE isfinite(x) AND isfinite(y) AND x_id <> y_id
-    ORDER BY experiment, branch, step::BIGINT, replicate_key, conditions, x_id, y_id LIMIT ?`;
+    ORDER BY experiment, branch, step::BIGINT, replicate_key, conditions, x_id, y_id`;
   const args = source.observations ? [settings.x, settings.xSeries, settings.xMethod,
     settings.x, settings.xSeries, settings.xMethod, settings.y, settings.ySeries, settings.yMethod,
-    settings.experiment, settings.experiment, projectPointLimit + 1] :
-    [settings.x, settings.y, projectPointLimit + 1];
-  const rows = (await project.query(source.observations ? observations : wide, args)).toArray();
-  const points: ProjectPoint[] = rows.slice(0, projectPointLimit).map(row => {
-    const xRef=project.rowReference(row.x_id),yRef=project.rowReference(row.y_id);
-    return {xId:row.x_id,yId:row.y_id,x:row.x,y:row.y,branch:row.branch,step:row.step,replicate:row.replicate,xRef,yRef,
-      xMeasurementRef:project.measurementReference(row.x_id,settings.x),yMeasurementRef:project.measurementReference(row.y_id,settings.y)};
-  });
-  return {points, more: rows.length > projectPointLimit};
+    settings.experiment, settings.experiment] :
+    [settings.x, settings.y];
+
+  return {sql:source.observations?observations:wide,args};
+}
+
+type PairRow = {x_id:string;y_id:string;x:number;y:number;branch:string;step:string;replicate:string};
+function projectPoint(project:StudioProject,settings:PanelSettings,row:PairRow):ProjectPoint {
+  return {xId:row.x_id,yId:row.y_id,x:row.x,y:row.y,branch:row.branch,step:row.step,replicate:row.replicate,
+    xRef:project.rowReference(row.x_id),yRef:project.rowReference(row.y_id),
+    xMeasurementRef:project.measurementReference(row.x_id,settings.x),yMeasurementRef:project.measurementReference(row.y_id,settings.y)};
+}
+
+export async function projectPoints(project:StudioProject,source:LocalProjectSource,settings:PanelSettings,curve:boolean){
+  const statement=pairStatement(source,settings,curve);
+  if(!statement)return {points:[],more:false,total:0,extent:undefined};
+  const {sql,args}=statement;
+  const rows=(await project.query(
+    curve?sql+' LIMIT ?':`SELECT pairs.*, count(*) OVER () AS total,
+      min(x) OVER () AS min_x,max(x) OVER () AS max_x,min(y) OVER () AS min_y,max(y) OVER () AS max_y
+      FROM (${sql}) pairs LIMIT ?`,
+    [...args,projectPointLimit+1],
+  )).toArray();
+  return {
+    points:rows.slice(0,projectPointLimit).map(row=>projectPoint(project,settings,row as unknown as PairRow)),
+    more:rows.length>projectPointLimit,
+    total:curve?rows.length:Number(rows[0]?.total??0),
+    extent:!curve&&rows.length?{x:[Number(rows[0].min_x),Number(rows[0].max_x)],
+      y:[Number(rows[0].min_y),Number(rows[0].max_y)]}:undefined,
+  };
+}
+
+export type PairWindow={x:{min:number;max:number};y:{min:number;max:number}};
+
+export async function* streamProjectPairs(
+  project:StudioProject,source:LocalProjectSource,settings:PanelSettings,window:PairWindow|null,signal:AbortSignal,
+){
+  const query=pairStatement(source,settings,false);
+  if(!query)return;
+  const connection=await project.storage.connection.bindings.connect();
+  const cancel=()=>{void connection.cancelSent().catch(()=>{});};
+  signal.addEventListener('abort',cancel,{once:true});
+  try {
+    signal.throwIfAborted();
+    const statement=await connection.prepare(`
+      SELECT pairs.*, rx.cells[?::BIGINT] AS raw_x, ry.cells[?::BIGINT] AS raw_y
+      FROM (${query.sql}) pairs
+      JOIN studio_rows rx ON rx.ordinal=CAST(x_id AS BIGINT)
+      JOIN studio_rows ry ON ry.ordinal=CAST(y_id AS BIGINT)
+      ${window?'WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?':''}`);
+    try {
+      const reader=await statement.send(settings.x+1,settings.y+1,...query.args,
+        ...(window?[window.x.min,window.x.max,window.y.min,window.y.max]:[]));
+      for await(const batch of reader){
+        signal.throwIfAborted();
+        for(const row of batch){
+          signal.throwIfAborted();
+          yield {...projectPoint(project,settings,row as unknown as PairRow),rawX:String(row.raw_x??''),rawY:String(row.raw_y??'')};
+        }
+      }
+    } finally {
+      await statement.close().catch(()=>{});
+    }
+  } finally {
+    signal.removeEventListener('abort',cancel);
+    await connection.close().catch(()=>{});
+  }
+}
+
+export async function projectMarginals(
+  project:StudioProject,source:LocalProjectSource,settings:PanelSettings,window:PairWindow,xScale:Scale,yScale:Scale,bins:number,
+){
+  const query=pairStatement(source,settings,false);
+  const x=axisHistogram([],window.x,xScale,bins),y=axisHistogram([],window.y,yScale,bins);
+  if(!query)return {x,y,count:0};
+  const xEdges=x.slice(1).map(bin=>bin.lower),yEdges=y.slice(1).map(bin=>bin.lower);
+  const edgeList=(edges:number[])=>'['+edges.map(()=>'?::DOUBLE').join(',')+']::DOUBLE[]';
+  const indexed=`
+    SELECT list_count(list_filter(${edgeList(xEdges)},lambda edge: edge<=x)) AS ix,
+           list_count(list_filter(${edgeList(yEdges)},lambda edge: edge<=y)) AS iy
+    FROM (${query.sql}) pairs WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
+  `;
+  const parameters=[...xEdges,...yEdges,...query.args,window.x.min,window.x.max,window.y.min,window.y.max];
+  const rows=(await project.query(`SELECT ix,iy,count(*)::DOUBLE AS amount
+    FROM (${indexed}) bins GROUP BY GROUPING SETS ((ix),(iy))`,parameters)).toArray();
+  let count=0;
+  for(const row of rows){
+    if(row.ix!==null){x[Number(row.ix)].count=Number(row.amount);count+=Number(row.amount);}
+    if(row.iy!==null)y[Number(row.iy)].count=Number(row.amount);
+  }
+  return {x,y,count};
 }

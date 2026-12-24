@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 
 
-def create_project(path: Path, large: bool, row_count: int | None = None) -> None:
+def create_project(path: Path, large: bool, row_count: int | None = None, *, wide: bool = False) -> None:
     if path.exists():
         raise FileExistsError(path)
     schema = Path(__file__).resolve().parents[3] / "src/geolab/project_io/v1.sql"
@@ -21,10 +21,12 @@ def create_project(path: Path, large: bool, row_count: int | None = None) -> Non
          "settings": {**settings, "experiment": ""} if kind == "crossplot" else settings}
         for kind in ("table", "histogram", "curve", "crossplot")
     ]
+    if wide:
+        panels[2] = {"id": "project-crossplot-2", "kind": "crossplot", "settings": settings}
     workspace = {"panels": panels, "active": "project-table", "height": 560}
     source = {
         "kind": "local", "id": "synthetic-observations", "name": "Synthetic observations",
-        "decimal": ",", "observations": True,
+        "decimal": ",", "observations": not wide,
         "columns": [
             {"name": "Saturation", "reportedUnit": "%", "mapping": {
                 "quantity": "water_saturation_fraction", "inputUnit": "%", "analysisUnit": "fraction",
@@ -102,6 +104,8 @@ def create_project(path: Path, large: bool, row_count: int | None = None) -> Non
                 SELECT i, 0, 0.0125, 'valid' FROM range(1000, 1000 + ?) r(i)
                 UNION ALL SELECT i, 1, (i % 100) * 100000, 'valid' FROM range(1000, 1000 + ?) r(i)
             """, [row_count - 15, row_count - 15])
+        if wide:
+            db.execute("DELETE FROM studio_observations")
         db.execute("CHECKPOINT")
 
 
@@ -110,8 +114,9 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     parser.add_argument("--large", action="store_true")
     parser.add_argument("--rows", type=int)
+    parser.add_argument("--wide", action="store_true")
     args = parser.parse_args()
-    create_project(args.path, args.large, args.rows)
+    create_project(args.path, args.large, args.rows, wide=args.wide)
     size = args.path.stat().st_size
     print(f"{args.path}: {size:,} bytes ({size / 2**30:.2f} GiB)")
     if args.large and size < 3 * 2**30:

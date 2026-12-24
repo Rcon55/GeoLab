@@ -29,3 +29,36 @@ test('selection composition keeps stable references and removes duplicates',()=>
   assert.deepEqual(combineSelection(intersected,['B'],'subtract'),['C']);
   assert.deepEqual(combineSelection(added,['C','C'],'replace'),['C']);
 });
+
+import fixture from '../../../tests/fixtures/s04_crossplot.json' with {type:'json'};
+import {strictScalarPair} from '../../../src/geolab/crossplot_query.ts';
+
+test('shared acceptance fixture preserves large ordinals and separates release and replicate scopes',()=>{
+  const source=localSourceRef('s04-fixture');
+  const fields=fieldsFor(source,fixture.wide.headers);
+  fields[1]={...fields[1],quantity:'porosity_fraction',unit:'%',analysisUnit:'fraction'};
+  const schema={source,revision:'original',decimal:',',fields};
+  const records=fixture.wide.rows.map((cells,index)=>({ordinal:fixture.wide.ordinals[index],cells}));
+  const table={version:1,source,revision:'original',fields:fields.map(f=>f.ref),filters:[],sort:[],offset:0,limit:1};
+  const x={field:fields[1].ref,domain:'normalized',scale:'linear'};
+  const y={field:fields[2].ref,domain:'raw',scale:'log'};
+  const result=queryCrossplot(schema,records,{version:1,table,x,y,displayLimit:2});
+  assert.deepEqual(result.points.map(point=>[point.x,point.y]),fixture.wide.logValues);
+  assert.deepEqual(result.counts,{eligible:2,missing:1,invalid:0,nonpositive:2});
+  assert.ok(fixture.wide.ordinals.every(value=>BigInt(value).toString()===value));
+  const groups=Map.groupBy(fixture.structured.observations,row=>JSON.stringify(row.slice(1,5)));
+  const pairs=[...groups.values()].flatMap(rows=>{
+    const pair=strictScalarPair(rows.filter(row=>row[5]==='phi'),rows.filter(row=>row[5]==='k'));
+    return pair.status==='eligible'?[pair.measurements.map(row=>row[0])]:[];
+  });
+  assert.deepEqual(pairs,fixture.structured.pairsByReplicate);
+  for(const release of fixture.published){
+    const status=release.samples.map(sample=>strictScalarPair(
+      release.observations.filter(row=>row[0]===sample&&row[1]==='phi'),
+      release.observations.filter(row=>row[0]===sample&&row[1]==='k'),
+    ).status);
+    assert.equal(status.filter(value=>value==='eligible').length,release.paired);
+    assert.equal(status.filter(value=>value==='ambiguous').length,release.ambiguous);
+    assert.equal(status.filter(value=>value==='missing').length,release.missing);
+  }
+});

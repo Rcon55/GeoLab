@@ -1,6 +1,8 @@
 import {useTranslation} from "../i18n";
 import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
+import {AxisLinks} from './AxisLinks';
+import {memorySchema} from './tableAdapter';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
 import type {ChartSettingsHost} from './ChartInspector';
 import {Button,Callout,Menu,MenuItem,Popover} from '@blueprintjs/core';
@@ -36,11 +38,12 @@ function panelIdentity(id:string){
 }
 const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot'};
 const MAX_PANELS=12;
+const crossplotSections=['Data','Axes','Layers','Appearance','Links'] as const;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
-function CrossplotPanel({table,decimal,initialLogY,settingsTarget,rowIds,onInspect}:{table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement;rowIds:readonly string[];onInspect:(row:number,fields:number[])=>void}){
+function CrossplotPanel({table,decimal,initialLogY,settingsTarget,rowIds,onInspect,exportSource,axisSource}:{axisSource?:React.ComponentProps<typeof Crossplot>['axisSource'];exportSource?:React.ComponentProps<typeof Crossplot>['exportSource'];table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement;rowIds:readonly string[];onInspect:(row:number,fields:number[])=>void}){
  const selection=useWorkspaceSelection(rowIds)!;
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
- return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect}/>;
+ return <Crossplot settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={columns[0]??0} initialY={columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect} exportSource={exportSource} axisSource={axisSource}/>;
 }
 function LinkedCurvePanel({source,settingsTarget,inspect}:{source:PanelSource;settingsTarget:HTMLElement;inspect:(rows:Row[])=>void}){
  const selection=useScientificSelection();
@@ -60,7 +63,8 @@ function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  const [origins,setOrigins]=useState<OriginRecord[]>();
  const {kind,number}=panelIdentity(api.id);
  const label=t(titles[kind])+' '+number;
- const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table');
+ const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table',kind==='crossplot'?crossplotSections:undefined);
+ const axisFields=useMemo(()=>source?.local?memorySchema(source.local).fields:[],[source?.local]);
  function inspect(index:number,fields:number[]){
   setOrigins(source?.local?localOrigins(source.original??source.local,index,fields):observationOrigins(source?.references?.[index]?.measurements??[]));
  }
@@ -82,7 +86,10 @@ function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  <div className="dock-panel-content">
  {root.related&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
  {currentSource?.versions&&currentSource.versions.length>1&&<label>{t('Input revision')}<select value={pinned} onChange={e=>setPinned(e.target.value)}><option value="">{t('Current revision')}</option>{currentSource.versions.map(id=><option key={id} value={id}>{id}</option>)}</select></label>}
- {kind==='crossplot'&&source?.table?<CrossplotPanel settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={source.initialLogY} rowIds={source.rowIds} onInspect={inspect}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+ {kind==='crossplot'&&source?.table?<CrossplotPanel settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={source.initialLogY} rowIds={source.rowIds} onInspect={inspect}
+  axisSource={{id:api.id,label,fields:axisFields}}
+  exportSource={source.local&&!source.references?{source:source.local.identity.source,revision:source.revision??'original',fields:source.local.identity.fields,rowRefs:source.rowIds,
+   origins:(row,fields)=>localOrigins(source.original??source.local!,row,fields)}:undefined}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
  {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
  </div></section>;
 }
@@ -164,14 +171,14 @@ function DockWorkspaceLayout(source:WorkspaceSource){
  <WorkspaceSelection enabled={!!source.table||!!source.scientific} rows={scopeRows} relation={source.relation}>
  {message&&<Callout intent="warning">{t(message)}</Callout>}
  <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')} style={{'--inspector-width':inspectorWidth+'px',...(height===null?{}:{'--dock-height':height+'px'})} as CSSProperties}>
- <RegisterChartSettings.Provider value={register}>
+ <AxisLinks><RegisterChartSettings.Provider value={register}>
  <DockSource.Provider value={source}>
  <PanelMenuContext.Provider value={{add,available,related:source.related}}>
  <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} rightHeaderActionsComponent={AddPanelMenu} watermarkComponent={AddPanelMenu} disableDnd onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
  </PanelMenuContext.Provider>
  </DockSource.Provider>
  </RegisterChartSettings.Provider>
- <ChartInspector hosts={hosts} activeId={activeId} width={inspectorWidth} onWidth={setInspectorWidth} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/>
+ <ChartInspector hosts={hosts} activeId={activeId} width={inspectorWidth} onWidth={setInspectorWidth} collapsed={collapsed} onToggle={()=>setCollapsed(value=>!value)}/></AxisLinks>
  </div>
  <div className="dock-resize-handle" role="separator" aria-label={t("Resize workspace vertically")}
   aria-orientation="horizontal" aria-controls={layoutId} aria-valuemin={minHeight}

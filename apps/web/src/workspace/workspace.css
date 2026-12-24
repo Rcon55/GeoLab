@@ -85,3 +85,11 @@
 .dock-inspector{position:relative}
 .dock-inspector-resize{position:absolute;inset:0 auto 0 -5px;width:9px;cursor:col-resize;touch-action:none;z-index:1}
 .dock-inspector-resize:focus-visible{outline:2px solid var(--studio-link)}
+
+.dock-inspector-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:6px}
+.dock-inspector-tabs [aria-selected="true"]{box-shadow:inset 0 -2px var(--studio-link)}
+[data-inspector-tab="Data"] [data-inspector-section]:not([data-inspector-section="Data"]),
+[data-inspector-tab="Axes"] [data-inspector-section]:not([data-inspector-section="Axes"]),
+[data-inspector-tab="Layers"] [data-inspector-section]:not([data-inspector-section="Layers"]),
+[data-inspector-tab="Appearance"] [data-inspector-section]:not([data-inspector-section="Appearance"]),
+[data-inspector-tab="Links"] [data-inspector-section]:not([data-inspector-section="Links"]){display:none}

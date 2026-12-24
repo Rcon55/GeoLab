@@ -1,4 +1,6 @@
 import {createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import ChartInspector,{RegisterChartSettings,useChartSettingsHost,type ChartSettingsHost} from '../workspace/ChartInspector';
+import {AxisLinks} from '../workspace/AxisLinks';
 import type {CSSProperties} from 'react';
 import {Button, Menu, MenuItem, Popover} from '@blueprintjs/core';
 import {DockviewReact, themeDark, themeLight} from 'dockview-react';
@@ -23,13 +25,16 @@ type DockContextValue = {
 };
 const ProjectContext = createContext<DockContextValue | null>(null);
 
+const projectChartSections=['Axes','Links'] as const;
 function Panel({api}: IDockviewPanelProps) {
+  const t=useTranslation();
   const state = useContext(ProjectContext)!;
   const panel = state.workspace.panels.find(item => item.id === api.id);
+  const target=useChartSettingsHost(api.id,panel?t(titles[panel.kind]):api.id,panel?.kind==='crossplot',projectChartSections);
   const settings=useCallback((dirty:boolean)=>state.sessionSettings(api.id,dirty),[state.sessionSettings,api.id]);
   return panel && <ProjectPanel project={state.project} source={state.source} panel={panel}
     update={settings => state.update(panel.id, settings)} onSessionSettings={settings} selected={state.selected}
-    toggle={state.toggle} select={state.select} inactive={state.workspace.active !== panel.id} suspended={state.suspended || state.workspace.active !== panel.id}
+    settingsTarget={target} toggle={state.toggle} select={state.select} inactive={state.workspace.active !== panel.id} suspended={state.suspended || state.workspace.active !== panel.id}
     initialResult={state.initial?.panel === panel && state.initial.source === state.source ? state.initial.result : undefined}/>;
 }
 const components = {project: Panel};
@@ -73,6 +78,14 @@ export default function ProjectDock({project, source, workspace, change, suspend
   const drag = useRef<{y: number; height: number} | null>(null);
   const subscriptions = useRef<{dispose(): void}[]>([]);
   const wantedActive = useRef(workspace.active);
+  const [hosts,setHosts]=useState<ChartSettingsHost[]>([]);
+  const [collapsed,setCollapsed]=useState(true);
+  const [width,setWidth]=useState(270);
+  const register=useCallback((host:ChartSettingsHost)=>{
+    setHosts(previous=>[...previous.filter(item=>item.id!==host.id),host]);
+    return ()=>setHosts(previous=>previous.filter(item=>item!==host));
+  },[]);
+
   useEffect(() => {
     const root = document.documentElement;
     const observer = new MutationObserver(() => setDark(root.dataset.theme === 'dark'));
@@ -95,7 +108,7 @@ export default function ProjectDock({project, source, workspace, change, suspend
       const group = dock.groups[0];
       dock.addPanel({id: panel.id, component: 'project', title: t(titles[panel.kind]),
         ...(group ? {position: {referenceGroup: group.id, direction: 'within'}} : {}),
-        renderer: panel.kind==='table'?'always':'onlyWhenVisible',
+        renderer: panel.kind==='table'||panel.kind==='crossplot'?'always':'onlyWhenVisible',
       });
     }
     if (wantedActive.current) dock.getPanel(wantedActive.current)?.api.setActive();
@@ -136,10 +149,16 @@ export default function ProjectDock({project, source, workspace, change, suspend
 
   return <ProjectContext.Provider value={{project, source, workspace, suspended, add, update, selected, toggle, select, initial,sessionSettings}}>
     <div className="dock-workspace" data-testid="project-dock">
+      <AxisLinks><RegisterChartSettings.Provider value={register}>
+      <div className={'dock-workspace-grid'+(collapsed?' dock-inspector-collapsed':'')}
+        style={{'--inspector-width':width+'px','--dock-height':workspace.height?workspace.height+'px':undefined} as CSSProperties}>
       <div ref={layout} className="dock-layout" style={{'--dock-height': workspace.height ? workspace.height + 'px' : undefined} as CSSProperties}>
         <DockviewReact components={components} defaultTabComponent={Tab} rightHeaderActionsComponent={AddPanel}
           watermarkComponent={AddPanel} onReady={ready} theme={dark ? themeDark : themeLight} disableDnd disableFloatingGroups/>
       </div>
+      <ChartInspector initialFollow hosts={hosts} activeId={workspace.active??undefined} collapsed={collapsed}
+        width={width} onWidth={setWidth} onToggle={()=>setCollapsed(value=>!value)}/>
+      </div></RegisterChartSettings.Provider></AxisLinks>
       <div className="dock-resize-handle" role="separator" tabIndex={0} aria-orientation="horizontal"
         aria-label={t('Resize workspace vertically')} aria-valuemin={380} aria-valuemax={2200}
         aria-valuenow={workspace.height ?? layout.current?.offsetHeight ?? 540}

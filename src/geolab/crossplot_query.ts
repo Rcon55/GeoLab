@@ -23,18 +23,23 @@ function axisField(schema:TableSchema,axis:CrossplotAxis){
 export function queryCrossplot(schema:TableSchema,records:readonly RawRecord[],query:CrossplotQuery){
   if(query.version!==1||!Number.isSafeInteger(query.displayLimit)||query.displayLimit<1)throw new Error('Invalid crossplot query.');
   const xi=axisField(schema,query.x),yi=axisField(schema,query.y);
+  const multiplier=(axis:CrossplotAxis,index:number)=>axis.domain==='raw'?1:factor(schema.fields[index])!;
+  const xFactor=multiplier(query.x,xi),yFactor=multiplier(query.y,yi);
+  const scaled=(raw:string,multiplier:number)=>{
+    const value=parseNumber(raw,schema.decimal);
+    return value===null?null:value*multiplier;
+  };
   const recordsInScope=tableRecords(schema,records,query.table);
   const counts={eligible:0,missing:0,invalid:0,nonpositive:0};
   const points=[];
   for(const record of recordsInScope){
-    const a=cellValue(schema,record,xi),b=cellValue(schema,record,yi);
-    const x=query.x.domain==='normalized'?a.value:parseNumber(a.effective,schema.decimal);
-    const y=query.y.domain==='normalized'?b.value:parseNumber(b.effective,schema.decimal);
-    const status=pairStatus(x,y,query.x.scale,query.y.scale,a.status==='missing'||b.status==='missing');
+    const rawX=record.cells[xi]??'',rawY=record.cells[yi]??'';
+    const x=scaled(rawX,xFactor),y=scaled(rawY,yFactor);
+    const status=pairStatus(x,y,query.x.scale,query.y.scale,!rawX.trim()||!rawY.trim());
     counts[status]++;
-    if(status==='eligible'&&points.length<query.displayLimit)points.push({x:x!,y:y!,row:record.ref??rowRef(schema.source,record.ordinal),measurements:[a,b] as const});
+    if(status==='eligible'&&points.length<query.displayLimit)points.push({x:x!,y:y!,row:record.ref??rowRef(schema.source,record.ordinal),measurements:[cellValue(schema,record,xi),cellValue(schema,record,yi)] as const});
   }
-  return {source:schema.source,revision:schema.revision,total:records.length,matched:recordsInScope.length,counts,points,limited:counts.eligible>points.length};
+  return {version:1 as const,source:schema.source,revision:schema.revision,total:records.length,matched:recordsInScope.length,counts,points,limited:counts.eligible>points.length};
 }
 
 export type SelectionOperation='replace'|'union'|'intersect'|'subtract';
@@ -46,4 +51,11 @@ export function combineSelection<T>(previous:readonly T[],incoming:readonly T[],
     case 'intersect': return [...new Set(previous.filter(value=>next.has(value)))];
     case 'subtract': return [...new Set(previous.filter(value=>!next.has(value)))];
   }
+}
+
+/** A scalar group must contribute exactly one measurement to this source-qualified sample. */
+export function strictScalarPair<T>(x:readonly T[],y:readonly T[]){
+  if(x.length>1||y.length>1)return {status:'ambiguous' as const};
+  if(x.length!==1||y.length!==1)return {status:'missing' as const};
+  return {status:'eligible' as const,measurements:[x[0],y[0]] as const};
 }

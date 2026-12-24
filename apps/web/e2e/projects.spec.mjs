@@ -100,7 +100,7 @@ test('exchanges project files between Studio and the native Core adapter', async
   } finally {await rm(directory, {recursive:true, force:true});}
 });
 
-test('creates, maps, exports and restores a local project', async ({page, browser}) => {
+test('creates, maps, exports and restores a local project', async ({page, browser},testInfo) => {
   await page.goto('/import');
   const importer = page.locator('#local-import');
   await importer.getByLabel('Local data file').setInputFiles({
@@ -178,6 +178,35 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     await scatter.getByLabel('X field').selectOption('1');
     await scatter.getByLabel('Y field').selectOption('1');
     await scatter.getByRole('button',{name:'Apply settings'}).click();
+    const inspector=restoredDock.getByRole('complementary',{name:'Chart settings'});
+    await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+    await inspector.getByRole('tab',{name:'Axes'}).click();
+    const resize=inspector.getByRole('separator',{name:'Resize chart settings'});
+    await resize.press('ArrowLeft');
+    await expect(resize).toHaveAttribute('aria-valuenow','290');
+    await inspector.getByRole('checkbox',{name:'X histogram'}).check();
+    await expect.poll(async()=>{
+      const alerts=await scatter.getByRole('alert').allTextContents();
+      return alerts.length?alerts:await scatter.getByText('Marginal denominator 2').count();
+    }).toBe(1);
+    await inspector.getByRole('checkbox',{name:'X histogram'}).uncheck();
+    await inspector.getByLabel('Y · Display unit').selectOption('kPa');
+    await inspector.getByRole('tab',{name:'Links'}).click();
+    const xLink=inspector.getByLabel('Link axis · Crossplot · X · Pressure [Pa]',{exact:true});
+    await xLink.selectOption({label:'Crossplot · Y · Pressure [kPa]'});
+    await inspector.getByRole('tab',{name:'Axes'}).click();
+    await inspector.getByRole('textbox',{name:'X min',exact:true}).fill('1000');
+    await inspector.getByRole('textbox',{name:'X max',exact:true}).fill('2000');
+    await inspector.getByRole('button',{name:'Apply X',exact:true}).click();
+    await expect(inspector.getByRole('textbox',{name:'Y min',exact:true})).toHaveValue('1');
+    await expect(inspector.getByRole('textbox',{name:'Y max',exact:true})).toHaveValue('2');
+    await fresh.screenshot({path:testInfo.outputPath('s04-linked-axes.png')});
+    await inspector.getByRole('tab',{name:'Links'}).click();
+    await xLink.selectOption('');
+    await inspector.getByRole('tab',{name:'Axes'}).click();
+    await inspector.getByRole('button',{name:'Auto both'}).click();
+    await inspector.getByLabel('Y · Display unit').selectOption('Pa');
+    await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
     await scatter.getByText('Measurement pairs',{exact:false}).click();
     await scatter.locator('[data-pair="1:1"]').getByRole('button').press('Enter');
     const origin=fresh.getByRole('dialog',{name:'Original source measurements'});
@@ -185,6 +214,24 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     await expect(origin.getByRole('cell',{name:'1,5',exact:true})).toHaveCount(2);
     await fresh.keyboard.press('Escape');
     await expect(origin).toBeHidden();
+    await fresh.evaluate(()=>{
+      window.pairExport='';
+      window.showSaveFilePicker=async()=>({createWritable:async()=>({
+        write:async data=>{window.pairExport+=new TextDecoder().decode(data);},
+        close:async()=>{},abort:async()=>{window.pairExport='';},
+      })});
+    });
+    await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
+    await expect.poll(async()=>{
+      const error=await scatter.getByRole('alert').allTextContents();
+      return error.length?error:await fresh.evaluate(()=>window.pairExport.trim().split('\n').length);
+    }).toBe(3);
+    const exportedPairs=await fresh.evaluate(()=>window.pairExport.trim().split('\n').map(line=>JSON.parse(line)));
+    expect(exportedPairs[0]).toMatchObject({type:'manifest',version:1,scope:'eligible-pairs'});
+    expect(exportedPairs.slice(1)).toEqual(expect.arrayContaining([
+      expect.objectContaining({type:'pair',x:150000,y:150000,rawX:'1,5',rawY:'1,5'}),
+      expect.objectContaining({type:'pair',x:0,y:0,rawX:'0',rawY:'0'}),
+    ]));
     const existingIds = await restoredDock.locator('[data-project-panel-id]').evaluateAll(
       tabs => tabs.map(tab => tab.dataset.projectPanelId));
     await restoredDock.getByRole('button', {name:'Add tab'}).click();

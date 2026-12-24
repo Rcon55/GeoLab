@@ -86,10 +86,10 @@ function marginalSeries(bins:Bin[],horizontal:boolean,xAxisIndex:number,yAxisInd
    return {type:'rect',shape:{x:Math.min(p[0],q[0]),y:Math.min(p[1],q[1]),width:Math.abs(q[0]-p[0]),height:Math.abs(q[1]-p[1])},style:{fill:'#88aaa0',stroke:'#ffffff',lineWidth:.5}};
   }};
 }
-function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number][],histX=false,histY=false,style=defaultChartStyle){
+function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number][],histX=false,histY=false,style=defaultChartStyle,fullMarginals?:ReturnType<typeof marginalHistograms>){
  const mx=histX&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
  const my=histY&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
- const h=mx||my?marginalHistograms(points,{min:x.min!,max:x.max!},{min:y.min!,max:y.max!},x.scale,y.scale,style.bins):null;
+ const h=mx||my?fullMarginals??marginalHistograms(points,{min:x.min!,max:x.max!},{min:y.min!,max:y.max!},x.scale,y.scale,style.bins):null;
  const baseTop=style.legend?75:38,thickness=style.histSize;
  const right=my?35+thickness+7:35,top=baseTop+(mx?thickness+5:0),bottom=63,left=82;
  const grid:NonNullable<EChartsOption['grid']>=[{left,right,top,bottom}];
@@ -100,8 +100,9 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  if(my&&h){const i=grid.length;grid.push({right:35,width:thickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
-export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label}:{
+export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label,fullMarginals,pointColors}:{
   series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void;
+  fullMarginals?:ReturnType<typeof marginalHistograms>;pointColors?:ReadonlyMap<number,string>;
   label?:string;selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
 }){
   const t=useTranslation();
@@ -120,7 +121,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     });
   },[series,selected,linked]);
   const option=useMemo<EChartsOption>(()=>{
-    const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style);
+    const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style,fullMarginals);
     const names=seriesDisplayNames(series,seriesStyles);
     return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
     legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:names,selectedMode:false},
@@ -135,9 +136,10 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
         encode:linked?{...pointEncoding,tooltip:[2,3,4]}:pointEncoding,
         data:s.points.map(p=>{
           const value=renderPair([p.x,p.y],x.scale,y.scale);
-          if(!linked)return value;
           const category=rowCategories?.get(p.rowId);
-          return {value:[...value,category?.name??'—'],itemStyle:category?{color:category.color}:undefined};
+          const color=pointColors?.get(p.rowId)??category?.color;
+          if(!linked&&!color)return value;
+          return {value:linked?[...value,category?.name??'—']:value,itemStyle:color?{color}:undefined};
         }),
         symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
         itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
@@ -145,7 +147,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
         select:{itemStyle:{borderColor:'#111827',borderWidth:2,opacity:1}},
         large:false,progressive:0};
     }),...marginals]};
-  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,t]);
+  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,pointColors,fullMarginals,t]);
   useEffect(()=>{if(linked)hadBrush.current=false;},[option,linked]);
   const handleBrush=(event:BrushEvent)=>{
     const b=event.batch?.[0];

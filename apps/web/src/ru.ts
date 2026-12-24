@@ -892,6 +892,19 @@ export const russianCountLabels = {
   linkedCurves:{one:'связанная кривая',few:'связанные кривые',many:'связанных кривых',other:'связанных кривых'},
   visibleLinkedSteps:{one:'видимая связанная ступень',few:'видимые связанные ступени',many:'видимых связанных ступеней',other:'видимых связанных ступеней'},
   invalidExperimentalRows:{one:'строка с некорректной идентичностью опыта',few:'строки с некорректной идентичностью опыта',many:'строк с некорректной идентичностью опыта',other:'строк с некорректной идентичностью опыта'},
+  "The v1 file keeps crossplot fields and pairing. Scales, selection controls and distributions are session-only. Continue?": "Файл v1 сохраняет поля и правила пар кросс-плота. Масштабы, настройки выделения и распределения действуют только в сеансе. Продолжить?",
+  "Export crossplot pairs": "Выгрузить пары кросс-плота",
+  "eligible pairs": "допустимых пар",
+  "Link axis": "Связать ось",
+  "Independent axis": "Независимая ось",
+  "No compatible axes": "Нет совместимых осей",
+  "Settings sections": "Разделы настроек",
+  "Layers": "Слои",
+  "Links": "Связи",
+  "Numeric color field": "Поле числового цвета",
+  "Logarithmic color": "Логарифмическая шкала цвета",
+  "Marginal denominator": "Наблюдений в распределении",
+  "Marginal density": "Плотность распределения",
 };
 
 export default russian;

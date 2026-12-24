@@ -1,3 +1,4 @@
+import {strictScalarPair} from '../../../src/geolab/crossplot_query.ts';
 import type {Row} from './databaseQuery';
 import type {Table} from './data';
 import {scopedIdentity,sampleIdentity,measurementIdentity,releaseScope} from './scientificIdentity.ts';
@@ -56,14 +57,16 @@ export function pairGroups(samples:Row[],x:Group,y:Group,well='',includeUnpaired
   const sid=text(s.sample_id),sample=sampleIdentity(s);if(!sid||seen.has(sample))throw new Error('Duplicate or missing sample identity. Reload query data.');seen.add(sample);scope++;
   const a=xm.get(sample)??[],b=ym.get(sample)??[];
   const metadata=[sid,text(s.original_sample_label),text(s.well_id),text(s.depth_m)];
-  if(a.length!==1||b.length!==1){
-   if(a.length>1||b.length>1)ambiguous++;else missing++;
+  const pair=strictScalarPair(a,b);
+  if(pair.status!=='eligible'){
+   if(pair.status==='ambiguous')ambiguous++;else missing++;
    if(includeUnpaired){table.rows.push(['','',...metadata,...Array<string>(12).fill('')]);references.push({sample,measurements:[...a,...b]});}
    continue;
   }
   const provenance=(r:Row)=>['experiment_id','series_id','step_id','replicate_index','source_file_id','source_locator'].map(k=>text(r[k]));
-  table.rows.push([text(a[0].value),text(b[0].value),...metadata,...provenance(a[0]),...provenance(b[0])]);
-  references.push({sample,measurements:[a[0],b[0]]});
+  const [left,right]=pair.measurements;
+  table.rows.push([text(left.value),text(right.value),...metadata,...provenance(left),...provenance(right)]);
+  references.push({sample,measurements:[left,right]});
  }
  return {table,references,scope,missing,ambiguous,paired:scope-missing-ambiguous};
 }

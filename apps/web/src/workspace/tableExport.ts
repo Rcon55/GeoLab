@@ -23,29 +23,7 @@ export async function exportTable(
   stream?: (query: TableQuery, signal: AbortSignal) => AsyncIterable<TableResult['rows'][number]>,
   onRow?: (row: TableResult['rows'][number]) => void,
 ) {
-  const picker = (
-    window as Window & {
-      showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
-    }
-  ).showSaveFilePicker;
-  const handle = picker ? await picker({ suggestedName: name }) : undefined,
-    writer = handle ? await handle.createWritable() : undefined;
-  let bytes = 0;
-  const parts: string[] = [];
-  const write = async (text: string) => {
-    signal.throwIfAborted();
-    const data = new TextEncoder().encode(text);
-    bytes += data.length;
-    if (writer) {
-      for (let i = 0; i < data.length; i += 8 * 1024 * 1024)
-        await writer.write(data.slice(i, i + 8 * 1024 * 1024));
-    } else {
-      if (bytes > 16 * 1024 * 1024)
-        throw new Error('Large export requires a supported file picker.');
-      parts.push(text);
-    }
-  };
-  try {
+  await writeDownload(name, 'text/csv;charset=utf-8', signal, async write => {
     await write(delimited(['RowRef', ...headers], ';') + '\n');
     async function* pages() {
       let offset = 0,
@@ -68,10 +46,41 @@ export async function exportTable(
       }
     }
     if (buffer) await write(buffer);
+  });
+}
+
+export async function writeDownload(
+  name:string,type:string,signal:AbortSignal,
+  produce:(write:(text:string)=>Promise<void>)=>Promise<void>,
+){
+  const picker = (
+    window as Window & {
+      showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
+    }
+  ).showSaveFilePicker;
+  const handle = picker ? await picker.call(window,{ suggestedName: name }) : undefined,
+    writer = handle ? await handle.createWritable() : undefined;
+  let bytes = 0;
+  const parts: string[] = [];
+  const write = async (text: string) => {
+    signal.throwIfAborted();
+    const data = new TextEncoder().encode(text);
+    bytes += data.length;
+    if (writer) {
+      for (let i = 0; i < data.length; i += 8 * 1024 * 1024)
+        await writer.write(data.slice(i, i + 8 * 1024 * 1024));
+    } else {
+      if (bytes > 16 * 1024 * 1024)
+        throw new Error('Large export requires a supported file picker.');
+      parts.push(text);
+    }
+  };
+  try {
+    await produce(write);
     if (writer) {
       signal.throwIfAborted();
       await writer.close();
-    } else downloadText(name, parts.join(''), 'text/csv;charset=utf-8');
+    } else downloadText(name, parts.join(''), type);
   } catch (e) {
     await writer?.abort().catch(() => {});
     throw e;

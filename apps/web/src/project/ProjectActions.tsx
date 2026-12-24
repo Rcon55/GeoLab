@@ -176,7 +176,10 @@ export default function ProjectActions({enabled, table, release, activation,conf
   }
 
   function exportProject(value: ActiveProject) {
-    if(value.workspace.panels.some(panel=>sessionTables[panel.id])&&!window.confirm(t('The v1 file stores the original range and page. Additional table settings are session-only. Continue?')))return;
+    const crossplotDirty=value.workspace.panels.some(panel=>panel.kind==='crossplot'&&sessionTables[panel.id]);
+    const tableDirty=value.workspace.panels.some(panel=>panel.kind==='table'&&sessionTables[panel.id]);
+    if(crossplotDirty&&!window.confirm(t('The v1 file keeps crossplot fields and pairing. Scales, selection controls and distributions are session-only. Continue?')))return;
+    if(tableDirty&&!window.confirm(t('The v1 file stores the original range and page. Additional table settings are session-only. Continue?')))return;
     void perform('Exporting project…', async signal => {
       const picker = (window as Window & {showSaveFilePicker?: SavePicker}).showSaveFilePicker;
       if (!picker) throw new Error('Streaming export is unavailable in this browser. Open Studio in desktop Chromium.');
