@@ -100,7 +100,11 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
     return indices.length?indices:null;
   },[selection,disk?.selected,snapshot]);
   const applySelection=(rows:number[],operation:SelectionOperation)=>{
-    if(!disk){setSelection(combineSelection(anchors??selection??[],rows,operation));return;}
+    if(!disk){
+      const next=combineSelection(anchors??selection??[],rows,operation);
+      setSelection(next.length?next:null);
+      return;
+    }
     if(!remote.current)return;
     const refs=rows.flatMap(index=>{
       const point=snapshot?.records[index];
@@ -137,7 +141,7 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
   const visible=useMemo(()=>disk?points:points.filter(p=>inBounds(p.x,bx)&&inBounds(p.y,by)),[!!disk,points,bx.min,bx.max,by.min,by.max]);
   const scopeCount=snapshot?.counts.eligible??visible.length;
   const stableSettings=disk?.sessionSettings;
-  const dirty=Boolean(hidden.size||hiddenLegend||logX||log||xBounds||yBounds||inverseX||inverseY||xUnit||yUnit||selectionOperation!=='replace'||histX||histY||
+  const dirty=Boolean(hidden.size||hiddenLegend||publicGroup||series||method||logX||log||xBounds||yBounds||inverseX||inverseY||xUnit||yUnit||selectionOperation!=='replace'||histX||histY||
     density||densityY||yBins!==20||binScaleX!=='axis'||binScaleY!=='axis'||binSizeY!==28||style!==defaultChartStyle||seriesStyles.size||group>=0||colorField>=0||size!==5||opacity!==.65);
   useEffect(()=>{stableSettings?.(dirty);},[stableSettings,dirty]);
   const colorGroup=data.groups?.find(item=>item.key===publicGroup);
@@ -186,7 +190,10 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
   const selectedIds=useMemo(()=>new Set(selected??[]),[selected]);
   const inspect=(index:number)=>{
     const point=snapshot?.records[index];
-    if(disk){if(point&&remote.current)disk.inspect(point);return;}
+    if(disk){
+      if(point&&remote.current)disk.inspect(point);
+      return;
+    }
     onInspect?.(index,[x,y]);
   };
   const locator=(index:number)=>{
@@ -195,7 +202,9 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
   };
   const excludedPage=():Issue[]=>{
     if(snapshot&&disk)return snapshot.diagnostics.map(item=>({
-      status:item.status,label:item.targets.map(target=>target.ordinal).join(' → '),inspect:remote.current&&item.targets.length?()=>disk.origin(item.targets):undefined,
+      status:item.status,label:item.label,
+      inspect:remote.current&&item.targets.length?()=>disk.origin(item.targets):undefined,
+      members:remote.current?item.members:undefined,origin:disk.origin,
     }));
     const start=diagnosticPage*50,end=start+50;
     const list:Issue[]=[];
@@ -216,7 +225,7 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
     }
     return list;
   };
-  const columns=table.headers.map((h,i)=><option key={i} value={i}>{h}</option>);
+  const columns=table.headers.map((name,index)=><option key={index} value={index}>{name}</option>);
   const changeX=(field:number)=>{setPriorBounds(undefined);setX(field);setXUnit('');setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();};
   const changeY=(field:number)=>{setPriorBounds(undefined);setY(field);setYUnit('');setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();};
   const allows=(field:number)=>field>=0&&field<table.headers.length&&(!disk||!!disk.source.columns[field].mapping);

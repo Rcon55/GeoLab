@@ -144,18 +144,25 @@ try{
       for(let i=0;i<iterations;i++){
         await timed('inspector',()=>inspector.getByRole('button',{name:'Restore chart settings'}).click());
         await inspector.getByRole('textbox',{name:'X min',exact:true}).fill(String(i%2?100000:0));
-        await timed('scale',()=>inspector.getByRole('button',{name:'Apply X',exact:true}).click());
+        const expected=i%2?98990:99992;
+        await timed('scale',async()=>{
+          await inspector.getByRole('button',{name:'Apply X',exact:true}).click();
+          await expect(exportButton).toBeEnabled();
+          await expect(chart.getByTestId('crossplot-pair-count')).toContainText(`5000 / ${expected}`);
+        });
         const histogram=inspector.getByRole('checkbox',{name:'X histogram'});
         await timed('marginals',async()=>{
           await histogram.check();
-          await expect(chart.getByText(/Marginal denominator/)).toBeVisible();
+          await expect(exportButton).toBeEnabled();
+          await expect(chart.getByText(/Marginal denominator/)).toContainText(String(expected));
         });
         await histogram.uncheck();
+        await expect(exportButton).toBeEnabled();
         await page.evaluate(()=>{window.s04PairLines=0;});
         await timed('export',async()=>{
           await exportButton.click();
           await expect(exportButton).toBeEnabled({timeout:60000});
-          expect(await page.evaluate(()=>window.s04PairLines)).toBe(99993);
+          expect(await page.evaluate(()=>window.s04PairLines)).toBe(expected+1);
         });
         await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
         const {metrics}=await cdp.send('Performance.getMetrics');

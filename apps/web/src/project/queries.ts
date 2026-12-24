@@ -71,8 +71,7 @@ export function pairStatement(source: LocalProjectSource, settings: PanelSetting
   if (source.observations && (!settings.xSeries || !settings.ySeries || !settings.xMethod ||
       !settings.yMethod || (curve && !settings.experiment))) return null;
   const replicateKey = settings.replicates === 'same-label' ? 'replicate' : "''";
-  const observations = `
-    WITH candidates AS (
+  const candidates = `
       SELECT o.ordinal, o.experiment, o.branch, o.step, o.conditions, o.replicate, v.value, v.status,
         CASE WHEN v.field = ? AND o.series = ? AND o.method = ? THEN 'x' ELSE 'y' END AS axis
       FROM studio_observations o JOIN ${values} v USING (ordinal)
@@ -80,7 +79,8 @@ export function pairStatement(source: LocalProjectSource, settings: PanelSetting
         AND (? = '' OR o.experiment = ?)
         ${diagnose?'':"AND o.experiment <> '' AND o.branch <> '' AND o.conditions <> ''"}
         ${!diagnose&&settings.replicates === 'same-label' ? "AND o.replicate <> ''" : ''}
-    ), pairs AS (
+    `;
+  const observations = `WITH candidates AS (${candidates}), pairs AS (
       SELECT experiment, branch, step, conditions, ${replicateKey} AS replicate_key,
         count(*) FILTER (axis='x') AS nx, count(*) FILTER (axis='y') AS ny,
         count(*) FILTER (status IN ('missing','empty')) AS absent,
@@ -105,7 +105,7 @@ export function pairStatement(source: LocalProjectSource, settings: PanelSetting
     settings.experiment, settings.experiment] :
     [settings.y, settings.x];
 
-  return {sql:source.observations?observations:wide,args};
+  return {sql:source.observations?observations:wide,args,candidates:source.observations?candidates:undefined};
 }
 
 export type PairRow = {x_id:string;y_id:string;x:number;y:number;branch:string;step:string;replicate:string};

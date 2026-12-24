@@ -22,7 +22,7 @@ export type DiskSource={
   project:StudioProject;source:LocalProjectSource;settings:PanelSettings;
   id:string;active:boolean;exportable:boolean;sessionSettings?:(dirty:boolean)=>void;
   inspect:(point:ProjectPoint)=>void;
-  origin:(targets:{ordinal:string;ref:string;field:number;measurement?:string}[])=>void;
+  origin:(targets:MeasurementTarget[])=>void;
   selected:ReadonlySet<string>;select:(refs:string[])=>void;
   update:(settings:PanelSettings)=>void;
 };
@@ -37,8 +37,14 @@ export function projectInput(project:StudioProject,source:LocalProjectSource,set
   return {schema,records:[],pairing};
 }
 
+export type MeasurementTarget={ordinal:string;ref:string;field:number;measurement?:string};
+type DiskIssue={
+  status:Exclusion;label:string;targets:MeasurementTarget[];
+  members?:(page:number)=>Promise<{more:boolean;targets:MeasurementTarget[]}>;
+};
+
 type SQL={sql:string;args:(string|number|null)[]};
-function compile(source:DiskSource,view:PlotWindow):SQL{
+function compile(source:DiskSource,view:PlotWindow):SQL&{candidates?:SQL}{
   const {project,settings}=source;
   const query=view.query;
   const schema=projectInput(project,source.source,settings).schema;
@@ -52,10 +58,12 @@ function compile(source:DiskSource,view:PlotWindow):SQL{
   const {x,y}=validateCrossplot(schema,query,source.source.observations?'observation':'wide');
   if(x.index!==settings.x||y.index!==settings.y||JSON.stringify(query.pairing)!==JSON.stringify(projectInput(project,source.source,settings).pairing))
     throw new Error('Crossplot revision changed.');
+  const prefix=scoped?`WITH selected_rows AS MATERIALIZED (${scoped.ordinals}),
+    scoped_values AS (SELECT v.* FROM studio_values v JOIN selected_rows USING(ordinal))`:'';
+  if(query.x.domain!=='normalized'||query.y.domain!=='normalized')
+    throw new Error('Use analytical values for file axes.');
   const statement=scoped?{
-    sql:`WITH selected_rows AS MATERIALIZED (${scoped.ordinals}),
-      scoped_values AS (SELECT v.* FROM studio_values v JOIN selected_rows USING(ordinal))
-      SELECT pairs.*,s.position AS source_position FROM (${candidate.sql}) pairs
+    sql:`${prefix} SELECT pairs.*,s.position AS source_position FROM (${candidate.sql}) pairs
       LEFT JOIN selected_rows s ON s.ordinal=CAST(pairs.x_id AS BIGINT)`,
     args:[...scoped.params,...candidate.args],
   }:candidate;
@@ -83,7 +91,8 @@ function compile(source:DiskSource,view:PlotWindow):SQL{
     WHEN NOT isfinite(x) OR NOT isfinite(y) THEN 'invalid'
     ${checks.join(' ')} ELSE 'eligible' END AS eligibility
     FROM (${statement.sql}) pairs`;
-  return {sql,args:[...bounds,...statement.args]};
+  const candidates=candidate.candidates?{sql:prefix+' SELECT * FROM ('+candidate.candidates+') scoped',args:statement.args}:undefined;
+  return {sql,args:[...bounds,...statement.args],candidates};
 }
 
 function decorate(source:DiskSource,view:PlotWindow,base:SQL){
@@ -186,15 +195,31 @@ export async function readDiskWindow(input:DiskSource,view:PlotWindow,signal:Abo
       if(row.iy!=null)histY[Number(row.iy)].count=amount(row.amount);
     }
   }
-  const diagnostics=[] as {status:Exclusion;targets:{ordinal:string;ref:string;field:number}[]}[];
+  const target=(ordinal:string,field:number)=>({ordinal,ref:project.rowReference(ordinal),field,
+    measurement:project.measurementReference(ordinal,field)});
+  const diagnostics:DiskIssue[]=[];
   if(total>counts.eligible){
-    const rows=batch?.filter(row=>row.section==='issues')??await fetch(`SELECT x_id,y_id,eligibility FROM (${base.sql}) scoped
+    const rows=batch?.filter(row=>row.section==='issues')??await fetch(`SELECT * FROM (${base.sql}) scoped
       WHERE eligibility<>'eligible' ORDER BY ${order} LIMIT 50 OFFSET ?`,[...base.args,50*view.page]);
     for(const row of rows){
-      const ids=[row.x_id,row.y_id];
-      diagnostics.push({status:row.eligibility as Exclusion,targets:ids.flatMap((id,i)=>id==null?[]:[{
-        ordinal:String(id),ref:project.rowReference(String(id)),field:i?settings.y:settings.x,
-      }])});
+      const status=row.eligibility as Exclusion;
+      if(base.candidates&&(status==='ambiguous'||status==='incompatible')){
+        // Expand the group only on demand. Coordinates from min() are never presented as a pair.
+        const candidates=base.candidates;
+        const same=settings.replicates==='same-label';
+        const context=[row.experiment,row.branch,row.step,row.conditions,...(same?[row.replicate]:[])].map(String);
+        const members=async(page:number)=>{
+          const result=await project.query(`SELECT ordinal::VARCHAR AS id,axis FROM (${candidates.sql}) matches
+            WHERE experiment=? AND branch=? AND step=?::BIGINT AND conditions=? ${same?'AND replicate=?':''}
+            ORDER BY ordinal,axis LIMIT 51 OFFSET ?`,[...candidates.args,...context,page*50]);
+          const data=result.toArray();
+          return {more:data.length>50,targets:data.slice(0,50).map(item=>target(String(item.id),item.axis==='x'?settings.x:settings.y))};
+        };
+        diagnostics.push({status,label:context.join(' · '),targets:[],members});
+      }else{
+        const targets=[row.x_id,row.y_id].flatMap((id,i)=>id==null?[]:[target(String(id),i?settings.y:settings.x)]);
+        diagnostics.push({status,label:targets.map(item=>item.ordinal).join(' → '),targets});
+      }
     }
   }
   let colorSummary;

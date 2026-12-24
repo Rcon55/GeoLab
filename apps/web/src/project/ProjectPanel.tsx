@@ -18,6 +18,7 @@ import OriginDialog from '../workspace/OriginDialog';
 import type {OriginRecord} from '../workspace/OriginDialog';
 
 export type PanelResult =
+  | {kind: 'crossplot'}
   | {kind: 'table'; data: Awaited<ReturnType<typeof projectPage>>}
   | {kind: 'histogram'; data: Awaited<ReturnType<typeof projectHistogram>>}
   | {kind: 'chart'; data: Awaited<ReturnType<typeof projectPoints>>};
@@ -26,7 +27,8 @@ export async function queryPanel(project: StudioProject, source: LocalProjectSou
   switch (panel.kind) {
     case 'table': return {kind: 'table', data: await projectPage(project, panel.settings)};
     case 'histogram': return {kind: 'histogram', data: await projectHistogram(project, panel.settings)};
-    case 'crossplot': return {kind:'chart',data:{points:[],more:false,total:0,extent:undefined}};
+    // The common editor owns the asynchronous window and keeps the last confirmed result.
+    case 'crossplot': return {kind:'crossplot'};
     default: return {kind: 'chart', data: await projectPoints(project, source, panel.settings,true)};
   }
 }

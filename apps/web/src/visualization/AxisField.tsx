@@ -4,10 +4,7 @@ const mime='application/x-geolab-axis-field';
 export default function AxisField({scope,label,value,onChange,allows,children}:{
   scope:string;label:string;value:number;onChange:(field:number)=>void;allows:(field:number)=>boolean;children:ReactNode;
 }){
-  return <label draggable onDragStart={event=>{
-    event.dataTransfer.setData(mime,JSON.stringify({scope,field:value}));
-    event.dataTransfer.effectAllowed='copy';
-  }} onDragOver={event=>{
+  return <label onDragOver={event=>{
     if(event.dataTransfer.types.includes(mime))event.preventDefault();
   }} onDrop={event=>{
     if(!event.dataTransfer.types.includes(mime))return;
@@ -17,6 +14,10 @@ export default function AxisField({scope,label,value,onChange,allows,children}:{
       if(payload.scope===scope&&Number.isInteger(payload.field)&&allows(payload.field))onChange(payload.field);
     }catch{return;}
   }}>
-    {label}<select aria-label={label} value={value} onChange={event=>onChange(Number(event.target.value))}>{children}</select>
+    <span className="axis-drag" draggable onDragStart={event=>{
+      event.dataTransfer.setData(mime,JSON.stringify({scope,field:value}));
+      event.dataTransfer.effectAllowed='copy';
+    }}>{label}</span>
+    <select aria-label={label} value={value} onChange={event=>onChange(Number(event.target.value))}>{children}</select>
   </label>;
 }

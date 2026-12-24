@@ -1,8 +1,8 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import type {Point} from './model';
 import type {Exclusion} from '../../../../src/geolab/crossplot_query';
 import {useTranslation} from '../i18n';
-import type {MarginalOptions} from '../project/pairWindow';
+import type {DiskWindow,DiskSource,MarginalOptions} from '../project/pairWindow';
 
 const reasons:Record<Exclusion,string>={
   missing:'Missing values',invalid:'Invalid values',ambiguous:'Ambiguous measurements',
@@ -41,7 +41,30 @@ function Pager({page,total,change}:{page:number;total:number;change:(value:numbe
   </div>:null;
 }
 
-export type Issue={status:string;label:string;inspect?:()=>void};
+type Members=NonNullable<DiskWindow['diagnostics'][number]['members']>;
+export type Issue={status:string;label:string;inspect?:()=>void;members?:Members;origin?:DiskSource['origin']};
+
+function Candidates({members,origin}:{members:Members;origin:DiskSource['origin']}){
+  const t=useTranslation();
+  const [page,setPage]=useState(0),[expanded,setExpanded]=useState(false);
+  const [result,setResult]=useState<Awaited<ReturnType<Members>>>(),[error,setError]=useState('');
+  useEffect(()=>{
+    if(!expanded)return;
+    let active=true;
+    setError('');setResult(undefined);
+    void members(page).then(data=>{if(active)setResult(data);},cause=>{if(active)setError(String(cause));});
+    return ()=>{active=false;};
+  },[members,page,expanded]);
+  return <details onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary>{t('Candidate measurements')}</summary>
+    {error?<p role="alert">{error}</p>:!result?<span role="status">{t('Loading…')}</span>:<>
+      <Pager page={page} total={50*page+result.targets.length+Number(result.more)} change={setPage}/>
+      {result.targets.map(item=><button key={item.measurement} type="button" onClick={()=>origin([item])}>
+        {t('Inspect source measurements')} · {item.ordinal}
+      </button>)}
+    </>}
+  </details>;
+}
 export function Exclusions({counts,page,change,entries}:{
   counts:Record<Exclusion,number>;page:number;change:(n:number)=>void;entries:()=>Issue[];
 }){
@@ -56,6 +79,7 @@ export function Exclusions({counts,page,change,entries}:{
       <Pager page={page} total={total} change={change}/>
       <ul>{entries().map((item,index)=><li key={index}>
         {t(reasons[item.status as Exclusion])} · {item.label}
+        {item.members&&item.origin&&<Candidates key={item.label} members={item.members} origin={item.origin}/>}
         {item.inspect&&<button type="button" className="secondary" onClick={item.inspect}>{t('Inspect source measurements')}</button>}
       </li>)}</ul>
     </>}
@@ -71,7 +95,7 @@ export function MarginalControls({axis,options,unit,onChange,positive}:{
     <legend>{axis} · {t('Marginal distribution')} {unit?'['+unit+']':''}</legend>
     <label>{axis} · {t('Bins')}<input type="number" min={1} max={100} value={options.bins}
       onChange={event=>{const bins=event.target.valueAsNumber;if(Number.isInteger(bins)&&bins>0&&bins<=100)update({bins});}}/></label>
-    <label>{axis} · {t('Bin spacing')}<select value={options.scale} onChange={e=>update({scale:e.target.value as MarginalOptions['scale']})}>
+    <label>{axis} · {t('Bin spacing')}<select value={!positive&&options.scale==='log'?'linear':options.scale} onChange={e=>update({scale:e.target.value as MarginalOptions['scale']})}>
       <option value="axis">{t('Match axis')}</option><option value="linear">{t('Linear')}</option>
       <option value="log" disabled={!positive}>{t('Logarithmic')}</option>
     </select></label>

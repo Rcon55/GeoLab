@@ -930,6 +930,15 @@ const russian: Readonly<Record<string, string>> = {
   "Incompatible crossplot unit.": "Несовместимая единица кросс-плота.",
   "Invalid crossplot query.": "Некорректный запрос кросс-плота.",
   "Outside view bounds": "За границами области просмотра",
+  "Candidate measurements": "Измерения-кандидаты",
+  "Use analytical values for file axes.": "Для осей файлового проекта используйте аналитические значения.",
+  "All": "Все",
+  "Color": "Цвет",
+  "Invalid data selection.": "Неверная область данных.",
+  "Chart inspector": "Инспектор графика",
+  "Unknown field.": "Неизвестное поле.",
+  "Physical limits": "Физические пределы",
+  "Missing table field.": "Отсутствует поле таблицы.",
 };
 
 export const russianCountLabels = {

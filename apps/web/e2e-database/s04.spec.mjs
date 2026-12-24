@@ -47,6 +47,9 @@ test('S04 compares wide and strict observation windows with the shared reference
       const config={...settings,xSeries:'phi',ySeries:'k',xMethod:'M',yMethod:'M'};
       const pairs=await read(structuredProject,{...config,replicates:'same-label'},true);
       const strict=await read(structuredProject,config,true);
+      const issue=strict.diagnostics.find(issue=>issue.status==='ambiguous');
+      const candidates=await issue.members(0);
+      result.candidates=candidates.targets.map(target=>target.ordinal);
       result.structured={pairs:pairs.records.map(r=>[r.xId,r.yId]),missing:pairs.counts.missing,
         ambiguous:strict.counts.ambiguous,eligible:strict.counts.eligible};
     }finally{await structuredProject.storage.dispose();}
@@ -61,6 +64,7 @@ test('S04 compares wide and strict observation windows with the shared reference
   expect(new Set(actual.wide.refs).size).toBe(2);
   expect(actual.wide.counts).toMatchObject({eligible:2,missing:1,nonpositive:2});
   expect(actual.wide.color).toMatchObject({valid:1,missing:1});
+  expect(actual.candidates).toEqual(['11','29','31','32']);
   expect(actual.structured).toEqual({pairs:fixture.structured.pairsByReplicate,missing:1,ambiguous:1,eligible:0});
 });
 
@@ -91,4 +95,63 @@ test('S04 published groups retain release scope, repeats and color diagnostics',
   }
   expect(output[0].repeated).toBe(1);
   expect(output[0].refs).not.toEqual(output[1].refs);
+});
+
+test('S04 keeps a confirmed file plot through delayed, stale and rejected requests',async({page})=>{
+  await page.goto('/workspace');
+  await expect(page.getByRole('button',{name:'Open project'})).toBeEnabled({timeout:30000});
+  await page.evaluate(async()=>{
+    const {StudioProject}=await import('/src/project/database.ts');
+    const {canonicalMapping}=await import('/src/project/contract.ts');
+    const mapping=canonicalMapping('unitless','');
+    const project=await StudioProject.createFromRows({kind:'local',id:'delayed-s04',name:'Delayed window',
+      columns:['a','b'].map(name=>({name,reportedUnit:null,mapping})),decimal:'.',observations:false},
+      [['1','1'],['0','0'],['2','3']]);
+    const folder=await navigator.storage.getDirectory();
+    const handle=await folder.getFileHandle('delayed.geolab.duckdb',{create:true});
+    try{await project.storage.export(handle);}finally{await project.storage.dispose();}
+    const input=document.querySelector('[data-testid=project-file-input]');
+    const transfer=new DataTransfer();
+    transfer.items.add(await handle.getFile());
+    input.files=transfer.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const chart=page.getByTestId('project-panel-crossplot');
+  const count=chart.getByTestId('crossplot-pair-count');
+  await expect(count).toContainText('3 / 3',{timeout:30000});
+  const inspector=page.getByRole('complementary',{name:'Chart settings'});
+  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+  await page.evaluate(async()=>{
+    const {StudioProject}=await import('/src/project/database.ts');
+    const query=StudioProject.prototype.query;
+    StudioProject.prototype.query=async function(sql,...args){
+      if(sql.includes('min_x')&&window.__s04Delay){
+        window.__s04Delay=false;
+        await new Promise(resolve=>{window.__s04Resume=resolve;});
+        window.__s04Returned=true;
+      }
+      if(sql.includes('min_x')&&window.__s04Fail){
+        window.__s04Fail=false;
+        throw new Error('Synthetic query resource limit');
+      }
+      return query.call(this,sql,...args);
+    };
+    window.__s04Delay=true;
+  });
+  const log=inspector.getByLabel('Log X',{exact:true});
+  await log.check();
+  await expect.poll(()=>page.evaluate(()=>typeof window.__s04Resume)).toBe('function');
+  await log.uncheck();
+  await expect(chart.getByRole('button',{name:'Export crossplot pairs'})).toBeEnabled();
+  await page.evaluate(()=>window.__s04Resume());
+  await expect.poll(()=>page.evaluate(()=>window.__s04Returned)).toBeTruthy();
+  await expect(count).toContainText('3 / 3');
+  await page.evaluate(()=>{window.__s04Fail=true;});
+  await log.check();
+  await expect(chart.getByRole('alert')).toContainText('Synthetic query resource limit');
+  await expect(chart.getByRole('img',{name:'Crossplot'})).toBeVisible();
+  await expect(count).toContainText('3 / 3');
+  await expect(chart.getByRole('button',{name:'Export crossplot pairs'})).toBeDisabled();
+  await chart.getByRole('button',{name:'Retry'}).click();
+  await expect(count).toContainText('2 / 2');
 });

@@ -54,6 +54,12 @@ test('table range, prepared revision, exact export and undo preserve original me
   await preparedPlot.getByText(/Displayed pairs/).click();
   const firstPair=preparedPlot.getByRole('button',{name:/Select pair/}).first();
   await expect(firstPair).toContainText('1.25, 20');
+  await preparedPlot.getByRole('button',{name:'Next page'}).click();
+  const onNextPage=preparedPlot.getByRole('button',{name:'Inspect source measurements'}).first();
+  await onNextPage.press('Enter');
+  await expect(origin.getByRole('cell',{name:'51',exact:true}).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await preparedPlot.getByRole('button',{name:'Previous page'}).click();
   await preparedPlot.getByLabel('Input revision').selectOption('original');
   await expect(firstPair).toContainText('1.5, 20');
   await dock.getByRole('button',{name:'Add tab'}).click();
