@@ -1,10 +1,43 @@
-import {cellValue,factor,fieldIndex,parseNumber,tableRecords} from './table_query.ts';
+import {cellValue,factor,fieldIndex,parseNumber,tableRecords,validateQuery} from './table_query.ts';
 import type {RawRecord,TableQuery,TableSchema} from './table_query.ts';
 import {rowRef} from './identity.ts';
 
-export type CrossplotAxis={field:string;domain:'raw'|'normalized';scale:'linear'|'log'};
-export type CrossplotQuery={version:1;table:TableQuery;x:CrossplotAxis;y:CrossplotAxis;displayLimit:number};
+import {unitFactor} from './project_io/source.ts';
+import type {Cell} from './table_query.ts';
+
+export type Range = {min:number;max:number};
+export type CrossplotAxis = {
+  field:string;
+  domain:'raw'|'normalized';
+  unit?:string;
+  scale:'linear'|'log';
+  bounds?:Range|null;
+};
+export type Pairing =
+  | {kind:'wide'}
+  | {kind:'scalar';xGroup:string;yGroup:string}
+  | {kind:'observation';experiment:string;xSeries:string;ySeries:string;xMethod:string;yMethod:string;replicates:'unique'|'same-label'};
+export type CrossplotQuery = {
+  version:1;
+  table:TableQuery;
+  x:CrossplotAxis;
+  y:CrossplotAxis;
+  pairing?:Pairing;
+  color?:{field:string;mode:'numeric'|'category';scale:'linear'|'log'};
+  displayLimit:number;
+};
 export type PairStatus='eligible'|'missing'|'invalid'|'nonpositive';
+export type Exclusion=Exclude<PairStatus,'eligible'>|'ambiguous'|'physical'|'outside'|'incompatible';
+export type CrossplotPoint={
+  x:number;y:number;row:string;rows:readonly [string,string];measurements:readonly [Cell,Cell];
+};
+export type Diagnostic={status:Exclusion;rows:string[];measurements:string[]};
+export const emptyDiagnostics=()=>({missing:0,invalid:0,physical:0,ambiguous:0,incompatible:0,nonpositive:0,outside:0,eligible:0});
+export type CrossplotResult={
+  version:1;source:string;revision:string;total:number;matched:number;
+  counts:ReturnType<typeof emptyDiagnostics>;points:CrossplotPoint[];limited:boolean;
+  diagnostics:Diagnostic[];query:CrossplotQuery;
+};
 export function pairStatus(x:number|null,y:number|null,xScale:CrossplotAxis['scale'],yScale:CrossplotAxis['scale'],missing:boolean):PairStatus{
   if(missing)return 'missing';
   if(x===null||y===null||!Number.isFinite(x)||!Number.isFinite(y))return 'invalid';
@@ -12,34 +45,103 @@ export function pairStatus(x:number|null,y:number|null,xScale:CrossplotAxis['sca
   return 'eligible';
 }
 
-function axisField(schema:TableSchema,axis:CrossplotAxis){
-  if(!['raw','normalized'].includes(axis.domain)||!['linear','log'].includes(axis.scale))throw new Error('Invalid crossplot axis.');
-  const index=fieldIndex(schema,axis.field);
-  if(axis.domain==='normalized'&&factor(schema.fields[index])===undefined)throw new Error('Unknown analytical field unit.');
-  return index;
+export function validateCrossplot(schema:TableSchema,query:CrossplotQuery,adapter:Pairing['kind']='wide'){
+  if(query.version!==1||!Number.isSafeInteger(query.displayLimit)||query.displayLimit<1||query.displayLimit>5000||
+    (query.pairing?.kind??'wide')!==adapter)throw new Error('Invalid crossplot query.');
+  validateQuery(schema,query.table);
+  const policy=query.pairing;
+  if(policy?.kind==='scalar'&&(!policy.xGroup||!policy.yGroup||policy.xGroup===policy.yGroup))throw new Error('Invalid scalar groups.');
+  if(policy?.kind==='observation'&&(!['unique','same-label'].includes(policy.replicates)||
+     ![policy.xSeries,policy.ySeries,policy.xMethod,policy.yMethod].every(v=>v?.trim())||
+     (query.x.field===query.y.field&&policy.xSeries===policy.ySeries&&policy.xMethod===policy.yMethod)))throw new Error('Invalid observation roles.');
+  const color=query.color;
+  if(color){
+    fieldIndex(schema,color.field);
+    if(!['numeric','category'].includes(color.mode)||!['linear','log'].includes(color.scale))throw new Error('Invalid color field.');
+  }
+  function resolve(axis:CrossplotAxis){
+    if(!['raw','normalized'].includes(axis.domain)||!['linear','log'].includes(axis.scale))throw new Error('Invalid crossplot axis.');
+    const index=fieldIndex(schema,axis.field),field=schema.fields[index];
+    const unit=axis.unit??(axis.domain==='normalized'?field.analysisUnit:field.unit);
+    const from=axis.domain==='normalized'?factor(field):1;
+    if(from===undefined)throw new Error('Unknown analytical field unit.');
+    let multiplier=from;
+    const native=axis.domain==='normalized'?field.analysisUnit:field.unit;
+    if(unit!==native){
+      const input=field.quantity&&native?unitFactor(field.quantity,native):undefined;
+      const output=field.quantity&&unit?unitFactor(field.quantity,unit):undefined;
+      if(!input||!output)throw new Error('Incompatible crossplot unit.');
+      multiplier*=input/output;
+    }
+    const b=axis.bounds;
+    if(b&&(!Number.isFinite(b.min)||!Number.isFinite(b.max)||b.min>=b.max||(axis.scale==='log'&&b.min<=0)))throw new Error('Invalid crossplot bounds.');
+    return {index,multiplier,unit,quantity:field.quantity};
+  }
+  return {x:resolve(query.x),y:resolve(query.y)};
 }
 
-/** Local wide-table adapter. The caller owns rendering, selection and export scope. */
-export function queryCrossplot(schema:TableSchema,records:readonly RawRecord[],query:CrossplotQuery){
-  if(query.version!==1||!Number.isSafeInteger(query.displayLimit)||query.displayLimit<1)throw new Error('Invalid crossplot query.');
-  const xi=axisField(schema,query.x),yi=axisField(schema,query.y);
-  const multiplier=(axis:CrossplotAxis,index:number)=>axis.domain==='raw'?1:factor(schema.fields[index])!;
-  const xFactor=multiplier(query.x,xi),yFactor=multiplier(query.y,yi);
-  const scaled=(raw:string,multiplier:number)=>{
-    const value=parseNumber(raw,schema.decimal);
-    return value===null?null:value*multiplier;
-  };
-  const recordsInScope=tableRecords(schema,records,query.table);
-  const counts={eligible:0,missing:0,invalid:0,nonpositive:0};
-  const points=[];
-  for(const record of recordsInScope){
-    const rawX=record.cells[xi]??'',rawY=record.cells[yi]??'';
-    const x=scaled(rawX,xFactor),y=scaled(rawY,yFactor);
+export function physicallyInvalid(value:number,quantity?:string){
+  if(!quantity)return false;
+  if(['porosity_fraction','water_saturation_fraction'].includes(quantity))return value<0||value>1;
+  return ['absolute_permeability_m2','resistivity_ohm_m'].includes(quantity)&&value<0;
+}
+
+type Projection={
+  index:number;x:number|null;y:number|null;status:Exclusion|'eligible';
+};
+type QueryOptions={
+  /** Receives lightweight projections for in-memory aggregation only. */
+  visit?:(point:Projection)=>void;
+  diagnosticOffset?:number;
+  diagnosticsLimit?:number;
+  scalar?:readonly {sample:string;measurements:readonly string[];status:'missing'|'ambiguous'|'eligible'}[];
+};
+
+/** Table filters and revisions apply before classification. S03 pagination does not truncate a plot. */
+export function queryCrossplot(schema:TableSchema,records:readonly RawRecord[],query:CrossplotQuery,options:QueryOptions={}):CrossplotResult{
+  const {x:axisX,y:axisY}=validateCrossplot(schema,query,options.scalar?'scalar':'wide');
+  if(options.scalar&&(options.scalar.length!==records.length||options.scalar.some(pair=>
+    !pair.sample||(pair.status==='eligible'&&(pair.measurements.length!==2||pair.measurements.some(ref=>!ref)||pair.measurements[0]===pair.measurements[1])))))
+    throw new Error('Invalid scalar provenance.');
+  const {diagnosticOffset=0,diagnosticsLimit=50}=options;
+  if(!Number.isSafeInteger(diagnosticOffset)||diagnosticOffset<0||!Number.isInteger(diagnosticsLimit)||diagnosticsLimit<0||diagnosticsLimit>100)
+    throw new Error('Invalid diagnostic window.');
+  const scoped=tableRecords(schema,records,query.table);
+  const counts=emptyDiagnostics(),points:CrossplotPoint[]=[],diagnostics:Diagnostic[]=[];
+  let excluded=0;
+  const inside=(v:number,b?:Range|null)=>!b||(v>=b.min&&v<=b.max);
+  const fx=factor(schema.fields[axisX.index]),fy=factor(schema.fields[axisY.index]);
+  const physical=(n:number|null,i:number,f:number|undefined)=>
+    n!==null&&f!==undefined&&physicallyInvalid(n*f,schema.fields[i].quantity);
+  const position=query.table.filters.length||query.table.sort.length||query.table.rowRefs?new Map(records.map((r,i)=>[r,i])):null;
+  for(const [offset,record] of scoped.entries()){
+    const index=position?.get(record)??offset;
+    const scalar=options.scalar?.[index];
+    const rawX=record.cells[axisX.index]??'',rawY=record.cells[axisY.index]??'';
+    const a=parseNumber(rawX,schema.decimal),b=parseNumber(rawY,schema.decimal);
+    const x=a===null?null:a*axisX.multiplier,y=b===null?null:b*axisY.multiplier;
     const status=pairStatus(x,y,query.x.scale,query.y.scale,!rawX.trim()||!rawY.trim());
-    counts[status]++;
-    if(status==='eligible'&&points.length<query.displayLimit)points.push({x:x!,y:y!,row:record.ref??rowRef(schema.source,record.ordinal),measurements:[cellValue(schema,record,xi),cellValue(schema,record,yi)] as const});
+    let reason:Projection['status']=scalar?.status??'eligible';
+    if(reason==='eligible'){
+      if(status!=='eligible')reason=status;
+      else if(physical(a,axisX.index,fx)||physical(b,axisY.index,fy))reason='physical';
+      else if(!inside(x!,query.x.bounds)||!inside(y!,query.y.bounds))reason='outside';
+    }
+    counts[reason]++;
+    options.visit?.({index,x,y,status:reason});
+    if(reason==='eligible'&&points.length>=query.displayLimit)continue;
+    if(reason!=='eligible'&&(excluded++<diagnosticOffset||diagnostics.length>=diagnosticsLimit))continue;
+    const row=scalar?.sample??record.ref??rowRef(schema.source,record.ordinal);
+    const measurements=[cellValue(schema,record,axisX.index),cellValue(schema,record,axisY.index)] as const;
+    if(reason==='eligible'){
+      const [left,right]=measurements;
+      points.push({x:x!,y:y!,row,rows:[row,row],measurements:scalar
+        ?[{...left,measurement:scalar.measurements[0]},{...right,measurement:scalar.measurements[1]}]:measurements});
+    }
+    else diagnostics.push({status:reason,rows:[row],measurements:scalar?[...scalar.measurements]:measurements.map(cell=>cell.measurement)});
   }
-  return {version:1 as const,source:schema.source,revision:schema.revision,total:records.length,matched:recordsInScope.length,counts,points,limited:counts.eligible>points.length};
+  return {version:1,source:schema.source,revision:schema.revision,query,total:records.length,matched:scoped.length,
+    counts,points,diagnostics,limited:counts.eligible>points.length};
 }
 
 export type SelectionOperation='replace'|'union'|'intersect'|'subtract';
