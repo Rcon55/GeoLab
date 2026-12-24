@@ -204,7 +204,8 @@ test('file-backed shared table filters and streams an exact full export', async 
 
 test('related RCA and SCAL keep six selected steps after a correction and undo', async ({
   page,
-}) => {
+},testInfo) => {
+  const started=performance.now();
   const { readFileSync } = await import('node:fs');
   const fixture = JSON.parse(
     readFileSync(new URL('../../../tests/fixtures/s02_identity.json', import.meta.url), 'utf8'),
@@ -221,7 +222,9 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
         mimeType: 'text/csv',
         buffer: Buffer.from([data.headers, ...data.rows].map((r) => r.join(';')).join('\n')),
       });
-  await load(fixture.rca, 'RCA.csv');
+  await load({...fixture.rca,rows:[...fixture.rca.rows,
+    ['W3','K-018','20','0,001'],['W4','K-019','20','1000'],['W5','K-020','20','0'],
+  ]}, 'RCA.csv');
   await source.getByRole('button', { name: 'Measurement quantities and source units' }).click();
   await source.getByLabel('k quantity').selectOption('absolute_permeability_m2');
   await source.getByLabel('k source unit').selectOption('mD');
@@ -295,6 +298,35 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await dock.getByRole('tab',{name:'Table 3',exact:true}).click();
   await scal.getByRole('button',{name:'Undo',exact:true}).click();
   await expect(scal.locator('[data-cell="0:9"]')).toHaveText('10');
+  await dock.getByRole('tab',{name:'Crossplot 1',exact:true}).click();
+  const chart=dock.getByTestId('dock-panel-crossplot').filter({visible:true});
+  const inspector=dock.getByRole('complementary',{name:'Chart settings'});
+  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+  await inspector.getByRole('button',{name:'Follow active chart'}).click();
+  await inspector.getByRole('button',{name:'Pin chart settings'}).click();
+  await inspector.getByLabel('Y column',{exact:true}).selectOption('3');
+  await inspector.getByRole('checkbox',{name:/Log₁₀ Y/}).check();
+  await expect(chart.locator('.chart-status')).toContainText('4 valid pairs; 1 excluded');
+  await expect(chart.getByTestId('linked-plot-count')).toContainText('1 selected points visible');
+  await chart.getByRole('button',{name:'Inspect source measurements'}).click();
+  await expect(origin.getByRole('cell',{name:'80',exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(origin).toBeHidden();
+  await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+  await page.evaluate(()=>{
+    window.s04RcaExport='';
+    window.showSaveFilePicker=async()=>({createWritable:async()=>({
+      write:async data=>{window.s04RcaExport+=new TextDecoder().decode(data);},
+      close:async()=>{},abort:async()=>{},
+    })});
+  });
+  await chart.getByRole('button',{name:'Export crossplot pairs'}).click();
+  await expect.poll(async()=>await page.evaluate(()=>window.s04RcaExport.trim().split('\n').length)).toBe(5);
+  const exported=await page.evaluate(()=>window.s04RcaExport.trim().split('\n').slice(1).map(line=>JSON.parse(line)));
+  expect(exported.map(pair=>pair.y)).toEqual([80,3.2,.001,1000]);
+  expect(exported.every(pair=>pair.measurements.length===2&&!!pair.rowRef)).toBe(true);
+  await page.screenshot({path:testInfo.outputPath('s04-rca-scal.png')});
+  console.log(JSON.stringify({scenario:'S04 RCA/SCAL',durationMs:Math.round(performance.now()-started),exportedPairs:exported.length,linkedSteps:6}));
 });
 
 test('100k file table export streams bounded chunks and abort preserves the previous copy',async({page})=>{

@@ -124,10 +124,11 @@ export async function projectPoints(project:StudioProject,source:LocalProjectSou
 export type PairWindow={x:{min:number;max:number};y:{min:number;max:number}};
 
 export async function* streamProjectPairs(
-  project:StudioProject,source:LocalProjectSource,settings:PanelSettings,window:PairWindow|null,signal:AbortSignal,
+  project:StudioProject,source:LocalProjectSource,settings:PanelSettings,scales:{x:Scale;y:Scale},signal:AbortSignal,
 ){
   const query=pairStatement(source,settings,false);
   if(!query)return;
+  const eligible=['true',...(scales.x==='log'?['x>0']:[]),...(scales.y==='log'?['y>0']:[])].join(' AND ');
   const connection=await project.storage.connection.bindings.connect();
   const cancel=()=>{void connection.cancelSent().catch(()=>{});};
   signal.addEventListener('abort',cancel,{once:true});
@@ -138,10 +139,9 @@ export async function* streamProjectPairs(
       FROM (${query.sql}) pairs
       JOIN studio_rows rx ON rx.ordinal=CAST(x_id AS BIGINT)
       JOIN studio_rows ry ON ry.ordinal=CAST(y_id AS BIGINT)
-      ${window?'WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?':''}`);
+      WHERE ${eligible}`);
     try {
-      const reader=await statement.send(settings.x+1,settings.y+1,...query.args,
-        ...(window?[window.x.min,window.x.max,window.y.min,window.y.max]:[]));
+      const reader=await statement.send(settings.x+1,settings.y+1,...query.args);
       for await(const batch of reader){
         signal.throwIfAborted();
         for(const row of batch){

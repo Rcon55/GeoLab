@@ -155,16 +155,12 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
     {panel.kind==='table'&&<TableView disk schema={schema} table={table} read={read} stream={(q,signal)=>streamDiskTable(project,schema,q,signal)} legacy={legacy} initialPage={current.page} onPage={page=>update({...current,page})} suspended={suspended} onSessionSettings={onSessionSettings} selected={selected} toggle={toggle} select={select} exportable={!source.id.startsWith('public:')} inspect={(ref,fields,ordinal)=>void inspect(fields.map(field=>({ref,field,ordinal}))) }/>}
     {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
     {confirmed&&result?.kind === 'histogram' && <Histogram result={result.data} title={label(source, chartSettings.field)}/>}
-    {result?.kind==='chart'&&panel.kind==='crossplot'&&!source.id.startsWith('public:')&&completed.current?.panel===panel&&
-      <PairExport disabled={suspended||!result.data.total} manifest={{source:schema.source,revision:schema.revision,
-        x:schema.fields[current.x],y:schema.fields[current.y],settings:current,scope:'eligible-pairs'}}
-        rows={signal=>streamProjectPairs(project,source,current,null,signal)}/>}
     {result?.kind==='chart'&&panel.kind==='crossplot'&&<output data-testid="crossplot-pair-count">
       {result.data.points.length} / {result.data.total} {t('eligible pairs')}
     </output>}
     {confirmed&&result?.kind === 'chart' && <Points result={result.data.points} more={result.data.more} curve={panel.kind === 'curve'}
       x={label(source, chartSettings.x)} y={label(source, chartSettings.y)}
-      shared={{project,source,settings:chartSettings,extent:result.data.extent,active:!inactive,id:panel.id,sessionSettings:onSessionSettings,target:settingsTarget,x:{quantity:source.columns[chartSettings.x]?.mapping?.quantity,unit:source.columns[chartSettings.x]?.mapping?.analysisUnit},
+      shared={{project,source,settings:chartSettings,extent:result.data.extent,active:!inactive,exportable:!suspended&&completed.current?.panel===panel&&!source.id.startsWith('public:'),id:panel.id,sessionSettings:onSessionSettings,target:settingsTarget,x:{quantity:source.columns[chartSettings.x]?.mapping?.quantity,unit:source.columns[chartSettings.x]?.mapping?.analysisUnit},
         y:{quantity:source.columns[chartSettings.y]?.mapping?.quantity,unit:source.columns[chartSettings.y]?.mapping?.analysisUnit}}}
       selected={selected} toggle={toggle} select={select} inspect={point=>void inspect([
         {ordinal:point.xId,ref:point.xRef,field:chartSettings.x,measurement:point.xMeasurementRef},
@@ -188,7 +184,7 @@ function Histogram({result, title}: {result: Awaited<ReturnType<typeof projectHi
 }
 
 type SharedSettings={project:StudioProject;source:LocalProjectSource;settings:PanelSettings;
-  extent?:{x:number[];y:number[]};active:boolean;id:string;sessionSettings?:(dirty:boolean)=>void;target?:HTMLElement;x:AxisUnit;y:AxisUnit};
+  extent?:{x:number[];y:number[]};active:boolean;exportable:boolean;id:string;sessionSettings?:(dirty:boolean)=>void;target?:HTMLElement;x:AxisUnit;y:AxisUnit};
 
 function Points({result, more, curve, x, y, selected, toggle, select, inspect,shared}: {
   result: ProjectPoint[]; more: boolean; curve: boolean; x: string; y: string;
@@ -314,6 +310,12 @@ function FileScatter({result,x,y,selected,toggle,select,shared}:{result:ProjectP
         const points=selection.map(index=>values[index]);setView(autoBounds(points.map(p=>p.x),xScale),autoBounds(points.map(p=>p.y),yScale));
       }}>{t('Fit selection')}</Button>
       <Button small disabled={!prior} onClick={()=>{if(prior){setView(prior.x,prior.y);setPrior(undefined);}}}>{t('Previous scale')}</Button>
+      {shared.exportable&&<PairExport manifest={{source:project.sourceRevision,revision:'original',
+        x:{field:querySettings.x,unit:shared.x.unit,scale:xScale,displayUnit:xDisplay.unit},
+        y:{field:querySettings.y,unit:shared.y.unit,scale:yScale,displayUnit:yDisplay.unit},
+        settings:querySettings,scope:'eligible-pairs'}}
+        rows={signal=>streamProjectPairs(project,source,querySettings,{x:xScale,y:yScale},signal)}/>}
+
     </div>
     <ScatterChart label={t('Crossplot')} series={series} seriesStyles={emptySeriesStyles} fullMarginals={distribution}
       config={{x:{label:xLabel,scale:xScale,inverse:inverseX,...bx},y:{label:yLabel,scale:yScale,inverse:inverseY,...by},markerSize:7,opacity:.8,histX:histX&&!!distribution,histY:histY&&!!distribution}}

@@ -232,6 +232,33 @@ test('creates, maps, exports and restores a local project', async ({page, browse
       expect.objectContaining({type:'pair',x:150000,y:150000,rawX:'1,5',rawY:'1,5'}),
       expect.objectContaining({type:'pair',x:0,y:0,rawX:'0',rawY:'0'}),
     ]));
+    await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+    await inspector.getByRole('checkbox',{name:'Log X',exact:true}).check();
+    await fresh.evaluate(()=>{window.pairExport='';});
+    await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
+    await expect.poll(async()=>await fresh.evaluate(()=>window.pairExport.trim().split('\n').length)).toBe(2);
+    const logPairs=await fresh.evaluate(()=>window.pairExport.trim().split('\n').map(line=>JSON.parse(line)));
+    expect(logPairs).toEqual([
+      expect.objectContaining({type:'manifest',x:expect.objectContaining({scale:'log'})}),
+      expect.objectContaining({type:'pair',rawX:'1,5',rawY:'1,5'}),
+    ]);
+    await inspector.getByRole('checkbox',{name:'Log X',exact:true}).uncheck();
+    await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+    await fresh.evaluate(()=>{
+      window.pairExport='previous file';
+      window.pairAbort=false;
+      window.showSaveFilePicker=async()=>({createWritable:async()=>({
+        write:()=>new Promise(resolve=>{window.releasePairWrite=resolve;}),
+        close:async()=>{window.pairExport='overwritten';},
+        abort:async()=>{window.pairAbort=true;},
+      })});
+    });
+    await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
+    await expect.poll(async()=>await fresh.evaluate(()=>typeof window.releasePairWrite)).toBe('function');
+    await scatter.getByRole('button',{name:'Cancel export'}).click();
+    await fresh.evaluate(()=>window.releasePairWrite());
+    await expect.poll(async()=>await fresh.evaluate(()=>({aborted:window.pairAbort,contents:window.pairExport})))
+      .toEqual({aborted:true,contents:'previous file'});
     const existingIds = await restoredDock.locator('[data-project-panel-id]').evaluateAll(
       tabs => tabs.map(tab => tab.dataset.projectPanelId));
     await restoredDock.getByRole('button', {name:'Add tab'}).click();
