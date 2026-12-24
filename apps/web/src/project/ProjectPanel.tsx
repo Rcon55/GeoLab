@@ -79,6 +79,28 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
   const [origins,setOrigins]=useState<OriginRecord[]>();
   const pointChart = panel.kind === 'curve' || panel.kind === 'crossplot';
   const current = panel.settings;
+  const inspect = async (targets:{ordinal:string;ref:string;field:number;measurement?:string}[]) => {
+    const ordinals=[...new Set(targets.map(target=>target.ordinal))];
+    try {
+      const result=await project.query(
+        'SELECT CAST(ordinal AS VARCHAR) AS ordinal,cells FROM studio_rows WHERE ordinal IN ('+
+        ordinals.map(()=>'?::BIGINT').join(',')+')',ordinals,
+      );
+      const rows=new Map(result.toArray().map(row=>[String(row.ordinal),Array.from(row.cells??[],String)]));
+      setOrigins(targets.flatMap(({ordinal,ref,field,measurement})=>{
+        const cells=rows.get(ordinal);
+        const column=source.columns[field];
+        if(!cells||!column||project.rowReference(ordinal)!==ref)return [];
+        const id=project.measurementReference(ordinal,field);
+        if(measurement!==undefined&&id!==measurement)return [];
+        return [{id,source:source.name,locator:ordinal,
+          field:column.name,value:cells[field],unit:column.reportedUnit??column.mapping?.inputUnit}];
+      }));
+    } catch {
+      setOrigins([]);
+    }
+  };
+
 
   return <section className="project-analysis" data-testid={inactive?undefined:'project-panel-' + panel.kind}>
     <form className="explorer-controls" onSubmit={event => {
@@ -109,11 +131,14 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
     </form>
     {error && <Callout role="alert" intent="danger">{t(error)}</Callout>}
     {panel.kind!=='table'&&!result && !error && <Spinner size={24}/>}
-    {panel.kind==='table'&&<TableView disk schema={schema} table={table} read={read} stream={(q,signal)=>streamDiskTable(project,schema,q,signal)} legacy={legacy} initialPage={current.page} onPage={page=>update({...current,page})} suspended={suspended} onSessionSettings={onSessionSettings} selected={selected} toggle={toggle} select={select} exportable={!source.id.startsWith('public:')} inspect={(ref,fields,ordinal)=>{void project.query('SELECT CAST(ordinal AS VARCHAR) AS ordinal,cells FROM studio_rows WHERE CAST(ordinal AS VARCHAR)=?',[ordinal]).then(result=>{const row=result.toArray()[0];setOrigins(row&&project.rowReference(String(row.ordinal))===ref?fields.map(i=>({id:project.measurementReference(String(row.ordinal),i),source:source.name,locator:String(row.ordinal),field:source.columns[i].name,value:row.cells[i],unit:source.columns[i].reportedUnit??source.columns[i].mapping?.inputUnit})):[]);});}}/>}
+    {panel.kind==='table'&&<TableView disk schema={schema} table={table} read={read} stream={(q,signal)=>streamDiskTable(project,schema,q,signal)} legacy={legacy} initialPage={current.page} onPage={page=>update({...current,page})} suspended={suspended} onSessionSettings={onSessionSettings} selected={selected} toggle={toggle} select={select} exportable={!source.id.startsWith('public:')} inspect={(ref,fields,ordinal)=>void inspect(fields.map(field=>({ref,field,ordinal}))) }/>}
     {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
     {result?.kind === 'histogram' && <Histogram result={result.data} title={label(source, current.field)}/>}
     {result?.kind === 'chart' && <Points result={result.data.points} more={result.data.more} curve={panel.kind === 'curve'}
-      x={label(source, current.x)} y={label(source, current.y)} selected={selected} toggle={toggle} select={select}/>}
+      x={label(source, current.x)} y={label(source, current.y)} selected={selected} toggle={toggle} select={select} inspect={point=>void inspect([
+        {ordinal:point.xId,ref:point.xRef,field:current.x,measurement:point.xMeasurementRef},
+        {ordinal:point.yId,ref:point.yRef,field:current.y,measurement:point.yMeasurementRef},
+      ])}/>}
   </section>;
 }
 
@@ -131,9 +156,9 @@ function Histogram({result, title}: {result: Awaited<ReturnType<typeof projectHi
   </> : <p>{t('No analytical values match the current settings.')}</p>;
 }
 
-function Points({result, more, curve, x, y, selected, toggle, select}: {
+function Points({result, more, curve, x, y, selected, toggle, select, inspect}: {
   result: ProjectPoint[]; more: boolean; curve: boolean; x: string; y: string;
-  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; select?:(ids:string[])=>void;
+  selected: ReadonlySet<string>; toggle: (ids: string[]) => void; select?:(ids:string[])=>void; inspect:(point:ProjectPoint)=>void;
 }) {
   const t = useTranslation();
   const groups = useMemo(() => {
@@ -167,7 +192,7 @@ function Points({result, more, curve, x, y, selected, toggle, select}: {
     <details><summary>{t('Measurement pairs')} ({result.length})</summary>
       <ol className="project-point-ids">
         {result.map(point => <li key={point.xId + ':' + point.yId} data-pair={point.xId + ':' + point.yId}>
-          {point.xId} → {point.yId}{point.branch && ' · ' + point.branch + ' · ' + point.step} · {point.x}, {point.y}
+          <button type="button" className="secondary" onKeyDown={event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}} onClick={()=>inspect(point)}>{point.xId} → {point.yId}</button>{point.branch && ' · ' + point.branch + ' · ' + point.step} · {point.x}, {point.y}
         </li>)}
       </ol>
     </details>

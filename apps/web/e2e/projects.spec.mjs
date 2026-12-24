@@ -173,6 +173,18 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     const restoredDock = fresh.getByTestId('project-dock');
     const existingTabs = restoredDock.getByRole('tab');
     await expect(existingTabs).toHaveText(['Crossplot', 'Table']);
+    await existingTabs.getByText('Crossplot', {exact:true}).click();
+    const scatter=fresh.getByTestId('project-panel-crossplot');
+    await scatter.getByLabel('X field').selectOption('1');
+    await scatter.getByLabel('Y field').selectOption('1');
+    await scatter.getByRole('button',{name:'Apply settings'}).click();
+    await scatter.getByText('Measurement pairs',{exact:false}).click();
+    await scatter.locator('[data-pair="1:1"]').getByRole('button').press('Enter');
+    const origin=fresh.getByRole('dialog',{name:'Original source measurements'});
+    await expect(origin).toBeVisible();
+    await expect(origin.getByRole('cell',{name:'1,5',exact:true})).toHaveCount(2);
+    await fresh.keyboard.press('Escape');
+    await expect(origin).toBeHidden();
     const existingIds = await restoredDock.locator('[data-project-panel-id]').evaluateAll(
       tabs => tabs.map(tab => tab.dataset.projectPanelId));
     await restoredDock.getByRole('button', {name:'Add tab'}).click();
