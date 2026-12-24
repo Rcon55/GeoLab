@@ -93,3 +93,19 @@
 [data-inspector-tab="Layers"] [data-inspector-section]:not([data-inspector-section="Layers"]),
 [data-inspector-tab="Appearance"] [data-inspector-section]:not([data-inspector-section="Appearance"]),
 [data-inspector-tab="Links"] [data-inspector-section]:not([data-inspector-section="Links"]){display:none}
+
+.pair-browser {flex:none;max-height:210px;overflow:auto;overflow-wrap:anywhere}
+.pair-browser ol,.pair-browser ul {padding-inline-start:24px}
+.pair-browser li {margin-block:4px}
+.pair-browser button {margin-inline:4px;font-size:12px}
+.pair-browser button[aria-pressed=true] {outline:2px solid var(--studio-accent,#147768)}
+.chart-plot:has(.pair-browser[open]) {overflow:auto}
+.chart-plot:has(.pair-browser[open]) .chart-surface {min-height:230px}
+.dock-inspector-tabs [aria-selected=true] {background:var(--studio-subtle);box-shadow:inset 0 -2px currentColor}
+.dock-inspector-content fieldset {margin:6px 0;min-width:0;padding:6px}
+.project-analysis .crossplot-editor {flex:1;min-height:245px;display:flex;flex-direction:column}
+.project-analysis .chart-workspace {flex:1;min-height:220px}
+.project-analysis .chart-plot {min-width:0;min-height:220px;overflow:auto}
+.project-analysis .chart-plot .chart-surface {min-height:200px}
+.dock-inspector-heading {flex-wrap:wrap}
+.dock-inspector :focus-visible,.chart-popout :focus-visible {outline:2px solid var(--studio-accent,#137cbd);outline-offset:2px}

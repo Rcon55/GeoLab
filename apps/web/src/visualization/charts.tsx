@@ -90,14 +90,14 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  const mx=histX&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
  const my=histY&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
  const h=mx||my?fullMarginals??marginalHistograms(points,{min:x.min!,max:x.max!},{min:y.min!,max:y.max!},x.scale,y.scale,style.bins):null;
- const baseTop=style.legend?75:38,thickness=style.histSize;
- const right=my?35+thickness+7:35,top=baseTop+(mx?thickness+5:0),bottom=63,left=82;
+ const baseTop=style.legend?75:38,thickness=style.histSize,yThickness=style.histSizeY??thickness;
+ const right=my?35+yThickness+7:35,top=baseTop+(mx?thickness+5:0),bottom=63,left=82;
  const grid:NonNullable<EChartsOption['grid']>=[{left,right,top,bottom}];
  const xs:NonNullable<EChartsOption['xAxis']>=[axis(x,style.gridX,style.xStep)],ys:NonNullable<EChartsOption['yAxis']>=[axis(y,style.gridY,style.yStep)];
  const marginals:CustomSeriesOption[]=[];
  const hidden=(a:ScatterConfig['x'],g:number)=>({...axis(a),gridIndex:g,name:'',axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false},splitLine:{show:false}});
- if(mx&&h){const i=grid.length;grid.push({left,right,top:baseTop-5,height:thickness});xs.push(hidden(x,i));ys.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.x.map(b=>b.count)),show:false});marginals.push(marginalSeries(h.x,true,i,i,x.scale));}
- if(my&&h){const i=grid.length;grid.push({right:35,width:thickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
+ if(mx&&h){const i=grid.length;grid.push({left,right,top:baseTop-5,height:thickness});xs.push(hidden(x,i));ys.push({gridIndex:i,type:'value',min:0,max:Math.max(Number.MIN_VALUE,...h.x.map(b=>b.count)),show:false});marginals.push(marginalSeries(h.x,true,i,i,x.scale));}
+ if(my&&h){const i=grid.length;grid.push({right:35,width:yThickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(Number.MIN_VALUE,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
 export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label,fullMarginals,pointColors}:{
@@ -112,6 +112,18 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
   const brushSelection=useRef<number[]|null>(null);
   const [brush,setBrush]=useState<{sequence:number;type:'rect'|'polygon'|false}>({sequence:0,type:'rect'});
   function requestBrush(type:typeof brush.type){setBrush(value=>({sequence:value.sequence+1,type}));}
+  const surface=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const doc=surface.current?.ownerDocument;
+    if(!doc||!linked)return;
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&(doc.activeElement===doc.body||surface.current?.contains(doc.activeElement))){
+        event.preventDefault();requestBrush(false);
+      }
+    };
+    doc.addEventListener('keydown',escape);
+    return ()=>doc.removeEventListener('keydown',escape);
+  },[brush,linked]);
   const highlights=useMemo(()=>{
     if(!linked)return undefined;
     const ids=new Set(selected??[]);
@@ -139,7 +151,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
           const category=rowCategories?.get(p.rowId);
           const color=pointColors?.get(p.rowId)??category?.color;
           if(!linked&&!color)return value;
-          return {value:linked?[...value,category?.name??'—']:value,itemStyle:color?{color}:undefined};
+          return {value:linked?[...value,category?.name??'—']:value,itemStyle:color?{color,...(category&&pointColors?{borderColor:category.color,borderWidth:1.5}:{})}:undefined};
         }),
         symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
         itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
@@ -163,7 +175,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     hadBrush.current=false;
     return true;
   };
-  return <div style={{display:'contents'}} onKeyDown={event=>{if(event.key==='Escape'&&linked)requestBrush(false);}}>
+  return <div ref={surface} style={{display:'contents'}}>
     {linked&&<div className="dock-controls linked-plot-selection">
       <button type="button" className="secondary" onClick={()=>requestBrush('rect')}>{t('Select area')}</button>
       <button type="button" className="secondary" onClick={()=>requestBrush('polygon')}>{t('Select polygon')}</button>

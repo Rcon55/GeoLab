@@ -10,11 +10,12 @@ type Category = RowCategory & {id:string};
 type Selection = {
   selected: number[] | null;
   setSelected: (rows:number[]|null)=>void;
+  anchors: number[];
   selectedIds: ReadonlySet<number>;
   categoriesByRow: ReadonlyMap<number,Category>;
   toggleRow: (row:number)=>void;
 };
-type ScientificSelection={selected:ReadonlySet<string>;setSelected:(ids:string[]|null)=>void;toggleRow:(id:string)=>void;categories:ReadonlyMap<string,Category>};
+type ScientificSelection={anchors:ReadonlySet<string>;selected:ReadonlySet<string>;setSelected:(ids:string[]|null)=>void;toggleRow:(id:string)=>void;categories:ReadonlyMap<string,Category>};
 const SelectionContext=createContext<ScientificSelection|null>(null);
 const colors=['#c2410c','#7c3aed','#047857','#0369a1','#be185d','#a16207'];
 export const useScientificSelection=()=>useContext(SelectionContext);
@@ -32,7 +33,8 @@ export function useWorkspaceSelection(rows:readonly string[]):Selection|null {
   if(!selection)return null;
   const selected:number[]=[];
   for(const id of selection.selected){const index=indices.get(id);if(index!==undefined)selected.push(index);}
-  return {selected:selected.length?selected:null,selectedIds:new Set(selected),categoriesByRow,
+  const anchors=Array.from(selection.anchors,id=>indices.get(id)).filter((index):index is number=>index!==undefined);
+  return {anchors,selected:selected.length?selected:null,selectedIds:new Set(selected),categoriesByRow,
    setSelected:ids=>selection.setSelected(ids?.map(index=>rows[index]).filter(Boolean)??null),toggleRow:index=>{if(rows[index])selection.toggleRow(rows[index]);}};
  },[selection,rows,indices,categoriesByRow]);
 }
@@ -82,7 +84,7 @@ export function WorkspaceSelection({children,enabled,rows,relation}:{children:Re
  const trimmed=name.trim();
  const canCreate=!!selectedIds.size&&!!trimmed&&!categories.some(category=>category.name===trimmed);
  if(!enabled)return children;
- return <SelectionContext.Provider value={{selected:highlighted,setSelected,categories:categoriesByRow,toggleRow}}>
+ return <SelectionContext.Provider value={{anchors:selectedIds,selected:highlighted,setSelected,categories:categoriesByRow,toggleRow}}>
   <details className="workspace-selection">
    <summary>{t('Selection categories')} <span className="note" aria-live="polite">{selectedIds.size}{t(' selected rows')}{relation&&<> · {projected.size} {countLabel(language,'relatedRows',projected.size)}</>}</span></summary>
    <div className="dock-controls workspace-category-actions">

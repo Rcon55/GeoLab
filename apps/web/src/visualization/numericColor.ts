@@ -1,4 +1,4 @@
-import type {Group} from '../scientificQuery';
+import type {Group} from '../scientificQuery.ts';
 import type {Curve} from '../curveModel';
 export const COLOR_STOPS=['#440154','#3b528b','#21918c','#5ec962','#fde725'];
 export const MISSING_COLOR='#9ca3af';

@@ -2,7 +2,7 @@ import {useTranslation} from "../i18n";
 import {useState} from 'react';
 import type {Bounds,Scale} from './scales';
 import {renderCoordinate} from './scales';
-export type ChartStyle={gridX:boolean;gridY:boolean;legend:boolean;bins:number;histSize:number;xStep:number|null;yStep:number|null};
+export type ChartStyle={gridX:boolean;gridY:boolean;legend:boolean;bins:number;histSize:number;xStep:number|null;yStep:number|null;histSizeY?:number};
 export const defaultChartStyle:ChartStyle={gridX:true,gridY:true,legend:true,bins:20,histSize:28,xStep:null,yStep:null};
 export function swapAxisStyle(style:ChartStyle):ChartStyle{
  return {...style,gridX:style.gridY,gridY:style.gridX,xStep:style.yStep,yStep:style.xStep};

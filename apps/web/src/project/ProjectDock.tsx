@@ -25,12 +25,12 @@ type DockContextValue = {
 };
 const ProjectContext = createContext<DockContextValue | null>(null);
 
-const projectChartSections=['Axes','Links'] as const;
+const projectChartSections=['Data','Axes','Layers','Appearance','Links'] as const;
 function Panel({api}: IDockviewPanelProps) {
   const t=useTranslation();
   const state = useContext(ProjectContext)!;
   const panel = state.workspace.panels.find(item => item.id === api.id);
-  const target=useChartSettingsHost(api.id,panel?t(titles[panel.kind]):api.id,panel?.kind==='crossplot',projectChartSections);
+  const target=useChartSettingsHost(api.id,panel?t(titles[panel.kind]):api.id,!!panel&&panel.kind!=='table',panel?.kind==='crossplot'?projectChartSections:undefined);
   const settings=useCallback((dirty:boolean)=>state.sessionSettings(api.id,dirty),[state.sessionSettings,api.id]);
   return panel && <ProjectPanel project={state.project} source={state.source} panel={panel}
     update={settings => state.update(panel.id, settings)} onSessionSettings={settings} selected={state.selected}

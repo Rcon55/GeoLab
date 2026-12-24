@@ -84,7 +84,7 @@ export function fieldIndex(schema: TableSchema, ref: string) {
   return index;
 }
 export function factor(field: Field) {
-  if (!field.quantity || !field.unit || !field.analysisUnit) return undefined;
+  if (!field.quantity || field.unit == null || field.analysisUnit == null) return undefined;
   const a = unitFactor(field.quantity, field.inputUnit ?? field.unit),
     b = unitFactor(field.quantity, field.analysisUnit);
   return a === undefined || b === undefined ? undefined : a / b;

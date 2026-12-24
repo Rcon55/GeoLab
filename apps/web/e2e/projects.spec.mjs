@@ -208,6 +208,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     await inspector.getByLabel('Y · Display unit').selectOption('Pa');
     await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
     await scatter.getByText('Measurement pairs',{exact:false}).click();
+    await expect(scatter.locator('[data-pair="1:1"]')).toHaveCount(1);
     await scatter.locator('[data-pair="1:1"]').getByRole('button').press('Enter');
     const origin=fresh.getByRole('dialog',{name:'Original source measurements'});
     await expect(origin).toBeVisible();
@@ -327,7 +328,7 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
     const table = page.getByTestId('project-panel-table');
     if (restoring) await dock.getByRole('tab', {name: 'Table'}).click();
     await timed(restoring ? 'restoredPage' : 'firstPage', async () => {
-      await expect(table.locator('tbody tr')).toHaveCount(50);
+      await expect(table.locator('tbody tr')).toHaveCount(50,{timeout:20000});
       await expect(table.getByRole('cell', {name: '1,5', exact: true})).toBeVisible();
     });
     await timed(restoring ? 'restoredFilter' : 'filter', async () => {

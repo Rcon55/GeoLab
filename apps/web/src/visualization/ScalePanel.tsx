@@ -16,10 +16,10 @@ export function AxisRange({name,label,scale,automatic,manual,onChange,resetRevis
  <button type="button" className="secondary" onClick={apply}>{t("Apply ")}{name}</button><button type="button" className="secondary" onClick={()=>{onChange(null);setLo(fmt(automatic.min));setHi(fmt(automatic.max));setError('');}}>{t("Auto ")}{name}</button></div>
  {error&&<p role="alert"> {t(error)}</p>}</div>;
 }
-export default function ScalePanel({x,y,histX,histY,onHistX,onHistY}:{x:AxisProps;y:AxisProps;histX:boolean;histY:boolean;onHistX:(v:boolean)=>void;onHistY:(v:boolean)=>void}){
+export default function ScalePanel({x,y,histX,histY,onHistX,onHistY,onAutoBoth}:{onAutoBoth?:()=>void;x:AxisProps;y:AxisProps;histX:boolean;histY:boolean;onHistX:(v:boolean)=>void;onHistY:(v:boolean)=>void}){
  const t=useTranslation();
  const [revision,setRevision]=useState(0);
- return <div className="scale-panel" role="group" aria-label={t("Axis scales")}><div className="scale-heading"><strong>{t("Axis scales")}</strong><button type="button" className="secondary" onClick={()=>{x.onChange(null);y.onChange(null);setRevision(v=>v+1);}}>{t("Auto both")}</button></div>
+ return <div className="scale-panel" role="group" aria-label={t("Axis scales")}><div className="scale-heading"><strong>{t("Axis scales")}</strong><button type="button" className="secondary" onClick={()=>{if(onAutoBoth)onAutoBoth();else{x.onChange(null);y.onChange(null);}setRevision(v=>v+1);}}>{t("Auto both")}</button></div>
  <div className="scale-grid"><AxisRange {...x} resetRevision={revision}/><AxisRange {...y} resetRevision={revision}/></div>
  <div className="scale-hist"><label className="check"><input type="checkbox" checked={histX} onChange={e=>onHistX(e.target.checked)}/>{t(" X histogram")}</label><label className="check"><input type="checkbox" checked={histY} onChange={e=>onHistY(e.target.checked)}/>{t(" Y histogram")}</label></div>
  <p className="note">{t("Bounds use displayed units. Log scales require positive values. Histograms count visible pairs, in axis-aligned bins. Scroll moves the page.")}</p></div>;

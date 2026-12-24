@@ -104,7 +104,7 @@ export function diskSchema(project: StudioProject, source: LocalProjectSource): 
     }),
   };
 }
-function diskStatement(project: StudioProject, schema: TableSchema, q: TableQuery) {
+export function diskStatement(project: StudioProject, schema: TableSchema, q: TableQuery) {
   validateQuery(schema, q);
   const params: (string | number | null)[] = [];
   const normalizedFields = new Set<number>();
@@ -200,6 +200,7 @@ function diskStatement(project: StudioProject, schema: TableSchema, q: TableQuer
   return {
     params,
     countFrom,
+    ordinals: `SELECT r.ordinal, row_number() OVER (ORDER BY ${order.join(',')}) AS position FROM studio_rows r ${joins} ${predicate}`,
     sql: `SELECT CAST(r.ordinal AS VARCHAR) AS id, r.cells FROM studio_rows r ${joins} ${predicate} ORDER BY ${order.join(',')}`,
   };
 }
