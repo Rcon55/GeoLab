@@ -18,6 +18,8 @@ test('wide-pair diagnostics distinguish zero on log axes and retain measurement 
   assert.equal(result.points[0].measurements[0].raw,'20');
   assert.notEqual(result.points[0].measurements[0].measurement,result.points[0].measurements[1].measurement);
   assert.equal(result.limited,true);
+  assert.throws(()=>queryCrossplot(schema,records,{...query,version:2}),/Invalid crossplot query/);
+  assert.throws(()=>queryCrossplot(schema,records,{...query,y:{...query.y,domain:'normalized'}}),/Unknown analytical field unit/);
   assert.throws(()=>queryCrossplot(schema,records,{...query,table:{...query.table,revision:'removed'}}));
 });
 

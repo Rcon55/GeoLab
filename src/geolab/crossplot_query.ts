@@ -1,4 +1,4 @@
-import {cellValue,fieldIndex,parseNumber,tableRecords} from './table_query.ts';
+import {cellValue,factor,fieldIndex,parseNumber,tableRecords} from './table_query.ts';
 import type {RawRecord,TableQuery,TableSchema} from './table_query.ts';
 import {rowRef} from './identity.ts';
 
@@ -12,10 +12,17 @@ export function pairStatus(x:number|null,y:number|null,xScale:CrossplotAxis['sca
   return 'eligible';
 }
 
+function axisField(schema:TableSchema,axis:CrossplotAxis){
+  if(!['raw','normalized'].includes(axis.domain)||!['linear','log'].includes(axis.scale))throw new Error('Invalid crossplot axis.');
+  const index=fieldIndex(schema,axis.field);
+  if(axis.domain==='normalized'&&factor(schema.fields[index])===undefined)throw new Error('Unknown analytical field unit.');
+  return index;
+}
+
 /** Local wide-table adapter. The caller owns rendering, selection and export scope. */
 export function queryCrossplot(schema:TableSchema,records:readonly RawRecord[],query:CrossplotQuery){
   if(query.version!==1||!Number.isSafeInteger(query.displayLimit)||query.displayLimit<1)throw new Error('Invalid crossplot query.');
-  const xi=fieldIndex(schema,query.x.field),yi=fieldIndex(schema,query.y.field);
+  const xi=axisField(schema,query.x),yi=axisField(schema,query.y);
   const recordsInScope=tableRecords(schema,records,query.table);
   const counts={eligible:0,missing:0,invalid:0,nonpositive:0};
   const points=[];
