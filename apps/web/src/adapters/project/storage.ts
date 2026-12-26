@@ -1,11 +1,12 @@
 import {AsyncDuckDB, DuckDBAccessMode, VoidLogger} from '@duckdb/duckdb-wasm';
 import type {AsyncDuckDBConnection} from '@duckdb/duckdb-wasm';
+import {copyFile, openLocalWriter, removeLocalDirectory} from '../browserFiles';
+import type {SaveTarget} from '../browserFiles';
 import workerUrl from '@duckdb/duckdb-wasm/dist/duckdb-browser-base.worker.js?url';
 import moduleUrl from '@duckdb/duckdb-wasm/dist/duckdb-base.wasm?url';
 
 const directoryName = 'geolab-local-projects';
 const databaseName = 'project.duckdb';
-export const projectChunkBytes = 8 * 1024 * 1024;
 let runtime: Promise<{worker: string; module: string}> | undefined;
 let emptyProject: Promise<File> | undefined;
 
@@ -77,22 +78,6 @@ function newProjectFile(progress?: ProjectProgress) {
   return emptyProject;
 }
 
-export async function transferProject(file: File, destination: FileSystemFileHandle, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  const writer = await destination.createWritable();
-  try {
-    for (let offset = 0; offset < file.size; offset += projectChunkBytes) {
-      signal?.throwIfAborted();
-      await writer.write(await file.slice(offset, offset + projectChunkBytes).arrayBuffer());
-    }
-    signal?.throwIfAborted();
-    await writer.close();
-  } catch (error) {
-    await writer.abort().catch(() => {});
-    throw error;
-  }
-}
-
 type RunningDatabase = {db: AsyncDuckDB; connection: AsyncDuckDBConnection};
 
 export class ProjectStorage {
@@ -113,10 +98,9 @@ export class ProjectStorage {
     const directory = await root.getDirectoryHandle(id, {create: true});
     const storage = new ProjectStorage(root, id, directory);
     try {
-      const handle = await directory.getFileHandle(databaseName, {create: true});
       const source = file ?? await newProjectFile(progress);
       progress?.(file ? 'Reading project data…' : 'Writing project data…');
-      await measure('stage', () => transferProject(source, handle, signal));
+      await measure('stage', () => openLocalWriter([directoryName, id, databaseName]).then(writer => copyFile(source, writer, signal)));
       return storage;
     } catch (error) {
       await storage.dispose();
@@ -155,7 +139,7 @@ export class ProjectStorage {
     }
   }
 
-  async export(destination: FileSystemFileHandle, signal?: AbortSignal, progress?: ProjectProgress) {
+  async export(destination: SaveTarget, signal?: AbortSignal, progress?: ProjectProgress) {
     progress?.('Writing project data…');
     await this.connection.query('CHECKPOINT');
     await this.running?.db.flushFiles();
@@ -163,7 +147,7 @@ export class ProjectStorage {
     try {
       const handle = await this.directory.getFileHandle(databaseName);
       const source = await handle.getFile();
-      await measure('export', () => transferProject(source, destination, signal));
+      await measure('export', () => destination.open().then(writer => copyFile(source, writer, signal)));
     } finally {
       await this.open(false, progress);
     }
@@ -184,17 +168,7 @@ export class ProjectStorage {
     try {
       await this.close();
     } finally {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await this.root.removeEntry(this.id, {recursive: true});
-          break;
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'NotFoundError') break;
-          if (!(error instanceof DOMException) || error.name !== 'NoModificationAllowedError' || attempt === 19) throw error;
-          // Chromium can release worker-owned file locks after worker termination returns.
-          await new Promise(resolve => setTimeout(resolve, 25));
-        }
-      }
+      await removeLocalDirectory(this.root, this.id);
     }
   }
 }

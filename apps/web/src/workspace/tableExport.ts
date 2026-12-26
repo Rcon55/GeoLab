@@ -1,4 +1,5 @@
 import type { TableQuery, TableResult } from '../../../../src/geolab/table_query';
+import { chooseSaveTarget, downloadBlob, fileChunkBytes } from '../adapters/browserFiles.ts';
 export const delimited = (values: readonly string[], separator: string) =>
   values
     .map((v) =>
@@ -6,12 +7,7 @@ export const delimited = (values: readonly string[], separator: string) =>
     )
     .join(separator);
 export function downloadText(name: string, value: string, type = 'text/plain') {
-  const url = URL.createObjectURL(new Blob([value], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(name, new Blob([value], { type }));
 }
 export async function exportTable(
   name: string,
@@ -53,36 +49,20 @@ export async function writeDownload(
   name:string,type:string,signal:AbortSignal,
   produce:(write:(text:string)=>Promise<void>)=>Promise<void>,
 ){
-  const picker = (
-    window as Window & {
-      showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>;
-    }
-  ).showSaveFilePicker;
-  const handle = picker ? await picker.call(window,{ suggestedName: name }) : undefined,
-    writer = handle ? await handle.createWritable() : undefined;
-  let bytes = 0;
-  const parts: string[] = [];
+  const target = await chooseSaveTarget(name, type);
+  const writer = await target.open();
   const write = async (text: string) => {
     signal.throwIfAborted();
     const data = new TextEncoder().encode(text);
-    bytes += data.length;
-    if (writer) {
-      for (let i = 0; i < data.length; i += 8 * 1024 * 1024)
-        await writer.write(data.slice(i, i + 8 * 1024 * 1024));
-    } else {
-      if (bytes > 16 * 1024 * 1024)
-        throw new Error('Large export requires a supported file picker.');
-      parts.push(text);
-    }
+    for (let i = 0; i < data.length; i += fileChunkBytes)
+      await writer.write(data.slice(i, i + fileChunkBytes));
   };
   try {
     await produce(write);
-    if (writer) {
-      signal.throwIfAborted();
-      await writer.close();
-    } else downloadText(name, parts.join(''), type);
+    signal.throwIfAborted();
+    await writer.close();
   } catch (e) {
-    await writer?.abort().catch(() => {});
+    await writer.abort().catch(() => {});
     throw e;
   }
 }

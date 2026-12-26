@@ -1,0 +1,142 @@
+// Runs the project and table file workflow in the installed Safari through safaridriver.
+// Requires macOS and a built Studio: sudo safaridriver --enable && node e2e-safari/safari.mjs
+import {spawn} from 'node:child_process';
+import {mkdir, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const evidence = join(root, 'test-results');
+const downloads = join(homedir(), 'Downloads');
+const studio = 'http://127.0.0.1:4183';
+const driver = 'http://127.0.0.1:4445';
+const filePort = 4184;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const processes = [
+  spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '4183', '--strictPort'], {cwd: root, stdio: 'inherit'}),
+  spawn('safaridriver', ['-p', '4445'], {stdio: 'inherit'}),
+];
+let session;
+
+async function until(label, check, timeout = 30000) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {last = error;}
+    await wait(200);
+  }
+  throw new Error('Timed out: ' + label, {cause: last});
+}
+
+async function command(method, path, body) {
+  const response = await fetch(driver + path, {method, headers: {'content-type': 'application/json'},
+    ...(method === 'POST' && {body: JSON.stringify(body ?? {})})});
+  const {value} = await response.json();
+  if (!response.ok) throw new Error(path + ': ' + JSON.stringify(value));
+  return value;
+}
+
+const run = (script, ...args) => command('POST', session + '/execute/sync', {script, args});
+const text = selector => run('return document.querySelector(arguments[0])?.innerText ?? ""', selector);
+
+async function click(name, scope = 'body') {
+  const element = await until('button ' + name, () => run(`
+    const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
+      .find(node => !node.disabled && [node.innerText.trim(), node.getAttribute('aria-label')].includes(arguments[0]));
+    button?.scrollIntoView({block: 'center'});
+    return button;`, name, scope));
+  await command('POST', session + '/element/' + Object.values(element)[0] + '/click');
+}
+
+async function projectReady() {
+  await until('open project', async () => {
+    const alert = await text('.project-area > [role=alert]');
+    if (alert) throw new Error(alert);
+    return run('return !!document.querySelector("[data-testid=project-dock]")');
+  });
+}
+
+async function downloaded(name) {
+  const path = join(downloads, name);
+  await until('download ' + name, async () => (await stat(path)).size > 0);
+  return path;
+}
+
+async function workflow() {
+  const names = ['project.geolab.duckdb', 'geolab-table.csv', 'geolab-table-manifest.json'];
+  for (const name of names) {
+    if (await stat(join(downloads, name)).catch(() => undefined)) throw new Error('Move the existing file first: ' + join(downloads, name));
+  }
+  await until('Studio server', async () => (await fetch(studio)).ok);
+  const created = await until('Safari session', () => command('POST', '/session', {capabilities: {alwaysMatch: {browserName: 'safari'}}}));
+  session = '/session/' + created.sessionId;
+  console.log('Safari ' + created.capabilities.browserVersion);
+  await command('POST', session + '/window/rect', {width: 1440, height: 900});
+  await command('POST', session + '/url', {url: studio + '/import'});
+  console.log('capabilities', await run(`return {storage: !!navigator.storage?.getDirectory, picker: !!window.showSaveFilePicker,
+    createWritable: !!globalThis.FileSystemFileHandle?.prototype.createWritable}`));
+
+  await click('Try synthetic data', '#local-import');
+  await click('Open in workspace', '#local-import');
+  await click('Create project from dataset');
+  await projectReady();
+  console.log('project created');
+
+  await click('Export project');
+  await until('export status', async () => {
+    const alert = await text('.project-area > [role=alert]');
+    if (alert) throw new Error(alert);
+    return (await text('.project-area > [role=status]')).includes('Project file is ready');
+  });
+  const project = await readFile(await downloaded(names[0]));
+  if (project.subarray(8, 12).toString() !== 'DUCK') throw new Error('The exported project is not a DuckDB file.');
+  console.log('project exported', project.length);
+
+  await click('Close project');
+  await until('closed project', () => run('return !document.querySelector("[data-testid=project-dock]")'));
+  const files = createServer((_, response) => response.writeHead(200, {'access-control-allow-origin': studio}).end(project));
+  await new Promise(resolve => files.listen(filePort, '127.0.0.1', resolve));
+  try {
+    await run(`fetch(arguments[0]).then(response => response.arrayBuffer()).then(bytes => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'project.geolab.duckdb'));
+      const input = document.querySelector('[data-testid=project-file-input]');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', {bubbles: true}));
+    });`, 'http://127.0.0.1:' + filePort);
+    await projectReady();
+  } finally {files.closeAllConnections(); files.close();}
+  await click('Add tab', '[data-testid=project-dock]');
+  await click('Table');
+  await until('project rows', async () => (await text('[data-testid=project-panel-table]')).includes('9 / 9 rows'));
+  console.log('project reopened');
+
+  await click('Export table', '[data-testid=project-panel-table]');
+  await click('Export table', '[role=dialog]');
+  const csv = await readFile(await downloaded(names[1]), 'utf8');
+  if (csv.trim().split('\n').length !== 10) throw new Error('Unexpected table export: ' + csv.slice(0, 200));
+  JSON.parse(await readFile(await downloaded(names[2]), 'utf8'));
+  console.log('table and manifest exported');
+  for (const name of names) await rm(join(downloads, name));
+}
+
+try {
+  await workflow();
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
+  console.error('Downloads:', await readdir(downloads).catch(String));
+  if (session) {
+    console.error(await text('.project-area').catch(String));
+    await mkdir(evidence, {recursive: true});
+    await command('GET', session + '/screenshot').then(data => writeFile(join(evidence, 'safari.png'), data, 'base64'), console.error);
+  }
+} finally {
+  if (session) await command('DELETE', session).catch(() => {});
+  for (const child of processes) child.kill();
+}

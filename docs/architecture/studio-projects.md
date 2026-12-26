@@ -4,7 +4,7 @@ In Workspace, choose **Create project from dataset** to start a project from the
 
 Use **Analytical field mappings** to declare which source fields and units to analyze. A numeric mapping stores converted values and a validity status. For a measurement table, explicitly map the experiment, series, method, branch, acquisition step, conditions and replicate columns to enable a Curve Plot. The plot controls specify the series and methods on both axes and the replicate pairing policy. A condition-set identifier is scoped to its experiment. The **Match explicit replicate IDs** policy requires matching identifiers and excludes groups with more than one candidate on either axis.
 
-**Export project** writes a checkpointed file through a browser file picker. The exported file contains the local input data as well as the analysis settings. Keep the export in a location appropriate for those data. Working copies and query results stay on-device.
+**Export project** writes a checkpointed file through a browser file picker. Browsers without a save dialog, including Safari, download the file instead. The exported file contains the local input data as well as the analysis settings. Keep the export in a location appropriate for those data. Working copies and query results stay on-device.
 
 ## Version 1 database
 
@@ -14,7 +14,7 @@ A public project stores the exact catalog dataset ID and release version and its
 
 ## Browser and local storage
 
-The desktop Chromium workflow needs a secure origin, OPFS and the writable file picker for export. Studio stages an opened project in OPFS and uses a dedicated DuckDB worker. Opening needs local space for the entire staged file in addition to the original. Export needs space for the output at its chosen destination. The browser can apply an origin quota that is lower than available disk space. The source file is left intact if staging, validation or analysis initialization fails.
+The desktop Chromium and Safari workflows need a secure origin and OPFS. Private windows can refuse OPFS. Without a save dialog, export first writes a separate copy in OPFS, starts a regular download from it and removes the copy after an hour or on a later visit. This needs origin quota for both the working copy and the download copy. Before version 26 Safari lacks `createWritable`, so a worker writes local files through a synchronous access handle. Studio stages an opened project in OPFS and uses a dedicated DuckDB worker. Opening needs local space for the entire staged file in addition to the original. Export needs space for the output at its chosen destination. The browser can apply an origin quota that is lower than available disk space. The source file is left intact if staging, validation or analysis initialization fails.
 
 Transfers are bounded to 8 MiB chunks. Tables fetch 50 rows at a time, histograms request aggregate counts and charts cap displayed points at 5,000. DuckDB has a 512 MiB managed memory target and an OPFS scratch directory. Query memory also depends on the cardinality of intermediate joins, aggregations and sorts. The browser test measures the wider Chromium process usage separately.
 
