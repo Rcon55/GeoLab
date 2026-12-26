@@ -8,7 +8,7 @@
 .dock-panel .table-scroll{max-height:none}
 @container (max-width:790px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-column:1/-1;grid-row:1}.dock-panel .chart-side{grid-row:2}.dock-panel .chart-workspace-wide{grid-template-columns:minmax(0,1fr)!important}}
 @container (max-width:420px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr)}.dock-panel .chart-side{grid-row:auto}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-row:auto;grid-column:auto}.dock-panel .scale-grid{grid-template-columns:minmax(0,1fr)}}
-.dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,270px);gap:8px}
+.dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,var(--inspector-width,270px));gap:8px}
 .dock-workspace-grid.dock-inspector-collapsed{grid-template-columns:minmax(0,1fr) 38px}
 .dock-inspector{display:flex;flex-direction:column;min-width:0;min-height:0;height:var(--dock-height,clamp(540px,76vh,1000px));border:1px solid var(--studio-border);background:var(--studio-panel);border-radius:4px}
 .dock-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px;border-bottom:1px solid var(--studio-border);background:var(--studio-subtle)}
@@ -57,6 +57,68 @@
 .workspace-category-color{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;vertical-align:middle}
 .workspace-table tr[data-selected=true]>td{background:color-mix(in srgb,var(--studio-link) 17%,var(--studio-panel))}
 .workspace-table .workspace-row-selection{white-space:nowrap}
-.workspace-row-selection input{margin-inline-end:6px}
+.workspace-row-actions{display:flex;align-items:center;gap:6px}
+.workspace-row-selection input[type=checkbox]{width:16px;height:16px;margin:0;flex:none}
+.workspace-row-actions button{flex:none}
+.panel-source{padding:3px 6px;color:var(--studio-muted);border-bottom:1px solid var(--studio-border)}
+.relation-mapping-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:65vh;overflow:auto;padding:2px}
+.relation-mapping-grid label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:12px}
+.relation-mapping-grid select,.relation-mapping-grid input{width:100%;min-width:0}
+.curve-linked-selection{align-items:center;padding:4px 0;border-bottom:1px solid var(--studio-border);margin-bottom:4px}
+.curve-linked-selection select{max-width:260px}
+.curve-linked-selection button{font-size:12px;padding:4px 7px}
+.dock-panel .curve-linked-selection+.chart-workspace .chart-surface{min-height:300px}
+@media(max-width:600px){.relation-mapping-grid{grid-template-columns:minmax(0,1fr)}}
 .linked-plot-selection{align-items:center;margin-bottom:4px}
 .linked-plot-selection button{font-size:12px;padding:4px 7px}
+.workspace-table .workspace-row-selection{position:sticky;left:0;z-index:1;background:var(--studio-panel);min-width:86px}
+.workspace-table thead .workspace-row-selection{z-index:3;background:var(--studio-subtle)}
+.workspace-table thead th{z-index:2}
+.workspace-table td[data-range=true]{background:color-mix(in srgb,var(--studio-link) 28%,var(--studio-panel));outline:1px solid var(--studio-link);outline-offset:-1px}
+.workspace-table td[data-cell]:focus-visible{outline:2px solid var(--studio-link);outline-offset:-2px}
+.workspace-table .workspace-table-columns input[type=number]{width:75px}
+.workspace-table .workspace-row-actions button.secondary{padding:2px 5px;min-height:24px;font-size:12px}
+.workspace-table .table-scroll td,.workspace-table .table-scroll th{padding:3px 6px}
+.workspace-table .table-scroll{max-height:420px}
+.workspace-table td[data-cell]{cursor:cell;user-select:none}
+
+.dock-inspector{position:relative}
+.dock-inspector-resize{position:absolute;inset:0 auto 0 -5px;width:9px;cursor:col-resize;touch-action:none;z-index:1}
+.dock-inspector-resize:focus-visible{outline:2px solid var(--studio-link)}
+
+.dock-inspector-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:6px}
+.dock-inspector-tabs [aria-selected="true"]{box-shadow:inset 0 -2px var(--studio-link)}
+[data-inspector-tab="Data"] [data-inspector-section]:not([data-inspector-section="Data"]),
+[data-inspector-tab="Axes"] [data-inspector-section]:not([data-inspector-section="Axes"]),
+[data-inspector-tab="Layers"] [data-inspector-section]:not([data-inspector-section="Layers"]),
+[data-inspector-tab="Appearance"] [data-inspector-section]:not([data-inspector-section="Appearance"]),
+[data-inspector-tab="Links"] [data-inspector-section]:not([data-inspector-section="Links"]){display:none}
+
+.pair-browser {flex:none;max-height:210px;overflow:auto;overflow-wrap:anywhere}
+.pair-browser ol,.pair-browser ul {padding-inline-start:24px}
+.pair-browser li {margin-block:4px}
+.pair-browser button {margin-inline:4px;font-size:12px}
+.pair-browser button[aria-pressed=true] {outline:2px solid var(--studio-accent,#147768)}
+.chart-plot:has(.pair-browser[open]) {overflow:auto}
+
+.dock-inspector-tabs [aria-selected=true] {background:var(--studio-subtle);box-shadow:inset 0 -2px currentColor}
+.dock-inspector-content fieldset {margin:6px 0;min-width:0;padding:6px}
+.project-analysis .crossplot-editor {flex:1;min-height:245px;display:flex;flex-direction:column}
+.project-analysis .chart-workspace {flex:1;min-height:220px}
+.project-analysis .chart-plot {min-width:0;min-height:220px;overflow:auto}
+/* Keep room for tick labels when both marginal strips and the series legend are shown. */
+.dock-panel .crossplot-editor .chart-surface,
+.project-analysis .chart-plot .chart-surface {min-height:clamp(335px,44vh,460px)}
+.project-analysis .chart-plot output {font:inherit;font-size:13px;font-variant-numeric:tabular-nums}
+.dock-chart-settings .chart-toolbar {flex-wrap:wrap}
+.dock-chart-settings .chart-toolbar button {white-space:normal;height:auto;max-width:100%;overflow-wrap:anywhere}
+.dock-inspector-tabs button {font-size:12px}
+.dock-inspector-heading > strong {font-size:13px}
+.dock-inspector-heading > button {font-size:12px}
+.dock-inspector-heading > button:last-child {margin-inline-start:auto}
+.dock-inspector-heading {flex-wrap:wrap}
+.dock-inspector :focus-visible,.chart-popout :focus-visible {outline:2px solid var(--studio-accent,#137cbd);outline-offset:2px}
+
+.axis-drag {display:inline-flex;align-items:center;gap:4px;cursor:grab;user-select:none}
+.axis-drag::before {content:'⠿';opacity:.75}
+.axis-drag:active {cursor:grabbing}

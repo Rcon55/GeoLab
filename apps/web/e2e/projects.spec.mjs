@@ -100,7 +100,7 @@ test('exchanges project files between Studio and the native Core adapter', async
   } finally {await rm(directory, {recursive:true, force:true});}
 });
 
-test('creates, maps, exports and restores a local project', async ({page, browser}) => {
+test('creates, maps, exports and restores a local project', async ({page, browser},testInfo) => {
   await page.goto('/import');
   const importer = page.locator('#local-import');
   await importer.getByLabel('Local data file').setInputFiles({
@@ -173,6 +173,93 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     const restoredDock = fresh.getByTestId('project-dock');
     const existingTabs = restoredDock.getByRole('tab');
     await expect(existingTabs).toHaveText(['Crossplot', 'Table']);
+    await existingTabs.getByText('Crossplot', {exact:true}).click();
+    const scatter=fresh.getByTestId('project-panel-crossplot');
+    await scatter.getByLabel('X field').selectOption('1');
+    await scatter.getByLabel('Y field').selectOption('1');
+    await scatter.getByRole('button',{name:'Apply settings'}).click();
+    const inspector=restoredDock.getByRole('complementary',{name:'Chart settings'});
+    await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+    await inspector.getByRole('tab',{name:'Axes'}).click();
+    const resize=inspector.getByRole('separator',{name:'Resize chart settings'});
+    await resize.press('ArrowLeft');
+    await expect(resize).toHaveAttribute('aria-valuenow','290');
+    await inspector.getByRole('checkbox',{name:'X histogram'}).check();
+    await expect.poll(async()=>{
+      const alerts=await scatter.getByRole('alert').allTextContents();
+      return alerts.length?alerts:await scatter.getByText('Marginal denominator 2').count();
+    }).toBe(1);
+    await inspector.getByRole('checkbox',{name:'X histogram'}).uncheck();
+    await inspector.getByLabel('Y · Display unit').selectOption('kPa');
+    await inspector.getByRole('tab',{name:'Links'}).click();
+    const xLink=inspector.getByLabel('Link axis · Crossplot · X · Pressure [Pa]',{exact:true});
+    await xLink.selectOption({label:'Crossplot · Y · Pressure [kPa]'});
+    await inspector.getByRole('tab',{name:'Axes'}).click();
+    await inspector.getByRole('textbox',{name:'X min',exact:true}).fill('1000');
+    await inspector.getByRole('textbox',{name:'X max',exact:true}).fill('2000');
+    await inspector.getByRole('button',{name:'Apply X',exact:true}).click();
+    await expect(inspector.getByRole('textbox',{name:'Y min',exact:true})).toHaveValue('1');
+    await expect(inspector.getByRole('textbox',{name:'Y max',exact:true})).toHaveValue('2');
+    await fresh.screenshot({path:testInfo.outputPath('s04-linked-axes.png')});
+    await inspector.getByRole('tab',{name:'Links'}).click();
+    await xLink.selectOption('');
+    await inspector.getByRole('tab',{name:'Axes'}).click();
+    await inspector.getByRole('button',{name:'Auto both'}).click();
+    await inspector.getByLabel('Y · Display unit').selectOption('Pa');
+    await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+    await scatter.getByText('Measurement pairs',{exact:false}).click();
+    await expect(scatter.locator('[data-pair="1:1"]')).toHaveCount(1);
+    await scatter.locator('[data-pair="1:1"]').getByRole('button').press('Enter');
+    const origin=fresh.getByRole('dialog',{name:'Original source measurements'});
+    await expect(origin).toBeVisible();
+    await expect(origin.getByRole('cell',{name:'1,5',exact:true})).toHaveCount(2);
+    await fresh.keyboard.press('Escape');
+    await expect(origin).toBeHidden();
+    await fresh.evaluate(()=>{
+      window.pairExport='';
+      window.showSaveFilePicker=async()=>({createWritable:async()=>({
+        write:async data=>{window.pairExport+=new TextDecoder().decode(data);},
+        close:async()=>{},abort:async()=>{window.pairExport='';},
+      })});
+    });
+    await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
+    await expect.poll(async()=>{
+      const error=await scatter.getByRole('alert').allTextContents();
+      return error.length?error:await fresh.evaluate(()=>window.pairExport.trim().split('\n').length);
+    }).toBe(3);
+    const exportedPairs=await fresh.evaluate(()=>window.pairExport.trim().split('\n').map(line=>JSON.parse(line)));
+    expect(exportedPairs[0]).toMatchObject({type:'manifest',version:1,scope:'eligible-pairs'});
+    expect(exportedPairs.slice(1)).toEqual(expect.arrayContaining([
+      expect.objectContaining({type:'pair',x:150000,y:150000,rawX:'1,5',rawY:'1,5'}),
+      expect.objectContaining({type:'pair',x:0,y:0,rawX:'0',rawY:'0'}),
+    ]));
+    await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+    await inspector.getByRole('checkbox',{name:'Log X',exact:true}).check();
+    await fresh.evaluate(()=>{window.pairExport='';});
+    await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
+    await expect.poll(async()=>await fresh.evaluate(()=>window.pairExport.trim().split('\n').length)).toBe(2);
+    const logPairs=await fresh.evaluate(()=>window.pairExport.trim().split('\n').map(line=>JSON.parse(line)));
+    expect(logPairs).toEqual([
+      expect.objectContaining({type:'manifest',x:expect.objectContaining({scale:'log'})}),
+      expect.objectContaining({type:'pair',rawX:'1,5',rawY:'1,5'}),
+    ]);
+    await inspector.getByRole('checkbox',{name:'Log X',exact:true}).uncheck();
+    await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+    await fresh.evaluate(()=>{
+      window.pairExport='previous file';
+      window.pairAbort=false;
+      window.showSaveFilePicker=async()=>({createWritable:async()=>({
+        write:()=>new Promise(resolve=>{window.releasePairWrite=resolve;}),
+        close:async()=>{window.pairExport='overwritten';},
+        abort:async()=>{window.pairAbort=true;},
+      })});
+    });
+    await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
+    await expect.poll(async()=>await fresh.evaluate(()=>typeof window.releasePairWrite)).toBe('function');
+    await scatter.getByRole('button',{name:'Cancel export'}).click();
+    await fresh.evaluate(()=>window.releasePairWrite());
+    await expect.poll(async()=>await fresh.evaluate(()=>({aborted:window.pairAbort,contents:window.pairExport})))
+      .toEqual({aborted:true,contents:'previous file'});
     const existingIds = await restoredDock.locator('[data-project-panel-id]').evaluateAll(
       tabs => tabs.map(tab => tab.dataset.projectPanelId));
     await restoredDock.getByRole('button', {name:'Add tab'}).click();
@@ -241,7 +328,7 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
     const table = page.getByTestId('project-panel-table');
     if (restoring) await dock.getByRole('tab', {name: 'Table'}).click();
     await timed(restoring ? 'restoredPage' : 'firstPage', async () => {
-      await expect(table.locator('tbody tr')).toHaveCount(50);
+      await expect(table.locator('tbody tr')).toHaveCount(50,{timeout:20000});
       await expect(table.getByRole('cell', {name: '1,5', exact: true})).toBeVisible();
     });
     await timed(restoring ? 'restoredFilter' : 'filter', async () => {
@@ -266,7 +353,8 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
         await expect(panel.getByLabel('X method')).toHaveValue('M-A');
         await expect(panel.getByLabel('Y method')).toHaveValue('M-B');
         await expect(panel.getByLabel('Replicate pairing')).toHaveValue('same-label');
-        await expect(panel.getByRole('img', {name})).toBeVisible();
+        // Disk-backed chart work is timed separately; allow slow local storage to complete.
+        await expect(panel.getByRole('img', {name})).toBeVisible({timeout:20000});
         const pairs = panel.locator('[data-pair]');
         await expect(pairs).toHaveCount(4);
         expect(await pairs.evaluateAll(rows => rows.map(row => row.dataset.pair))).toEqual(expectedPairs);

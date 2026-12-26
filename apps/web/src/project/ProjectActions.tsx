@@ -36,14 +36,16 @@ function readError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default function ProjectActions({enabled, table, release, activation}: {
-  enabled: boolean; table?: TableSource; release?: PublicSource; activation: (active: boolean) => void;
+export default function ProjectActions({enabled, table, release, activation,confirmCreate}: {
+  enabled: boolean; table?: TableSource; release?: PublicSource; activation: (active: boolean) => void;confirmCreate?:()=>boolean;
 }) {
   const t = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const operation = useRef<AbortController | null>(null);
   const [runtime, setRuntime] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [sessionTables,setSessionTables]=useState<Record<string,boolean>>({});
+  const onSessionSettings=useCallback((id:string,dirty:boolean)=>setSessionTables(previous=>previous[id]===dirty?previous:{...previous,[id]:dirty}),[]);
   const [active, setActive] = useState<ActiveProject>();
   const [pending, setPending] = useState<StudioProject>();
   const [busy, setBusy] = useState('');
@@ -117,7 +119,10 @@ export default function ProjectActions({enabled, table, release, activation}: {
     }
   }
 
+  const hasSessionSettings=!!active?.workspace.panels.some(panel=>sessionTables[panel.id]);
+  useEffect(()=>{if(!hasSessionSettings)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[hasSessionSettings]);
   function open(file: File) {
+    if(hasSessionSettings&&!window.confirm(t('Additional table settings will be discarded. Continue?')))return;
     void perform('Opening project…', async signal => {
       if (pending) {
         setPending(undefined);
@@ -136,6 +141,7 @@ export default function ProjectActions({enabled, table, release, activation}: {
   }
 
   function create() {
+    if(confirmCreate&&!confirmCreate())return;
     void perform('Creating project…', async signal => {
       const ref = release && {kind:'public' as const, datasetId:release.release.dataset_id, version:release.release.version};
       const candidate = await StudioProject.create(table, ref, {signal,progress:reportStage});
@@ -170,6 +176,10 @@ export default function ProjectActions({enabled, table, release, activation}: {
   }
 
   function exportProject(value: ActiveProject) {
+    const crossplotDirty=value.workspace.panels.some(panel=>panel.kind==='crossplot'&&sessionTables[panel.id]);
+    const tableDirty=value.workspace.panels.some(panel=>panel.kind==='table'&&sessionTables[panel.id]);
+    if(crossplotDirty&&!window.confirm(t('The v1 file keeps crossplot fields and pairing. Scales, selection controls and distributions are session-only. Continue?')))return;
+    if(tableDirty&&!window.confirm(t('The v1 file stores the original range and page. Additional table settings are session-only. Continue?')))return;
     void perform('Exporting project…', async signal => {
       const picker = (window as Window & {showSaveFilePicker?: SavePicker}).showSaveFilePicker;
       if (!picker) throw new Error('Streaming export is unavailable in this browser. Open Studio in desktop Chromium.');
@@ -200,11 +210,11 @@ export default function ProjectActions({enabled, table, release, activation}: {
       </Button>}
       {active && <>
         <Button icon="export" disabled={!!busy} onClick={() => exportProject(active)}>{t('Export project')}</Button>
-        <Button disabled={!!busy} onClick={() => void perform('Closing project…', async () => {
+        <Button disabled={!!busy} onClick={() => {if(hasSessionSettings&&!window.confirm(t('Additional table settings will be discarded. Continue?')))return;void perform('Closing project…', async () => {
           setActive(undefined);
           activation(false);
           await releaseStorage(active);
-        })}>{t('Close project')}</Button>
+        });}}>{t('Close project')}</Button>
       </>}
       {busy && <Button onClick={() => operation.current?.abort()}>{t('Cancel')}</Button>}
     </div>
@@ -227,7 +237,7 @@ export default function ProjectActions({enabled, table, release, activation}: {
           if (active.file.source.kind === 'local') setActive(value => value && {...value, source: active.file.source as LocalProjectSource});
         })}/>}
       <ProjectDock key={active.file.storage.key} project={active.data} source={active.source}
-        workspace={active.workspace} change={change} suspended={!!busy} initial={active.initial}/>
+        workspace={active.workspace} change={change} suspended={!!busy} initial={active.initial} onSessionSettings={onSessionSettings}/>
     </>}
   </div>;
 }

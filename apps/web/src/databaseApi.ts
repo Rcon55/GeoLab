@@ -2,6 +2,7 @@ import { request } from './adminApi';
 import type { Session } from './adminApi';
 import { PAGE_SIZE,browserQuery } from './databaseQuery';
 import type { Release,Row,BrowserTab } from './databaseQuery';
+import {validateReleaseIdentity} from './scientificIdentity';
 export {PAGE_SIZE,browserQuery} from './databaseQuery';
 export type {Release,Row,BrowserTab} from './databaseQuery';
 async function getRows<T extends Row>(path:string,s:Session):Promise<T[]>{
@@ -49,5 +50,7 @@ export async function readQueryInput(s:Session,r:Release){
  }
  const [samples,experiments,results,conditions,fluids]=await Promise.all([all('samples'),all('experiments'),all('results'),all('conditions'),all('fluids')]);
  if(samples.length!==Number(r.sample_count)||results.length!==Number(r.result_count))throw new Error('Release counts changed or data were incomplete. Reload Database Browser.');
- return {samples,experiments,results,conditions,fluids};
+ const data={samples,experiments,results,conditions,fluids};
+ validateReleaseIdentity(data);
+ return data;
 }

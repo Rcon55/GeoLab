@@ -31,6 +31,8 @@ def test_write_read_and_export_with_stable_source_ids(tmp_path):
 
     with open_project(path) as project:
         assert project.source == FIXTURE["source"]
+        assert project.row_reference(11) != project.row_reference(29)
+        original_reference = project.measurement_reference(11, 0)
         batches = list(project.row_batches(2))
         assert [[row.ordinal for row in batch] for batch in batches] == [[11, 17], [23, 29]]
         assert [list(row) for batch in batches for row in batch] == FIXTURE["rows"]
@@ -48,6 +50,7 @@ def test_write_read_and_export_with_stable_source_ids(tmp_path):
     with open_project(copy) as project:
         assert project.workspace_payload == payload
         assert project.source == FIXTURE["source"]
+        assert project.measurement_reference(11, 0) == original_reference
 
 
 def test_public_project_preserves_only_the_exact_reference(tmp_path):
