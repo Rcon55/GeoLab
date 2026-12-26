@@ -58,6 +58,8 @@ test('table range, prepared revision, exact export and undo preserve original me
   const onNextPage=preparedPlot.getByRole('button',{name:'Inspect source measurements'}).first();
   await onNextPage.press('Enter');
   await expect(origin.getByRole('cell',{name:'51',exact:true}).first()).toBeVisible();
+  // Blueprint moves focus into the dialog on the next frame; Escape only works from there.
+  await expect(page.locator('.bp6-portal :focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await preparedPlot.getByRole('button',{name:'Previous page'}).click();
   await preparedPlot.getByLabel('Input revision').selectOption('original');
@@ -330,6 +332,8 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await expect(chart.getByTestId('linked-plot-count')).toContainText('1 selected points visible');
   await chart.getByRole('button',{name:'Inspect source measurements'}).click();
   await expect(origin.getByRole('cell',{name:'80',exact:true})).toBeVisible();
+  // Blueprint moves focus into the dialog on the next frame; Escape only works from there.
+  await expect(page.locator('.bp6-portal :focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(origin).toBeHidden();
   await inspector.getByRole('button',{name:'Minimize chart settings'}).click();

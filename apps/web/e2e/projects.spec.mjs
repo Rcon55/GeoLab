@@ -213,6 +213,8 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     const origin=fresh.getByRole('dialog',{name:'Original source measurements'});
     await expect(origin).toBeVisible();
     await expect(origin.getByRole('cell',{name:'1,5',exact:true})).toHaveCount(2);
+    // Blueprint moves focus into the dialog on the next frame; Escape only works from there.
+    await expect(fresh.locator('.bp6-portal :focus')).toHaveCount(1);
     await fresh.keyboard.press('Escape');
     await expect(origin).toBeHidden();
     await fresh.evaluate(()=>{
