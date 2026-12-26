@@ -4,6 +4,7 @@ import convertField from '../../../../../src/geolab/project_io/v1-typed-field.sq
 import {observationFields, projectV1, readMapping, readSource, unitFactor} from '../../../../../src/geolab/project_io/source.ts';
 import type {FieldMapping, LocalProjectSource, ObservationMapping, ProjectSource} from '../../../../../src/geolab/project_io/source.ts';
 import {ProjectStorage} from './storage';
+import type {ProjectProgress} from './storage';
 
 type Arg = string | number | null;
 type Metadata = {source: ProjectSource; workspacePayload: string};
@@ -19,14 +20,16 @@ export class BrowserProjectFile {
   static async open(file: File, options?: {
     signal?: AbortSignal;
     validate?: (metadata: Metadata) => void;
+    progress?: ProjectProgress;
   }) {
-    const storage = await ProjectStorage.stage(file, options?.signal);
+    const storage = await ProjectStorage.stage(file, options?.signal, options?.progress);
     try {
-      await storage.open(true);
+      await storage.open(true, options?.progress);
+      options?.progress?.('Validating project…');
       const project = await BrowserProjectFile.read(storage);
       options?.validate?.(project);
       options?.signal?.throwIfAborted();
-      await storage.open(false);
+      await storage.open(false, options?.progress);
       return project;
     } catch (error) {
       await storage.dispose();
@@ -55,21 +58,22 @@ export class BrowserProjectFile {
   }
 
   static async create(source: ProjectSource, rows?: Iterable<BrowserRawRow> | AsyncIterable<BrowserRawRow>, observations?: string[][],
-    workspacePayload = JSON.stringify(projectV1.emptyWorkspace)) {
+    workspacePayload = JSON.stringify(projectV1.emptyWorkspace), options?: {signal?:AbortSignal;progress?:ProjectProgress}) {
     source = readSource(source);
     const metadata = JSON.stringify(source);
     if (metadata.length > projectV1.maxMetadataChars || workspacePayload.length > projectV1.maxMetadataChars) {
       throw new Error('Studio project metadata is too large.');
     }
-    const storage = await ProjectStorage.stage();
+    const storage = await ProjectStorage.stage(undefined, options?.signal, options?.progress);
     const project = new BrowserProjectFile(storage, source, workspacePayload);
     try {
-      await storage.open(false);
+      await storage.open(false, options?.progress);
+      options?.progress?.('Writing project data…');
       await project.query(schema);
       await project.query('INSERT INTO studio_project VALUES (?, ?, ?, ?)',
         [projectV1.format, projectV1.version, metadata, workspacePayload]);
       if (source.kind === 'local') {
-        if (rows) await project.insertRows(rows, source.columns.length);
+        if (rows) await project.insertRows(rows, source.columns.length, options?.signal);
         await project.rebuildMappings(source);
         if (observations) {
           for (let start = 0; start < observations.length; start += 256) {
@@ -81,6 +85,7 @@ export class BrowserProjectFile {
       } else if (rows || observations?.length) {
         throw new Error('A pinned public source stores only its release reference.');
       }
+      options?.signal?.throwIfAborted();
       return project;
     } catch (error) {
       await storage.dispose();
@@ -88,11 +93,12 @@ export class BrowserProjectFile {
     }
   }
 
-  private async insertRows(rows: Iterable<BrowserRawRow> | AsyncIterable<BrowserRawRow>, width: number) {
+  private async insertRows(rows: Iterable<BrowserRawRow> | AsyncIterable<BrowserRawRow>, width: number, signal?: AbortSignal) {
     const batchSize = Math.floor(4096 / (width + 1));
     const batch: BrowserRawRow[] = [];
     let last = 0n;
     const flush = async () => {
+      signal?.throwIfAborted();
       const placeholders = batch.map(([, cells]) => '(?::BIGINT, [' + cells.map(() => '?').join(',') + '])');
       await this.query('INSERT INTO studio_rows VALUES ' + placeholders.join(','),
         batch.flatMap(([ordinal, cells]) => [ordinal, ...cells]));

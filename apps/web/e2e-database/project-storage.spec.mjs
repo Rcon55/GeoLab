@@ -147,18 +147,34 @@ test('bounds crossplot results and can retry after DuckDB runs out of managed me
     const project = await StudioProject.createFromRows({
       kind:'local', id:'synthetic-limit', name:'Synthetic point limit', decimal:'.', observations:false,
       columns:['X', 'Y'].map(name => ({name, reportedUnit:null, mapping})),
-    }, Array.from({length:projectPointLimit + 1}, (_, index) => [String(index), String(index * 2)]));
+    }, Array.from({length:100000}, (_, index) => [String(index), String(index * 2)]));
     try {
+      const {projectInput,readDiskWindow}=await import('/src/project/pairWindow.ts');
+      const {createQuery}=await import('/src/workspace/tableAdapter.ts');
+      const {schema,pairing}=projectInput(project,project.source,defaultPanelSettings);
+      const axis=index=>({field:schema.fields[index].ref,domain:'normalized',scale:'linear'});
+      const query={version:1,table:createQuery(schema),pairing,displayLimit:projectPointLimit,x:axis(0),y:axis(1)};
+      const bins={scale:'axis',bins:10,size:20,density:false};
+      const request={query,page:0,mx:bins,my:bins,histX:true,histY:true,color:-1,group:-1};
+      const disk={project,source:project.source,settings:defaultPanelSettings};
+      const read=signal=>readDiskWindow(disk,request,signal);
+      const cancelled=new AbortController();
+      const stale=read(cancelled.signal).catch(error=>error.name);
+      cancelled.abort();
+      const status=await stale;
       await project.query("SET memory_limit = '1 MiB'");
       let error = '';
-      try {await projectPoints(project, project.source, defaultPanelSettings, false);}
+      try {await read(new AbortController().signal);}
       catch (cause) {error = String(cause);}
       await project.query("SET memory_limit = '512 MiB'");
+      const current=await read(new AbortController().signal);
+      const sums=[current.marginals.x,current.marginals.y].map(bins=>bins.reduce((sum,bin)=>sum+bin.count,0));
       const recovered = await projectPoints(project, project.source, defaultPanelSettings, false);
-      return {error, count:recovered.points.length, more:recovered.more, first:recovered.points[0]};
+      return {error, status, sums, total:current.counts.eligible, displayed:current.points.length, count:recovered.points.length, more:recovered.more, first:recovered.points[0]};
     } finally {await project.storage.dispose();}
   });
   expect(result.error).toMatch(/out of memory/i);
+  expect(result).toMatchObject({status:'AbortError',sums:[100000,100000],total:100000,displayed:5000});
   expect(result.count).toBe(5000);
   expect(result.more).toBe(true);
   expect(result.first).toMatchObject({xId:'1', yId:'1', x:0, y:0});

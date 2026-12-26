@@ -2,8 +2,10 @@ import type {LocalProjectSource, PanelSettings} from './contract';
 import type {StudioProject} from './database';
 import {numberCell} from '../data';
 
+
 export const projectPageSize = 50;
 export const projectPointLimit = 5000;
+
 
 export function numericRange(settings: PanelSettings) {
   const lower = settings.min.trim() ? numberCell(settings.min, '.') : null;
@@ -23,7 +25,7 @@ export async function projectPage(project: StudioProject, settings: PanelSetting
       WHERE v.field = ? AND v.status = 'valid' AND v.value BETWEEN coalesce(?, '-Infinity'::DOUBLE) AND coalesce(?, 'Infinity'::DOUBLE)` : ''}
     ORDER BY r.ordinal LIMIT ? OFFSET ?`,
   [...(filtered ? [settings.field, lower, upper] : []), projectPageSize + 1, settings.page * projectPageSize]);
-  const rows = result.toArray().map(row => ({id: row.id as string, cells: Array.from(row.cells ?? [], String)}));
+  const rows = result.toArray().map(row => ({id: row.id as string, ref:project.rowReference(row.id),cells: Array.from(row.cells ?? [], String)}));
   return {rows: rows.slice(0, projectPageSize), more: rows.length > projectPageSize};
 }
 
@@ -52,45 +54,82 @@ export async function projectHistogram(project: StudioProject, settings: PanelSe
 
 export type ProjectPoint = {
   xId: string; yId: string; x: number; y: number; branch: string; step: string; replicate: string;
+  xRef:string;yRef:string;xMeasurementRef:string;yMeasurementRef:string;
 };
 
-export async function projectPoints(project: StudioProject, source: LocalProjectSource, settings: PanelSettings, curve: boolean) {
+export function pairStatement(source: LocalProjectSource, settings: PanelSettings, curve: boolean,diagnose=false,scoped=false) {
+  const values=scoped?'scoped_values':'studio_values';
   const wide = `
-    SELECT CAST(x.ordinal AS VARCHAR) AS x_id, CAST(y.ordinal AS VARCHAR) AS y_id,
-      x.value AS x, y.value AS y, '' AS branch, '' AS step, '' AS replicate
-    FROM studio_values x JOIN studio_values y USING (ordinal)
-    WHERE x.field = ? AND y.field = ? AND x.status = 'valid' AND y.status = 'valid'
-    ORDER BY x.ordinal LIMIT ?`;
+    SELECT CAST(x.ordinal AS VARCHAR) AS x_id, CAST(x.ordinal AS VARCHAR) AS y_id,
+      x.value AS x, y.value AS y, '' AS branch, '' AS step, '' AS replicate,
+      CASE WHEN x.status='valid' AND y.status='valid' THEN 'eligible'
+           WHEN y.status IS NULL OR x.status IN ('missing','empty') OR y.status IN ('missing','empty') THEN 'missing'
+           ELSE 'invalid' END AS reason
+    FROM ${values} x ${diagnose?'LEFT ':''}JOIN ${values} y ON x.ordinal=y.ordinal AND y.field=?
+    WHERE x.field=? ${diagnose?'':"AND x.status = 'valid' AND y.status = 'valid'"}
+    ${diagnose?'':'ORDER BY x.ordinal'}`;
   if (source.observations && (!settings.xSeries || !settings.ySeries || !settings.xMethod ||
-      !settings.yMethod || (curve && !settings.experiment))) return {points: [], more: false};
+      !settings.yMethod || (curve && !settings.experiment))) return null;
   const replicateKey = settings.replicates === 'same-label' ? 'replicate' : "''";
-  const observations = `
-    WITH candidates AS (
-      SELECT o.ordinal, o.experiment, o.branch, o.step, o.conditions, o.replicate, v.value,
+  const candidates = `
+      SELECT o.ordinal, o.experiment, o.branch, o.step, o.conditions, o.replicate, v.value, v.status,
         CASE WHEN v.field = ? AND o.series = ? AND o.method = ? THEN 'x' ELSE 'y' END AS axis
-      FROM studio_observations o JOIN studio_values v USING (ordinal)
+      FROM studio_observations o JOIN ${values} v USING (ordinal)
       WHERE (v.field = ? AND o.series = ? AND o.method = ? OR v.field = ? AND o.series = ? AND o.method = ?)
         AND (? = '' OR o.experiment = ?)
-        AND o.experiment <> '' AND o.branch <> '' AND o.conditions <> ''
-        ${settings.replicates === 'same-label' ? "AND o.replicate <> ''" : ''}
-    ), pairs AS (
+        ${diagnose?'':"AND o.experiment <> '' AND o.branch <> '' AND o.conditions <> ''"}
+        ${!diagnose&&settings.replicates === 'same-label' ? "AND o.replicate <> ''" : ''}
+    `;
+  const observations = `WITH candidates AS (${candidates}), pairs AS (
       SELECT experiment, branch, step, conditions, ${replicateKey} AS replicate_key,
+        count(*) FILTER (axis='x') AS nx, count(*) FILTER (axis='y') AS ny,
+        count(*) FILTER (status IN ('missing','empty')) AS absent,
+        count(*) FILTER (status<>'valid') AS bad,
         min(ordinal) FILTER (axis = 'x') AS x_id, min(ordinal) FILTER (axis = 'y') AS y_id,
         min(value) FILTER (axis = 'x') AS x, min(value) FILTER (axis = 'y') AS y
       FROM candidates GROUP BY experiment, branch, step, conditions, replicate_key
-      HAVING count(*) FILTER (axis = 'x') = 1 AND count(*) FILTER (axis = 'y') = 1
+      ${diagnose?'':"HAVING count(*) FILTER (axis = 'x') = 1 AND count(*) FILTER (axis = 'y') = 1"}
     )
     SELECT CAST(x_id AS VARCHAR) AS x_id, CAST(y_id AS VARCHAR) AS y_id, x, y, branch,
-      CAST(step AS VARCHAR) AS step, replicate_key AS replicate
-    FROM pairs WHERE isfinite(x) AND isfinite(y) AND x_id <> y_id
-    ORDER BY experiment, branch, step::BIGINT, replicate_key, conditions, x_id, y_id LIMIT ?`;
+      CAST(step AS VARCHAR) AS step, replicate_key AS replicate, experiment, conditions,
+      CASE WHEN experiment='' OR branch='' OR conditions='' ${settings.replicates==='same-label'?"OR replicate_key=''":''}
+           THEN 'incompatible'
+           WHEN nx>1 OR ny>1 THEN 'ambiguous'
+           WHEN nx=0 OR ny=0 OR absent>0 THEN 'missing'
+           WHEN bad>0 OR NOT isfinite(x) OR NOT isfinite(y) THEN 'invalid'
+           WHEN x_id=y_id THEN 'incompatible' ELSE 'eligible' END AS reason
+    FROM pairs ${diagnose?'':'WHERE isfinite(x) AND isfinite(y) AND x_id <> y_id'}
+    ${diagnose?'':'ORDER BY experiment, branch, step::BIGINT, replicate_key, conditions, x_id, y_id'}`;
   const args = source.observations ? [settings.x, settings.xSeries, settings.xMethod,
     settings.x, settings.xSeries, settings.xMethod, settings.y, settings.ySeries, settings.yMethod,
-    settings.experiment, settings.experiment, projectPointLimit + 1] :
-    [settings.x, settings.y, projectPointLimit + 1];
-  const rows = (await project.query(source.observations ? observations : wide, args)).toArray();
-  const points: ProjectPoint[] = rows.slice(0, projectPointLimit).map(row => ({
-    xId: row.x_id, yId: row.y_id, x: row.x, y: row.y, branch: row.branch, step: row.step, replicate: row.replicate,
-  }));
-  return {points, more: rows.length > projectPointLimit};
+    settings.experiment, settings.experiment] :
+    [settings.y, settings.x];
+
+  return {sql:source.observations?observations:wide,args,candidates:source.observations?candidates:undefined};
+}
+
+export type PairRow = {x_id:string;y_id:string;x:number;y:number;branch:string;step:string;replicate:string};
+export function projectPoint(project:StudioProject,settings:PanelSettings,row:PairRow):ProjectPoint {
+  return {xId:row.x_id,yId:row.y_id,x:row.x,y:row.y,branch:row.branch,step:row.step,replicate:row.replicate,
+    xRef:project.rowReference(row.x_id),yRef:project.rowReference(row.y_id),
+    xMeasurementRef:project.measurementReference(row.x_id,settings.x),yMeasurementRef:project.measurementReference(row.y_id,settings.y)};
+}
+
+export async function projectPoints(project:StudioProject,source:LocalProjectSource,settings:PanelSettings,curve:boolean){
+  const statement=pairStatement(source,settings,curve);
+  if(!statement)return {points:[],more:false,total:0,extent:undefined};
+  const {sql,args}=statement;
+  const rows=(await project.query(
+    curve?sql+' LIMIT ?':`SELECT pairs.*, count(*) OVER () AS total,
+      min(x) OVER () AS min_x,max(x) OVER () AS max_x,min(y) OVER () AS min_y,max(y) OVER () AS max_y
+      FROM (${sql}) pairs LIMIT ?`,
+    [...args,projectPointLimit+1],
+  )).toArray();
+  return {
+    points:rows.slice(0,projectPointLimit).map(row=>projectPoint(project,settings,row as unknown as PairRow)),
+    more:rows.length>projectPointLimit,
+    total:curve?rows.length:Number(rows[0]?.total??0),
+    extent:!curve&&rows.length?{x:[Number(rows[0].min_x),Number(rows[0].max_x)],
+      y:[Number(rows[0].min_y),Number(rows[0].max_y)]}:undefined,
+  };
 }

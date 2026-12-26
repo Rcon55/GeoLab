@@ -5,6 +5,8 @@ import type {PublicSource} from '../publicData';
 import type {PublishedDataset} from '../publishedCatalog';
 import type {Field, LocalProjectSource, PublicProjectSource} from './contract';
 import {StudioProject} from './database';
+import type {ProjectProgress} from '../adapters/project/storage';
+import {measurementIdentity} from '../scientificIdentity';
 
 const catalogFields = ['dataset_id', 'version', 'title', 'publisher', 'source_url', 'license_id', 'license_url', 'attribution', 'published_at'] as const;
 
@@ -22,12 +24,13 @@ export async function resolveProjectRelease(ref: PublicProjectSource) {
   return loadPublicDataset(rows[0] as PublishedDataset);
 }
 
-export async function projectReleaseView(release: PublicSource) {
+export async function projectReleaseView(release: PublicSource, options?: {signal?:AbortSignal;progress?:ProjectProgress}) {
   const fields: Field[] = [{name: 'Original value', reportedUnit: null, mapping: null},
     {name: 'Original unit', reportedUnit: null, mapping: null}];
   const fieldIds = new Map<string, number>();
   const rows: string[][] = [];
   const observations: string[][] = [];
+  const identities=new Map<string,string>();
   for (const observation of release.data.results) {
     const property = String(observation.property_code ?? '');
     const inputUnit = String(observation.unit_code ?? '');
@@ -50,6 +53,9 @@ export async function projectReleaseView(release: PublicSource) {
     row[1] = String(observation.original_unit ?? '');
     row[field] = String(observation.value ?? '');
     rows.push(row);
+    const identity=measurementIdentity(observation);
+    if(!identity)throw new Error('Invalid or duplicate measurement identity.');
+    identities.set(String(rows.length),identity);
     const step = observation.step_index;
     if (typeof step === 'number' && Number.isSafeInteger(step)) {
       observations.push([String(rows.length), ...[
@@ -59,5 +65,5 @@ export async function projectReleaseView(release: PublicSource) {
   }
   const source: LocalProjectSource = {kind:'local', id:release.id, name:release.name, decimal:'.', columns:fields, observations:true};
   // This database is a disposable working copy. Only the release reference is exported.
-  return StudioProject.createFromRows(source, rows, observations);
+  return StudioProject.createFromRows(source, rows, observations, options,undefined,identities);
 }

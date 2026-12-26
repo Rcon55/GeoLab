@@ -1,12 +1,15 @@
-import type {Group} from '../scientificQuery';
+import type {Group} from '../scientificQuery.ts';
 import type {Curve} from '../curveModel';
 export const COLOR_STOPS=['#440154','#3b528b','#21918c','#5ec962','#fde725'];
 export const MISSING_COLOR='#9ca3af';
 export type ColorStatus='valid'|'missing'|'ambiguous'|'invalid';
 export type ColorValue={value:number|null;status:ColorStatus;color:string};
 export function numericColors(values:ReadonlyMap<string,number|null>,log:boolean){
- const valid=[...values.values()].filter((v):v is number=>v!==null&&Number.isFinite(v)&&(!log||v>0));
- const min=valid.length?Math.min(...valid):null,max=valid.length?Math.max(...valid):null;
+ let lo=Infinity,hi=-Infinity;
+ for(const v of values.values()){
+  if(v!==null&&Number.isFinite(v)&&(!log||v>0)){lo=Math.min(lo,v);hi=Math.max(hi,v);}
+ }
+ const min=Number.isFinite(lo)?lo:null,max=Number.isFinite(hi)?hi:null;
  const transform=(v:number)=>log?Math.log10(v):v;
  function color(v:number|null){
   if(v===null||!Number.isFinite(v)||(log&&v<=0)||min===null||max===null)return MISSING_COLOR;

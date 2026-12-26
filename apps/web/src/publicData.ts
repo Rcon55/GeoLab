@@ -2,6 +2,7 @@ import {request} from './adminApi';
 import type {Row} from './databaseQuery';
 import type {PublishedDataset} from './publishedCatalog';
 import type {QueryInput} from './scientificQuery';
+import {validateReleaseIdentity} from './scientificIdentity';
 
 const sections = ['samples', 'experiments', 'results', 'conditions', 'fluids'] as const;
 type Section = typeof sections[number];
@@ -71,5 +72,6 @@ export async function loadPublicDataset(release: PublishedDataset): Promise<Publ
       data[section].push(...records.flat());
     }
   }
+  validateReleaseIdentity(data);
   return {id: publicSourceId(release), name: release.title + ' · ' + release.version, release, data};
 }

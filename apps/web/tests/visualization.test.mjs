@@ -9,6 +9,12 @@ test('log axes keep raw values and source row identity, excluding invalid pairs'
   assert.deepEqual(selectedRowIds(p,[1,0,1,-1,2]),[3,0]);
 });
 
+test('synthetic permeability zero and missing have distinct linear and log membership',()=>{
+  const table={headers:['phi','k'],rows:[['12','-1'],['12','0'],['19','0,001'],['25','1000'],['25','']]};
+  assert.deepEqual(scatterPoints(table,0,1,',',false,true).map(point=>point.rowId),[2,3]);
+  assert.deepEqual(scatterPoints(table,0,1,',',false,false).map(point=>[point.rowId,point.y]),[[0,-1],[1,0],[2,.001],[3,1000]]);
+});
+
 test('group series preserve original row ids including missing groups and filtered rows',()=>{
   const table={headers:['x','y','facies'],rows:[['1','2','A'],['bad','3','A'],['4','5','B'],['6','7','A'],['8','9','']]};
   const p=scatterPoints(table,0,1,'.',false,false),s=groupPoints(p,table,2);

@@ -1,0 +1,15 @@
+{
+  "version": "geolab-identity-v1",
+  "keys": {
+    "local": ["revisionId"],
+    "release": ["datasetId", "version"],
+    "row": ["source", "ordinalDecimal"],
+    "field": ["source", "ordinalDecimal"],
+    "cell": ["row", "field"],
+    "sample": ["source", "components"],
+    "experiment": ["source", "components"],
+    "series": ["source", "components"],
+    "step": ["source", "components"],
+    "measurement": ["release", "experiment", "series", "step", "replicateDecimal"]
+  }
+}

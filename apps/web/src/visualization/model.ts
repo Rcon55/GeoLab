@@ -1,3 +1,4 @@
+import {pairStatus} from '../../../../src/geolab/crossplot_query.ts';
 import { numberCell } from '../data.ts';
 import type { Decimal, Table } from '../data.ts';
 
@@ -8,13 +9,19 @@ export type Axis = { label:string; scale:'linear'|'log'; inverse?:boolean; min?:
 export type ScatterConfig = { x:Axis; y:Axis; markerSize:number; opacity:number; histX?:boolean; histY?:boolean };
 
 export function scatterPoints(table:Table,x:number,y:number,decimal:Decimal,logX:boolean,logY:boolean):Point[] {
-  const result:Point[]=[];
+  return inspectScatter(table,x,y,decimal,logX,logY).points;
+}
+export function inspectScatter(table:Table,x:number,y:number,decimal:Decimal,logX:boolean,logY:boolean){
+  const points:Point[]=[];
+  const counts={eligible:0,missing:0,invalid:0,nonpositive:0};
   table.rows.forEach((row,rowId)=>{
-    const a=numberCell(row[x]??'',decimal),b=numberCell(row[y]??'',decimal);
-    if(a===null||b===null||(logX&&a<=0)||(logY&&b<=0))return;
-    result.push({x:a,y:b,rowId});
+    const rawX=row[x]??'',rawY=row[y]??'';
+    const a=numberCell(rawX,decimal),b=numberCell(rawY,decimal);
+    const status=pairStatus(a,b,logX?'log':'linear',logY?'log':'linear',!rawX.trim()||!rawY.trim());
+    counts[status]++;
+    if(status==='eligible')points.push({x:a!,y:b!,rowId});
   });
-  return result;
+  return {points,counts};
 }
 export function selectedRowIds(points:Point[],indices:number[]):number[] {
   return Array.from(new Set(indices.filter(i=>Number.isInteger(i)&&i>=0&&i<points.length).map(i=>points[i].rowId)));

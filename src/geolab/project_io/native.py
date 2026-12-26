@@ -11,6 +11,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, NamedTuple
 
+from geolab.identity import (
+    field_ref,
+    local_measurement_ref,
+    local_source_ref,
+    release_source_ref,
+    row_ref,
+)
+
 from .contract import V1, ProjectFormatError, ProjectSource, project_sql, read_source, unit_factor
 
 _FILE_CHUNK_BYTES = 8 * 1024 * 1024
@@ -116,6 +124,19 @@ class ProjectReader:
         except (json.JSONDecodeError, RecursionError) as error:
             raise ProjectFormatError("Invalid project source metadata.") from error
         self.workspace_payload: str = metadata[1]
+
+    @property
+    def source_revision(self) -> str:
+        """Identity of the exact v1 source; legacy files have no checksum."""
+        if self.source["kind"] == "public":
+            return release_source_ref(self.source["datasetId"], self.source["version"])
+        return local_source_ref(self.source["id"])
+
+    def row_reference(self, ordinal: int) -> str:
+        return row_ref(self.source_revision, ordinal)
+
+    def measurement_reference(self, ordinal: int, field: int) -> str:
+        return local_measurement_ref(self.row_reference(ordinal), field_ref(self.source_revision, field))
 
     def row_batches(self, size: int = 4096) -> Iterator[list[RawRow]]:
         """Return original rows in source ordinal order."""
