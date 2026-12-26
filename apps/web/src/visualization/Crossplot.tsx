@@ -26,6 +26,7 @@ import AxisField from './AxisField';
 import AxisUnitPicker,{displayedAxisLabel,displayedAxisUnit} from './AxisUnitPicker';
 import {useAxisLink,type AxisUnit} from '../workspace/AxisLinks';
 import type {OriginRecord} from '../workspace/OriginDialog';
+import {pairsBySample} from '../project/scalarPairs';
 
 type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[]};
 export type CrossplotView={anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
@@ -141,7 +142,7 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
   const visible=useMemo(()=>disk?points:points.filter(p=>inBounds(p.x,bx)&&inBounds(p.y,by)),[!!disk,points,bx.min,bx.max,by.min,by.max]);
   const scopeCount=snapshot?.counts.eligible??visible.length;
   const stableSettings=disk?.sessionSettings;
-  const dirty=Boolean(hidden.size||hiddenLegend||publicGroup||series||method||logX||log||xBounds||yBounds||inverseX||inverseY||xUnit||yUnit||selectionOperation!=='replace'||histX||histY||
+  const dirty=Boolean(hidden.size||hiddenLegend||publicGroup||series||method||logX||log!==initialLogY||xBounds||yBounds||inverseX||inverseY||xUnit||yUnit||selectionOperation!=='replace'||histX||histY||
     density||densityY||yBins!==20||binScaleX!=='axis'||binScaleY!=='axis'||binSizeY!==28||style!==defaultChartStyle||seriesStyles.size||group>=0||colorField>=0||size!==5||opacity!==.65);
   useEffect(()=>{stableSettings?.(dirty);},[stableSettings,dirty]);
   const colorGroup=data.groups?.find(item=>item.key===publicGroup);
@@ -244,7 +245,7 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
           const value=Number(event.target.value);setColorField(value);setColorUnit('');
           if(disk?.source.observations&&value>=0)setGroup(-1);
         }}><option value={-1}>{t('Off')}</option>{columns}</select></label>}
-      {disk?.source.observations&&(colorField>=0||group>=0)&&<>
+      {disk?.source.observations&&!pairsBySample(disk.settings)&&(colorField>=0||group>=0)&&<>
         <label>{t('Color series ID')}<input value={series} maxLength={256} onChange={event=>setSeries(event.target.value)}/></label>
         <label>{t('Color method')}<input value={method} maxLength={256} onChange={event=>setMethod(event.target.value)}/></label>
       </>}

@@ -1,6 +1,7 @@
 import type {LocalProjectSource, PanelSettings} from './contract';
 import type {StudioProject} from './database';
 import {numberCell} from '../data';
+import {pairsBySample} from './scalarPairs';
 
 
 export const projectPageSize = 50;
@@ -68,6 +69,7 @@ export function pairStatement(source: LocalProjectSource, settings: PanelSetting
     FROM ${values} x ${diagnose?'LEFT ':''}JOIN ${values} y ON x.ordinal=y.ordinal AND y.field=?
     WHERE x.field=? ${diagnose?'':"AND x.status = 'valid' AND y.status = 'valid'"}
     ${diagnose?'':'ORDER BY x.ordinal'}`;
+  if (source.observations && !curve && pairsBySample(settings)) return samplePairs(settings, values);
   if (source.observations && (!settings.xSeries || !settings.ySeries || !settings.xMethod ||
       !settings.yMethod || (curve && !settings.experiment))) return null;
   const replicateKey = settings.replicates === 'same-label' ? 'replicate' : "''";
@@ -106,6 +108,30 @@ export function pairStatement(source: LocalProjectSource, settings: PanelSetting
     [settings.y, settings.x];
 
   return {sql:source.observations?observations:wide,args,candidates:source.observations?candidates:undefined};
+}
+
+/** Pairs one measurement of each group on the same sample. The sample takes the place of the experiment. */
+function samplePairs(settings: PanelSettings, values: string) {
+  const candidates = `
+      SELECT m.ordinal, m.sample AS experiment, '' AS branch, 0 AS step, '' AS conditions, '' AS replicate,
+        v.value, v.status, CASE WHEN m.series = ? THEN 'x' ELSE 'y' END AS axis
+      FROM release_scalars m JOIN ${values} v ON v.ordinal = m.ordinal
+        AND v.field = CASE WHEN m.series = ? THEN ?::INTEGER ELSE ?::INTEGER END
+      WHERE m.series IN (?, ?)`;
+  const sql = `WITH candidates AS (${candidates}), pairs AS (
+      SELECT experiment, count(*) FILTER (axis='x') AS nx, count(*) FILTER (axis='y') AS ny,
+        count(*) FILTER (status IN ('missing','empty')) AS absent, count(*) FILTER (status<>'valid') AS bad,
+        min(ordinal) FILTER (axis='x') AS x_id, min(ordinal) FILTER (axis='y') AS y_id,
+        min(value) FILTER (axis='x') AS x, min(value) FILTER (axis='y') AS y
+      FROM candidates GROUP BY experiment
+    )
+    SELECT CAST(x_id AS VARCHAR) AS x_id, CAST(y_id AS VARCHAR) AS y_id, x, y, '' AS branch, '0' AS step,
+      '' AS replicate, experiment, '' AS conditions,
+      CASE WHEN nx>1 OR ny>1 THEN 'ambiguous'
+           WHEN nx=0 OR ny=0 OR absent>0 THEN 'missing'
+           WHEN bad>0 OR NOT isfinite(x) OR NOT isfinite(y) THEN 'invalid' ELSE 'eligible' END AS reason
+    FROM pairs`;
+  return {sql, candidates, args: [settings.xSeries, settings.xSeries, settings.x, settings.y, settings.xSeries, settings.ySeries]};
 }
 
 export type PairRow = {x_id:string;y_id:string;x:number;y:number;branch:string;step:string;replicate:string};

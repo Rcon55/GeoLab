@@ -3,6 +3,7 @@ import {BrowserProjectFile} from '../adapters/project/database';
 import type {BrowserRawRow} from '../adapters/project/database';
 import {canonicalMapping, defaultWorkspace, readSource, readWorkspace, withMappedAxes} from './contract';
 import type {ProjectSource, ProjectWorkspace, PublicProjectSource} from './contract';
+import type {ScalarPairs} from './scalarPairs';
 import type {ProjectProgress} from '../adapters/project/storage';
 import {localSourceRef,releaseSourceRef,rowRef,fieldRef,localMeasurementRef} from '../../../../src/geolab/identity';
 
@@ -13,7 +14,8 @@ function* sourceRows(rows: string[][], ordinals?:readonly string[]): Iterable<Br
 }
 
 export class StudioProject {
-  private constructor(readonly file: BrowserProjectFile, readonly workspace: ProjectWorkspace,private readonly releaseIdentities?:ReadonlyMap<string,string>) {}
+  private constructor(readonly file: BrowserProjectFile, readonly workspace: ProjectWorkspace,private readonly releaseIdentities?:ReadonlyMap<string,string>,
+    readonly scalarPairs?:ScalarPairs) {}
 
   get source() {return this.file.source;}
   get storage() {return this.file.storage;}
@@ -42,14 +44,28 @@ export class StudioProject {
     return StudioProject.createFromRows(source, table?.table.rows, undefined, options,table?.identity?.ordinals);
   }
 
-  static async createFromRows(source: ProjectSource, rows?: string[][], observations?: string[][], options?: OperationOptions,ordinals?:readonly string[],releaseIdentities?:ReadonlyMap<string,string>) {
+  static async createFromRows(source: ProjectSource, rows?: string[][], observations?: string[][], options?: OperationOptions,ordinals?:readonly string[],releaseIdentities?:ReadonlyMap<string,string>,scalarPairs?:ScalarPairs) {
     let workspace = defaultWorkspace();
     if (source.kind === 'local' && source.columns.length === 1) {
       workspace = {...workspace, panels: workspace.panels.map(panel => ({...panel, settings: {...panel.settings, y: 0}}))};
     }
     workspace = withMappedAxes(readWorkspace(workspace, source), source);
     const project = await BrowserProjectFile.create(source, rows && sourceRows(rows,ordinals), observations, JSON.stringify(workspace), options);
-    return new StudioProject(project, workspace,releaseIdentities);
+    if (scalarPairs) {
+      try {
+        await project.query('CREATE TABLE release_scalars (ordinal BIGINT NOT NULL, sample VARCHAR NOT NULL, series VARCHAR NOT NULL)');
+        const rows = [...scalarPairs.rows()];
+        for (let start = 0; start < rows.length; start += 1024) {
+          options?.signal?.throwIfAborted();
+          const batch = rows.slice(start, start + 1024);
+          await project.query('INSERT INTO release_scalars VALUES ' + batch.map(() => '(?::BIGINT, ?, ?)').join(','), batch.flat());
+        }
+      } catch (error) {
+        await project.storage.dispose();
+        throw error;
+      }
+    }
+    return new StudioProject(project, workspace,releaseIdentities,scalarPairs);
   }
 
   query(...args: Parameters<BrowserProjectFile['query']>) {
