@@ -1,10 +1,11 @@
 """Native contract for capillary observations and curve assembly."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 
+from geolab.identity import local_measurement_ref, release_measurement_ref, release_source_ref
 from geolab.units import CapillaryQuantity as Quantity
 from geolab.units import capillary_factor
 
@@ -46,6 +47,7 @@ class Observation:
     origin: str | None = None
     reason: str | None = None
     source_file: str | None = None
+    measurement_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ class LocalColumn:
     pressure_convention: str | None = None
     method: str | None = None
     origin: str | None = None
+    field_ref: str | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +155,17 @@ def _observation(
         if value is None
         else None
     )
+    source_row = _text(row.get("row_ref"))
+    identity = (
+        release_measurement_ref(
+            release_source_ref(segment.dataset, segment.version), segment.experiment,
+            column.series, step, segment.replicate,
+        )
+        if release
+        else local_measurement_ref(source_row, column.field_ref)
+        if source_row and column.field_ref
+        else None
+    )
     return Observation(
         segment,
         column.series,
@@ -174,6 +188,7 @@ def _observation(
         column.origin,
         reason,
         _text(row.get("source_file_id")),
+        identity,
     )
 
 
@@ -281,7 +296,20 @@ def adapt_release(rows: Iterable[Row]) -> Input:
         observations.append(
             _observation(segment, step, index, quantity, column, row, locator, release=True)
         )
-    return Input(tuple(observations), tuple(diagnostics))
+    counts = Counter(observation.measurement_ref for observation in observations)
+    sample_groups = defaultdict(set)
+    for observation in observations:
+        segment = observation.segment
+        sample_groups[(segment.dataset, segment.version, segment.experiment)].add(segment.sample)
+    validated = []
+    for observation in observations:
+        segment = observation.segment
+        if len(sample_groups[(segment.dataset, segment.version, segment.experiment)]) > 1:
+            observation = replace(observation, reason="invalid_experiment_identity", measurement_ref=None)
+        elif counts[observation.measurement_ref] > 1:
+            observation = replace(observation, reason="duplicate_measurement_identity", measurement_ref=None)
+        validated.append(observation)
+    return Input(tuple(validated), tuple(diagnostics))
 
 
 def _segment_key(segment: Segment) -> tuple:

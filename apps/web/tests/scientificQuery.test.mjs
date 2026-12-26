@@ -12,6 +12,13 @@ test('sample pairing excludes repeats and missing, preserves provenance',()=>{
  assert.equal(pairGroups(samples,x,y,'w2').paired,1);
  assert.throws(()=>pairGroups(samples,x,x),/different/);
 });
+test('S01 strict fixture with A ambiguous, B paired and C missing porosity',()=>{
+ const inputRows=input([obs('a','porosity'),obs('a','porosity',{replicate_index:1}),obs('a','absolute_permeability'),obs('b','porosity'),obs('b','absolute_permeability'),obs('c','absolute_permeability')]);
+ const groups=measurementGroups(inputRows).groups;
+ const paired=pairGroups(samples.slice(0,3),groups.find(group=>group.property==='porosity'),groups.find(group=>group.property==='absolute_permeability'));
+ assert.deepEqual([paired.paired,paired.ambiguous,paired.missing],[1,1,1]);
+ assert.equal(paired.table.rows[0][2],'b');
+});
 test('method, phase, quality and actual recorded conditions split groups',()=>{
  const a=obs('a','porosity',{effective_condition_set_id:'c'});
  const b=obs('b','porosity',{effective_condition_set_id:'c'});

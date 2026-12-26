@@ -6,6 +6,13 @@ const obs=(property_code,step_index,value,extra={})=>({...base,property_code,uni
 function data(results){return {samples:[{sample_id:'a',well_id:'w'}],experiments:[{experiment_id:'e',sample_id:'a'}],results,conditions:[],fluids:[]};}
 function run(results,acceptedOnly=false){const d=data(results),axes=curveAxes(d);return buildCurves(d,axes.find(a=>a.property==='saturation')?.key??'',axes.find(a=>a.property==='capillary_pressure')?.key??'',acceptedOnly);}
 const pair=(i,x,y,extra={})=>[obs('saturation',i,x,extra),obs('capillary_pressure',i,y,extra)];
+test('S01 one experiment and two branches retain their individual three-step identities',()=>{
+ const branchRows=['drainage','imbibition'].flatMap(branch=>[0,1,2].flatMap(index=>pair(index,1-index/10,index*1000,{branch})));
+ const result=run(branchRows);
+ assert.equal(result.curves.length,2);
+ assert.deepEqual(result.curves.map(curve=>curve.points.map(point=>point.step)),[['t0','t1','t2'],['t0','t1','t2']]);
+ assert.notEqual(result.curves[0].id,result.curves[1].id);
+});
 test('pairs exact step and preserves acquisition order, missing initial pressure and gaps',()=>{
  const r=run([obs('saturation',0,1),...pair(3,.7,10000),...pair(1,.9,1000)]);
  assert.equal(r.curves.length,1);assert.equal(r.unpaired,1);

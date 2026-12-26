@@ -20,9 +20,9 @@ use([Scatter,LineChart,CustomChart,BarChart,GridComponent,TooltipComponent,Toolb
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 type PointTarget={seriesIndex:number;dataIndex:number[]};
 type PointClick={seriesType?:string;seriesIndex?:number;dataIndex?:number};
-export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0}:{
+export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush,brushRequest=0,brushType='rect'}:{
   option:EChartsOption;label:string;onBrush?:(e:BrushEvent)=>void;onPoint?:(e:PointClick)=>void;
-  highlights?:PointTarget[];clearBrush?:()=>boolean;brushRequest?:number;
+  highlights?:PointTarget[];clearBrush?:()=>boolean;brushRequest?:number;brushType?:'rect'|'polygon'|false;
 }){
   const host=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
   const callbacks=useRef({onBrush,onPoint});
@@ -58,8 +58,8 @@ export function ChartSurface({option,label,onBrush,onPoint,highlights,clearBrush
     previous.current=highlights;
   },[option,highlights,clearBrush]);
   useEffect(()=>{
-    if(brushRequest)chart.current?.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType:'rect',brushMode:'single'}});
-  },[brushRequest]);
+    if(brushRequest)chart.current?.dispatchAction({type:'takeGlobalCursor',key:'brush',brushOption:{brushType,brushMode:'single'}});
+  },[brushRequest,brushType]);
   return <div className="chart-surface" ref={host} role="img" aria-label={label}/>;
 }
 // Work in log10 coordinates on an ordinary numeric axis. Actual values remain in
@@ -86,30 +86,44 @@ function marginalSeries(bins:Bin[],horizontal:boolean,xAxisIndex:number,yAxisInd
    return {type:'rect',shape:{x:Math.min(p[0],q[0]),y:Math.min(p[1],q[1]),width:Math.abs(q[0]-p[0]),height:Math.abs(q[1]-p[1])},style:{fill:'#88aaa0',stroke:'#ffffff',lineWidth:.5}};
   }};
 }
-function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number][],histX=false,histY=false,style=defaultChartStyle){
+function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number][],histX=false,histY=false,style=defaultChartStyle,fullMarginals?:ReturnType<typeof marginalHistograms>){
  const mx=histX&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
  const my=histY&&x.min!==undefined&&x.max!==undefined&&y.min!==undefined&&y.max!==undefined;
- const h=mx||my?marginalHistograms(points,{min:x.min!,max:x.max!},{min:y.min!,max:y.max!},x.scale,y.scale,style.bins):null;
- const baseTop=style.legend?75:38,thickness=style.histSize;
- const right=my?35+thickness+7:35,top=baseTop+(mx?thickness+5:0),bottom=63,left=82;
+ const h=mx||my?fullMarginals??marginalHistograms(points,{min:x.min!,max:x.max!},{min:y.min!,max:y.max!},x.scale,y.scale,style.bins):null;
+ const baseTop=style.legend?75:38,thickness=style.histSize,yThickness=style.histSizeY??thickness;
+ const right=my?35+yThickness+7:35,top=baseTop+(mx?thickness+5:0),bottom=63,left=82;
  const grid:NonNullable<EChartsOption['grid']>=[{left,right,top,bottom}];
  const xs:NonNullable<EChartsOption['xAxis']>=[axis(x,style.gridX,style.xStep)],ys:NonNullable<EChartsOption['yAxis']>=[axis(y,style.gridY,style.yStep)];
  const marginals:CustomSeriesOption[]=[];
  const hidden=(a:ScatterConfig['x'],g:number)=>({...axis(a),gridIndex:g,name:'',axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false},splitLine:{show:false}});
- if(mx&&h){const i=grid.length;grid.push({left,right,top:baseTop-5,height:thickness});xs.push(hidden(x,i));ys.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.x.map(b=>b.count)),show:false});marginals.push(marginalSeries(h.x,true,i,i,x.scale));}
- if(my&&h){const i=grid.length;grid.push({right:35,width:thickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(1,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
+ if(mx&&h){const i=grid.length;grid.push({left,right,top:baseTop-5,height:thickness});xs.push(hidden(x,i));ys.push({gridIndex:i,type:'value',min:0,max:Math.max(Number.MIN_VALUE,...h.x.map(b=>b.count)),show:false});marginals.push(marginalSeries(h.x,true,i,i,x.scale));}
+ if(my&&h){const i=grid.length;grid.push({right:35,width:yThickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(Number.MIN_VALUE,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
-export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint}:{
+export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label,fullMarginals,pointColors}:{
   series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void;
-  selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
+  fullMarginals?:ReturnType<typeof marginalHistograms>;pointColors?:ReadonlyMap<number,string>;
+  label?:string;selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
 }){
   const t=useTranslation();
   const {x,y,markerSize,opacity}=config;
   const linked=!!onTogglePoint;
   const hadBrush=useRef(false);
   const brushSelection=useRef<number[]|null>(null);
-  const [brushRequest,setBrushRequest]=useState(0);
+  const [brush,setBrush]=useState<{sequence:number;type:'rect'|'polygon'|false}>({sequence:0,type:'rect'});
+  function requestBrush(type:typeof brush.type){setBrush(value=>({sequence:value.sequence+1,type}));}
+  const surface=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const doc=surface.current?.ownerDocument;
+    if(!doc||!linked)return;
+    const escape=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'&&(doc.activeElement===doc.body||surface.current?.contains(doc.activeElement))){
+        event.preventDefault();requestBrush(false);
+      }
+    };
+    doc.addEventListener('keydown',escape);
+    return ()=>doc.removeEventListener('keydown',escape);
+  },[brush,linked]);
   const highlights=useMemo(()=>{
     if(!linked)return undefined;
     const ids=new Set(selected??[]);
@@ -119,7 +133,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     });
   },[series,selected,linked]);
   const option=useMemo<EChartsOption>(()=>{
-    const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style);
+    const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style,fullMarginals);
     const names=seriesDisplayNames(series,seriesStyles);
     return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
     legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:names,selectedMode:false},
@@ -134,9 +148,10 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
         encode:linked?{...pointEncoding,tooltip:[2,3,4]}:pointEncoding,
         data:s.points.map(p=>{
           const value=renderPair([p.x,p.y],x.scale,y.scale);
-          if(!linked)return value;
           const category=rowCategories?.get(p.rowId);
-          return {value:[...value,category?.name??'—'],itemStyle:category?{color:category.color}:undefined};
+          const color=pointColors?.get(p.rowId)??category?.color;
+          if(!linked&&!color)return value;
+          return {value:linked?[...value,category?.name??'—']:value,itemStyle:color?{color,...(category&&pointColors?{borderColor:category.color,borderWidth:1.5}:{})}:undefined};
         }),
         symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
         itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
@@ -144,7 +159,7 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
         select:{itemStyle:{borderColor:'#111827',borderWidth:2,opacity:1}},
         large:false,progressive:0};
     }),...marginals]};
-  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,t]);
+  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,pointColors,fullMarginals,t]);
   useEffect(()=>{if(linked)hadBrush.current=false;},[option,linked]);
   const handleBrush=(event:BrushEvent)=>{
     const b=event.batch?.[0];
@@ -160,19 +175,20 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     hadBrush.current=false;
     return true;
   };
-  return <>
+  return <div ref={surface} style={{display:'contents'}}>
     {linked&&<div className="dock-controls linked-plot-selection">
-      <button type="button" className="secondary" onClick={()=>setBrushRequest(value=>value+1)}>{t('Select area')}</button>
+      <button type="button" className="secondary" onClick={()=>requestBrush('rect')}>{t('Select area')}</button>
+      <button type="button" className="secondary" onClick={()=>requestBrush('polygon')}>{t('Select polygon')}</button>
       <span className="note" data-testid="linked-plot-count">{highlights?.reduce((sum,entry)=>sum+entry.dataIndex.length,0)??0}{t(' selected points visible')}</span>
     </div>}
-    <ChartSurface option={option} label={t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}
-      highlights={highlights} clearBrush={linked?clearBrush:undefined} brushRequest={brushRequest}
+    <ChartSurface option={option} label={label??t("Crossplot of ")+x.label+t(" and ")+y.label} onBrush={handleBrush}
+      highlights={highlights} clearBrush={linked?clearBrush:undefined} brushRequest={brush.sequence} brushType={brush.type}
       onPoint={linked?event=>{
         if(event.seriesType!=='scatter'||event.seriesIndex===undefined||event.dataIndex===undefined)return;
         const point=series[event.seriesIndex]?.points[event.dataIndex];
         if(point)onTogglePoint?.(point.rowId);
       }:undefined}/>
-  </>;
+  </div>;
 }
 const histogramColors=['#176b62','#c0762a'];
 type HistogramProps={
@@ -253,9 +269,9 @@ export function CurveChart({series,seriesStyles,x,y,markerSize,lineWidth,opacity
      const alpha=appearance?.opacity ?? opacity;
      return {type:'line' as const,id:s.id,name:names[i],dimensions:pointDimensions(x.label,y.label),encode:pointEncoding,
        data:s.points.map(p=>renderPair(p,x.scale,y.scale)),connectNulls:false,smooth:false,showSymbol:mode!=='lines',
-       symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
-       lineStyle:{width:mode==='points'?0:(appearance?.lineWidth ?? lineWidth),opacity:alpha,color},
-       itemStyle:{color,opacity:alpha}};
+       symbol:appearance?.symbol ?? 'circle',symbolSize:(appearance?.markerSize ?? markerSize)+(s.highlighted?2:0),
+       lineStyle:{width:mode==='points'?0:(appearance?.lineWidth ?? lineWidth)+(s.highlighted?2:0),opacity:alpha,color},
+       itemStyle:{color,opacity:alpha,...(s.highlighted?{borderColor:'#111827',borderWidth:2}:{})}};
    }),...marginals]
   };
  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,lineWidth,opacity,mode,histX,histY,style]);

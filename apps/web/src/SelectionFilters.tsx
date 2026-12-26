@@ -3,7 +3,7 @@ import {useMemo,useState} from 'react';
 import type {TableSource,Filter} from './explorerData';
 import {operators} from './explorerData';
 
-type FilterSource=Pick<TableSource,'table'|'decimal'|'units'>;
+type FilterSource=Pick<TableSource,'table'|'decimal'|'units'>&{manualCategories?:boolean;domains?:readonly (string|undefined)[]};
 
 function FilterEditor({source,filter,update,remove}:{source:FilterSource;filter:Filter;update:(filter:Filter)=>void;remove:()=>void}){
  const t=useTranslation();
@@ -21,7 +21,9 @@ function FilterEditor({source,filter,update,remove}:{source:FilterSource;filter:
     <label>{t("Operator")}<select value={operator} onChange={e=>set({operator:e.target.value as Filter['operator']})}>
       {Object.entries(operators).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}
     </select></label>
-    {operator==='category'&&<>
+    {numeric&&source.domains?.[column]&&<label>{t('Filter value domain')}<select value={filter.domain??'raw'} onChange={e=>set({domain:e.target.value as 'raw'|'normalized',value:'',upper:''})}><option value="raw">{t('Original units')}</option><option value="normalized">{t('Normalized values')} [{source.domains[column]}]</option></select></label>}
+    {operator==='category'&&source.manualCategories&&<label>{t('Category values, one per line')}<textarea value={filter.categories.join('\n')} onChange={e=>set({categories:e.target.value.split('\n')})}/></label>}
+    {operator==='category'&&!source.manualCategories&&<>
       {options.length>200&&<label>{t("Search category values")}<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>}
       <label>{t("Values (select one or more)")}<select multiple size={Math.min(5,Math.max(2,displayed.length))} value={filter.categories} onChange={e=>set({categories:Array.from(e.target.selectedOptions,o=>o.value)})}>
         {displayed.map(option=><option key={option} value={option}>{option}</option>)}
