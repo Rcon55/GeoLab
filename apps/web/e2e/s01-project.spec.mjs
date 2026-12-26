@@ -3,7 +3,6 @@ import {expect, test} from '@playwright/test';
 const importer = page => page.locator('#local-import');
 
 test('project resource failure is explained and retried with session data intact',async ({page})=>{
-  await page.addInitScript(()=>{window.showSaveFilePicker=undefined;});
   let release;
   const delayed=new Promise(resolve=>{release=resolve;});
   await page.route('**/*.wasm',async route=>{await delayed;await route.abort();},{times:1});
@@ -13,7 +12,6 @@ test('project resource failure is explained and retried with session data intact
   const area=page.locator('.project-area');
   await expect(area.getByRole('status')).toContainText('Loading local project engine resources');
   await expect(area.getByRole('button',{name:'Open project'})).toBeDisabled();
-  await expect(area).toContainText('Streaming export is unavailable in this browser');
   await expect(page.getByTestId('dock-workspace')).toBeVisible();
   await page.getByLabel('Language').selectOption('ru');
   await expect(area.getByRole('status')).toContainText('Загрузка ресурсов');

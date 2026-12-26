@@ -5,6 +5,7 @@ import type {Scale} from '../visualization/scales';
 import {diskSchema,diskStatement} from '../workspace/tableAdapter';
 import type {PanelSettings,LocalProjectSource} from './contract';
 import type {StudioProject} from './database';
+import {pairsBySample} from './scalarPairs';
 import {pairStatement,projectPoint,type PairRow,type ProjectPoint} from './queries';
 
 export type MarginalOptions={bins:number;scale:Scale|'axis';density:boolean;size:number};
@@ -31,9 +32,10 @@ export function projectInput(project:StudioProject,source:LocalProjectSource,set
   const schema=diskSchema(project,source);
   // DuckDB stores analytical values; transformations here start in those units.
   for(const field of schema.fields)if(field.analysisUnit!=null)field.inputUnit=field.analysisUnit;
-  const pairing:NonNullable<CrossplotQuery['pairing']>=source.observations?
+  const pairing:NonNullable<CrossplotQuery['pairing']>=!source.observations?{kind:'wide'}:pairsBySample(settings)?
+    {kind:'scalar',xGroup:settings.xSeries,yGroup:settings.ySeries}:
     {kind:'observation',experiment:settings.experiment,xSeries:settings.xSeries,ySeries:settings.ySeries,
-      xMethod:settings.xMethod,yMethod:settings.yMethod,replicates:settings.replicates}:{kind:'wide'};
+      xMethod:settings.xMethod,yMethod:settings.yMethod,replicates:settings.replicates};
   return {schema,records:[],pairing};
 }
 
@@ -52,10 +54,11 @@ function compile(source:DiskSource,view:PlotWindow):SQL&{candidates?:SQL}{
   const table=query.table;
   const scoped=table.filters.length||table.rowRefs||table.sort.length?diskStatement(project,schema,table):undefined;
   const candidate=pairStatement(source.source,settings,false,true,!!scoped);
-  if(!candidate)throw new Error('Specify both analytical series and methods.');
+  if(!candidate)throw new Error(project.scalarPairs&&![settings.experiment,settings.xSeries,settings.ySeries,settings.xMethod,settings.yMethod].some(Boolean)
+    ?'These fields have no single value per sample to pair. Choose other measurements.':'Specify both analytical series and methods.');
   if(!source.source.columns[settings.x]?.mapping||!source.source.columns[settings.y]?.mapping)
     throw new Error('Map both fields before plotting.');
-  const {x,y}=validateCrossplot(schema,query,source.source.observations?'observation':'wide');
+  const {x,y}=validateCrossplot(schema,query,projectInput(project,source.source,settings).pairing.kind);
   if(x.index!==settings.x||y.index!==settings.y||JSON.stringify(query.pairing)!==JSON.stringify(projectInput(project,source.source,settings).pairing))
     throw new Error('Crossplot revision changed.');
   const prefix=scoped?`WITH selected_rows AS MATERIALIZED (${scoped.ordinals}),
@@ -117,6 +120,18 @@ function decorate(source:DiskSource,view:PlotWindow,base:SQL){
       args:[...parameters,...base.args,...(color>=0?[color]:[])]};
   }
   // Strict context, including the explicit replicate when requested. Never join by display label.
+  if(pairsBySample(source.settings)){
+    const field=color>=0?color:group;
+    return {sql:`WITH colors AS (
+        SELECT m.sample,count(*) AS n,min(v.value) AS amount,min(v.status) AS quality,min(r.cells[?::BIGINT]) AS label
+        FROM release_scalars m JOIN studio_values v ON v.ordinal=m.ordinal AND v.field=? JOIN studio_rows r ON r.ordinal=m.ordinal
+        WHERE m.series=? GROUP BY m.sample)
+      SELECT p.*,CASE WHEN c.n=1 THEN c.label END AS category,CASE WHEN c.n=1 THEN c.amount END AS shade,
+        CASE WHEN c.n>1 THEN 'ambiguous' WHEN c.quality='valid' THEN 'valid'
+          WHEN c.quality='invalid' THEN 'invalid' ELSE 'missing' END AS shade_status
+      FROM (${base.sql}) p LEFT JOIN colors c ON p.experiment=c.sample`,
+      args:[field+1,field,source.project.scalarPairs?.largest(field)?.id??'',...base.args]};
+  }
   const match=source.settings.replicates==='same-label';
   const extra=match?',o.replicate':'';
   const connect=match?' AND p.replicate=c.replicate':'';
@@ -142,7 +157,7 @@ export async function readDiskWindow(input:DiskSource,view:PlotWindow,signal:Abo
   const {query}=view;
   const schema=projectInput(project,source,settings).schema;
   const base=compile(input,view);
-  const {x,y}=validateCrossplot(schema,query,source.observations?'observation':'wide');
+  const {x,y}=validateCrossplot(schema,query,projectInput(project,source,settings).pairing.kind);
   const full=decorate(input,view,{sql:"SELECT * FROM ("+base.sql+") q WHERE eligibility='eligible'",args:base.args});
   const counts=emptyDiagnostics();
   const guards=Object.keys(counts).map(key=>"count(*) FILTER (eligibility='"+key+"') AS "+key);
@@ -215,7 +230,7 @@ export async function readDiskWindow(input:DiskSource,view:PlotWindow,signal:Abo
           const data=result.toArray();
           return {more:data.length>50,targets:data.slice(0,50).map(item=>target(String(item.id),item.axis==='x'?settings.x:settings.y))};
         };
-        diagnostics.push({status,label:context.join(' · '),targets:[],members});
+        diagnostics.push({status,label:pairsBySample(settings)?String(row.experiment):context.join(' · '),targets:[],members});
       }else{
         const targets=[row.x_id,row.y_id].flatMap((id,i)=>id==null?[]:[target(String(id),i?settings.y:settings.x)]);
         diagnostics.push({status,label:targets.map(item=>item.ordinal).join(' → '),targets});
@@ -244,7 +259,7 @@ export async function* exportDiskWindow(disk:DiskSource,view:PlotWindow,signal:A
   const {project,settings}=disk;
   const {sql,args}=compile(disk,view);
   const schema=projectInput(project,disk.source,settings).schema;
-  const {x,y}=validateCrossplot(schema,view.query,disk.source.observations?'observation':'wide');
+  const {x,y}=validateCrossplot(schema,view.query,projectInput(project,disk.source,settings).pairing.kind);
   const connection=await project.storage.connection.bindings.connect();
   const cancel=()=>{void connection.cancelSent().catch(()=>{});};
   signal.addEventListener('abort',cancel,{once:true});

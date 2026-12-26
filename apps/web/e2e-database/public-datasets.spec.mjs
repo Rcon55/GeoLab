@@ -153,3 +153,103 @@ test('a portable public project resolves only its pinned release after an explic
   const lookups = requests.slice(before).filter(url => url.pathname.endsWith('geolab_published_catalog'));
   expect(lookups).toHaveLength(3);
 });
+
+test('a public project plots porosity and permeability without typing series or methods', async ({page}) => {
+  test.setTimeout(90000);
+  const ref = {dataset_id:'fixture', version:'phi-k'};
+  const dataset = {...ref, title:'Synthetic core release', publisher:'Fixture publisher',
+    source_url:'https://example.org/source', license_id:'Test terms', license_url:'https://example.org/terms',
+    attribution:'Fixture', published_at:'2026-12-12'};
+  // Porosity and permeability come from separate experiments and series, as in published core analyses.
+  const result = (sample, name, property_code, method_code, value, extra = {}) => ({...ref, sample_id:sample,
+    experiment_id:sample + '-' + name, series_id:sample + '-' + name + '-series', step_id:'0', step_index:0, replicate_index:0,
+    property_code, method_code, unit_code:property_code === 'porosity' ? '1' : property_code === 'capillary_pressure' ? 'Pa' : 'm2',
+    value, original_value:String(value), original_unit:'', branch:'unspecified', quality_flag:'unreviewed', origin:'reported', ...extra});
+  const plugs = ['a', 'b', 'c', 'd', 'e'];
+  const results = [
+    ...plugs.map((sample, index) => result(sample, 'phi', 'porosity', 'helium_expansion', .05 + index * .04)),
+    result('e', 'phi', 'porosity', 'helium_expansion', .22, {replicate_index:1}),
+    ...['a', 'b', 'c', 'e'].map((sample, index) => result(sample, 'routine', 'absolute_permeability', 'gas_steady_state', 10 ** (index - 17))),
+    ...['a', 'b'].map((sample, index) => result(sample, 'corrected', 'absolute_permeability', 'klinkenberg_extrapolation', 5 * 10 ** (index - 18))),
+    ...[0, 1].map(step => result('a', 'micp', 'capillary_pressure', 'micp', 1000 * (step + 1), {step_id:String(step), step_index:step, branch:'drainage'})),
+  ];
+  const sections = {
+    samples:plugs.map(sample_id => ({...ref, sample_id})),
+    experiments:[...new Map(results.map(row => [row.experiment_id,
+      {...ref, experiment_id:row.experiment_id, sample_id:row.sample_id, analysis_type:'core'}])).values()],
+    results, conditions:[], fluids:[],
+  };
+  await page.route('https://fixture.supabase.co/rest/v1/**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('geolab_published_catalog')) return route.fulfill({json:[dataset]});
+    const section = url.searchParams.get('section')?.replace('eq.', '');
+    return route.fulfill({json:section ? [{page:0, records:sections[section]}] :
+      Object.entries(sections).map(([section, rows]) => ({section, page:0, row_count:rows.length}))});
+  });
+  await page.goto('/import');
+  await page.getByRole('button', {name:'Load published catalog'}).click();
+  await page.getByRole('button', {name:'Add public dataset'}).click();
+  await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
+  await page.getByRole('navigation', {name:'Modules'}).getByRole('link', {name:'Workspace'}).click();
+  await expect(page.getByRole('button', {name:'Create project from dataset'})).toBeEnabled({timeout:30000});
+  await page.getByRole('button', {name:'Create project from dataset'}).click();
+
+  // Samples a, b and c pair once. Sample e repeats porosity, d has no permeability.
+  const panel = page.getByTestId('project-panel-crossplot');
+  const pairs = panel.getByTestId('crossplot-pair-count');
+  await expect(pairs).toContainText('3 / 3', {timeout:30000});
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.locator('.chart-status')).toContainText('2 excluded');
+  await expect(panel.locator('canvas').first()).toBeVisible();
+  const y = panel.getByLabel('Y measurement');
+  await expect(panel.getByLabel('X measurement').locator('option:checked')).toContainText('porosity');
+  await expect(y.locator('option:checked')).toContainText('gas_steady_state');
+
+  // Color and swapped axes keep the same sample pairs.
+  const inspector = page.getByRole('complementary', {name:'Chart settings'});
+  await inspector.getByRole('button', {name:'Restore chart settings'}).click();
+  await inspector.getByLabel('Numeric color field').selectOption({label:'absolute_permeability'});
+  await expect(panel.getByLabel('Numeric color legend')).toContainText('3 usable values');
+  await inspector.getByRole('button', {name:'Swap X and Y'}).click();
+  await expect(panel.getByLabel('X measurement').locator('option:checked')).toContainText('gas_steady_state');
+  await expect(pairs).toContainText('3 / 3');
+  await inspector.getByRole('button', {name:'Swap X and Y'}).click();
+  await expect(y.locator('option:checked')).toContainText('gas_steady_state');
+  await inspector.getByLabel('Numeric color field').selectOption('-1');
+
+  await y.selectOption({label:await y.locator('option', {hasText:'klinkenberg_extrapolation'}).textContent()});
+  await panel.getByRole('button', {name:'Apply settings'}).click();
+  await expect(pairs).toContainText('2 / 2');
+
+  // Strict pairing inside one experiment is still available and still asks for its roles.
+  await panel.getByLabel('Pair measurements').selectOption('experiment');
+  await panel.getByRole('button', {name:'Apply settings'}).click();
+  await expect(panel.getByRole('alert')).toContainText('Specify both analytical series and methods.');
+  await panel.getByLabel('Pair measurements').selectOption('sample');
+  await expect(y.locator('option:checked')).toContainText('gas_steady_state');
+  await y.selectOption({label:await y.locator('option', {hasText:'klinkenberg_extrapolation'}).textContent()});
+  await panel.getByRole('button', {name:'Apply settings'}).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.showSaveFilePicker = async () => (await navigator.storage.getDirectory())
+      .getFileHandle('phi-k.geolab.duckdb', {create:true});
+  });
+  // Style changes are session-only, so export and close ask before dropping them.
+  page.on('dialog', dialog => dialog.accept());
+  await page.getByRole('button', {name:'Export project'}).click();
+  await expect(page.getByText('Project exported.', {exact:true})).toBeVisible({timeout:30000});
+  const bytes = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const file = await (await root.getFileHandle('phi-k.geolab.duckdb')).getFile();
+    return Array.from(new Uint8Array(await file.arrayBuffer()));
+  });
+  await page.getByRole('button', {name:'Close project'}).click();
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
+  await page.getByTestId('project-file-input').setInputFiles({
+    name:'phi-k.geolab.duckdb', mimeType:'application/octet-stream', buffer:Buffer.from(bytes),
+  });
+  await page.getByRole('button', {name:'Load pinned release'}).click();
+  await expect(pairs).toContainText('2 / 2', {timeout:30000});
+  await expect(y.locator('option:checked')).toContainText('klinkenberg_extrapolation');
+});

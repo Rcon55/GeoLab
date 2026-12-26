@@ -9,6 +9,7 @@ import type {StudioProject} from './database';
 import {numericRange, projectHistogram, projectPage, projectPoints} from './queries';
 import type {ProjectPoint} from './queries';
 import {projectInput} from './pairWindow';
+import {pairsBySample} from './scalarPairs';
 import CrossplotView from '../visualization/Crossplot';
 import AxisField from '../visualization/AxisField';
 import TableView from '../workspace/TableView';
@@ -44,8 +45,14 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
   selected: ReadonlySet<string>; toggle: (ids: string[]) => void; select?:(ids:string[])=>void; suspended: boolean; inactive?:boolean; onSessionSettings?:(dirty:boolean)=>void; initialResult?: PanelResult; settingsTarget?:HTMLElement;
 }) {
   const t = useTranslation();
-  const [draft, setDraft] = useState(panel.settings);
-  useEffect(()=>setDraft(panel.settings),[panel.settings]);
+  const scalar = panel.kind === 'crossplot' ? project.scalarPairs : undefined;
+  const current = useMemo(() => scalar?.resolve(panel.settings) ?? panel.settings, [scalar, panel.settings]);
+  const [draft, setDraft] = useState(current);
+  const [bySample, setBySample] = useState(false);
+  useEffect(() => {
+    setDraft(current);
+    setBySample(!!scalar && (pairsBySample(current) || !(current.xSeries || current.ySeries || current.experiment)));
+  }, [current, scalar]);
   const [result, setResult] = useState(initialResult);
   const [error, setError] = useState('');
   const [loading,setLoading]=useState(panel.kind!=='crossplot'&&!initialResult);
@@ -86,13 +93,22 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
 
   const science = (name: string, key: 'experiment' | 'xSeries' | 'ySeries' | 'xMethod' | 'yMethod') =>
     <label>{t(name)}<input value={draft[key]} maxLength={256} onChange={event => set(key, event.target.value)}/></label>;
+  const measurement = (name: string, field: 'x' | 'y', series: 'xSeries' | 'ySeries') => <label>{t(name)}
+    <select aria-label={t(name)} value={draft[series]} onChange={event => {
+      const group = scalar?.group(event.target.value);
+      if (group) setDraft(value => ({...value, [field]: group.field, [series]: group.id}));
+    }}>
+      {!draft[series] && <option value="">{t('Choose a measurement')}</option>}
+      {scalar?.groups.map(group => <option key={group.id} value={group.id}
+        disabled={group.id === draft[series === 'xSeries' ? 'ySeries' : 'xSeries']}>{group.label} ({group.samples})</option>)}
+    </select>
+  </label>;
   const schema=useMemo(()=>diskSchema(project,source),[project,source]);
   const table=useMemo(()=>({headers:source.columns.map(c=>c.name),rows:[] as string[][]}),[source]);
   const legacy=useMemo<TableQuery['filters']>(()=>{const [min,max]=numericRange(panel.settings);const field=schema.fields[panel.settings.field].ref;const base={field,upper:'',categories:[],lowerClosed:true,upperClosed:true,domain:'normalized' as const};return [...(min===null?[]:[{...base,operator:'gte' as const,value:String(min)}]),...(max===null?[]:[{...base,operator:'lte' as const,value:String(max)}])];},[schema,panel.settings.field,panel.settings.min,panel.settings.max]);
   const read=useCallback((q:TableQuery)=>diskQuery(project,schema,q),[project,schema]);
   const [origins,setOrigins]=useState<OriginRecord[]>();
   const pointChart = panel.kind === 'curve' || panel.kind === 'crossplot';
-  const current = panel.settings;
   const confirmed=panel.kind==='crossplot'?current:completed.current?.project===project&&completed.current.source===source?completed.current.panel.settings:undefined;
   const chartSettings=confirmed??current;
   const originGeneration=useRef(0);
@@ -134,11 +150,23 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
       event.preventDefault();
       try {
         numericRange(draft);
+        if (scalar && !bySample && ![draft.xSeries, draft.ySeries, draft.xMethod, draft.yMethod].every(value => value.trim()))
+          throw new Error('Specify both analytical series and methods.');
         update({...draft, page: 0});
         setError('');
       } catch (error) { setError((error as Error).message); }
     }}>
-      {pointChart ? <>{axisField('X field','x')}{axisField('Y field','y')}
+      {scalar && <label>{t('Pair measurements')}
+        <select aria-label={t('Pair measurements')} value={bySample ? 'sample' : 'experiment'} onChange={event => {
+          const next = {...draft, experiment: '', xSeries: '', ySeries: '', xMethod: '', yMethod: ''};
+          setBySample(event.target.value === 'sample');
+          setDraft(event.target.value === 'sample' ? scalar.resolve(next) : next);
+        }}>
+          <option value="sample">{t('By sample')}</option>
+          <option value="experiment">{t('Within one experiment step')}</option>
+        </select></label>}
+      {bySample ? <>{measurement('X measurement', 'x', 'xSeries')}{measurement('Y measurement', 'y', 'ySeries')}</> :
+        pointChart ? <>{axisField('X field','x')}{axisField('Y field','y')}
         </> : <>
         {fields('Analysis field', 'field')}
         <label>{t('Minimum')}<input value={draft.min} onChange={event => set('min', event.target.value)}/></label>
@@ -146,7 +174,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
         {panel.kind === 'histogram' && <label>{t('Bins')}<input type="number" min="1" max="100" required
           value={draft.bins} onChange={event => set('bins', Number(event.target.value))}/></label>}
       </>}
-      {pointChart && source.observations && <>
+      {pointChart && source.observations && !bySample && <>
         {science('Experiment ID', 'experiment')}{science('X series ID', 'xSeries')}{science('Y series ID', 'ySeries')}
         {science('X method', 'xMethod')}{science('Y method', 'yMethod')}
         <label>{t('Replicate pairing')}<select aria-label={t('Replicate pairing')} value={draft.replicates}
@@ -156,6 +184,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
         </select></label>
       </>}
       <Button type="submit" intent="primary" disabled={suspended}>{t('Apply settings')}</Button>
+      {bySample && <p className="note">{t('Each point is one sample with exactly one measurement of each kind. The number of samples is in brackets.')}</p>}
     </form>;
   return <section className="project-analysis" data-testid={inactive?undefined:'project-panel-' + panel.kind}>
     {controls}
@@ -173,6 +202,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
       selected={selected} toggle={toggle} inspect={inspectPoint}/>}
     {confirmed&&panel.kind==='crossplot'&&<CrossplotView settingsTarget={settingsTarget} table={table} decimal="."
       input={input} axisSource={{id:panel.id,label:t('Crossplot'),fields:axisFields}}
+      initialLogY={!!scalar&&pairsBySample(chartSettings)&&!!scalar.group(chartSettings.ySeries)?.property.includes('permeability')}
       initialX={chartSettings.x} initialY={chartSettings.y} selected={null} setSelected={()=>{}}
       disk={{project,source,settings:chartSettings,active:!inactive&&!suspended,id:panel.id,sessionSettings:onSessionSettings,
         exportable:!suspended&&!source.id.startsWith('public:'),

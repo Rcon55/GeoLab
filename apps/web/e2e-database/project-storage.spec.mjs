@@ -15,7 +15,7 @@ test('opens portable Core data with the browser adapter and no Studio schema par
     try {
       const root = await navigator.storage.getDirectory();
       const handle = await root.getFileHandle('portable.geolab.duckdb', {create:true});
-      await project.storage.export(handle);
+      await project.storage.export((await import('/src/adapters/browserFiles.ts')).fileTarget(handle));
       const reopened = await BrowserProjectFile.open(await handle.getFile());
       try {
         const raw = await reopened.query('SELECT ordinal, cells FROM studio_rows ORDER BY ordinal');
@@ -53,7 +53,7 @@ test('validates version and layout and cleans up aborted staging without replaci
     }, [['1,5'], ['0'], [''], ['bad']]);
     const bytes = async name => {
       const handle = await root.getFileHandle(name, {create:true});
-      await project.storage.export(handle);
+      await project.storage.export((await import('/src/adapters/browserFiles.ts')).fileTarget(handle));
       return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
     };
     try {

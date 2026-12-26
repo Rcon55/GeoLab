@@ -5,6 +5,7 @@ import type { Decimal, Mapping, Table } from './data';
 import HistogramEditor from './visualization/HistogramEditor';
 import { selectRows } from './visualization/model';
 import Crossplot from './visualization/Crossplot';
+import { downloadBlob } from './adapters/browserFiles';
 
 export function Preview({table,limit=20,rowCount=table.rows.length}:{table:Table;limit?:number;rowCount?:number}) {
  const t=useTranslation();
@@ -35,8 +36,7 @@ export function Sanitizer({table,decimal}:{table:Table;decimal:Decimal}) {
   }
   function download(){
     if(!preview||!confirmed)return;
-    const url=URL.createObjectURL(new Blob([subsetCsv(preview)],{type:'text/csv;charset=utf-8'}));
-    const a=document.createElement('a');a.href=url;a.download='geolab-numeric-subset.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadBlob('geolab-numeric-subset.csv',new Blob([subsetCsv(preview)],{type:'text/csv;charset=utf-8'}));
   }
   return <div className="explorer-block"><h3>{t("Prepare a numeric subset")}</h3><p>{t("Explicitly map authorized measurements to canonical units. Only the selected numeric fields and optional generated sample IDs are exported. This is not guaranteed anonymity or a complete experiment dataset; never relabel mercury saturation as water saturation.")}</p>
     <label>{t("Optional sample grouping")}<select value={sample} onChange={e=>{setSample(Number(e.target.value));reset();}}><option value={-1}>{t("None")}</option>{table.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></label>

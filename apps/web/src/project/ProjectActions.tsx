@@ -3,12 +3,13 @@ import {Button, Callout} from '@blueprintjs/core';
 import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
 import {useTranslation} from '../i18n';
-import {readWorkspace} from './contract';
+import {readWorkspace, withMappedAxes} from './contract';
 import type {LocalProjectSource, ProjectPanel, ProjectWorkspace} from './contract';
 import {StudioProject} from './database';
 import {queryPanel} from './ProjectPanel';
 import type {PanelResult} from './ProjectPanel';
 import {projectReleaseView, resolveProjectRelease} from './publicProject';
+import {chooseSaveTarget, removeExpiredDownloads} from '../adapters/browserFiles';
 import {prepareProjectRuntime} from '../adapters/project/storage';
 import type {ProjectStage} from '../adapters/project/storage';
 import ProjectDock from './ProjectDock';
@@ -22,16 +23,13 @@ type ActiveProject = {
   workspace: ProjectWorkspace;
   initial?: {panel: ProjectPanel; source: LocalProjectSource; result: PanelResult};
 };
-type SavePicker = (options: {
-  suggestedName: string;
-  types: {description: string; accept: Record<string, string[]>}[];
-}) => Promise<FileSystemFileHandle>;
 
 function readError(error: unknown) {
   if (error instanceof DOMException) {
     if (error.name === 'AbortError') return '';
     if (error.name === 'QuotaExceededError') return 'There is not enough browser storage for this project.';
     if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'Browser denied access to project storage or the selected file.';
+    if (error.name === 'UnknownError') return 'The browser could not use local project storage. Private windows can block it. Open Studio in a regular window.';
   }
   return error instanceof Error ? error.message : String(error);
 }
@@ -55,7 +53,6 @@ export default function ProjectActions({enabled, table, release, activation,conf
   const preparing = useRef(false);
   const phaseStart = useRef<{stage:ProjectStage;at:number}|undefined>(undefined);
   const storageAvailable = typeof navigator.storage?.getDirectory === 'function';
-  const exportAvailable = typeof (window as Window & {showSaveFilePicker?: SavePicker}).showSaveFilePicker === 'function';
 
   function loadEngine() {
     if(preparing.current)return;
@@ -65,6 +62,7 @@ export default function ProjectActions({enabled, table, release, activation,conf
   }
 
   useEffect(() => {if (enabled && runtime === 'idle') loadEngine();}, [enabled, runtime]);
+  useEffect(() => {if (storageAvailable) void removeExpiredDownloads().catch(() => {});}, [storageAvailable]);
   useEffect(() => {if (active) heading.current?.focus();}, [active?.file]);
 
   const file = active?.file;
@@ -181,17 +179,13 @@ export default function ProjectActions({enabled, table, release, activation,conf
     if(crossplotDirty&&!window.confirm(t('The v1 file keeps crossplot fields and pairing. Scales, selection controls and distributions are session-only. Continue?')))return;
     if(tableDirty&&!window.confirm(t('The v1 file stores the original range and page. Additional table settings are session-only. Continue?')))return;
     void perform('Exporting project…', async signal => {
-      const picker = (window as Window & {showSaveFilePicker?: SavePicker}).showSaveFilePicker;
-      if (!picker) throw new Error('Streaming export is unavailable in this browser. Open Studio in desktop Chromium.');
-      const destination = await picker.call(window, {
-        suggestedName: 'project.geolab.duckdb',
-        types: [{description: t('GeoLab project file'), accept: {'application/octet-stream': ['.duckdb']}}],
-      });
+      const destination = await chooseSaveTarget('project.geolab.duckdb', 'application/octet-stream',
+        [{description: t('GeoLab project file'), accept: {'application/octet-stream': ['.duckdb']}}]);
       signal.throwIfAborted();
       reportStage('Writing project data…');
       await value.file.save(value.workspace);
       await value.file.storage.export(destination, signal, reportStage);
-      setMessage('Project exported.');
+      setMessage(destination.kind === 'file' ? 'Project exported.' : 'Project file is ready. Check your browser downloads.');
     });
   }
 
@@ -219,7 +213,6 @@ export default function ProjectActions({enabled, table, release, activation,conf
       {busy && <Button onClick={() => operation.current?.abort()}>{t('Cancel')}</Button>}
     </div>
     {!storageAvailable&&<Callout intent="warning">{t('Browser project storage is unavailable.')} {t('Session analysis remains available.')}</Callout>}
-    {!exportAvailable&&<Callout intent="warning">{t('Streaming export is unavailable in this browser. Open Studio in desktop Chromium.')} {t('Session analysis remains available.')}</Callout>}
     {runtime === 'error' && <Callout role="alert" intent="danger">
       {t('Could not load the local project engine.')} <Button onClick={loadEngine}>{t('Retry')}</Button>
     </Callout>}
@@ -234,7 +227,8 @@ export default function ProjectActions({enabled, table, release, activation,conf
       {active.file.source.kind === 'local' && <ProjectMappings key={active.source.id} source={active.source} disabled={!!busy}
         apply={mapping => void perform('Updating analytical fields…', async () => {
           await mapping(active.file);
-          if (active.file.source.kind === 'local') setActive(value => value && {...value, source: active.file.source as LocalProjectSource});
+          const source = active.file.source;
+          if (source.kind === 'local') setActive(value => value && {...value, source, workspace: withMappedAxes(value.workspace, source)});
         })}/>}
       <ProjectDock key={active.file.storage.key} project={active.data} source={active.source}
         workspace={active.workspace} change={change} suspended={!!busy} initial={active.initial} onSessionSettings={onSessionSettings}/>
