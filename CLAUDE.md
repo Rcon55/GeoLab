@@ -1,0 +1,68 @@
+@AGENTS.md
+
+# Дополнение для Claude Code
+
+Общие правила проекта живут в `AGENTS.md` и загружаются строкой выше. Меняйте их там, чтобы они действовали и для Codex. Здесь только то, что нужно Claude или легко упустить.
+
+## Где искать план работ
+
+Смотрите в таком порядке и сверяйте источники между собой:
+
+1. Открытые PR вместе с их базовыми ветками. Новые изменения OpenSpec сначала появляются в ветке PR, в `main` их ещё нет.
+2. `openspec list` и `openspec/changes/<id>/tasks.md` — согласованный объём и незакрытые пункты.
+3. Открытые GitHub Issues — очередь и приоритет.
+4. `ROADMAP.md` — направление. Таблица «Parallel refactoring tracks» и описания спринтов отражают момент написания, поэтому проверяйте статус каждой упомянутой задачи и PR.
+
+Выполненное поведение описано в `openspec/specs/`. Наличие предложения в `openspec/changes/` не означает, что его объём утверждён. Если утверждения не видно в PR, задаче или словах владельца, спросите до начала реализации.
+
+## OpenSpec
+
+Навыки доступны как `/openspec-explore`, `/openspec-propose`, `/openspec-apply-change`, `/openspec-update-change`, `/openspec-sync-specs`, `/openspec-archive-change`. В `.claude/skills/` лежат символические ссылки на `.agents/skills/`. Эти файлы создаёт OpenSpec, вручную их не правят, CI проверяет расхождение.
+
+CI использует версию 2.4.0: `npm install -g @fission-ai/openspec@2.4.0`. Перед запуском задайте `OPENSPEC_TELEMETRY=0`.
+
+## Карта кода
+
+| Путь | Что там |
+| --- | --- |
+| `src/geolab/` | Core: формулы, единицы, импорт, формат проекта. Эталонная реализация на Python |
+| `apps/web/src/` | Studio. `adapters/` связывает интерфейс с Core, `project/` хранит состояние файлового проекта, `workspace/` — панели Dockview, `visualization/` — графики |
+| `research/` | Ноутбуки с отдельным окружением и `uv.lock` |
+| `database/` | Миграции и тесты PostgreSQL. К размещённой базе их применяют только с явного разрешения владельца |
+
+Studio напрямую импортирует файлы Core: `project_io/source.ts`, `project_io/*.sql`, `units/units-v1.json`, `petrophysics/hydrostatic.py`. После правки любого из них проверяйте и Python, и Studio.
+
+Строки интерфейса пишутся по-английски через `t(...)`, английский текст служит ключом. Русский перевод добавляйте в `apps/web/src/ru.ts`. Без записи там пользователь увидит английскую строку.
+
+## Проверки
+
+Команды выполняются из корня репозитория. Запускайте те, которых касается изменение.
+
+```sh
+# Core
+uv sync --group dev
+uv run ruff check .
+uv run pytest
+
+# Studio
+npm --prefix apps/web ci
+npm --prefix apps/web test
+VITE_SUPABASE_URL= VITE_SUPABASE_PUBLISHABLE_KEY= npm --prefix apps/web run build
+npm --prefix apps/web run test:browser
+(cd apps/web && npx playwright test --config=playwright.database.config.mjs)
+(cd apps/web && npx playwright test --config=playwright.compute.config.mjs)
+
+# Research
+uv sync --project research --locked --python 3.11
+uv run --project research --locked --offline --python 3.11 jupyter execute --timeout=30 research/notebooks/<имя>.ipynb
+
+# OpenSpec
+openspec validate --all --strict
+```
+
+- `test:browser` проверяет готовую сборку из `apps/web/dist`. После правки кода сначала соберите Studio заново, иначе тест пройдёт по старой версии.
+- Без `GEOLAB_PROJECT_PYTHON=$PWD/research/.venv/bin/python` тест обмена проектами между Studio и Core пропускается. Задавайте переменную, если менялся `project_io` или `apps/web/src/project`.
+- Гидростатические сценарии во всех трёх браузерных наборах загружают Pyodide с `cdn.jsdelivr.net`. Если сеть его блокирует, они падают по тайм-ауту или с `runtime-error`. Назовите это в отчёте и опирайтесь на CI. Остальные падения разбирайте как настоящие.
+- `uv sync` создаёт в корне `uv.lock`, которого пока нет в репозитории (задача #3). Не добавляйте его в посторонние коммиты.
+- Если Playwright не находит свою версию браузера, а в контейнере есть готовый Chromium, укажите `launchOptions.executablePath` во временном конфиге вне репозитория. Версию `@playwright/test` ради этого не меняйте.
+- Миграции и SQL-тесты выполняет CI в чистом PostgreSQL 16. Порядок файлов смотрите в `.github/workflows/ci.yml`.
