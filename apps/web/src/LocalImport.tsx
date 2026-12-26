@@ -10,6 +10,15 @@ import type {TableSource,UnitMappings} from './explorerData';
 import type {PublicSource} from './publicData';
 import ImportUnits from './ImportUnits';
 
+// The synthetic fixture declares its units in the column names.
+const demoUnits:UnitMappings={
+  1:{quantity:'porosity_fraction',unit:'%'},
+  2:{quantity:'absolute_permeability_m2',unit:'mD'},
+  3:{quantity:'capillary_pressure_pa',unit:'kPa'},
+  4:{quantity:'water_saturation_fraction',unit:'%'},
+  5:{quantity:'resistivity_ohm_m',unit:'Ω·m'},
+};
+
 const fmt=(value:number|null)=>value===null?'—':Number(value.toPrecision(6)).toString();
 
 export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,lockedIds=[]}:{lockedIds?:string[];datasets:TableSource[];publicDatasets:PublicSource[];confirmImport:(dataset:TableSource,destination:'registry'|'explorer'|'workspace')=>boolean;updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>void;openAnalysis:(id:string,name:string)=>void}){
@@ -38,7 +47,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     clear();setBusy(true);
     try{
       await hash(new TextEncoder().encode(demo).buffer);
-      setDelimiter(';');setDecimal(',');apply(demo,'Synthetic core sample',';',',');
+      setDelimiter(';');setDecimal(',');apply(demo,'Synthetic core sample',';',',');setUnits(demoUnits);
     }catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
   }
   function selectSheet(sheets:{sheet:string;data:unknown[][]}[],index:number,header:number){

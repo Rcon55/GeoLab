@@ -32,6 +32,7 @@ for (const writable of [true, false]) {
     }, writable);
     await createProject(page);
     await expect(page.locator('.project-area')).not.toContainText('unavailable');
+    await expect(page.getByTestId('project-dock').locator('.chart-status')).toContainText('9 valid pairs');
     const download = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Export project'}).click();
     const file = await download;
@@ -47,6 +48,9 @@ for (const writable of [true, false]) {
     await page.getByTestId('project-file-input').setInputFiles(path);
     const dock = page.getByTestId('project-dock');
     await expect(dock).toBeVisible({timeout: 30000});
+    await expect(dock.locator('.chart-status')).toContainText('9 valid pairs');
+    await expect(dock.getByLabel('X field')).toHaveValue('1');
+    await expect(dock.getByLabel('Y field')).toHaveValue('2');
     await dock.getByRole('button', {name: 'Add tab'}).click();
     await page.getByRole('menuitem', {name: 'Table', exact: true}).click();
     await expect(page.getByTestId('project-panel-table').getByText('9 / 9 rows')).toBeVisible();
@@ -90,4 +94,24 @@ test('refused project storage is explained', async ({page}) => {
   await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
   await expect(page.locator('.project-area > [role=alert]')).toContainText('Open Studio in a regular window.');
   await expect(page.getByTestId('dock-workspace')).toBeVisible();
+});
+
+test('a table without units explains how to plot it and draws the chart after mapping', async ({page}) => {
+  await page.goto('/import');
+  await importer(page).getByLabel('Local data file').setInputFiles({name: 'plain.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('sample;phi;k\nA;12;3\nB;19;48\nC;25;310')});
+  await importer(page).getByRole('button', {name: 'Open in workspace'}).click();
+  await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
+  const area = page.locator('.project-area');
+  await area.getByRole('button', {name: 'Set quantities and units'}).click();
+  const mappings = area.locator('.project-mappings');
+  for (const [field, quantity, unit] of [['1', 'porosity_fraction', '%'], ['2', 'absolute_permeability_m2', 'mD']]) {
+    await mappings.getByLabel('Source field', {exact: true}).selectOption(field);
+    await mappings.getByLabel('Quantity', {exact: true}).selectOption(quantity);
+    await mappings.getByLabel('Source unit', {exact: true}).selectOption(unit);
+    await mappings.getByRole('button', {name: 'Apply field mapping'}).click();
+    await expect(mappings.getByRole('button', {name: 'Apply field mapping'})).toBeEnabled();
+  }
+  await expect(page.getByTestId('project-dock').locator('.chart-status')).toContainText('3 valid pairs');
+  await expect(area.getByRole('button', {name: 'Set quantities and units'})).toBeHidden();
 });

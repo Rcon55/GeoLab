@@ -14,7 +14,10 @@ export function catalogEndpoint(base:string,key:string) {
   return endpoint.href;
 }
 export async function readPublishedCatalog(base:string,key:string,signal?:AbortSignal):Promise<PublishedDataset[]> {
-  const response=await fetch(catalogEndpoint(base,key),{headers:{apikey:key,Accept:'application/json'},signal,credentials:'omit',redirect:'error'});
+  const endpoint=catalogEndpoint(base,key);
+  let response:Response;
+  try{response=await fetch(endpoint,{headers:{apikey:key,Accept:'application/json'},signal,credentials:'omit',redirect:'error'});}
+  catch(error){throw new Error('Could not reach the open data service. Local data and projects remain available.',{cause:error});}
   if(!response.ok)throw new Error('Catalog request failed (HTTP '+response.status+'). Check the Data API and migration 003.');
   const data:unknown=await response.json();
   const columns=['dataset_id','version','title','publisher','source_url','license_id','license_url','attribution','published_at'];

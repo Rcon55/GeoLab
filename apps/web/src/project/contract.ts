@@ -62,3 +62,15 @@ export function readWorkspace(value: unknown, source: ProjectSource): ProjectWor
   if (panels.length ? !active || !seen.has(active) : active !== null) throw new Error('Invalid project active tab.');
   return {panels, active, height: item.height === null ? null : integer(item.height, 380, 2200)};
 }
+
+/** Points crossplots with an unplottable axis at the first two mapped columns. */
+export function withMappedAxes(workspace: ProjectWorkspace, source: ProjectSource): ProjectWorkspace {
+  if (source.kind !== 'local' || source.observations) return workspace;
+  const mapped = source.columns.flatMap((column, index) => column.mapping ? [index] : []);
+  if (mapped.length < 2) return workspace;
+  return {...workspace, panels: workspace.panels.map(panel => {
+    const {x, y} = panel.settings;
+    if (panel.kind !== 'crossplot' || (source.columns[x].mapping && source.columns[y].mapping)) return panel;
+    return {...panel, settings: {...panel.settings, x: mapped[0], y: mapped[1]}};
+  })};
+}

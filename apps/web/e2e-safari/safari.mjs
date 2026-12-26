@@ -85,7 +85,9 @@ async function workflow() {
   await click('Open in workspace', '#local-import');
   await click('Create project from dataset');
   await projectReady();
-  console.log('project created');
+  const plotted = () => until('φ–k chart', async () => (await text('[data-testid=project-dock] .chart-status')).includes('9 valid pairs'));
+  await plotted();
+  console.log('project created and plotted');
 
   await click('Export project');
   await until('export status', async () => {
@@ -112,10 +114,11 @@ async function workflow() {
     });`, 'http://127.0.0.1:' + filePort);
     await projectReady();
   } finally {files.closeAllConnections(); files.close();}
+  await plotted();
   await click('Add tab', '[data-testid=project-dock]');
   await click('Table');
   await until('project rows', async () => (await text('[data-testid=project-panel-table]')).includes('9 / 9 rows'));
-  console.log('project reopened');
+  console.log('project reopened with the same chart and rows');
 
   await click('Export table', '[data-testid=project-panel-table]');
   await click('Export table', '[role=dialog]');

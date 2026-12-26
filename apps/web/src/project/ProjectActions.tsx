@@ -3,7 +3,7 @@ import {Button, Callout} from '@blueprintjs/core';
 import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
 import {useTranslation} from '../i18n';
-import {readWorkspace} from './contract';
+import {readWorkspace, withMappedAxes} from './contract';
 import type {LocalProjectSource, ProjectPanel, ProjectWorkspace} from './contract';
 import {StudioProject} from './database';
 import {queryPanel} from './ProjectPanel';
@@ -227,7 +227,8 @@ export default function ProjectActions({enabled, table, release, activation,conf
       {active.file.source.kind === 'local' && <ProjectMappings key={active.source.id} source={active.source} disabled={!!busy}
         apply={mapping => void perform('Updating analytical fields…', async () => {
           await mapping(active.file);
-          if (active.file.source.kind === 'local') setActive(value => value && {...value, source: active.file.source as LocalProjectSource});
+          const source = active.file.source;
+          if (source.kind === 'local') setActive(value => value && {...value, source, workspace: withMappedAxes(value.workspace, source)});
         })}/>}
       <ProjectDock key={active.file.storage.key} project={active.data} source={active.source}
         workspace={active.workspace} change={change} suspended={!!busy} initial={active.initial} onSessionSettings={onSessionSettings}/>

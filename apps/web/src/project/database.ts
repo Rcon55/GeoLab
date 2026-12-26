@@ -1,7 +1,7 @@
 import type {TableSource} from '../explorerData';
 import {BrowserProjectFile} from '../adapters/project/database';
 import type {BrowserRawRow} from '../adapters/project/database';
-import {canonicalMapping, defaultWorkspace, readSource, readWorkspace} from './contract';
+import {canonicalMapping, defaultWorkspace, readSource, readWorkspace, withMappedAxes} from './contract';
 import type {ProjectSource, ProjectWorkspace, PublicProjectSource} from './contract';
 import type {ProjectProgress} from '../adapters/project/storage';
 import {localSourceRef,releaseSourceRef,rowRef,fieldRef,localMeasurementRef} from '../../../../src/geolab/identity';
@@ -47,7 +47,7 @@ export class StudioProject {
     if (source.kind === 'local' && source.columns.length === 1) {
       workspace = {...workspace, panels: workspace.panels.map(panel => ({...panel, settings: {...panel.settings, y: 0}}))};
     }
-    workspace = readWorkspace(workspace, source);
+    workspace = withMappedAxes(readWorkspace(workspace, source), source);
     const project = await BrowserProjectFile.create(source, rows && sourceRows(rows,ordinals), observations, JSON.stringify(workspace), options);
     return new StudioProject(project, workspace,releaseIdentities);
   }

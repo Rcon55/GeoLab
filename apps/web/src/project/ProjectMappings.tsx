@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Button} from '@blueprintjs/core';
+import {Button, Callout} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
 import {useTranslation} from '../i18n';
 import {canonicalMapping, observationFields} from './contract';
@@ -15,6 +15,8 @@ export default function ProjectMappings({source, disabled, apply}: {
   source: LocalProjectSource; disabled: boolean; apply: (work: (project: StudioProject) => Promise<void>) => void;
 }) {
   const t = useTranslation();
+  const [open, setOpen] = useState(false);
+  const mapped = source.columns.filter(column => column.mapping).length;
   const [index, setIndex] = useState(0);
   const [quantity, setQuantity] = useState(source.columns[0].mapping?.quantity ?? '');
   const [unit, setUnit] = useState(source.columns[0].mapping?.inputUnit ?? '');
@@ -22,7 +24,12 @@ export default function ProjectMappings({source, disabled, apply}: {
   const units = quantities.find(item => item.key === quantity)?.units ?? [];
   const options = source.columns.map((field, index) => <option key={index} value={index}>{field.name}</option>);
 
-  return <details className="project-mappings"><summary>{t('Analytical field mappings')}</summary>
+  return <>
+    {mapped < Math.min(2, source.columns.length) && <Callout intent="primary">
+      {t('Charts need a quantity and unit for each axis. The source values are saved in the project and shown in tables.')}{' '}
+      <Button small disabled={open} onClick={() => setOpen(true)}>{t('Set quantities and units')}</Button>
+    </Callout>}
+    <details className="project-mappings" open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary>{t('Analytical field mappings')}</summary>
     <form className="explorer-controls" onSubmit={event => {
       event.preventDefault();
       apply(project => project.setMapping(index, quantity ? canonicalMapping(quantity, unit) : null));
@@ -61,5 +68,6 @@ export default function ProjectMappings({source, disabled, apply}: {
         {t('Apply observation mapping')}
       </Button>
     </form>
-  </details>;
+  </details>
+  </>;
 }
