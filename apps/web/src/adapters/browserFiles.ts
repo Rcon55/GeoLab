@@ -155,12 +155,16 @@ function openMemoryDownload(name: string, type: string): FileWriter {
   };
 }
 
+export function fileTarget(handle: FileSystemFileHandle): SaveTarget {
+  return {kind: 'file', open: () => openStream(handle)};
+}
+
 /** Asks where to save, or prepares a regular download in browsers without a save dialog. */
 export async function chooseSaveTarget(name: string, type: string, types?: FileType[]): Promise<SaveTarget> {
   const picker = (window as Window & {showSaveFilePicker?: SavePicker}).showSaveFilePicker;
   if (picker) {
     const handle = await picker.call(window, {suggestedName: name, ...(types && {types})});
-    return {kind: 'file', open: () => openStream(handle)};
+    return fileTarget(handle);
   }
   return {kind: 'download', open: async () => {
     // Private windows can expose the storage API and then refuse every request to it.

@@ -109,7 +109,7 @@ test('S04 keeps a confirmed file plot through delayed, stale and rejected reques
       [['1','1'],['0','0'],['2','3']]);
     const folder=await navigator.storage.getDirectory();
     const handle=await folder.getFileHandle('delayed.geolab.duckdb',{create:true});
-    try{await project.storage.export(handle);}finally{await project.storage.dispose();}
+    try{await project.storage.export((await import('/src/adapters/browserFiles.ts')).fileTarget(handle));}finally{await project.storage.dispose();}
     const input=document.querySelector('[data-testid=project-file-input]');
     const transfer=new DataTransfer();
     transfer.items.add(await handle.getFile());
