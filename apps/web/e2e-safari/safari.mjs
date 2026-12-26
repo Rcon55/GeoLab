@@ -98,7 +98,8 @@ async function workflow() {
   console.log('project exported', project.length);
 
   await click('Close project');
-  await until('closed project', () => run('return !document.querySelector("[data-testid=project-dock]")'));
+  await until('closed project', () => run(`return !document.querySelector("[data-testid=project-dock]") &&
+    [...document.querySelectorAll('.project-toolbar button')].some(button => button.innerText.trim() === 'Open project' && !button.disabled)`));
   const files = createServer((_, response) => response.writeHead(200, {'access-control-allow-origin': studio}).end(project));
   await new Promise(resolve => files.listen(filePort, '127.0.0.1', resolve));
   try {

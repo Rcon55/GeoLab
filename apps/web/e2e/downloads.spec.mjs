@@ -22,6 +22,12 @@ for (const writable of [true, false]) {
   test('project round trip without a save dialog, createWritable ' + writable, async ({page}) => {
     await page.addInitScript(writable => {
       window.showSaveFilePicker = undefined;
+      // Close Project stays busy until its storage is removed; opening waits for that.
+      const remove = FileSystemDirectoryHandle.prototype.removeEntry;
+      FileSystemDirectoryHandle.prototype.removeEntry = async function (...args) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return remove.apply(this, args);
+      };
       if (!writable) delete FileSystemFileHandle.prototype.createWritable;
     }, writable);
     await createProject(page);
@@ -37,6 +43,7 @@ for (const writable of [true, false]) {
 
     await page.getByRole('button', {name: 'Close project'}).click();
     await expect(page.getByTestId('project-dock')).toBeHidden();
+    await expect(page.getByRole('button', {name: 'Open project'})).toBeEnabled();
     await page.getByTestId('project-file-input').setInputFiles(path);
     const dock = page.getByTestId('project-dock');
     await expect(dock).toBeVisible({timeout: 30000});
