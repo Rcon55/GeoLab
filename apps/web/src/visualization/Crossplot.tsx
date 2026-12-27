@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {useTranslation} from "../i18n";
 import {SeriesStylePanel} from './SeriesStylePanel';
 import type {SeriesStyles} from './seriesStyle';
-import { useEffect,useLayoutEffect,useId, useMemo, useState } from 'react';
+import { useContext,useEffect,useLayoutEffect,useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Table, Decimal } from '../data';
 import { ScatterChart } from './charts';
@@ -29,10 +29,12 @@ import AxisUnitPicker,{displayedAxisLabel,displayedAxisUnit} from './AxisUnitPic
 import {useAxisLink,type AxisUnit} from '../workspace/AxisLinks';
 import type {OriginRecord} from '../workspace/OriginDialog';
 import {pairsBySample} from '../project/scalarPairs';
+import {WorkspaceUnitsContext,systemUnit} from '../workspace/unitSystem';
 
 type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[]};
-export type CrossplotView={/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
-export default function CrossplotView({pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
+export type AxisView={x:number;y:number;logX:boolean;logY:boolean};
+export type CrossplotView={/** Reports the axes on screen, so that another view of the panel can continue from them. */onAxes?:(axes:AxisView)=>void;initialLogX?:boolean;/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
+export default function CrossplotView({pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialLogX=false,onAxes,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
  const t=useTranslation();
  const fieldScope=useId();
   const [localX,setX]=useState(initialX),[localY,setY]=useState(initialY);
@@ -47,7 +49,7 @@ export default function CrossplotView({pairControls,anchors,input,disk,table:ori
   const [binSizeY,setBinSizeY]=useState(28);
   const [densityY,setDensityY]=useState(false);
 
-  const [logX,setLogX]=useState(false),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useState(false),[inverseY,setInverseY]=useState(false);
+  const [logX,setLogX]=useState(initialLogX),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useState(false),[inverseY,setInverseY]=useState(false);
   const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
   const [colorField,setColorField]=useState(-1),[logColor,setLogColor]=useState(false);
   const [density,setDensity]=useState(false);
@@ -60,9 +62,19 @@ export default function CrossplotView({pairControls,anchors,input,disk,table:ori
   const detached=useDetachedWindow(t('GeoLab — Crossplot'));
   const [xUnit,setXUnit]=useState(''),[yUnit,setYUnit]=useState('');
   const xMeta=axisSource?.fields[x],yMeta=axisSource?.fields[y];
-  const xDisplay=displayedAxisUnit(xMeta,xUnit),yDisplay=displayedAxisUnit(yMeta,yUnit);
+  const system=useContext(WorkspaceUnitsContext);
+  const unitOf=(meta:AxisUnit|undefined,chosen:string)=>displayedAxisUnit(meta,chosen||systemUnit(system,meta?.quantity,meta?.unit)||'');
+  const xDisplay=unitOf(xMeta,xUnit),yDisplay=unitOf(yMeta,yUnit);
   const xLabel=displayedAxisLabel(originalTable.headers[x]??'',xDisplay),yLabel=displayedAxisLabel(originalTable.headers[y]??'',yDisplay);
   const [priorBounds,setPriorBounds]=useState<{x:Bounds|null;y:Bounds|null}>();
+  // Manual limits belong to the unit they were typed in.
+  const [priorSystem,setPriorSystem]=useState(system);
+  if(priorSystem!==system){
+    setPriorSystem(system);setPriorBounds(undefined);
+    if(!xUnit)setXBounds(null);
+    if(!yUnit)setYBounds(null);
+  }
+  useEffect(()=>{onAxes?.({x,y,logX,logY:log});},[onAxes,x,y,logX,log]);
   const [diagnosticPage,setDiagnosticPage]=useState(0);
   useEffect(()=>setDiagnosticPage(0),[x,y,logX,log,xBounds,yBounds,input]);
   useLayoutEffect(()=>{
@@ -208,7 +220,7 @@ export default function CrossplotView({pairControls,anchors,input,disk,table:ori
   };
   const locator=(index:number)=>{
     const pair=snapshot?.records[index];
-    return pair?pair.xId+' → '+pair.yId:data.records[index]?.ordinal??String(index+1);
+    return pair?pair.xId+' → '+pair.yId:data.labels?.[index]??data.records[index]?.ordinal??String(index+1);
   };
   const excludedPage=():Issue[]=>{
     if(snapshot&&disk)return snapshot.diagnostics.map(item=>({
@@ -255,7 +267,7 @@ export default function CrossplotView({pairControls,anchors,input,disk,table:ori
   // The dock keeps the axes on the chart. Its panel holds the remaining settings.
   const axisRow=()=><div className="dock-controls chart-axes" role="group" aria-label={t('Chart axes')}>
     {pairControls?.(x>y)}
-    {!data.scalar&&!disk&&([['x','X axis',x,changeX],['y','Y axis',y,changeY]] as const).map(([role,label,value,change])=>
+    {!data.scalar&&!disk&&!overlay&&([['x','X axis',x,changeX],['y','Y axis',y,changeY]] as const).map(([role,label,value,change])=>
       <AxisField key={role} scope={fieldScope} label={t(label)} value={value} allows={allows} onChange={change}>{columns}</AxisField>)}
     {logControls(true)}
   </div>;

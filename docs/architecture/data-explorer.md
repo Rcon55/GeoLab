@@ -31,3 +31,17 @@ Use Import to preview a local table and add it to available data. The registry i
 A selection combines conditions with AND. A category condition matches any selected value. Numeric limits use the source decimal convention and units with explicit inclusion of range boundaries. Blank and whitespace-only cells are considered empty. Chart brushing applies to the current filtered result and resets when conditions change.
 
 Declare local quantities and original units in Import. Mapped values are represented internally in canonical units. Choose shared axis quantities and compatible columns in Explorer. SI, Metric oilfield and US oilfield provide display defaults for axes and mapped source tables. A crossplot axis override also applies to the linked projected values and histograms. Changing display units leaves filter membership and source values intact. Release axes use the selected scalar measurement groups and their declared units. Only unambiguous pairs within a release produce points. The overlay table retains its source and record identities. All files and selection state are kept in memory for the active session.
+
+## Выборки и сравнение в рабочей области
+
+Рабочая область выполняет те же задачи, что и страница `/explorer`. Страница остаётся до отдельного изменения, которое её удалит.
+
+Выборка (`apps/web/src/subsets.ts`) хранит условия, а не строки. Поле локальной таблицы адресуется по `FieldRef`. Поле опубликованного набора или выпуска базы задаёт признак образца (`sample:`) или группу измерений (`group:`). Поэтому состав не зависит от осей графика и пересчитывается после исправления ячейки. У опубликованных данных строкой считается образец. Если у него несколько значений одной группы, условие по ней не выполняется. Число таких образцов показано отдельно, значения не усредняются.
+
+Сравнение (`apps/web/src/comparison.ts`) собирает ряды в одну таблицу по величинам осей. Единственное поле нужной величины выбирается само, из нескольких выбирает человек. Необъявленная величина не сравнивается. Каждая точка сохраняет источник и идентификатор записи. Общая величина не означает, что методы сопоставимы, поэтому у ряда указаны источник, поле и для опубликованных данных метод.
+
+Система единиц рабочей области задаёт единицы осей и столбцов с объявленной величиной. Единица, выбранная на оси, важнее. Условия выборок записаны в исходных единицах.
+
+Выборки, ряды и загруженные выпуски живут в памяти вкладки браузера. Удаление источника и выход из базы удаляют связанные выборки и ряды.
+
+Результаты проверки: [unify-analysis-workspace-verification.md](../development/unify-analysis-workspace-verification.md).

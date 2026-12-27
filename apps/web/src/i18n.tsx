@@ -40,7 +40,7 @@ export {fillMessage} from './messages';
 export const useLanguage=()=>useContext(Locale);
 export const useTranslation=()=>useContext(Locale).t;
 
-const englishCounts={selectedCells:['selected cell','selected cells'],relatedRows:['related row','related rows'],linkedCurves:['linked curve','linked curves'],visibleLinkedSteps:['visible linked step','visible linked steps'],rows:['row','rows'],columns:['column','columns'],results:['result','results'],invalidExperimentalRows:['row has invalid experimental identity.','rows have invalid experimental identity.']} as const;
+const englishCounts={selectedCells:['selected cell','selected cells'],relatedRows:['related row','related rows'],linkedCurves:['linked curve','linked curves'],visibleLinkedSteps:['visible linked step','visible linked steps'],rows:['row','rows'],columns:['column','columns'],results:['result','results'],records:['record','records'],repeatedSamples:['sample with repeated values is left out.','samples with repeated values are left out.'],invalidExperimentalRows:['row has invalid experimental identity.','rows have invalid experimental identity.']} as const;
 const russianPlural=new Intl.PluralRules('ru');
 export function countLabel(language:Language,key:keyof typeof englishCounts,count:number){
   if(language==='ru'){

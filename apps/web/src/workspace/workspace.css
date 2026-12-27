@@ -52,9 +52,9 @@
 .workspace-table th button{width:100%;padding:0;text-align:left;background:none;color:inherit;border:0;border-radius:2px;font:inherit}
 .workspace-table th button:hover{text-decoration:underline}
 
-.workspace-selection{margin-block:8px;padding:6px 8px;border:1px solid var(--studio-border);border-radius:4px;background:var(--studio-subtle)}
-.workspace-selection summary{cursor:pointer}
-.workspace-selection summary .note{margin-inline-start:6px}
+.workspace-selection,.workspace-subsets{margin-block:8px;padding:6px 8px;border:1px solid var(--studio-border);border-radius:4px;background:var(--studio-subtle)}
+.workspace-selection summary,.workspace-subsets summary{cursor:pointer}
+.workspace-selection summary .note,.workspace-subsets summary .note{margin-inline-start:6px}
 .workspace-category-actions{margin-top:6px}
 .workspace-category-actions input[type=color]{width:32px;height:28px;padding:2px}
 .workspace-category-list{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px;padding:0;list-style:none}
@@ -126,3 +126,22 @@
 .axis-drag {display:inline-flex;align-items:center;gap:4px;cursor:grab;user-select:none}
 .axis-drag::before {content:'⠿';opacity:.75}
 .axis-drag:active {cursor:grabbing}
+
+.workspace-source {display:flex;flex-wrap:wrap;gap:6px 14px;margin-block:4px}
+.workspace-source label:first-child {flex:0 1 460px;min-width:0}
+.panel-data {margin-bottom:6px}
+.panel-data .dock-controls {align-items:center;gap:6px 14px}
+.panel-data select {width:auto;max-width:min(260px,50vw)}
+.panel-series,.subset-list {list-style:none;margin:6px 0;padding:0;font-size:12px}
+.panel-series {display:flex;flex-wrap:wrap;gap:4px 6px}
+.panel-series li,.subset-list li {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:3px 0;border-bottom:1px solid var(--studio-border);overflow-wrap:anywhere}
+.panel-series li {gap:2px 8px;padding:1px 8px;min-height:26px;border:1px solid var(--studio-border);border-radius:4px}
+.panel-series label {display:flex;align-items:center;gap:5px}
+.panel-data .note,.workspace-subsets .note {margin:0}
+.panel-series .note {max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subset-editor {display:block;margin-block:8px;padding:8px;border:1px solid var(--studio-border);border-radius:4px;background:var(--studio-panel)}
+.subset-editor > .dock-controls {align-items:center;margin-block:6px}
+.workspace-subsets input[type=checkbox] {width:auto}
+.dock-panel-content > .dock-controls {align-items:center}
+.dock-panel-content > .dock-controls .note {margin:0}
+.workspace-subsets fieldset {margin:0}
