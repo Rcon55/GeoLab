@@ -82,7 +82,7 @@ async function workflow() {
     createWritable: !!globalThis.FileSystemFileHandle?.prototype.createWritable}`));
 
   await click('Try synthetic data', '#local-import');
-  await click('Open in workspace', '#local-import');
+  await click('Confirm and build chart', '#local-import');
   await click('Create project from dataset');
   await projectReady();
   const plotted = () => until('φ–k chart', async () => (await text('[data-testid=project-dock] .chart-status')).includes('9 valid pairs'));
@@ -127,6 +127,24 @@ async function workflow() {
   JSON.parse(await readFile(await downloaded(names[2]), 'utf8'));
   console.log('table and manifest exported');
   for (const name of names) await rm(join(downloads, name));
+
+  // A Windows-1251 file goes from recognition to the first chart in the dark theme.
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await click('Switch to dark theme');
+  const bytes = [...'Пористость, %;Кпр, мД\n18,2;120\n12,5;0\n21,4;350\n'].map(char => {
+    const code = char.codePointAt(0);
+    return code >= 0x410 && code <= 0x44f ? code - 0x350 : code;
+  });
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array(arguments[0])], 'cp1251.csv'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, bytes);
+  await until('expected points', async () => (await text('.import-outcome')).includes('Points on the chart: 2 of 3'));
+  if (!(await text('.import-format')).includes('Windows-1251 is an assumption')) throw new Error('The encoding is not reported.');
+  await click('Confirm and build chart', '#local-import');
+  await until('imported chart', async () => (await text('[data-testid=dock-workspace] .chart-status')).includes('2 valid pairs; 1 excluded'));
+  console.log('Windows-1251 file imported and plotted');
 }
 
 try {

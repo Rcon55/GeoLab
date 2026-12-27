@@ -1,5 +1,7 @@
 # Local Data Explorer — first slice
 
+The current import screen is described in [Экран импорта](#экран-импорта). The slices below record how it developed.
+
 Local UTF-8 CSV/TSV with explicit separator and decimal convention. Limit 5 MiB, 50,000 data rows, 200 columns, one million cells. Blank physical lines skipped; ragged records, invalid quotes and duplicate/blank headers rejected. Empty strings count as missing; no automatic unit inference or interpretation of text sentinels. Preview first 20 rows, full numeric count/min/mean/max and crossplot of finite paired values; optional positive-only log axes; initial SVG implementation has been superseded by the ECharts adapter, which renders all valid pairs within current file limits.
 
 Numeric subset preparation: explicitly map columns to allow-listed quantities, explicitly choose source units (no preselected unit), convert to SI/fraction, validate range, preserve missing values and optionally replace sample labels with per-export sequential IDs. The resulting local CSV contains no source names or text labels, but exact values and grouping may identify a source. Not a full anonymization, not a complete canonical dataset, not permission to redistribute. No upload or persistent storage. No real files stored; the demo is synthetic.
@@ -11,6 +13,16 @@ Browser regression coverage: Chromium checks local file import, statistics, posi
 Second slice: XLSX via read-excel-file 9.3.25, local sheet and header row selection, no formula evaluation (cached values may be stale), numeric cells normalized to decimal dot. Bounds checked after workbook parsing; compressed input cap 5 MiB does not guarantee safe decompressed size, use trusted files only. Histograms use equal-width bins, type-7 quantiles (P05/P25/P50/P75/P95). Workbook browser fixture coverage pending.
 
 Third slice: ECharts charts with zoom, PNG export, axis options and local brush. No linked selection or performance benchmarks yet.
+
+## Экран импорта
+
+`/import` читает один файл CSV, TSV или XLSX на устройстве пользователя. Кодировку, разделитель и дробный знак определяет Core (`src/geolab/table_import`). Если у файла несколько допустимых прочтений, экран показывает их на значениях файла и ждёт выбора. Смена формата или листа создаёт новую ревизию черновика из тех же байтов.
+
+Над каждым столбцом показаны заголовок, величина, единица и сводка значений. Величина и единица могут быть предложены по заголовку из словаря `src/geolab/units/headers-v1.json`. Подсказка помечена «из заголовка» и становится объявленной единицей только после подтверждения. Величина без единицы блокирует подтверждение. Значения не меняются.
+
+До подтверждения экран показывает число точек будущего графика и причины исключения строк. Подсчёт выполняет `queryCrossplot`, тот же код, что и в рабочей области. Оси первого графика выбирает `visualization/firstChart.ts`: пористость по X и абсолютная проницаемость по Y с логарифмической шкалой, иначе первые два столбца с объявленными величинами. Если таких столбцов меньше двух, рабочая область предлагает выбрать оси.
+
+Подготовка числовой выборки открывается из действий добавленного набора.
 
 ## Selection workspace
 

@@ -16,7 +16,6 @@ test('table range, prepared revision, exact export and undo preserve original me
   await source
     .getByLabel('Local data file')
     .setInputFiles({ name: 's03.csv', mimeType: 'text/csv', buffer: Buffer.from(data) });
-  await source.getByRole('button', { name: 'Measurement quantities and source units' }).click();
   for (const [field, quantity, unit] of [
     ['pressure', 'pressure_pa', 'bar'],
     ['sw', 'water_saturation_fraction', '%'],
@@ -24,7 +23,7 @@ test('table range, prepared revision, exact export and undo preserve original me
     await source.getByLabel(field + ' quantity').selectOption(quantity);
     await source.getByLabel(field + ' source unit').selectOption(unit);
   }
-  await source.getByRole('button', { name: 'Open in workspace' }).click();
+  await source.getByRole('button', { name: 'Confirm and build chart' }).click();
   const dock = page.getByTestId('dock-workspace');
   await dock.getByRole('button', { name: 'Add tab' }).click();
   await page.getByRole('menuitem', { name: 'Table', exact: true }).click();
@@ -142,10 +141,9 @@ test('file-backed shared table filters and streams an exact full export', async 
       mimeType: 'text/csv',
       buffer: Buffer.from('sample;pressure\nA;1,5\nB;0\nC;0,1234567890123\nD;bad'),
     });
-  await source.getByRole('button', { name: 'Measurement quantities and source units' }).click();
   await source.getByLabel('pressure quantity').selectOption('pressure_pa');
   await source.getByLabel('pressure source unit').selectOption('bar');
-  await source.getByRole('button', { name: 'Open in workspace' }).click();
+  await source.getByRole('button', { name: 'Confirm and build chart' }).click();
   await page.getByRole('button', { name: 'Create project from dataset' }).click({ timeout: 30000 });
   const dock = page.getByTestId('project-dock');
   await dock.getByRole('button', { name: 'Add tab' }).click();
@@ -247,13 +245,12 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await load({...fixture.rca,rows:[...fixture.rca.rows,
     ['W3','K-018','20','0,001'],['W4','K-019','20','1000'],['W5','K-020','20','0'],
   ]}, 'RCA.csv');
-  await source.getByRole('button', { name: 'Measurement quantities and source units' }).click();
   await source.getByLabel('k quantity').selectOption('absolute_permeability_m2');
   await source.getByLabel('k source unit').selectOption('mD');
-  await source.getByRole('button', { name: 'Open in workspace' }).click();
+  await source.getByRole('button', { name: 'Confirm and build chart' }).click();
   await nav.getByRole('link', { name: 'Import', exact: true }).click();
   await load(fixture.scal, 'SCAL.csv');
-  await source.getByRole('button', { name: 'Add to available data' }).click();
+  await source.getByRole('button', { name: 'Add table only' }).click();
   await nav.getByRole('link', { name: 'Workspace', exact: true }).click();
   await page.getByRole('button', { name: 'Link tables', exact: true }).click();
   const relation = page.getByRole('dialog');
@@ -323,11 +320,14 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await dock.getByRole('tab',{name:'Crossplot 1',exact:true}).click();
   const chart=dock.getByTestId('dock-panel-crossplot').filter({visible:true});
   const inspector=dock.getByRole('complementary',{name:'Chart settings'});
+  await chart.getByLabel('X axis').selectOption({label:'phi'});
+  await chart.getByLabel('Y axis').selectOption({label:'k'});
+  await chart.getByRole('button',{name:'Build chart'}).click();
   await inspector.getByRole('button',{name:'Restore chart settings'}).click();
   await inspector.getByRole('button',{name:'Follow active chart'}).click();
   await inspector.getByRole('button',{name:'Pin chart settings'}).click();
-  await inspector.getByLabel('Y column',{exact:true}).selectOption('3');
-  await inspector.getByRole('checkbox',{name:/Log₁₀ Y/}).check();
+  await chart.getByLabel('Y axis',{exact:true}).selectOption('3');
+  await chart.getByRole('checkbox',{name:/Log₁₀ Y/}).check();
   await expect(chart.locator('.chart-status')).toContainText('4 valid pairs; 1 excluded');
   await expect(chart.getByTestId('linked-plot-count')).toContainText('1 selected points visible');
   await chart.getByRole('button',{name:'Inspect source measurements'}).click();

@@ -24,3 +24,13 @@ condition_sets are reusable within one experiment; conditions typed by physical 
 
 ## Query and modeling
 observations view exposes long rows and effective condition set ID. Curve builder pairs explicitly selected series by experiment, step and compatible conditions; replicate pairing must be reviewed. Wide crossplot table is a derived view with explicit method, condition, basis and repeat policy (not a storage schema). Do not randomly split points from one sample across train/test; group by sample/well/field as appropriate. No publication until file-level licensing and data validation gates implemented. No claim of full industry conformity. PostgreSQL migration 002 refuses if legacy sample/run/curve tables contain data; preserve 001 as history. Fresh installs run both in order. Existing nonempty databases require a reviewed lossless migration.
+
+## Подсказки величин и единиц по заголовкам
+
+При импорте таблицы Core предлагает величину и единицу по словарю `src/geolab/units/headers-v1.json` (`geolab-headers-v1`). Правила одинаковы в `geolab.table_import` и `table_import.ts`, общие примеры находятся в `tests/fixtures/table_import.json`.
+
+- Название сравнивается целиком, без учёта регистра и пунктуации. Короткие обозначения из списка `symbols`, например `k`, `Кп` или `Sw`, учитываются только вместе с подходящей единицей.
+- Единица читается в скобках, после последней запятой или в конце заголовка: `Porosity (%)`, `Глубина, м`, `Kg_mD`. Написания сравниваются с учётом регистра.
+- `MD`, `mPa` и `mpa` неоднозначны, поэтому единица остаётся пустой. Столбец `MD` и насыщенность ртутью величину не получают.
+- Проницаемость по газу и по Клинкенбергу сопоставляется с величиной «абсолютная проницаемость» для единиц и проверки знака. Исходный заголовок сохраняется.
+- Значения столбца в выборе не участвуют. Подсказка становится объявленной единицей только после подтверждения пользователя.

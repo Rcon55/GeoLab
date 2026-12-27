@@ -6,7 +6,8 @@ async function openImport(page) {
   return page.locator('#local-import');
 }
 async function openExplorer(page, importer) {
-  await importer.getByRole('button', {name:'Open in Data Explorer',exact:true}).click();
+  await importer.getByRole('button', {name:'Add table only',exact:true}).click();
+  await importer.getByRole('button', {name:/^Explore /}).last().click();
   return page.locator('#explorer');
 }
 
@@ -26,8 +27,9 @@ test('local file, statistics, explicit units and safe subset download', async ({
     name: 'private-test.csv', mimeType: 'text/csv',
     buffer: Buffer.from('well;phi;k;secret\nWell-X;25;100;secret-a\nWell-X;30;50;secret-b\nWell-Y;;10;secret-c'),
   });
-  await expect(importer.getByText('3 rows · 4 columns · 1 empty cells')).toBeVisible();
-  await expect(importer.getByRole('heading', { name: 'Column quality & descriptive statistics' })).toBeVisible();
+  await expect(importer.getByRole('heading', { name: 'Check the columns' })).toBeVisible();
+  await expect(importer.getByText('3 rows · 4 columns')).toBeVisible();
+  await expect(importer.getByText('25 … 30 · empty: 1')).toBeVisible();
   const explorer = await openExplorer(page, importer);
   await expect(explorer.getByLabel('Local data file')).toHaveCount(0);
   await explorer.getByLabel('Distribution column').selectOption('1');
@@ -51,6 +53,7 @@ test('local file, statistics, explicit units and safe subset download', async ({
   await explorer.getByRole('button',{name:'Clear selection'}).click();
   await expect(explorer.getByTestId('distribution-scope')).toHaveText('All rows: 3');
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Import',exact:true}).click();
+  await importer.getByRole('button', {name:/Prepare a numeric subset/}).click();
   await importer.getByLabel('Optional sample grouping').selectOption('0');
   const porosity = importer.getByTestId('mapping-porosity_fraction');
   const perm = importer.getByTestId('mapping-absolute_permeability_m2');
@@ -205,7 +208,6 @@ test('tiny SI permeability does not collapse on log Y; histograms can be hidden 
   };
  });
  const importer=await openImport(page);
- await importer.getByLabel('Decimal separator').selectOption('.');
  await importer.getByLabel('Local data file').setInputFiles({name:'tiny-permeability.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k_m2\n0.04;1e-21\n0.10;1e-18\n0.20;1e-14')});
  const explorer=await openExplorer(page,importer);
  await explorer.getByLabel('Log₁₀ Y (positive values only)').check();
@@ -252,7 +254,7 @@ test('Studio shell, theme, compact navigation and local import handoff',async({p
   await page.reload();
   await expect(page.locator('body')).toHaveClass(/bp6-dark/);
   await page.getByRole('button',{name:'Try synthetic data'}).click();
-  await page.getByRole('button',{name:'Open in Data Explorer'}).click();
+  await openExplorer(page,page.locator('#local-import'));
   await expect(page).toHaveURL(/\/explorer$/);
   await expect(page.getByRole('heading',{name:'Synthetic core sample'})).toBeVisible();
   await nav.getByRole('link',{name:'Open Data'}).click();
@@ -313,15 +315,13 @@ test('independent selections filter one source and overlay mixed units across im
   await upload.setInputFiles({name:'percent.csv',mimeType:'text/csv',buffer:Buffer.from('phi;depth;well\n20;2400;A\n25;2500;A\n30;2500;B')});
   const declare=async(unit)=>{
     const mapping=importer.getByTestId('active-import-preview');
-    await mapping.getByRole('button',{name:'Measurement quantities and source units',exact:true}).click();
     await mapping.getByLabel('phi quantity',{exact:true}).selectOption('porosity_fraction');
     await mapping.getByLabel('phi source unit',{exact:true}).selectOption(unit);
     await mapping.getByLabel('depth quantity',{exact:true}).selectOption('depth_m');
     await mapping.getByLabel('depth source unit',{exact:true}).selectOption('m');
   };
   await declare('%');
-  await importer.getByRole('button',{name:'Add to available data'}).click();
-  await importer.getByLabel('Decimal separator').selectOption('.');
+  await importer.getByRole('button',{name:'Add table only'}).click();
   await upload.setInputFiles({name:'fraction.csv',mimeType:'text/csv',buffer:Buffer.from('phi;depth;well\n0.25;2500;C')});
   await declare('fraction');
   const explorer=await openExplorer(page,importer);
@@ -381,7 +381,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.setViewportSize({width:1600,height:1000});
  await page.goto('/import');
  await page.getByRole('button',{name:'Try synthetic data'}).click();
- await page.getByRole('button',{name:'Add to available data',exact:true}).click();
+ await page.getByRole('button',{name:'Add table only',exact:true}).click();
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace',exact:true}).click();
  const workspace=page.getByTestId('dock-workspace');
  await expect(workspace.getByTestId('dock-panel-crossplot')).toBeVisible();
@@ -422,11 +422,12 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(workspace.locator('.dv-groupview')).toHaveCount(1);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
  const chart=inspector.getByLabel('Chart to configure');
- const yColumn=inspector.getByRole('combobox',{name:'Y column',exact:true});
+ const visiblePlot=crossplots.filter({visible:true});
+ const yColumn=visiblePlot.getByRole('combobox',{name:'Y axis',exact:true});
  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  await expect(inspector.getByRole('button',{name:/close/i})).toHaveCount(0);
  await chart.selectOption({label:'Crossplot 3'});
- const xColumn=inspector.getByRole('combobox',{name:'X column',exact:true});
+ const xColumn=visiblePlot.getByRole('combobox',{name:'X axis',exact:true});
  await expect(xColumn).toHaveValue('1');
  await inspector.getByRole('checkbox',{name:'Reverse Y',exact:true}).check();
  await inspector.getByRole('button',{name:'Swap X and Y'}).click();
@@ -443,7 +444,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(crossplots).toHaveCount(2);
  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  await expect(yColumn).toHaveValue('3');
- await chart.selectOption({label:'Crossplot 1'});
+ await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
  await chart.selectOption({label:'Histogram 2'});
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
@@ -485,6 +486,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
  await workspace.getByRole('button',{name:'Close Crossplot 3',exact:true}).click();
  await expect(crossplots).toHaveCount(1);
+ await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
  await page.goBack();
@@ -510,13 +512,16 @@ test('language changes the interface in place and survives reload', async ({page
   await page.getByLabel('Language').selectOption('ru');
   await expect(page.locator('html')).toHaveAttribute('lang','ru');
   await expect(page.getByRole('heading',{name:'Импорт локальных данных'})).toBeVisible();
-  await page.getByLabel('Локальный файл').setInputFiles({
+  await page.getByLabel('Выбрать локальный файл').setInputFiles({
     name:'core-source.csv',mimeType:'text/csv',
     buffer:Buffer.from('original_phi;original_k\n10;20\n30;40'),
   });
-  await page.getByRole('button',{name:'Добавить в доступные наборы',exact:true}).click();
+  await page.getByRole('button',{name:'Только добавить таблицу',exact:true}).click();
   await page.getByRole('navigation',{name:'Модули'}).getByRole('link',{name:'Рабочая область',exact:true}).click();
   const workspace=page.getByTestId('dock-workspace');
+  await workspace.getByLabel('Ось X').selectOption({label:'original_phi'});
+  await workspace.getByLabel('Ось Y').selectOption({label:'original_k'});
+  await workspace.getByRole('button',{name:'Построить график'}).click();
   await expect(workspace.getByRole('img',{name:'Кросс-плот original_phi и original_k'})).toBeVisible();
   await workspace.getByRole('button',{name:'Добавить вкладку'}).click();
   await page.getByRole('menuitem',{name:'Гистограмма',exact:true}).click();
@@ -561,7 +566,7 @@ test('workspace table sorts and filters before pagination and manages visible co
   name:'table-demo.csv', mimeType:'text/csv',
   buffer:Buffer.from(['sample;score;group',...rows,'missing;;beta'].join('\n')),
  });
- await page.getByRole('button',{name:'Add to available data',exact:true}).click();
+ await page.getByRole('button',{name:'Add table only',exact:true}).click();
  await page.getByRole('link',{name:'Workspace',exact:true}).click();
  const workspace = page.getByTestId('dock-workspace');
  await workspace.getByRole('button',{name:'Add tab'}).click();
@@ -619,10 +624,13 @@ test('workspace links brushed points and sorted table rows, and shares category 
   name:'linked.csv', mimeType:'text/csv',
   buffer:Buffer.from('sample;x;y;z\nfirst;1;1;10\nmiddle;5;5;4\nlast;9;9;7'),
  });
- await page.getByRole('button',{name:'Add to available data',exact:true}).click();
+ await page.getByRole('button',{name:'Add table only',exact:true}).click();
  await page.getByRole('link',{name:'Workspace',exact:true}).click();
  const workspace=page.getByTestId('dock-workspace');
  const plot=workspace.getByTestId('dock-panel-crossplot').filter({visible:true});
+ await plot.getByLabel('X axis').selectOption({label:'x'});
+ await plot.getByLabel('Y axis').selectOption({label:'y'});
+ await plot.getByRole('button',{name:'Build chart'}).click();
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  const scales=inspector.getByRole('group',{name:'Axis scales'});
@@ -681,8 +689,11 @@ test('workspace links brushed points and sorted table rows, and shares category 
 
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Crossplot',exact:true}).click();
+ await plot.getByLabel('X axis').selectOption({label:'x'});
+ await plot.getByLabel('Y axis').selectOption({label:'y'});
+ await plot.getByRole('button',{name:'Build chart'}).click();
  await inspector.getByLabel('Chart to configure').selectOption({label:'Crossplot 3'});
- await inspector.getByRole('combobox',{name:'Y column',exact:true}).selectOption({label:'z'});
+ await plot.getByRole('combobox',{name:'Y axis',exact:true}).selectOption({label:'z'});
  await expect(plot.getByRole('img',{name:'Crossplot of x and z'})).toBeVisible();
  await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
  await workspace.locator('details.workspace-selection').getByRole('button',{name:'Clear selection'}).click();

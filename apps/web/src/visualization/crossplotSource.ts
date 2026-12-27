@@ -24,8 +24,8 @@ export function wideInput(table:Table,decimal:Decimal):InputPairs{
     records:table.rows.map((cells,index)=>({ordinal:String(index+1),cells})),pairing:{kind:'wide'}};
 }
 
-export function publishedInput(data:QueryInput,table:Table,references:{sample:string;measurements:Row[]}[],inspectExcluded:NonNullable<InputPairs['inspectExcluded']>):InputPairs{
-  const groups=measurementGroups(data).groups;
+/** Finds the measurement groups behind the paired columns of a published table. */
+export function publishedPair(groups:ReturnType<typeof measurementGroups>['groups'],references:{sample:string;measurements:Row[]}[]){
   const resolve=(role:number)=>{
     const anchor=references.find(pair=>pair.measurements.length===2);
     if(!anchor)throw new Error("Invalid scalar provenance.");
@@ -34,7 +34,12 @@ export function publishedInput(data:QueryInput,table:Table,references:{sample:st
     if(!group)throw new Error('Invalid scalar provenance.');
     return group;
   };
-  const left=resolve(0),right=resolve(1);
+  return {x:resolve(0),y:resolve(1)};
+}
+
+export function publishedInput(data:QueryInput,table:Table,references:{sample:string;measurements:Row[]}[],inspectExcluded:NonNullable<InputPairs['inspectExcluded']>):InputPairs{
+  const groups=measurementGroups(data).groups;
+  const {x:left,y:right}=publishedPair(groups,references);
   const source=JSON.stringify([...new Set(references.map(pair=>releaseScope(pair.measurements[0])))].sort());
   const schema:TableSchema={source,revision:'original',decimal:'.',fields:fieldsFor(source,table.headers)};
   for(const [index,group] of [left,right].entries()){

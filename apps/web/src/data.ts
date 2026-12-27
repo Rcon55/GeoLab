@@ -1,54 +1,13 @@
 import {parseNumber as numberCell} from '../../../src/geolab/table_query.ts';
+import type {Decimal} from '../../../src/geolab/table_query.ts';
+import {parseDelimited} from '../../../src/geolab/table_import.ts';
+import type {Delimiter,Table} from '../../../src/geolab/table_import.ts';
 import {unitEntries} from '../../../src/geolab/project_io/source.ts';
 
 export const MAX_BYTES = 5 * 1024 * 1024;
-export type Delimiter = ',' | ';' | '\t';
-export type Decimal = '.' | ',';
-export type Table = { headers: string[]; rows: string[][] };
-
-export function parseCsv(input: string, delimiter: Delimiter): Table {
-  if (![',', ';', '\t'].includes(delimiter)) throw new Error('Invalid separator.');
-  const text = input.replace(/^\uFEFF/, '');
-  const records: string[][] = [];
-  let row: string[] = [], field = '', state: 'plain' | 'quoted' | 'closed' = 'plain';
-  let cells = 0;
-  const pushField = () => {
-    row.push(field); field = ''; state = 'plain';
-    if (row.length > 200 || ++cells > 1000000) throw new Error('Table exceeds 200 columns or 1 million cells.');
-  };
-  const pushRecord = () => {
-    pushField();
-    if (row.length !== 1 || row[0] !== '') records.push(row);
-    row = [];
-    if (records.length > 50001) throw new Error('Table exceeds 50,000 data rows.');
-  };
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (state === 'quoted') {
-      if (ch === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; }
-        else state = 'closed';
-      } else field += ch;
-    } else if (ch === delimiter) pushField();
-    else if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      pushRecord();
-    } else if (state === 'closed') throw new Error('Unexpected text after closing quote at record ' + (records.length + 1));
-    else if (ch === '"') {
-      if (field !== '') throw new Error('Unexpected quote at record ' + (records.length + 1));
-      state = 'quoted';
-    } else field += ch;
-  }
-  if (state === 'quoted') throw new Error('Unclosed quoted field.');
-  if (row.length || field !== '' || state === 'closed') pushRecord();
-  if (records.length < 2) throw new Error('Expected a header and at least one data row.');
-  const headers = records[0].map(x => x.trim());
-  if (headers.some(x => !x) || new Set(headers).size !== headers.length) throw new Error('Column names must be unique and nonempty.');
-  const rows = records.slice(1);
-  const bad = rows.findIndex(r => r.length !== headers.length);
-  if (bad !== -1) throw new Error('Data record ' + (bad + 1) + ' has a different number of columns. Check the separator.');
-  return {headers, rows};
-}
+export type {Delimiter,Table} from '../../../src/geolab/table_import.ts';
+export type {Decimal} from '../../../src/geolab/table_query.ts';
+export const parseCsv = (input: string, delimiter: Delimiter): Table => parseDelimited(input, delimiter);
 
 export {parseNumber as numberCell} from '../../../src/geolab/table_query.ts';
 
@@ -128,15 +87,15 @@ export function subsetCsv(table: Table): string {
 }
 
 export function sheetTable(data: unknown[][], headerRow: number): Table {
-  if (!Number.isInteger(headerRow)||headerRow<1||headerRow>=data.length) throw new Error('Select a header row followed by data.');
+  if (!Number.isInteger(headerRow)||headerRow<1||headerRow>=data.length) throw new Error('Choose a header row that has data rows below it.');
   const selected=data.slice(headerRow-1);
   const width=selected.reduce((n,r)=>Math.max(n,r.length),0);
-  if(width>200||selected.length>50001||width*selected.length>1000000)throw new Error('Sheet exceeds table limits.');
+  if(width>200||selected.length>50001||width*selected.length>1000000)throw new Error('The sheet has more than 50,000 data rows, 200 columns or 1 million cells. Keep only the data you need.');
   const cell=(v:unknown):string=>v==null?'':v instanceof Date?v.toISOString():String(v);
   const headers=Array.from({length:width},(_,i)=>cell(selected[0][i]).trim());
-  if(headers.some(h=>!h)||new Set(headers).size!==headers.length)throw new Error('Header names must be unique and nonempty; choose the correct header row.');
+  if(headers.some(h=>!h)||new Set(headers).size!==headers.length)throw new Error('Every column needs its own name in the header row. Choose another header row or fix the names in the file.');
   const rows=selected.slice(1).map(r=>Array.from({length:width},(_,i)=>cell(r[i]))).filter(r=>r.some(v=>v.trim()));
-  if(!rows.length)throw new Error('Sheet has no data rows.');
+  if(!rows.length)throw new Error('There are no data rows below the header. Choose another sheet or header row.');
   return {headers,rows};
 }
 

@@ -44,10 +44,10 @@ try{
       const raw=fixture(size);
       const source=page.locator('#local-import');
       const openWorkspace=async()=>{
-        const direct=source.getByRole('button',{name:'Open in workspace'});
+        const direct=source.getByRole('button',{name:'Confirm and build chart'});
         if(await direct.count())await direct.click();
         else{
-          const add=source.getByRole('button',{name:'Add to available data'});
+          const add=source.getByRole('button',{name:'Add table only'});
           if(await add.isEnabled())await add.click();
           await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace'}).click();
         }
