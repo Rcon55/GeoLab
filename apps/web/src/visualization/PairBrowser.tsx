@@ -4,7 +4,7 @@ import type {Exclusion} from '../../../../src/geolab/crossplot_query';
 import {useTranslation} from '../i18n';
 import type {DiskWindow,DiskSource,MarginalOptions} from '../project/pairWindow';
 
-const reasons:Record<Exclusion,string>={
+export const exclusionLabels:Record<Exclusion,string>={
   missing:'Missing values',invalid:'Invalid values',ambiguous:'Ambiguous measurements',
   physical:'Outside physical limits',incompatible:'Incompatible conditions',
   nonpositive:'Nonpositive values on log axes',outside:'Outside axis bounds',
@@ -69,16 +69,15 @@ export function Exclusions({counts,page,change,entries}:{
   counts:Record<Exclusion,number>;page:number;change:(n:number)=>void;entries:()=>Issue[];
 }){
   const t=useTranslation(),[open,setOpen]=useState(false);
-  const keys=Object.keys(reasons) as Exclusion[];
+  const keys=Object.keys(exclusionLabels) as Exclusion[];
   const total=keys.reduce((sum,key)=>sum+counts[key],0);
   if(!total)return null;
   return <details className="pair-browser" onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>{t('Excluded pairs')} ({total})</summary>
+    <summary>{t('Excluded pairs')} ({total}): {keys.filter(key=>counts[key]).map(key=>t(exclusionLabels[key])+' — '+counts[key]).join(', ')}</summary>
     {open&&<>
-      <ul>{keys.filter(key=>counts[key]).map(key=><li key={key}>{t(reasons[key])}: {counts[key]}</li>)}</ul>
       <Pager page={page} total={total} change={change}/>
       <ul>{entries().map((item,index)=><li key={index}>
-        {t(reasons[item.status as Exclusion])} · {item.label}
+        {t(exclusionLabels[item.status as Exclusion])} · {item.label}
         {item.members&&item.origin&&<Candidates key={item.label} members={item.members} origin={item.origin}/>}
         {item.inspect&&<button type="button" className="secondary" onClick={item.inspect}>{t('Inspect source measurements')}</button>}
       </li>)}</ul>

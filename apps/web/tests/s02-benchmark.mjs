@@ -28,7 +28,7 @@ try{
       const nav=page.getByRole('navigation',{name:'Modules'}),source=page.locator('#local-import');
       const csv=Buffer.from(['sample;phi;k',...Array.from({length:size},(_,i)=>`S${i};${i+1};${i%100+1}`)].join('\n'));
       async function load(name,button){await source.getByLabel('Local data file').setInputFiles({name,mimeType:'text/csv',buffer:csv});await source.getByRole('button',{name:button,exact:true}).click();}
-      await load('left.csv','Open in workspace');await nav.getByRole('link',{name:'Import',exact:true}).click();await load('right.csv','Add to available data');await nav.getByRole('link',{name:'Workspace',exact:true}).click();
+      await load('left.csv','Confirm and build chart');await nav.getByRole('link',{name:'Import',exact:true}).click();await load('right.csv','Add table only');await nav.getByRole('link',{name:'Workspace',exact:true}).click();
       const dock=page.getByTestId('dock-workspace');
       await page.getByRole('button',{name:'Link tables',exact:true}).click();
       const editor=page.getByRole('dialog');await editor.getByLabel('Related table').selectOption({label:'right.csv'});await editor.getByLabel('Left key field 1').selectOption('0');await editor.getByLabel('Right key field 1').selectOption('0');

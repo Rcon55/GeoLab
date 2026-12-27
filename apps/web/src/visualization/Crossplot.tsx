@@ -164,10 +164,10 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
   },[visible,bx.min,bx.max,by.min,by.max,xScale,yScale,histX,histY,request,snapshot,!!disk]);
   const displayed=useMemo(()=>visible.slice(0,5000),[visible]);
   const grouped=useMemo(()=>{try{return {series:groupPoints(displayed,table,overlay?2:group).map(series=>{
-    if(!overlay)return series;
+    if(!overlay)return series.id==='samples'?{...series,name:t('Samples')}:series;
     const key=table.rows[series.points[0].rowId][2];
     return {...series,id:key,name:overlay.get(key)??key};
-  }),error:''};}catch(e){return {series:[],error:String(e)};}},[displayed,table,group,overlay]);
+  }),error:''};}catch(e){return {series:[],error:String(e)};}},[displayed,table,group,overlay,t]);
   const resetSelection=()=>{if(!onTogglePoint&&!disk)setSelected(null);setChartRevision(r=>r+1);};
   const swapAxes=()=>{
     if(disk){

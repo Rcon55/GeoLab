@@ -42,7 +42,7 @@ test('loads public and local data into the shared workspace without signing in',
   await local.getByLabel('Local data file').setInputFiles({
     name:'local.csv',mimeType:'text/csv',buffer:Buffer.from('x;y\n1;2\n3;4'),
   });
-  await local.getByRole('button',{name:'Add to available data',exact:true}).click();
+  await local.getByRole('button',{name:'Add table only',exact:true}).click();
   await local.getByRole('button',{name:'Explore Published core tests · preview'}).click();
   const explorer=page.locator('#explorer');
   await expect(explorer.getByLabel('Available dataset').locator('option')).toHaveText([

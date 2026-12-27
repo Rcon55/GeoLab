@@ -49,7 +49,7 @@ export class StudioProject {
     if (source.kind === 'local' && source.columns.length === 1) {
       workspace = {...workspace, panels: workspace.panels.map(panel => ({...panel, settings: {...panel.settings, y: 0}}))};
     }
-    workspace = withMappedAxes(readWorkspace(workspace, source), source);
+    workspace = withMappedAxes(readWorkspace(workspace, source), source, true);
     const project = await BrowserProjectFile.create(source, rows && sourceRows(rows,ordinals), observations, JSON.stringify(workspace), options);
     if (scalarPairs) {
       try {

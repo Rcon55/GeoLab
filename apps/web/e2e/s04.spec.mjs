@@ -6,9 +6,12 @@ test('S04 keyboard selection, color, marginal controls and a pinned inspector su
   const source=page.locator('#local-import');
   await source.getByLabel('Local data file').setInputFiles({name:'axes.csv',mimeType:'text/csv',
     buffer:Buffer.from('x;y;color;group\n1;2;5;A\n2;3;;B\n3;4;0;A\n4;5;10;B')});
-  await source.getByRole('button',{name:'Open in workspace'}).click();
+  await source.getByRole('button',{name:'Confirm and build chart'}).click();
   const dock=page.getByTestId('dock-workspace');
   const plot=dock.getByTestId('dock-panel-crossplot').filter({visible:true});
+  await plot.getByLabel('X axis').selectOption({label:'x'});
+  await plot.getByLabel('Y axis').selectOption({label:'y'});
+  await plot.getByRole('button',{name:'Build chart'}).click();
   const inspector=dock.getByRole('complementary',{name:'Chart settings'});
   await inspector.getByRole('button',{name:'Restore chart settings'}).click();
   const tab=name=>inspector.getByRole('tab',{name,exact:true}).click();
@@ -111,6 +114,9 @@ test('S04 keyboard selection, color, marginal controls and a pinned inspector su
   await expect(chart.locator('option:checked')).toHaveText('Crossplot 1');
   await inspector.getByRole('button',{name:'Follow active chart'}).click();
   await expect(chart.locator('option:checked')).toHaveText('Crossplot 2');
+  await plot.getByLabel('X axis').selectOption({label:'x'});
+  await plot.getByLabel('Y axis').selectOption({label:'y'});
+  await plot.getByRole('button',{name:'Build chart'}).click();
   await expect(inspector.getByLabel('Numeric color field').filter({visible:true})).toHaveValue('-1');
   await dock.getByRole('tab',{name:/Crossplot 1/}).click();
   await expect(inspector.getByLabel('Numeric color field').filter({visible:true})).toHaveValue('2');

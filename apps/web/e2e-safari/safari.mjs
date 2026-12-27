@@ -82,7 +82,7 @@ async function workflow() {
     createWritable: !!globalThis.FileSystemFileHandle?.prototype.createWritable}`));
 
   await click('Try synthetic data', '#local-import');
-  await click('Open in workspace', '#local-import');
+  await click('Confirm and build chart', '#local-import');
   await click('Create project from dataset');
   await projectReady();
   const plotted = () => until('φ–k chart', async () => (await text('[data-testid=project-dock] .chart-status')).includes('9 valid pairs'));

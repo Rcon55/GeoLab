@@ -12,7 +12,7 @@ const localEntries = (page, name) => page.evaluate(async name => {
 async function createProject(page) {
   await page.goto('/import');
   await importer(page).getByRole('button', {name: 'Try synthetic data'}).click();
-  await importer(page).getByRole('button', {name: 'Open in workspace'}).click();
+  await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
   await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
   await expect(page.getByTestId('project-dock')).toBeVisible({timeout: 30000});
 }
@@ -90,7 +90,7 @@ test('refused project storage is explained', async ({page}) => {
   });
   await page.goto('/import');
   await importer(page).getByRole('button', {name: 'Try synthetic data'}).click();
-  await importer(page).getByRole('button', {name: 'Open in workspace'}).click();
+  await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
   await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
   await expect(page.locator('.project-area > [role=alert]')).toContainText('Open Studio in a regular window.');
   await expect(page.getByTestId('dock-workspace')).toBeVisible();
@@ -100,7 +100,7 @@ test('a table without units explains how to plot it and draws the chart after ma
   await page.goto('/import');
   await importer(page).getByLabel('Local data file').setInputFiles({name: 'plain.csv', mimeType: 'text/csv',
     buffer: Buffer.from('sample;phi;k\nA;12;3\nB;19;48\nC;25;310')});
-  await importer(page).getByRole('button', {name: 'Open in workspace'}).click();
+  await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
   await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
   const area = page.locator('.project-area');
   await area.getByRole('button', {name: 'Set quantities and units'}).click();

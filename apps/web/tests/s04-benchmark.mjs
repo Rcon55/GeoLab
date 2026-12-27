@@ -60,7 +60,7 @@ try{
       const csv=['pressure;permeability;group',...fixture(size).map(record=>record.cells.join(';'))].join('\n');
       const importer=page.locator('#local-import');
       await importer.getByLabel('Local data file').setInputFiles({name:'s04-benchmark.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
-      await importer.getByRole('button',{name:'Add to available data',exact:true}).click();
+      await importer.getByRole('button',{name:'Add table only',exact:true}).click();
       await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace'}).click();
       const dock=page.getByTestId('dock-workspace');
       for(const kind of ['Histogram','Crossplot','Table']){

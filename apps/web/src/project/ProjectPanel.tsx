@@ -10,6 +10,7 @@ import {numericRange, projectHistogram, projectPage, projectPoints} from './quer
 import type {ProjectPoint} from './queries';
 import {projectInput} from './pairWindow';
 import {pairsBySample} from './scalarPairs';
+import {isPorosityPermeability} from '../visualization/firstChart';
 import CrossplotView from '../visualization/Crossplot';
 import AxisField from '../visualization/AxisField';
 import TableView from '../workspace/TableView';
@@ -111,6 +112,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
   const pointChart = panel.kind === 'curve' || panel.kind === 'crossplot';
   const confirmed=panel.kind==='crossplot'?current:completed.current?.project===project&&completed.current.source===source?completed.current.panel.settings:undefined;
   const chartSettings=confirmed??current;
+  const plottable=panel.kind==='crossplot'&&[chartSettings.x,chartSettings.y].every(field=>source.columns[field]?.mapping);
   const originGeneration=useRef(0);
   useEffect(()=>()=>{originGeneration.current++;},[project,source]);
   const inspect = async (targets:{ordinal:string;ref:string;field:number;measurement?:string}[]) => {
@@ -200,9 +202,11 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
     {confirmed&&result?.kind==='chart'&&panel.kind==='curve'&&<Points result={result.data.points} more={result.data.more}
       x={label(source,chartSettings.x)} y={label(source,chartSettings.y)}
       selected={selected} toggle={toggle} inspect={inspectPoint}/>}
-    {confirmed&&panel.kind==='crossplot'&&<CrossplotView settingsTarget={settingsTarget} table={table} decimal="."
+    {panel.kind==='crossplot'&&!plottable&&<Callout intent="primary">{t('Choose two fields with quantities and units for the axes. The source values are saved and shown in tables.')}</Callout>}
+    {confirmed&&plottable&&<CrossplotView settingsTarget={settingsTarget} table={table} decimal="."
       input={input} axisSource={{id:panel.id,label:t('Crossplot'),fields:axisFields}}
-      initialLogY={!!scalar&&pairsBySample(chartSettings)&&!!scalar.group(chartSettings.ySeries)?.property.includes('permeability')}
+      initialLogY={scalar?pairsBySample(chartSettings)&&!!scalar.group(chartSettings.ySeries)?.property.includes('permeability')
+        :isPorosityPermeability(source.columns[chartSettings.x].mapping?.quantity,source.columns[chartSettings.y].mapping?.quantity)}
       initialX={chartSettings.x} initialY={chartSettings.y} selected={null} setSelected={()=>{}}
       disk={{project,source,settings:chartSettings,active:!inactive&&!suspended,id:panel.id,sessionSettings:onSessionSettings,
         exportable:!suspended&&!source.id.startsWith('public:'),

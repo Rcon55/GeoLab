@@ -106,7 +106,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
   await importer.getByLabel('Local data file').setInputFiles({
     name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from('Sample;Pressure [bar]\nA;1,5\nB;0\nC;\nD;invalid'),
   });
-  await importer.getByRole('button', {name: 'Add to available data', exact: true}).click();
+  await importer.getByRole('button', {name: 'Add table only', exact: true}).click();
   await page.getByRole('navigation', {name: 'Modules'}).getByRole('link', {name: 'Workspace'}).click();
   await expect(page.getByRole('button', {name: 'Create project from dataset'})).toBeEnabled({timeout: 30000});
   await page.getByRole('button', {name: 'Create project from dataset'}).click();

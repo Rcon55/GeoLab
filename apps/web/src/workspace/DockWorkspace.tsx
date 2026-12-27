@@ -3,6 +3,7 @@ import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,u
 import type {CSSProperties} from 'react';
 import {AxisLinks} from './AxisLinks';
 import {publishedInput} from '../visualization/crossplotSource';
+import {firstChart} from '../visualization/firstChart';
 import {memorySchema,memoryRecords} from './tableAdapter';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
 import type {ChartSettingsHost} from './ChartInspector';
@@ -41,10 +42,26 @@ const titles:Record<Kind,string>={crossplot:'Crossplot',histogram:'Histogram',ta
 const MAX_PANELS=12;
 const crossplotSections=['Data','Axes','Layers','Appearance','Links'] as const;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
+function AxisChoice({headers,columns,choose}:{headers:string[];columns:number[];choose:(x:number,y:number)=>void}){
+ const t=useTranslation();
+ const [x,setX]=useState(''),[y,setY]=useState('');
+ const select=(label:string,value:string,change:(value:string)=>void)=><label>{t(label)}<select value={value} onChange={event=>change(event.target.value)}>
+  <option value="">{t('Choose column')}</option>{columns.map(index=><option key={index} value={index}>{headers[index]}</option>)}</select></label>;
+ return <form className="explorer-controls" onSubmit={event=>{event.preventDefault();choose(Number(x),Number(y));}}>
+  <p className="axis-choice-text"><strong>{t('Choose the chart axes')}</strong><br/>{t(columns.length?'Quantities are not declared for this table, so the axes are not chosen automatically. The table itself is available in a new tab.':'There are no numeric columns for a chart. The table itself is available in a new tab.')}</p>
+  {columns.length>0&&<>{select('X axis',x,setX)}{select('Y axis',y,setY)}<button disabled={!x||!y}>{t('Build chart')}</button></>}
+ </form>;
+}
 function CrossplotPanel({table,decimal,initialLogY,settingsTarget,rowIds,onInspect,exportSource,axisSource,input}:{input?:React.ComponentProps<typeof Crossplot>["input"];axisSource?:React.ComponentProps<typeof Crossplot>['axisSource'];exportSource?:React.ComponentProps<typeof Crossplot>['exportSource'];table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement;rowIds:readonly string[];onInspect:(row:number,fields:number[])=>void}){
  const selection=useWorkspaceSelection(rowIds)!;
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
- return <Crossplot input={input} settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={input?.scalar?0:columns[0]??0} initialY={input?.scalar?1:columns[1]??columns[0]??Math.min(1,table.headers.length-1)} initialLogY={initialLogY} anchors={selection.anchors} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect} exportSource={exportSource} axisSource={axisSource}/>;
+ // Published pairs always occupy the first two columns.
+ const suggested=input?.scalar?{x:0,y:1,logY:initialLogY??false}:firstChart(input?.schema.fields.map(field=>field.quantity)??[]);
+ const [axes,setAxes]=useState(suggested);
+ // Units declared later complete the choice. A chart on screen keeps its own axes.
+ if(!axes&&suggested)setAxes(suggested);
+ if(!axes)return <AxisChoice headers={table.headers} columns={columns} choose={(x,y)=>setAxes({x,y,logY:false})}/>;
+ return <Crossplot input={input} settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={axes.x} initialY={axes.y} initialLogY={axes.logY} anchors={selection.anchors} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect} exportSource={exportSource} axisSource={axisSource}/>;
 }
 function LinkedCurvePanel({source,settingsTarget,inspect}:{source:PanelSource;settingsTarget:HTMLElement;inspect:(rows:Row[])=>void}){
  const selection=useScientificSelection();
