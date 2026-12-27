@@ -107,7 +107,6 @@ test('a value outside the unit is a warning and zero permeability needs a linear
   await source.getByRole('button', {name: 'Confirm and build chart'}).click();
   const dock = page.getByTestId('dock-workspace');
   await expect(dock.locator('.chart-status')).toContainText('1 valid pairs; 2 excluded');
-  await dock.getByRole('button', {name: 'Restore chart settings'}).click();
   await dock.getByRole('checkbox', {name: /Log₁₀ Y/}).uncheck();
   await expect(dock.locator('.chart-status')).toContainText('2 valid pairs; 1 excluded');
 });
@@ -167,4 +166,25 @@ test('a table without quantities offers axes and stays available as a table', as
   await dock.getByLabel('Y axis').selectOption({label: 'v'});
   await dock.getByRole('button', {name: 'Build chart'}).click();
   await expect(dock.locator('.chart-status')).toContainText('2 valid pairs');
+});
+
+test('the axes are chosen above the chart and the default log scale follows them', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 720});
+  await open(page, core);
+  await importer(page).getByLabel('Кпр source unit').selectOption('mD');
+  await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
+  const plot = page.getByTestId('dock-panel-crossplot').filter({visible: true});
+  const y = plot.getByLabel('Y axis'), log = plot.getByRole('checkbox', {name: /Log₁₀ Y/});
+  await expect(y).toBeInViewport({ratio: 1});
+  await expect(log).toBeChecked();
+  await y.selectOption({label: 'Плотность, г/см3'});
+  await expect(log).not.toBeChecked();
+  await expect(plot.getByRole('img', {name: /Crossplot of Porosity .* and Плотность/})).toBeVisible();
+  await expect(plot.locator('.chart-status')).toContainText('23 valid pairs');
+  await y.selectOption({label: 'Кпр'});
+  await expect(log).toBeChecked();
+  await log.uncheck();
+  await y.selectOption({label: 'Глубина, м'});
+  await y.selectOption({label: 'Кпр'});
+  await expect(log).not.toBeChecked();
 });

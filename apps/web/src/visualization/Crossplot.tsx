@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {useTranslation} from "../i18n";
 import {SeriesStylePanel} from './SeriesStylePanel';
 import type {SeriesStyles} from './seriesStyle';
@@ -23,14 +24,15 @@ import {emptyDiagnostics,queryCrossplot,combineSelection,type SelectionOperation
 import { useDetachedWindow } from './useDetachedWindow';
 import PairExport from './PairExport';
 import AxisField from './AxisField';
+import {isPorosityPermeability} from './firstChart';
 import AxisUnitPicker,{displayedAxisLabel,displayedAxisUnit} from './AxisUnitPicker';
 import {useAxisLink,type AxisUnit} from '../workspace/AxisLinks';
 import type {OriginRecord} from '../workspace/OriginDialog';
 import {pairsBySample} from '../project/scalarPairs';
 
 type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[]};
-export type CrossplotView={anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
-export default function CrossplotView({anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
+export type CrossplotView={/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
+export default function CrossplotView({pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
  const t=useTranslation();
  const fieldScope=useId();
   const [localX,setX]=useState(initialX),[localY,setY]=useState(initialY);
@@ -82,6 +84,13 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
     };
   },[data,!!disk,x,y,logX,log,xDisplay.unit,yDisplay.unit,xBounds,yBounds,style.bins,style.histSize,yBins,binScaleX,binScaleY,binSizeY,
      density,densityY,diagnosticPage,histX,histY,group,colorField,logColor,series,method]);
+  // The default log scale belongs to porosity–permeability. It follows the columns until the user sets a scale.
+  const [scaleChosen,setScaleChosen]=useState(false),[scaledAxes,setScaledAxes]=useState({x,y});
+  if(scaledAxes.x!==x||scaledAxes.y!==y){
+    setScaledAxes({x,y});
+    const {fields}=data.schema,next=isPorosityPermeability(fields[x]?.quantity,fields[y]?.quantity);
+    if(!scaleChosen&&next!==log){setLog(next);setYBounds(null);}
+  }
   const remote=usePairWindow(disk,request);
   const snapshot=remote.result;
   const effectiveRequest=snapshot?.query??request.query;
@@ -175,7 +184,7 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
       disk.update({...d,x:d.y,y:d.x,xSeries:d.ySeries,ySeries:d.xSeries,xMethod:d.yMethod,yMethod:d.xMethod});
     }else if(overlay)onSwapOverlay?.();
     else{setX(y);setY(x);}
-    setPriorBounds(undefined);setLogX(log);setLog(logX);setXUnit(yUnit);setYUnit(xUnit);
+    setPriorBounds(undefined);setScaleChosen(true);setLogX(log);setLog(logX);setXUnit(yUnit);setYUnit(xUnit);
     setXBounds(yBounds);setYBounds(xBounds);
     setInverseX(inverseY);setInverseY(inverseX);
     setHistX(histY);setHistY(histX);
@@ -234,9 +243,25 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
     onChange={index=>{change(index);if(disk)disk.update({...disk.settings,[role]:index});}}>
     {columns.map((option,index)=><option key={index} value={index} disabled={!allows(index)}>{option.props.children}</option>)}
   </AxisField>;
-  const left=()=> <aside className="chart-side" aria-label={t("Data and axes")}>
+  const changeLog=(role:'x'|'y',checked:boolean)=>{
+    setPriorBounds(undefined);setScaleChosen(true);
+    if(role==='x'){setLogX(checked);setXBounds(null);}else{setLog(checked);setYBounds(null);}
+    setStyle(s=>({...s,[role==='x'?'xStep':'yStep']:null}));resetSelection();
+  };
+  const logControls=(short=false)=>(['x','y'] as const).map(role=><label key={role} className="check" title={short?t('Positive values only'):undefined}>
+    <input aria-label={disk?t(role==='x'?'Log X':'Log Y'):undefined} type="checkbox" checked={role==='x'?logX:log}
+      onChange={event=>changeLog(role,event.target.checked)}/>{short?t(role==='x'?'Log₁₀ X':'Log₁₀ Y'):t(role==='x'?' Log₁₀ X (positive values only)':' Log₁₀ Y (positive values only)')}
+  </label>);
+  // The dock keeps the axes on the chart. Its panel holds the remaining settings.
+  const axisRow=()=><div className="dock-controls chart-axes" role="group" aria-label={t('Chart axes')}>
+    {pairControls?.(x>y)}
+    {!data.scalar&&!disk&&([['x','X axis',x,changeX],['y','Y axis',y,changeY]] as const).map(([role,label,value,change])=>
+      <AxisField key={role} scope={fieldScope} label={t(label)} value={value} allows={allows} onChange={change}>{columns}</AxisField>)}
+    {logControls(true)}
+  </div>;
+  const left=(full=true)=> <aside className="chart-side" aria-label={t("Data and axes")}>
     {!overlay&&<details open data-inspector-section="Data"><summary>{t("Data & series")}</summary>
-      {data.scalar?<p>{xLabel} × {yLabel}</p>:<>{dataField('x',x,changeX)}{dataField('y',y,changeY)}</>}
+      {data.scalar?<p>{xLabel} × {yLabel}</p>:(full||disk)&&<>{dataField('x',x,changeX)}{dataField('y',y,changeY)}</>}
       <label>{t("Color / group series by")}<select aria-label={t("Color / group series by")} value={group} onChange={e=>{if(Number(e.target.value)>=0&&disk?.source.observations)setColorField(-1);setGroup(Number(e.target.value));resetSelection();}}><option value={-1}>{t("Single series")}</option>{columns}</select></label>
       {data.groups?<label>{t('Color measurement group')}<select value={publicGroup} onChange={event=>{
         setPublicGroup(event.target.value);setColorUnit('');
@@ -259,8 +284,7 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
       <AxisUnitPicker axis="X" meta={xMeta} value={xDisplay.unit??''} onChange={unit=>{setXUnit(unit);setXBounds(null);setPriorBounds(undefined);}}/>
       <AxisUnitPicker axis="Y" meta={yMeta} value={yDisplay.unit??''} onChange={unit=>{setYUnit(unit);setYBounds(null);setPriorBounds(undefined);}}/>
       <button type="button" className="secondary" disabled={overlay?!onSwapOverlay:x===y} onClick={swapAxes}>{t("Swap X and Y")}</button>
-      <label className="check"><input aria-label={disk?t("Log X"):undefined} type="checkbox" checked={logX} onChange={e=>{setPriorBounds(undefined);setLogX(e.target.checked);setXBounds(null);setStyle(s=>({...s,xStep:null}));resetSelection();}}/>{t(" Log₁₀ X (positive values only)")}</label>
-      <label className="check"><input aria-label={disk?t("Log Y"):undefined} type="checkbox" checked={log} onChange={e=>{setPriorBounds(undefined);setLog(e.target.checked);setYBounds(null);setStyle(s=>({...s,yStep:null}));resetSelection();}}/>{t(" Log₁₀ Y (positive values only)")}</label>
+      {full&&logControls()}
       <label className="check"><input type="checkbox" checked={inverseX} onChange={e=>{setInverseX(e.target.checked);resetSelection();}}/>{t(" Reverse X")}</label>
       <label className="check"><input type="checkbox" checked={inverseY} onChange={e=>{setInverseY(e.target.checked);resetSelection();}}/>{t(" Reverse Y")}</label>
     </details>
@@ -362,8 +386,9 @@ export default function CrossplotView({anchors,input,disk,table:originalTable,de
     {disk&&settingsTarget&&!detached.target&&<div className="dock-controls"><button type="button" className="secondary" onClick={detached.detach}>{t("Open in separate window ↗")}</button></div>}
     {!settingsTarget&&toolbar(false)}
     {detached.error&&<p role="alert">{t(detached.error)}</p>}
+    {settingsTarget&&axisRow()}
     {workspace(false)}
-    {settingsTarget&&createPortal(<div className="dock-chart-settings"><div data-inspector-section="Appearance">{toolbar(false)}</div>{left()}<div data-inspector-section="Axes">{scales()}</div>{right()}<section data-inspector-section="Links">{linkX.control}{linkY.control}</section></div>,settingsTarget)}
+    {settingsTarget&&createPortal(<div className="dock-chart-settings"><div data-inspector-section="Appearance">{toolbar(false)}</div>{left(false)}<div data-inspector-section="Axes">{scales()}</div>{right()}<section data-inspector-section="Links">{linkX.control}{linkY.control}</section></div>,settingsTarget)}
     {detached.target&&createPortal(<div className="chart-popout">{toolbar(true)}{workspace(true)}<p className="note chart-footnote">{t("Linked to the original workspace. Closing or clearing the original dataset closes this window.")}</p></div>,detached.target)}
   </div>;
 }

@@ -171,6 +171,7 @@ test('a public project plots porosity and permeability without typing series or 
     result('e', 'phi', 'porosity', 'helium_expansion', .22, {replicate_index:1}),
     ...['a', 'b', 'c', 'e'].map((sample, index) => result(sample, 'routine', 'absolute_permeability', 'gas_steady_state', 10 ** (index - 17))),
     ...['a', 'b'].map((sample, index) => result(sample, 'corrected', 'absolute_permeability', 'klinkenberg_extrapolation', 5 * 10 ** (index - 18))),
+    result('e', 'density', 'grain_density', 'grain_density', 2650, {unit_code:'kg/m3'}),
     ...[0, 1].map(step => result('a', 'micp', 'capillary_pressure', 'micp', 1000 * (step + 1), {step_id:String(step), step_index:step, branch:'drainage'})),
   ];
   const sections = {
@@ -191,6 +192,34 @@ test('a public project plots porosity and permeability without typing series or 
   await page.getByRole('button', {name:'Add public dataset'}).click();
   await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
   await page.getByRole('navigation', {name:'Modules'}).getByRole('link', {name:'Workspace'}).click();
+
+  // The session chart offers the same measurements before a project exists.
+  const session = page.getByTestId('dock-panel-crossplot');
+  const status = session.locator('.chart-status'), axes = session.getByRole('group', {name:'Chart axes'});
+  const sessionX = axes.getByLabel('X axis'), sessionY = axes.getByLabel('Y axis');
+  const choose = async (select, text) => select.selectOption(await select.locator('option', {hasText:text}).getAttribute('value'));
+  const logY = axes.getByRole('checkbox', {name:/Log₁₀ Y/});
+  await expect(status).toContainText('3 valid pairs');
+  await expect(logY).toBeChecked();
+  await choose(sessionY, 'klinkenberg_extrapolation');
+  await expect(status).toContainText('2 valid pairs');
+  // Only sample e has a density, and its porosity is repeated.
+  await choose(sessionY, 'grain_density');
+  await expect(session.getByText(/No sample has exactly one value of each measurement/)).toBeVisible();
+  await choose(sessionX, 'gas_steady_state');
+  await expect(status).toContainText('1 valid pairs');
+  await expect(logY).not.toBeChecked();
+  await expect(session.getByRole('img', {name:/Crossplot of X: absolute_permeability/})).toBeVisible();
+  await choose(sessionX, 'grain_density');
+  await expect(sessionY.locator('option:checked')).toContainText('gas_steady_state');
+  const settings = page.getByRole('complementary', {name:'Chart settings'});
+  await settings.getByRole('button', {name:'Restore chart settings'}).click();
+  await settings.getByRole('button', {name:'Swap X and Y'}).click();
+  await expect(sessionX.locator('option:checked')).toContainText('gas_steady_state');
+  await choose(sessionY, 'helium_expansion');
+  await expect(status).toContainText('3 valid pairs');
+  await settings.getByRole('button', {name:'Minimize chart settings'}).click();
+
   await expect(page.getByRole('button', {name:'Create project from dataset'})).toBeEnabled({timeout:30000});
   await page.getByRole('button', {name:'Create project from dataset'}).click();
 

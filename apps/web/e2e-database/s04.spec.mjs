@@ -138,7 +138,7 @@ test('S04 keeps a confirmed file plot through delayed, stale and rejected reques
     };
     window.__s04Delay=true;
   });
-  const log=inspector.getByLabel('Log X',{exact:true});
+  const log=chart.getByLabel('Log X',{exact:true});
   await log.check();
   await expect.poll(()=>page.evaluate(()=>typeof window.__s04Resume)).toBe('function');
   await log.uncheck();

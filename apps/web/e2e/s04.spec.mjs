@@ -51,7 +51,7 @@ test('S04 keyboard selection, color, marginal controls and a pinned inspector su
   await inspector.getByLabel('X histogram').check();
   await inspector.getByLabel('Y histogram').check();
   await tab('Data');
-  const axis=role=>inspector.getByLabel(role+' column',{exact:true});
+  const axis=role=>plot.getByLabel(role+' axis',{exact:true});
   const from=axis('X').locator('..'),to=axis('Y').locator('..');
   await from.locator('.axis-drag').dragTo(to.locator('.axis-drag'));
   await expect(axis('Y')).toHaveValue('0');

@@ -326,8 +326,8 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await inspector.getByRole('button',{name:'Restore chart settings'}).click();
   await inspector.getByRole('button',{name:'Follow active chart'}).click();
   await inspector.getByRole('button',{name:'Pin chart settings'}).click();
-  await inspector.getByLabel('Y column',{exact:true}).selectOption('3');
-  await inspector.getByRole('checkbox',{name:/Log₁₀ Y/}).check();
+  await chart.getByLabel('Y axis',{exact:true}).selectOption('3');
+  await chart.getByRole('checkbox',{name:/Log₁₀ Y/}).check();
   await expect(chart.locator('.chart-status')).toContainText('4 valid pairs; 1 excluded');
   await expect(chart.getByTestId('linked-plot-count')).toContainText('1 selected points visible');
   await chart.getByRole('button',{name:'Inspect source measurements'}).click();

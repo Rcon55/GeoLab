@@ -236,7 +236,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
       expect.objectContaining({type:'pair',x:0,y:0,rawX:'0',rawY:'0'}),
     ]));
     await inspector.getByRole('button',{name:'Restore chart settings'}).click();
-    await inspector.getByRole('checkbox',{name:'Log X',exact:true}).check();
+    await scatter.getByRole('checkbox',{name:'Log X',exact:true}).check();
     await fresh.evaluate(()=>{window.pairExport='';});
     await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
     await expect.poll(async()=>await fresh.evaluate(()=>window.pairExport.trim().split('\n').length)).toBe(2);
@@ -245,7 +245,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
       expect.objectContaining({type:'manifest',x:expect.objectContaining({scale:'log'})}),
       expect.objectContaining({type:'pair',rawX:'1,5',rawY:'1,5'}),
     ]);
-    await inspector.getByRole('checkbox',{name:'Log X',exact:true}).uncheck();
+    await scatter.getByRole('checkbox',{name:'Log X',exact:true}).uncheck();
     await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
     await fresh.evaluate(()=>{
       window.pairExport='previous file';

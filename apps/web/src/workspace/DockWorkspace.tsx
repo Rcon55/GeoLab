@@ -2,7 +2,9 @@ import {useTranslation} from "../i18n";
 import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
 import {AxisLinks} from './AxisLinks';
-import {publishedInput} from '../visualization/crossplotSource';
+import {publishedInput,publishedPair} from '../visualization/crossplotSource';
+import {measurementGroups,pairGroups} from '../scientificQuery';
+import type {Group} from '../scientificQuery';
 import {firstChart} from '../visualization/firstChart';
 import {memorySchema,memoryRecords} from './tableAdapter';
 import ChartInspector, {RegisterChartSettings, useChartSettingsHost} from './ChartInspector';
@@ -52,7 +54,36 @@ function AxisChoice({headers,columns,choose}:{headers:string[];columns:number[];
   {columns.length>0&&<>{select('X axis',x,setX)}{select('Y axis',y,setY)}<button disabled={!x||!y}>{t('Build chart')}</button></>}
  </form>;
 }
-function CrossplotPanel({table,decimal,initialLogY,settingsTarget,rowIds,onInspect,exportSource,axisSource,input}:{input?:React.ComponentProps<typeof Crossplot>["input"];axisSource?:React.ComponentProps<typeof Crossplot>['axisSource'];exportSource?:React.ComponentProps<typeof Crossplot>['exportSource'];table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement;rowIds:readonly string[];onInspect:(row:number,fields:number[])=>void}){
+type PublishedPair={groups:Group[];x:Group;y:Group};
+/** Every published crossplot chooses its own pair of measurement groups. */
+function usePublishedPair(source:PanelSource|undefined,enabled:boolean){
+ const data=enabled&&!source?.local?source?.scientific:undefined;
+ const groups=useMemo(()=>data?measurementGroups(data).groups:[],[data]);
+ const [chosen,setChosen]=useState<{x:string;y:string}>();
+ const references=source?.references;
+ const pair=useMemo<PublishedPair|undefined>(()=>{
+  if(groups.length<2)return;
+  const x=groups.find(group=>group.key===chosen?.x),y=groups.find(group=>group.key===chosen?.y);
+  if(x&&y)return {groups,x,y};
+  return references?.length?{groups,...publishedPair(groups,references)}:{groups,x:groups[0],y:groups[1]};
+ },[groups,chosen,references]);
+ const paired=useMemo(()=>{
+  if(!data||!pair||!chosen&&references?.length)return;
+  const pairs=pairGroups(data.samples,pair.x,pair.y);
+  return {table:pairs.paired?pairs.table:null,references:pairs.references,rowIds:pairs.references.map(reference=>reference.sample)};
+ },[data,pair,chosen,references]);
+ return {pair,paired,choose:(x:string,y:string)=>setChosen({x,y})};
+}
+function PairControls({pair,swapped=false,choose}:{pair:PublishedPair;swapped?:boolean;choose:(x:string,y:string)=>void}){
+ const t=useTranslation();
+ const x=swapped?pair.y:pair.x,y=swapped?pair.x:pair.y;
+ // Choosing the measurement of the other axis exchanges the two.
+ const select=(label:string,own:Group,other:Group,change:(own:string,other:string)=>void)=><label>{t(label)}<select value={own.key} title={own.label}
+  onChange={event=>change(event.target.value,event.target.value===other.key?own.key:other.key)}>
+  {pair.groups.map(group=><option key={group.key} value={group.key}>{group.label} ({group.sampleCount})</option>)}</select></label>;
+ return <>{select('X axis',x,y,choose)}{select('Y axis',y,x,(own,other)=>choose(other,own))}</>;
+}
+function CrossplotPanel({pairControls,table,decimal,initialLogY,settingsTarget,rowIds,onInspect,exportSource,axisSource,input}:{pairControls?:React.ComponentProps<typeof Crossplot>['pairControls'];input?:React.ComponentProps<typeof Crossplot>["input"];axisSource?:React.ComponentProps<typeof Crossplot>['axisSource'];exportSource?:React.ComponentProps<typeof Crossplot>['exportSource'];table:Table;decimal:Decimal;initialLogY?:boolean;settingsTarget:HTMLElement;rowIds:readonly string[];onInspect:(row:number,fields:number[])=>void}){
  const selection=useWorkspaceSelection(rowIds)!;
  const columns=useMemo(()=>numericColumns(table,decimal),[table,decimal]);
  // Published pairs always occupy the first two columns.
@@ -61,7 +92,7 @@ function CrossplotPanel({table,decimal,initialLogY,settingsTarget,rowIds,onInspe
  // Units declared later complete the choice. A chart on screen keeps its own axes.
  if(!axes&&suggested)setAxes(suggested);
  if(!axes)return <AxisChoice headers={table.headers} columns={columns} choose={(x,y)=>setAxes({x,y,logY:false})}/>;
- return <Crossplot input={input} settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={axes.x} initialY={axes.y} initialLogY={axes.logY} anchors={selection.anchors} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect} exportSource={exportSource} axisSource={axisSource}/>;
+ return <Crossplot pairControls={pairControls} input={input} settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={axes.x} initialY={axes.y} initialLogY={axes.logY} anchors={selection.anchors} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect} exportSource={exportSource} axisSource={axisSource}/>;
 }
 function LinkedCurvePanel({source,settingsTarget,inspect}:{source:PanelSource;settingsTarget:HTMLElement;inspect:(rows:Row[])=>void}){
  const selection=useScientificSelection();
@@ -77,9 +108,11 @@ function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  const currentSource=params.sourceId===root.id?root:root.related?.id===params.sourceId?root.related:undefined;
  const [pinned,setPinned]=useState('');
  const pinnedData=useMemo(()=>pinned&&currentSource?.versions?.includes(pinned)?currentSource.resolveRevision?.(pinned):undefined,[pinned,currentSource?.original,currentSource?.revision]);
- const source=pinnedData&&currentSource?{...currentSource,...pinnedData,table:pinnedData.local.table,revision:pinned,corrections:undefined}:currentSource;
+ const baseSource=pinnedData&&currentSource?{...currentSource,...pinnedData,table:pinnedData.local.table,revision:pinned,corrections:undefined}:currentSource;
  const [origins,setOrigins]=useState<OriginRecord[]>();
  const {kind,number}=panelIdentity(api.id);
+ const {pair,paired,choose}=usePublishedPair(baseSource,kind==='crossplot');
+ const source=baseSource&&paired?{...baseSource,...paired}:baseSource;
  const label=t(titles[kind])+' '+number;
  const settingsTarget=useChartSettingsHost(api.id,label,kind!=='table',kind==='crossplot'?crossplotSections:undefined);
  const input=useMemo(()=>{
@@ -111,10 +144,12 @@ function Panel({api,params}:IDockviewPanelProps<{sourceId:string}>){
  <div className="dock-panel-content">
  {root.related&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
  {currentSource?.versions&&currentSource.versions.length>1&&<label>{t('Input revision')}<select value={pinned} onChange={e=>setPinned(e.target.value)}><option value="">{t('Current revision')}</option>{currentSource.versions.map(id=><option key={id} value={id}>{id}</option>)}</select></label>}
- {kind==='crossplot'&&source?.table?<CrossplotPanel settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={source.initialLogY} rowIds={source.rowIds} onInspect={inspect}
+ {kind==='crossplot'&&pair&&!source?.table&&<><div className="dock-controls chart-axes" role="group" aria-label={t('Chart axes')}><PairControls pair={pair} choose={choose}/></div>
+  <p className="note" role="status">{t('No sample has exactly one value of each measurement. Choose another pair.')}</p></>}
+ {kind==='crossplot'&&source?.table?<CrossplotPanel key={pair&&pair.x.key+pair.y.key} pairControls={pair&&(swapped=><PairControls pair={pair} swapped={swapped} choose={choose}/>)} settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={pair?pair.y.property.includes('permeability'):source.initialLogY} rowIds={source.rowIds} onInspect={inspect}
   input={input} axisSource={{id:api.id,label,fields:axisFields}}
   exportSource={source.local&&!source.references?{source:source.local.identity.source,revision:source.revision??'original',fields:source.local.identity.fields,rowRefs:source.rowIds,
-   origins:(row,fields)=>localOrigins(source.original??source.local!,row,fields)}:undefined}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+   origins:(row,fields)=>localOrigins(source.original??source.local!,row,fields)}:undefined}/>:kind==='histogram'&&source?.table?<HistogramEditor settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialColumn={numericColumns(source.table,source.decimal)[0]}/>:kind==='table'&&source?.table?<TablePanel table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:!(kind==='crossplot'&&pair)&&<Callout intent="warning">{t("No compatible source data.")}</Callout>}
  {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
  </div></section>;
 }
@@ -175,7 +210,8 @@ function DockWorkspaceLayout(source:WorkspaceSource){
  },[]);
  const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
  useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);
- const available=(kind:Kind,id=source.id)=>{const target=id===source.id?source:source.related?.id===id?source.related:undefined;return kind==='curve'?!!target?.scientific:!!target?.table;};
+ const pairable=useMemo(()=>!source.local&&!!source.scientific&&measurementGroups(source.scientific).groups.length>1,[source.local,source.scientific]);
+ const available=(kind:Kind,id=source.id)=>{const target=id===source.id?source:source.related?.id===id?source.related:undefined;return kind==='curve'?!!target?.scientific:!!target?.table||kind==='crossplot'&&target===source&&pairable;};
  const scopeRows=useMemo(()=>[...new Set([...source.rowIds,...(source.related?.rowIds??[]),...(source.scientific?.samples.map(sampleIdentity)??[])])],[source.rowIds,source.related?.rowIds,source.scientific]);
  function add(kind:Kind,sourceId=source.id){
   const dock=api.current;if(!dock)return;

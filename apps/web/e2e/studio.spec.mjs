@@ -422,11 +422,12 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(workspace.locator('.dv-groupview')).toHaveCount(1);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
  const chart=inspector.getByLabel('Chart to configure');
- const yColumn=inspector.getByRole('combobox',{name:'Y column',exact:true});
+ const visiblePlot=crossplots.filter({visible:true});
+ const yColumn=visiblePlot.getByRole('combobox',{name:'Y axis',exact:true});
  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  await expect(inspector.getByRole('button',{name:/close/i})).toHaveCount(0);
  await chart.selectOption({label:'Crossplot 3'});
- const xColumn=inspector.getByRole('combobox',{name:'X column',exact:true});
+ const xColumn=visiblePlot.getByRole('combobox',{name:'X axis',exact:true});
  await expect(xColumn).toHaveValue('1');
  await inspector.getByRole('checkbox',{name:'Reverse Y',exact:true}).check();
  await inspector.getByRole('button',{name:'Swap X and Y'}).click();
@@ -443,7 +444,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(crossplots).toHaveCount(2);
  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
  await expect(yColumn).toHaveValue('3');
- await chart.selectOption({label:'Crossplot 1'});
+ await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
  await chart.selectOption({label:'Histogram 2'});
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
@@ -485,6 +486,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
  await workspace.getByRole('button',{name:'Close Crossplot 3',exact:true}).click();
  await expect(crossplots).toHaveCount(1);
+ await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
  await page.goBack();
@@ -691,7 +693,7 @@ test('workspace links brushed points and sorted table rows, and shares category 
  await plot.getByLabel('Y axis').selectOption({label:'y'});
  await plot.getByRole('button',{name:'Build chart'}).click();
  await inspector.getByLabel('Chart to configure').selectOption({label:'Crossplot 3'});
- await inspector.getByRole('combobox',{name:'Y column',exact:true}).selectOption({label:'z'});
+ await plot.getByRole('combobox',{name:'Y axis',exact:true}).selectOption({label:'z'});
  await expect(plot.getByRole('img',{name:'Crossplot of x and z'})).toBeVisible();
  await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
  await workspace.locator('details.workspace-selection').getByRole('button',{name:'Clear selection'}).click();
