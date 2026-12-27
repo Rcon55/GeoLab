@@ -99,12 +99,12 @@ test('query builder loads scalar groups and renders real chart components from p
  await nav.getByRole('link',{name:'Import',exact:true}).click();
  const importer=page.locator('#local-import');
  await importer.getByLabel('Local data file').setInputFiles({name:'local.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k\n20;10')});
- await importer.getByRole('button',{name:'Measurement quantities and source units',exact:true}).click();
  await importer.getByLabel('phi quantity',{exact:true}).selectOption('porosity_fraction');
  await importer.getByLabel('phi source unit',{exact:true}).selectOption('%');
  await importer.getByLabel('k quantity',{exact:true}).selectOption('absolute_permeability_m2');
  await importer.getByLabel('k source unit',{exact:true}).selectOption('mD');
- await importer.getByRole('button',{name:'Open in Data Explorer'}).click();
+ await importer.getByRole('button',{name:'Add table only'}).click();
+ await importer.getByRole('button',{name:'Explore local.csv'}).click();
  await explorer.getByLabel('X quantity').selectOption('porosity_fraction');
  await explorer.getByLabel('Y quantity').selectOption('absolute_permeability_m2');
  const local=explorer.getByRole('region',{name:'local.csv'});

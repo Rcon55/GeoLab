@@ -43,13 +43,16 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/import');
-  await load(page,fixture.rca,'RCA.csv','Open in workspace');
+  await load(page,fixture.rca,'RCA.csv','Confirm and build chart');
   await nav(page).getByRole('link',{name:'Import',exact:true}).click();
-  await load(page,fixture.scal,'SCAL.csv','Add to available data');
+  await load(page,fixture.scal,'SCAL.csv','Add table only');
   await nav(page).getByRole('link',{name:'Workspace',exact:true}).click();
   await configure(page);
   const dock=page.getByTestId('dock-workspace');
   const plot=dock.getByTestId('dock-panel-crossplot').filter({visible:true});
+  await plot.getByLabel('X axis').selectOption({label:'phi'});
+  await plot.getByLabel('Y axis').selectOption({label:'k'});
+  await plot.getByRole('button',{name:'Build chart'}).click();
   const inspector=dock.getByRole('complementary',{name:'Chart settings'});
   await inspector.getByRole('button',{name:'Restore chart settings'}).click();
   const scales=inspector.getByRole('group',{name:'Axis scales'});
@@ -155,7 +158,7 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await expect(page.getByText('Related source revision is unavailable. Recheck the relationship.')).toBeVisible();
   await expect(dock.getByRole('tab',{name:/Crossplot 1/})).toBeVisible();
   await nav(page).getByRole('link',{name:'Import',exact:true}).click();
-  await load(page,fixture.scal,'SCAL.csv','Add to available data');
+  await load(page,fixture.scal,'SCAL.csv','Add table only');
   await nav(page).getByRole('link',{name:'Workspace',exact:true}).click();
   await expect(page.getByText('Related source revision is unavailable. Recheck the relationship.')).toBeVisible();
   expect(errors).toEqual([]);
@@ -163,10 +166,10 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
 
 test('linked curve totals retain all 25 curves when only 24 can be visible',async({page})=>{
   await page.goto('/import');
-  await load(page,fixture.rca,'RCA.csv','Open in workspace');
+  await load(page,fixture.rca,'RCA.csv','Confirm and build chart');
   await nav(page).getByRole('link',{name:'Import',exact:true}).click();
   const rows=Array.from({length:25},(_,i)=>fixture.scal.rows.slice(0,3).map(row=>row.map((value,column)=>column===2?'E'+i:value))).flat();
-  await load(page,{headers:fixture.scal.headers,rows},'SCAL.csv','Add to available data');
+  await load(page,{headers:fixture.scal.headers,rows},'SCAL.csv','Add table only');
   await nav(page).getByRole('link',{name:'Workspace',exact:true}).click();
   await configure(page,1,75);
   const dock=page.getByTestId('dock-workspace');
@@ -190,7 +193,7 @@ test('XLSX sheet and header revisions preserve the original byte hash and zero',
   const source=importer(page);
   await source.getByLabel('Local data file').setInputFiles({name:'identity.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:bytes});
   await expect(source.getByLabel('Excel sheet')).toBeVisible();
-  await source.getByRole('button',{name:'Open in workspace'}).click();
+  await source.getByRole('button',{name:'Confirm and build chart'}).click();
   const dataset=page.getByLabel('Workspace dataset'),ids=[await dataset.inputValue()];
   const dock=page.getByTestId('dock-workspace');
   await dock.getByRole('button',{name:'Add tab'}).click();
@@ -203,11 +206,11 @@ test('XLSX sheet and header revisions preserve the original byte hash and zero',
   await origin.getByRole('button',{name:'Close',exact:true}).last().click();
   await nav(page).getByRole('link',{name:'Import',exact:true}).click();
   await source.getByLabel('Excel sheet').selectOption({label:'SCAL'});
-  await source.getByRole('button',{name:'Open in workspace'}).click();
+  await source.getByRole('button',{name:'Confirm and build chart'}).click();
   ids.push(await dataset.inputValue());
   await nav(page).getByRole('link',{name:'Import',exact:true}).click();
   await source.getByLabel('Header row (1-based)').fill('2');
-  await source.getByRole('button',{name:'Open in workspace'}).click();
+  await source.getByRole('button',{name:'Confirm and build chart'}).click();
   ids.push(await dataset.inputValue());
   expect(new Set(ids).size).toBe(3);
   await expect(dataset.locator('option')).toHaveCount(3);

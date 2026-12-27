@@ -8,7 +8,7 @@ test('project resource failure is explained and retried with session data intact
   await page.route('**/*.wasm',async route=>{await delayed;await route.abort();},{times:1});
   await page.goto('/import');
   await importer(page).getByRole('button',{name:'Try synthetic data'}).click();
-  await importer(page).getByRole('button',{name:'Open in workspace'}).click();
+  await importer(page).getByRole('button',{name:'Confirm and build chart'}).click();
   const area=page.locator('.project-area');
   await expect(area.getByRole('status')).toContainText('Loading local project engine resources');
   await expect(area.getByRole('button',{name:'Open project'})).toBeDisabled();
@@ -31,7 +31,7 @@ test('picker cancellation and project storage failure preserve the active projec
   await page.addInitScript(()=>{window.showSaveFilePicker=async()=>{throw new DOMException('cancel','AbortError');};});
   await page.goto('/import');
   await importer(page).getByRole('button',{name:'Try synthetic data'}).click();
-  await importer(page).getByRole('button',{name:'Open in workspace'}).click();
+  await importer(page).getByRole('button',{name:'Confirm and build chart'}).click();
   await page.getByRole('button',{name:'Create project from dataset'}).click({timeout:30000});
   const dock=page.getByTestId('project-dock');
   await expect(dock).toBeVisible();
@@ -82,7 +82,7 @@ test('picker cancellation and project storage failure preserve the active projec
 test('worker startup failure permits another creation attempt',async ({page})=>{
   await page.goto('/import');
   await importer(page).getByRole('button',{name:'Try synthetic data'}).click();
-  await importer(page).getByRole('button',{name:'Open in workspace'}).click();
+  await importer(page).getByRole('button',{name:'Confirm and build chart'}).click();
   const create=page.getByRole('button',{name:'Create project from dataset'});
   await expect(create).toBeEnabled({timeout:30000});
   await page.evaluate(()=>{window.originalWorker=window.Worker;window.Worker=class {constructor(){throw new Error('synthetic worker failure');}};});

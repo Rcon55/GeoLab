@@ -2,6 +2,7 @@ import {
   readProjectIdentifier as identifier, readProjectInteger as integer,
   readProjectRecord as record, readProjectString as string,
 } from '../../../../src/geolab/project_io/source.ts';
+import {firstChart} from '../visualization/firstChart.ts';
 import type {ProjectSource} from '../../../../src/geolab/project_io/source.ts';
 
 export {canonicalMapping, observationFields, readSource} from '../../../../src/geolab/project_io/source.ts';
@@ -63,14 +64,14 @@ export function readWorkspace(value: unknown, source: ProjectSource): ProjectWor
   return {panels, active, height: item.height === null ? null : integer(item.height, 380, 2200)};
 }
 
-/** Points crossplots with an unplottable axis at the first two mapped columns. */
-export function withMappedAxes(workspace: ProjectWorkspace, source: ProjectSource): ProjectWorkspace {
+/** Points crossplots at the first chart. Later mappings change only panels with an unplottable axis. */
+export function withMappedAxes(workspace: ProjectWorkspace, source: ProjectSource, created = false): ProjectWorkspace {
   if (source.kind !== 'local' || source.observations) return workspace;
-  const mapped = source.columns.flatMap((column, index) => column.mapping ? [index] : []);
-  if (mapped.length < 2) return workspace;
+  const chart = firstChart(source.columns.map(column => column.mapping?.quantity));
+  if (!chart) return workspace;
   return {...workspace, panels: workspace.panels.map(panel => {
     const {x, y} = panel.settings;
-    if (panel.kind !== 'crossplot' || (source.columns[x].mapping && source.columns[y].mapping)) return panel;
-    return {...panel, settings: {...panel.settings, x: mapped[0], y: mapped[1]}};
+    if (panel.kind !== 'crossplot' || (!created && source.columns[x].mapping && source.columns[y].mapping)) return panel;
+    return {...panel, settings: {...panel.settings, x: chart.x, y: chart.y}};
   })};
 }

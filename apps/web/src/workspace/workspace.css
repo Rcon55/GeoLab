@@ -1,6 +1,10 @@
 .dock-workspace{min-width:0;margin-top:12px}
 .dock-controls{display:flex;align-items:end;gap:6px;flex-wrap:wrap}
 .dock-controls label{display:flex;align-items:center;gap:5px;font-size:12px}
+.chart-axes{align-items:center;gap:6px 14px;margin-bottom:8px}
+.chart-axes input[type=checkbox]{width:auto;margin:0}
+.chart-axes .check{white-space:nowrap}
+.chart-axes select{width:auto;max-width:min(320px,60vw)}
 .dock-layout{height:var(--dock-height,clamp(540px,76vh,1000px));min-width:0;border:1px solid var(--studio-border);overflow:hidden}
 .dock-panel{display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;background:var(--studio-panel);color:var(--studio-text);overflow:hidden;container-type:inline-size}
 .dock-panel-content{flex:1;min-height:0;min-width:0;overflow:auto;padding:8px}

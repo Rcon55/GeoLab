@@ -54,10 +54,11 @@ function App() {
   const [sessionView,setSessionView]=useState(false);
   const [correctedSources,setCorrectedSources]=useState<string[]>([]);
   function removeDataset(id:string){
-    if(correctedSources.includes(id)&&!window.confirm(t('Removing this source discards its correction history. Continue?')))return;
+    if(correctedSources.includes(id)&&!window.confirm(t('Removing this source discards its correction history. Continue?')))return false;
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setSelections(previous=>previous.filter(selection=>selection.sourceId!==id));
+    return true;
   }
   function updateDatabaseAccess(next:DatabaseAccess|null){
     setAccess(next);
@@ -81,10 +82,9 @@ function App() {
     setSelections(previous=>(previous.length>=MAX_GROUPS||previous.some(selection=>selection.sourceId===id))?previous:[...previous,newSelection(id,name)]);
     history.pushState(null,'','/explorer');setPage('/explorer');window.scrollTo(0,0);
   }
-  function confirmImport(dataset:TableSource,destination:'registry'|'explorer'|'workspace'){
+  function confirmImport(dataset:TableSource,destination:'registry'|'workspace'){
     if(destination==='workspace'&&projectActive&&!sessionView&&currentPage()!=='/workspace'&&!window.confirm(t('Open the session workspace? You can return to the current project.')))return false;
     setDatasets(previous=>previous.some(existing=>existing.id===dataset.id)?previous.map(existing=>existing.id===dataset.id&&!correctedSources.includes(dataset.id)?{...existing,units:dataset.units}:existing):[...previous,dataset]);
-    if(destination==='explorer')openAnalysis(dataset.id,dataset.name);
     if(destination==='workspace'){
       setWorkspaceId(dataset.id);
       setSessionView(true);
@@ -105,14 +105,14 @@ function App() {
     </div>
     <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
     <div className="module-page" hidden={page!=='/import'}>
-      <section className="panel"><h2>{t("Import public data")}</h2>
-        <PublishedCatalog datasets={publicDatasets} add={dataset=>setPublicDatasets(previous=>
-          previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
-      </section>
       <LocalImport datasets={datasets} publicDatasets={publicDatasets}
         confirmImport={confirmImport}
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
         remove={removeDataset} openAnalysis={openAnalysis}/>
+      <section className="panel"><h2>{t("Import public data")}</h2>
+        <PublishedCatalog datasets={publicDatasets} add={dataset=>setPublicDatasets(previous=>
+          previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
+      </section>
     </div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
     <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
