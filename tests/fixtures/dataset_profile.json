@@ -1,0 +1,130 @@
+{
+  "profile": {
+    "format": "geolab-dataset-profile",
+    "version": 1,
+    "release": {
+      "datasetId": "synthetic-release",
+      "version": "1"
+    },
+    "sections": {
+      "samples": 1,
+      "experiments": 1,
+      "results": 11,
+      "conditions": 1,
+      "fluids": 0
+    },
+    "counts": {
+      "samples": 1,
+      "wells": 0,
+      "experiments": 1,
+      "values": 11,
+      "curves": 1,
+      "excluded": 2
+    },
+    "context": {
+      "lithology": [],
+      "depth": [],
+      "missing": {
+        "well": 1,
+        "depth": 1,
+        "lithology": 1
+      }
+    },
+    "groups": [
+      {
+        "type": "capillary_pressure",
+        "property": "capillary_pressure",
+        "unit": "Pa",
+        "method": "micp",
+        "phase": null,
+        "basis": null,
+        "direction": null,
+        "constituent": null,
+        "pressureConvention": null,
+        "pressurePhaseA": null,
+        "pressurePhaseB": null,
+        "origin": "synthetic",
+        "shape": "curve",
+        "counts": {
+          "samples": 1,
+          "wells": 0,
+          "experiments": 1,
+          "values": 4,
+          "excluded": 1,
+          "curves": 1
+        },
+        "spread": {
+          "min": 0,
+          "max": 3000,
+          "nonPositive": 1,
+          "pointsPerCurve": 4
+        },
+        "conditions": [
+          {
+            "kind": "temperature",
+            "unit": "K",
+            "pressureReference": null,
+            "min": 295,
+            "max": 295,
+            "missing": 0
+          }
+        ]
+      },
+      {
+        "type": "capillary_pressure",
+        "property": "saturation",
+        "unit": "1",
+        "method": "micp",
+        "phase": null,
+        "basis": null,
+        "direction": null,
+        "constituent": null,
+        "pressureConvention": null,
+        "pressurePhaseA": null,
+        "pressurePhaseB": null,
+        "origin": "synthetic",
+        "shape": "curve",
+        "counts": {
+          "samples": 1,
+          "wells": 0,
+          "experiments": 1,
+          "values": 5,
+          "excluded": 1,
+          "curves": 1
+        },
+        "spread": {
+          "min": 0.7,
+          "max": 1.05,
+          "pointsPerCurve": 5
+        },
+        "conditions": [
+          {
+            "kind": "temperature",
+            "unit": "K",
+            "pressureReference": null,
+            "min": 295,
+            "max": 295,
+            "missing": 1
+          }
+        ]
+      }
+    ],
+    "coverage": []
+  },
+  "card": {
+    "format": "geolab-dataset-card",
+    "version": 1,
+    "release": {
+      "datasetId": "synthetic-release",
+      "version": "1"
+    },
+    "summary": {
+      "en": "One generated mercury injection curve for checking loaders and quality rules.",
+      "ru": "Одна сгенерированная кривая ртутной порометрии для проверки загрузки и правил качества."
+    },
+    "limitations": {
+      "en": "Synthetic values with deliberate defects. Not suitable for interpretation.",
+      "ru": "Синтетические значения с намеренными дефектами. Для интерпретации не подходят."
+    }
+  }
+}

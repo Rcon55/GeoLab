@@ -1,3 +1,5 @@
+import {readDescriptions} from './datasetProfile.ts';
+import type {DatasetDescription} from './datasetProfile.ts';
 export type PublishedDataset = {
   dataset_id:string; version:string; title:string; publisher:string; source_url:string;
   license_id:string; license_url:string; attribution:string; published_at:string;
@@ -23,4 +25,13 @@ export async function readPublishedCatalog(base:string,key:string,signal?:AbortS
   const columns=['dataset_id','version','title','publisher','source_url','license_id','license_url','attribution','published_at'];
   if(!Array.isArray(data)||data.length>100||data.some(r=>!r||columns.some(k=>typeof r[k]!=='string')))throw new Error('Unexpected catalog response.');
   return data as PublishedDataset[];
+}
+/** Descriptions are optional: the catalog and dataset loading work without them. */
+export async function readPublishedDescriptions(base:string,key:string,signal?:AbortSignal):Promise<Map<string,DatasetDescription>> {
+  const endpoint=new URL(catalogEndpoint(base,key));
+  endpoint.pathname='/rest/v1/geolab_public_dataset_profiles';
+  endpoint.search=new URLSearchParams({select:'dataset_id,version,profile,card',limit:'100'}).toString();
+  const response=await fetch(endpoint,{headers:{apikey:key,Accept:'application/json'},signal,credentials:'omit',redirect:'error'});
+  if(!response.ok)throw new Error('Description request failed.');
+  return readDescriptions(await response.json());
 }

@@ -98,3 +98,6 @@ jobs:
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/004_admin_intake.sql
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/005_database_browser.sql
       - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/005_database_browser.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/006_public_dataset_pages.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/migrations/007_public_dataset_profiles.sql
+      - run: docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -d geolab -v ON_ERROR_STOP=1 < database/tests/007_public_dataset_profiles.sql
