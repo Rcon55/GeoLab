@@ -53,7 +53,8 @@ def test_every_database_property_has_a_type():
     block = migration.split("insert into geolab.property_kinds values")[1].split(";")[0]
     codes = set(re.findall(r"^ \('(\w+)'", block, re.MULTILINE))
     assert len(codes) == 17
-    assert codes == set(TYPE_OF)
+    # The hosted Mesaverde release also uses this code, which migration 002 does not create.
+    assert codes | {"klinkenberg_b"} == set(TYPE_OF)
 
 
 def test_methods_stay_separate():
@@ -193,3 +194,9 @@ def test_publication_sql_escapes_text():
     sql = publication_sql(describe([measurement("a", 0.1)]), {"summary": {"en": "Well's core"}})
     assert "Well''s core" in sql
     assert sql.startswith("begin;") and sql.rstrip().endswith("commit;")
+
+
+@pytest.mark.parametrize("path", sorted(ROOT.glob("datasets/cards/*/*.json")), ids=str)
+def test_committed_cards_are_valid(path):
+    ref = ReleaseRef(path.parent.name, path.stem)
+    assert read_card(json.loads(path.read_text(encoding="utf-8")), ref)

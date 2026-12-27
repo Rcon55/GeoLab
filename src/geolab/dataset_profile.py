@@ -32,7 +32,8 @@ _TYPE_ORDER = list(_VOCABULARY["types"])
 _USED_QUALITY = {"accepted", "unreviewed"}
 _CURVE_PROPERTIES = {"capillary_pressure", "nmr_t2", "nmr_amplitude"}
 _LOG_PROPERTIES = {code for code in TYPE_OF if code.endswith("permeability")} | {
-    "capillary_pressure"
+    "capillary_pressure",
+    "klinkenberg_b",
 }
 _KEY = (
     "type", "property", "unit", "method", "phase", "basis", "direction", "constituent",

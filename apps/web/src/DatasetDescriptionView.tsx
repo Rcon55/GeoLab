@@ -14,6 +14,7 @@ function Group({group,system}:{group:ProfileGroup}&Context) {
   const qualifiers=[group.constituent,...[group.phase,group.basis,group.direction].filter(value=>!missing(value)).map(value=>label(qualifierLabels,value!))].filter(Boolean);
   if(group.property==='saturation'&&missing(group.phase))qualifiers.push(t('phase not specified'));
   if((group.property==='saturation'||group.property==='porosity')&&missing(group.basis))qualifiers.push(t('basis not specified'));
+  if(!group.conditions.length)qualifiers.push(t('conditions not specified'));
   if(group.origin!==null&&group.origin!=='measured')qualifiers.push(label(qualifierLabels,group.origin));
   const phases=[group.pressurePhaseA,group.pressurePhaseB];
   if(phases.every(value=>!missing(value)))qualifiers.push(phases.map(value=>label(qualifierLabels,value!)).join(' − '));
@@ -78,7 +79,7 @@ function Contents({profile,system}:{profile:DatasetProfile}&Context) {
   </>;
 }
 
-export default function DatasetProfileView({description,system}:{description:DatasetDescription|undefined}&Context) {
+export default function DatasetDescriptionView({description,system}:{description:DatasetDescription|undefined}&Context) {
   const {t,language}=useLanguage();
   const card=description?.card,profile=description?.profile;
   return <div className="dataset-profile">

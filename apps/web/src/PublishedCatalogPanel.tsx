@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { loadPublicDataset, publicSourceId } from './publicData';
 import type { PublicSource } from './publicData';
 import { readPublishedCatalog, readPublishedDescriptions } from './publishedCatalog';
-import DatasetProfileView from './DatasetProfile';
+import DatasetDescriptionView from './DatasetDescriptionView';
 import { descriptionKey, profileIsStale } from './datasetProfile';
 import type { DatasetDescription } from './datasetProfile';
 import { unitSystems } from './explorerData';
@@ -47,7 +47,7 @@ export default function PublishedCatalog({datasets,add}:{datasets:PublicSource[]
         return <article className="dataset" key={id}>
           <h3>{release.title}</h3>
           <p className="note">{release.publisher} · {release.version} · {release.license_id}</p>
-          {descriptions?<DatasetProfileView description={description} system={system}/>:<p className="note">{t('Loading the description…')}</p>}
+          {descriptions?<DatasetDescriptionView description={description} system={system}/>:<p className="note">{t('Loading the description…')}</p>}
           <p className="note">{release.attribution}</p>
           <button type="button" disabled={!!importing||!!source} onClick={()=>void addRelease(release)}>
             {source?t('Added to available data'):importing===id?t('Loading public dataset…'):t('Add public dataset')}

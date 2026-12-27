@@ -33,7 +33,7 @@
 
 | Код | Название | Свойства |
 | --- | --- | --- |
-| `core_properties` | Свойства керна | `porosity`, `absolute_permeability`, `apparent_permeability`, `grain_density`, `bulk_density`, `pore_volume`, `bulk_volume` |
+| `core_properties` | Свойства керна | `porosity`, `absolute_permeability`, `apparent_permeability`, `klinkenberg_b`, `grain_density`, `bulk_density`, `pore_volume`, `bulk_volume` |
 | `capillary_pressure` | Капиллярные кривые | `capillary_pressure` |
 | `relative_permeability` | Фазовые проницаемости | `relative_permeability`, `effective_permeability` |
 | `electrical` | Электрические свойства | `electrical_resistivity`, `resistivity_index`, `formation_factor` |
@@ -41,7 +41,7 @@
 | `mineralogy` | Минеральный состав | `mineral_mass_fraction` |
 | `saturation` | Насыщенность | `saturation` без другой оси в опыте |
 
-`saturation` чаще служит осью кривой. Если в том же опыте есть капиллярное давление, фазовая проницаемость или электрические свойства, группа получает их тип в этом порядке. Свойство вне словаря останавливает расчёт с ошибкой, чтобы новый код не потерялся молча. Словарь хранится одним JSON в Core, названия переводит Studio.
+`saturation` чаще служит осью кривой. Если в том же опыте есть капиллярное давление, фазовая проницаемость или электрические свойства, группа получает их тип в этом порядке. `klinkenberg_b` используется в опубликованном выпуске Mesaverde, но миграции репозитория его не создают: размещённый словарь свойств разошёлся с миграцией 002. Свойство вне словаря останавливает расчёт с ошибкой, чтобы новый код не потерялся молча. Словарь хранится одним JSON в Core, названия переводит Studio.
 
 ### Количество
 

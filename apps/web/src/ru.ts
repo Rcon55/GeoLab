@@ -1006,6 +1006,8 @@ const russian: Readonly<Record<string, string>> = {
   "The sheet has more than 50,000 data rows, 200 columns or 1 million cells. Keep only the data you need.": "На листе больше 50 000 строк данных, 200 столбцов или 1 миллиона ячеек. Оставьте только нужные данные.",
   "Every column needs its own name in the header row. Choose another header row or fix the names in the file.": "У каждого столбца в строке заголовков должно быть своё название. Выберите другую строку или исправьте названия в файле.",
   "There are no data rows below the header. Choose another sheet or header row.": "Под заголовком нет данных. Выберите другой лист или другую строку заголовков.",
+  "Klinkenberg slip factor b": "Коэффициент проскальзывания Клинкенберга b",
+  "conditions not specified": "условия не указаны",
   "Core properties": "Свойства керна",
   "Capillary curves": "Капиллярные кривые",
   "Phase permeabilities": "Фазовые проницаемости",

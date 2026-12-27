@@ -1,7 +1,7 @@
 {
   "version": 1,
   "types": {
-    "core_properties": ["porosity", "absolute_permeability", "apparent_permeability", "grain_density", "bulk_density", "pore_volume", "bulk_volume"],
+    "core_properties": ["porosity", "absolute_permeability", "apparent_permeability", "klinkenberg_b", "grain_density", "bulk_density", "pore_volume", "bulk_volume"],
     "capillary_pressure": ["capillary_pressure"],
     "relative_permeability": ["relative_permeability", "effective_permeability"],
     "electrical": ["electrical_resistivity", "resistivity_index", "formation_factor"],

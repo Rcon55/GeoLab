@@ -29,7 +29,7 @@ export const typeLabels:Record<string,string>={
 };
 export const propertyLabels:Record<string,string>={
   porosity:'Porosity',absolute_permeability:'Absolute permeability',apparent_permeability:'Apparent permeability',
-  effective_permeability:'Effective phase permeability',relative_permeability:'Relative permeability',saturation:'Saturation',
+  klinkenberg_b:'Klinkenberg slip factor b',effective_permeability:'Effective phase permeability',relative_permeability:'Relative permeability',saturation:'Saturation',
   capillary_pressure:'Capillary pressure',electrical_resistivity:'Electrical resistivity',resistivity_index:'Resistivity index',
   formation_factor:'Formation factor',grain_density:'Grain density',bulk_density:'Bulk density',pore_volume:'Pore volume',
   bulk_volume:'Bulk volume',mineral_mass_fraction:'Mineral mass fraction',nmr_t2:'NMR T2',nmr_amplitude:'NMR amplitude',
@@ -129,7 +129,7 @@ export function profileUnit(property:string,unit:string|null,system:UnitSystem) 
 }
 
 export function formatNumber(value:number,language:'en'|'ru') {
-  const scientific=value!==0&&(Math.abs(value)<1e-4||Math.abs(value)>=1e7);
+  const scientific=value!==0&&(Math.abs(value)<1e-7||Math.abs(value)>=1e7);
   return new Intl.NumberFormat(language,{maximumSignificantDigits:3,...(scientific?{notation:'scientific' as const}:{})}).format(value);
 }
 
@@ -137,7 +137,7 @@ export function formatNumber(value:number,language:'en'|'ru') {
 export function spreadLine(group:ProfileGroup):{start:number;middle:number;end:number;log:boolean}|null {
   const spread=group.spread;
   if(!spread||spread.p10===undefined||spread.p50===undefined||spread.p90===undefined||spread.min===spread.max)return null;
-  const log=group.property.endsWith('permeability');
+  const log=group.property.endsWith('permeability')||group.property==='klinkenberg_b';
   if(log&&spread.min<=0)return null;
   const scale=log?Math.log10:(value:number)=>value;
   const position=(value:number)=>100*(scale(value)-scale(spread.min))/(scale(spread.max)-scale(spread.min));
