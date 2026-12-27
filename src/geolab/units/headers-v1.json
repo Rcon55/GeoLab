@@ -1,0 +1,70 @@
+{
+  "version": "geolab-headers-v1",
+  "quantities": {
+    "porosity_fraction": {
+      "names": ["porosity", "poro", "open porosity", "total porosity", "effective porosity", "helium porosity", "пористость", "открытая пористость", "пористость открытая", "общая пористость", "эффективная пористость", "коэффициент пористости", "коэффициент открытой пористости"],
+      "symbols": ["phi", "φ", "por", "кп"],
+      "units": {
+        "%": ["%", "pct", "percent", "проц", "проц.", "процент", "проценты"],
+        "fraction": ["fraction", "frac", "v/v", "доли", "доли ед", "доли ед.", "д.ед.", "д. ед.", "д.е."]
+      }
+    },
+    "absolute_permeability_m2": {
+      "names": ["permeability", "perm", "absolute permeability", "gas permeability", "air permeability", "klinkenberg permeability", "проницаемость", "абсолютная проницаемость", "проницаемость абсолютная", "газопроницаемость", "проницаемость по газу", "проницаемость по клинкенбергу", "коэффициент проницаемости", "кпр"],
+      "symbols": ["k", "kg", "kair", "k air", "kabs", "k abs", "kinf"],
+      "units": {
+        "mD": ["mD", "md", "мД", "мд"],
+        "D": ["D", "Д"],
+        "m²": ["m2", "м2"]
+      }
+    },
+    "capillary_pressure_pa": {
+      "names": ["capillary pressure", "капиллярное давление"],
+      "symbols": ["pc", "рк", "ркап"],
+      "units": {
+        "Pa": ["Pa", "pa", "Па"],
+        "kPa": ["kPa", "kpa", "кПа"],
+        "MPa": ["MPa", "МПа"],
+        "bar": ["bar", "бар"],
+        "atm": ["atm", "атм"],
+        "psi": ["psi"]
+      }
+    },
+    "water_saturation_fraction": {
+      "names": ["water saturation", "водонасыщенность", "коэффициент водонасыщенности"],
+      "symbols": ["sw", "кв"],
+      "units": {
+        "%": ["%", "pct", "percent", "проц", "проц.", "процент", "проценты"],
+        "fraction": ["fraction", "frac", "v/v", "доли", "доли ед", "доли ед.", "д.ед.", "д. ед.", "д.е."]
+      }
+    },
+    "resistivity_ohm_m": {
+      "names": ["resistivity", "electrical resistivity", "уэс", "удельное электрическое сопротивление"],
+      "symbols": ["rt", "rho"],
+      "units": {
+        "Ω·m": ["Ω·m", "Ωm", "ohm·m", "ohm.m", "ohm-m", "ohm m", "ohm_m", "ohmm", "Ohm·m", "Ohm.m", "Ohm-m", "Ohm m", "Ом·м", "Ом*м", "Ом.м", "Ом-м", "Ом м", "Омм"]
+      }
+    },
+    "pressure_pa": {
+      "names": ["pressure", "давление"],
+      "symbols": [],
+      "units": {
+        "Pa": ["Pa", "pa", "Па"],
+        "kPa": ["kPa", "kpa", "кПа"],
+        "MPa": ["MPa", "МПа"],
+        "bar": ["bar", "бар"],
+        "atm": ["atm", "атм"],
+        "psi": ["psi"]
+      }
+    },
+    "depth_m": {
+      "names": ["depth", "measured depth", "sample depth", "глубина", "глубина отбора", "глубина по стволу"],
+      "symbols": [],
+      "units": {
+        "m": ["m", "м"],
+        "ft": ["ft", "feet", "фут", "футы"]
+      }
+    }
+  },
+  "ambiguousUnits": ["MD", "МД", "mPa", "мПа", "mpa", "мпа"]
+}
