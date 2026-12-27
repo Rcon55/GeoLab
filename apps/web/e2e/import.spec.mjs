@@ -76,6 +76,8 @@ test('keyboard review counts the points that the workspace and the project draw'
   expect((await readFile(path)).subarray(8, 12).toString()).toBe('DUCK');
   await page.getByRole('button', {name: 'Close project'}).click();
   await expect(dock).toBeHidden();
+  // Closing stays busy until the project storage is removed.
+  await expect(page.getByRole('button', {name: 'Open project'})).toBeEnabled();
   await page.getByTestId('project-file-input').setInputFiles(path);
   await expect(dock.locator('.chart-status')).toContainText('22 valid pairs', {timeout: 30000});
   await expect(dock.getByLabel('X field')).toHaveValue('3');
