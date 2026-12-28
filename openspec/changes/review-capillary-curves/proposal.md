@@ -50,6 +50,6 @@
 - Core: новый модуль проверки рядом с `petrophysics/capillary.py` и его TypeScript-пара, `units/__init__.py`, общая фикстура в `tests/fixtures/`.
 - Studio: `CurvePlot.tsx`, `curveModel.ts`, `capillaryQuality.ts`, `CapillaryQualityPanel.tsx`, `CapillaryLab.tsx`, `workspace/DockWorkspace.tsx`, `workspace/relations.ts`, `workspace/CurveMappingDialog.tsx`, `visualization/charts.tsx`, `ru.ts`, стили.
 - Формат проекта, база, внешние зависимости и сетевые запросы не меняются.
-- Зависимость: выборки и система единиц рабочей области появляются в PR [#43](https://github.com/Rcon55/GeoLab/pull/43), изменение `unify-analysis-workspace`. Он меняет те же файлы. Часть Core от него не зависит, интерфейс начинается после его слияния.
+- Зависимость: выборки и система единиц рабочей области появились в PR [#43](https://github.com/Rcon55/GeoLab/pull/43), изменение `unify-analysis-workspace`, слит 28.12.2026. Его вторая часть, удаление страницы «Анализ данных», может затронуть соседние файлы.
 - Связанные задачи: [#15](https://github.com/Rcon55/GeoLab/issues/15), [#16](https://github.com/Rcon55/GeoLab/issues/16).
 - Откат: отменить PR интерфейса, затем PR Core. Сохранённых данных, требующих миграции, нет.
