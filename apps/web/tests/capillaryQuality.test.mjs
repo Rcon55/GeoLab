@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {auditCapillaryData,capillaryInput} from '../src/capillaryQuality.ts';
+import {auditCurves,capillaryInput} from '../src/capillaryQuality.ts';
 
 const point=(i,property,value,overrides={})=>({
   dataset_id:'fixture',version:'1',sample_id:'sample',experiment_id:'run',branch:'drainage',
@@ -21,11 +21,11 @@ test('audit reports missing and ambiguous pairs, original locators and out-of-ra
     ...pair(4,300,.7,{effective_condition_set_id:'a'}).map((row,i)=>i?{...row,effective_condition_set_id:'b'}:row),
   ];
   const original=structuredClone(results);
-  const report=auditCapillaryData({results});
+  const report=auditCurves(results);
   assert.deepEqual(results,original);
   assert.equal(report.checkedSteps,5);
   assert.equal(report.usablePairs,1);
-  assert.deepEqual(report.issues.map(i=>i.check),
+  assert.deepEqual(report.issues.map(i=>i.code),
     ['missingPair','ambiguousPair','saturationRange','conditionMismatch','insufficientPairs']);
   assert.deepEqual(report.issues[2].sourceLocators,['A3']);
 });
@@ -37,11 +37,11 @@ test('monotonicity is restricted to explicit mercury drainage, adjacent steps an
     ...pair(5,500,.08,{phase:'unknown'}),
     ...pair(0,100,.6,{branch:'imbibition'}),...pair(1,200,.5,{branch:'imbibition'}),
   ];
-  const report=auditCapillaryData({results});
+  const report=auditCurves(results);
   assert.equal(report.segments,2);
   assert.equal(report.monotonicComparisons,1);
   assert.equal(report.errors,0);
-  assert.deepEqual(report.issues.map(i=>i.check),['reversedSaturation']);
+  assert.deepEqual(report.issues.map(i=>i.code),['reversedSaturation','stepOrder']);
 });
 
 test('capillary intake retains incomplete experiments and omits unrelated observations',()=>{
@@ -52,12 +52,12 @@ test('capillary intake retains incomplete experiments and omits unrelated observ
   ];
   const input=capillaryInput({results,samples:[],experiments:[],conditions:[],fluids:[]});
   assert.deepEqual(input.results,[results[0]]);
-  assert.ok(auditCapillaryData(input).issues.some(issue=>issue.check==='missingPair'));
+  assert.ok(auditCurves(input.results).issues.some(issue=>issue.code==='missingPair'));
 });
 
 test('unknown condition identity permits curve pairs but prevents a direction comparison',()=>{
   const unknown={effective_condition_set_id:null};
-  const report=auditCapillaryData({results:[...pair(0,100,.5,unknown),...pair(1,200,.4,unknown)]});
+  const report=auditCurves([...pair(0,100,.5,unknown),...pair(1,200,.4,unknown)]);
   assert.equal(report.usablePairs,2);
   assert.equal(report.monotonicComparisons,0);
   assert.equal(report.warnings,0);

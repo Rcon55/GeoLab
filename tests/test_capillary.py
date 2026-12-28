@@ -29,7 +29,11 @@ SATURATION = LocalColumn("sat", "%", "sat", method="micp")
         ("capillary_pressure", "bar", 1e5),
         ("saturation", "1", 1.0),
         ("saturation", "%", 0.01),
-        ("capillary_pressure", "psi", None),
+        ("capillary_pressure", "atm", 101325.0),
+        ("capillary_pressure", "at", 98066.5),
+        ("capillary_pressure", "psi", 6894.757),
+        ("capillary_pressure", "psig", None),
+        ("capillary_pressure", "mpa", None),
         ("capillary_pressure", None, None),
         ("capillary_pressure", "%", None),
         ("saturation", "percent", None),
@@ -45,11 +49,11 @@ def test_release_unit_diagnostic_keeps_original_provenance():
     pressure = next(
         row for row in fixture["releaseRows"] if row["property_code"] == "capillary_pressure"
     )
-    reported = dict(pressure, value=2, unit_code="psi", original_value=2, original_unit="psi")
+    reported = dict(pressure, value=2, unit_code="psig", original_value=2, original_unit="psig")
     (observation,) = adapt_release([reported]).observations
     assert observation.value is None
     assert observation.reason == "unsupported_unit"
-    assert (observation.original_value, observation.original_unit) == (2, "psi")
+    assert (observation.original_value, observation.original_unit) == (2, "psig")
     assert observation.locator == pressure["source_locator"]
 
 

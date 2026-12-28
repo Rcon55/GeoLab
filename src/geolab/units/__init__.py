@@ -19,7 +19,7 @@ def v1_unit_factor(quantity: str, unit: str) -> float:
 def capillary_factor(quantity: CapillaryQuantity, unit: str | None) -> float | None:
     """Return a factor to Pa or fraction, or None for an unsupported declared unit."""
     match quantity, unit:
-        case "capillary_pressure", ("Pa" | "kPa" | "MPa" | "bar"):
+        case "capillary_pressure", ("Pa" | "kPa" | "MPa" | "bar" | "atm" | "at" | "psi"):
             return float(v1_unit_factor("capillary_pressure_pa", unit))
         case "saturation", ("1" | "%"):
             # Phase and basis belong to the observation. This only scales the fraction.

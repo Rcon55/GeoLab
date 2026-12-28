@@ -1,20 +1,23 @@
 import {useState} from 'react';
-import {auditCapillaryData,capillaryInput,qualityChecks} from './capillaryQuality';
-import type {CapillaryQualityReport} from './capillaryQuality';
+import {auditCurves,capillaryInput,qualityChecks} from './capillaryQuality';
+import type {QualityReport} from './capillaryQuality';
 import type {QueryInput} from './scientificQuery';
 import {useTranslation} from './i18n';
 
+// The segment key keeps the experiment in the fourth place.
+const relatedExperiment=(segment:string)=>String(JSON.parse(segment)[3]);
+
 export default function CapillaryQuality({data,onComplete}:{
   data:QueryInput;
-  onComplete?:(report:CapillaryQualityReport)=>void;
+  onComplete?:(report:QualityReport)=>void;
 }){
   const t=useTranslation();
-  const [report,setReport]=useState<CapillaryQualityReport|null>(null);
+  const [report,setReport]=useState<QualityReport|null>(null);
   const [page,setPage]=useState(0);
   const pageSize=20;
 
   function check(){
-    const result=auditCapillaryData(capillaryInput(data));
+    const result=auditCurves(capillaryInput(data).results);
     setReport(result);
     setPage(0);
     onComplete?.(result);
@@ -37,7 +40,7 @@ export default function CapillaryQuality({data,onComplete}:{
           <thead><tr>{['Severity','Check','Experiment','Step','Source cells'].map(column=><th key={column}>{t(column)}</th>)}</tr></thead>
           <tbody>{report.issues.slice(page*pageSize,(page+1)*pageSize).map((issue,index)=><tr key={page*pageSize+index}>
             <td>{t(issue.severity==='error'?'Error':'Warning')}</td>
-            <td>{t(qualityChecks[issue.check])}</td>
+            <td>{t(qualityChecks[issue.code])}{issue.related&&<> · {t('Second curve')}: {relatedExperiment(issue.related)} · {t('Shared steps')}: {issue.matched}</>}</td>
             <td>{issue.experiment||'—'}</td><td>{issue.step??'—'}</td>
             <td>{issue.sourceLocators.join(', ')||'—'}</td>
           </tr>)}</tbody>
