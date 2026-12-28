@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, DialogBody, DialogFooter, HTMLSelect } from '@blueprintjs/core';
 import { useTranslation,useLanguage,countLabel } from '../i18n';
 import { parseNumber } from '../../../../src/geolab/table_query';
@@ -10,6 +10,7 @@ import type {
 } from '../../../../src/geolab/table_query';
 import type { Request, History } from '../../../../src/geolab/corrections';
 import type { Filter } from '../explorerData';
+import { WorkspaceUnitsContext, displayFactor, headerInUnit } from './unitSystem';
 import type { Table } from '../data';
 import SelectionFilters from '../SelectionFilters';
 import { createQuery, tableFilters } from './tableAdapter';
@@ -42,6 +43,8 @@ type Props = {
   suspended?: boolean;
   exportable?: boolean;
   onSessionSettings?: (dirty: boolean) => void;
+  /** Offers the applied filters as a named subset. */
+  saveFilters?: (filters: Filter[]) => void;
   stream?: (query: TableQuery, signal: AbortSignal) => AsyncIterable<TableResult['rows'][number]>;
 };
 type Range = { row: number; column: number; endRow: number; endColumn: number };
@@ -63,6 +66,7 @@ export default function TableView({
   suspended,
   exportable = true,
   onSessionSettings,
+  saveFilters,
   stream,
 }: Props) {
   const {t,language}=useLanguage();
@@ -198,10 +202,36 @@ export default function TableView({
       setError(String((e as Error).message ?? e));
     }
   };
+  const system = useContext(WorkspaceUnitsContext);
+  // Effective values follow the unit system of the workspace. Copies match the screen, exports stay exact.
+  const converted = useMemo(
+    () =>
+      new Map(
+        schema.fields.flatMap((field) => {
+          const factor = displayFactor(system, field.quantity, field.unit);
+          return factor ? [[field.ref, factor] as const] : [];
+        }),
+      ),
+    [schema, system],
+  );
+  const header = (i: number) => {
+    const { ref, name, unit, analysisUnit } = schema.fields[i],
+      target = mode === 'effective' ? converted.get(ref)?.unit : undefined;
+    if (target) return headerInUnit(name, unit, target);
+    return mode === 'normalized' && analysisUnit ? name + ' [' + analysisUnit + ']' : name;
+  };
   const display = useCallback(
     (cell: Cell) => {
       if (mode === 'both')
         return `${cell.raw || '—'} ${cell.unit ?? ''} → ${cell.value ?? '—'} ${cell.analysisUnit ?? ''} (${t(cell.status)})`;
+      const conversion = mode === 'effective' ? converted.get(cell.field) : undefined;
+      const number = conversion ? parseNumber(cell.effective, schema.decimal) : null;
+      if (conversion && number !== null) {
+        const value = number * conversion.factor;
+        return (
+          digits === '' ? String(Number(value.toPrecision(12))) : value.toFixed(Number(digits))
+        ).replace('.', schema.decimal);
+      }
       const raw =
         mode === 'original'
           ? cell.raw
@@ -224,7 +254,7 @@ export default function TableView({
       }
       return raw;
     },
-    [mode, digits, schema, t],
+    [mode, digits, schema, converted, t],
   );
   const bounds = useMemo(
     () =>
@@ -254,7 +284,7 @@ export default function TableView({
       .slice(bounds.r0, bounds.r1 + 1)
       .map((row) => visible.slice(bounds.c0, bounds.c1 + 1).map((i) => display(row.cells[i])));
     if (includeHeaders)
-      cells.unshift(visible.slice(bounds.c0, bounds.c1 + 1).map((i) => schema.fields[i].name));
+      cells.unshift(visible.slice(bounds.c0, bounds.c1 + 1).map(header));
     const text = cells
       .map((row) =>
         delimited(
@@ -579,6 +609,11 @@ export default function TableView({
           >
             {t('Clear filters')}
           </Button>
+          {saveFilters && (
+            <Button small disabled={!applied.length} onClick={() => saveFilters(applied)}>
+              {t('Save filters as subset')}
+            </Button>
+          )}
         </>
       )}
       {section === 'columns' && (
@@ -735,10 +770,7 @@ export default function TableView({
                           movePage(0);
                         }}
                       >
-                        {schema.fields[i].name}
-                        {mode === 'normalized' && schema.fields[i].analysisUnit
-                          ? ' [' + schema.fields[i].analysisUnit + ']'
-                          : ''}
+                        {header(i)}
                         {s ? (s.direction === 'ascending' ? ' ↑' : ' ↓') : ''}
                       </button>
                     </th>

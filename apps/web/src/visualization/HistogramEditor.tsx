@@ -16,9 +16,10 @@ type Props = {
   initialColumn?: number;
   settingsTarget?: HTMLElement;
   showStatistics?: boolean;
+  onColumn?: (column: number) => void;
 };
 
-export default function HistogramEditor({table, decimal, initialColumn = 0, settingsTarget, showStatistics}: Props) {
+export default function HistogramEditor({table, decimal, initialColumn = 0, settingsTarget, showStatistics, onColumn}: Props) {
   const t = useTranslation();
   const [column, setColumn] = useState(initialColumn);
   const [bins, setBins] = useState(20);
@@ -40,6 +41,12 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
   }, [groupColumn, groups, groupA, groupB]);
   const samples = useMemo(() => histogramSamples(table, column, decimal, comparison, {all: t('All rows'), blank: t('(Blank)')}), [table, column, decimal, comparison, t]);
   const result = useMemo(() => histogramDistribution(samples, xScale, bins, bounds), [samples, xScale, bins, bounds]);
+  // Limits belong to the unit in the header. A new unit starts from automatic limits.
+  const [boundedColumn, setBoundedColumn] = useState(table.headers[column]);
+  if (boundedColumn !== table.headers[column]) {
+    setBoundedColumn(table.headers[column]);
+    setBounds(null);
+  }
   const statistics = useMemo(() => showStatistics ? distribution(table, column, decimal, bins) : null, [table, column, decimal, bins, showStatistics]);
   const title = table.headers[column];
   const columnLabel = t(settingsTarget ? 'Histogram column' : 'Distribution column');
@@ -50,7 +57,7 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
   const controls = <div className="chart-side histogram-settings">
     <details open><summary>{t('Data & bars')}</summary>
       <label>{columnLabel}<HTMLSelect aria-label={columnLabel} options={columns} value={column}
-        onChange={event => {setColumn(Number(event.target.value)); setBounds(null);}}/></label>
+        onChange={event => {setColumn(Number(event.target.value)); onColumn?.(Number(event.target.value)); setBounds(null);}}/></label>
       <label>{t('Compare groups by')}<HTMLSelect aria-label={t('Compare groups by')} options={[{label: t('Off'), value: -1}, ...columns]} value={groupColumn}
         onChange={event => {setGroupColumn(Number(event.target.value)); setGroupA(undefined); setGroupB(undefined);}}/></label>
       {comparison && <>
@@ -90,7 +97,7 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
         <p className="note">{t('No numeric values in the current groups and X range.')}</p>}
       {cumulative && <p className="note">{t('Cumulative percentages use the plotted values in each group.')}</p>}
       {!!statistics?.count && <div className="table-scroll"><table>
-        <caption>{t('Column quantiles for the current row selection, in source units')}</caption>
+        <caption>{t(settingsTarget ? 'Column quantiles of the rows in this chart, in the units of the axis' : 'Column quantiles for the current row selection, in source units')}</caption>
         <thead><tr>{['P05', 'P25', t('Median'), 'P75', 'P95'].map(label => <th key={label}>{label}</th>)}</tr></thead>
         <tbody><tr>{statistics.quantiles.map((value, index) => <td key={index}>{Number(value.toPrecision(6))}</td>)}</tr></tbody>
       </table></div>}

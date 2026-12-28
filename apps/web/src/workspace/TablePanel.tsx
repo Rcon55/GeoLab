@@ -9,6 +9,8 @@ import { measurementIdentity, releaseScope } from '../scientificIdentity';
 import { fieldsFor } from '../../../../src/geolab/table_query';
 import TableView from './TableView';
 import type { CorrectionControls } from './TableView';
+import type { Filter } from '../explorerData';
+import { propertyQuantity } from '../subsets';
 export default function TablePanel({
   table,
   decimal,
@@ -20,6 +22,7 @@ export default function TablePanel({
   corrections,
   historyForExport,
   references,
+  saveFilters,
 }: {
   table: Table;
   decimal: Decimal;
@@ -31,6 +34,7 @@ export default function TablePanel({
   corrections?: CorrectionControls;
   historyForExport?: CorrectionControls['history'];
   references?: { sample: string; measurements: Row[] }[];
+  saveFilters?: (filters: Filter[]) => void;
 }) {
   const selection = useScientificSelection();
   const fallback = useMemo(
@@ -47,6 +51,10 @@ export default function TablePanel({
             source: scope,
             fields: fieldsFor(scope, table.headers).map((f, i) => ({
               ...f,
+              quantity:
+                i < 2
+                  ? propertyQuantity(String(references?.[0].measurements[i]?.property_code ?? ''))
+                  : undefined,
               unit: i < 2 ? String(references?.[0].measurements[i]?.unit_code ?? '') : undefined,
             })),
           }
@@ -95,6 +103,7 @@ export default function TablePanel({
       }
       corrections={corrections}
       historyForExport={historyForExport}
+      saveFilters={saveFilters}
       exportable={!!source}
     />
   );

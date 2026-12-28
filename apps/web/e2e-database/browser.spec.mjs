@@ -45,16 +45,19 @@ test('query builder loads scalar groups and renders real chart components from p
  const samples=['a','b'].map(sample_id=>({...base,sample_id,well_id:'w',original_sample_label:'Plug '+sample_id}));
  const obs=(sample_id,property_code,value,replicate_index=0)=>({...base,sample_id,experiment_id:sample_id+'-'+property_code,series_id:'value',step_id:'0',step_index:0,replicate_index,property_code,unit_code:property_code==='porosity'?'1':'m2',method_code:property_code==='porosity'?'helium_expansion':'klinkenberg_extrapolation',origin:'measured',quality_flag:'unreviewed',value,source_file_id:'fixture',source_locator:'A1'});
  const results=[obs('a','porosity',.2),obs('a','absolute_permeability',1e-14),obs('b','porosity',.15),obs('b','porosity',.16,1),obs('b','absolute_permeability',2e-15)];
+ let failResults=false,held;
  const experiments=[...new Map(results.map(r=>[r.experiment_id,{...base,experiment_id:r.experiment_id,sample_id:r.sample_id,analysis_type:'RCA'}])).values()];
  await page.route('https://fixture.supabase.co/**',async route=>{
   const u=new URL(route.request().url());
   const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+  if(held&&u.pathname.endsWith('_results'))await held;
   let body;
   if(u.pathname==='/auth/v1/token')body={access_token:'fixture-token',user:{id:'fixture-admin'},expires_in:3600};
   else if(u.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers:cors});
   else if(u.pathname.endsWith('/geolab_admins'))body=[{user_id:'fixture-admin'}];
   else if(u.pathname.endsWith('/geolab_browser_releases'))body=[release];
+  else if(failResults&&u.pathname.endsWith('_results'))return route.fulfill({status:500,headers:cors,json:{message:'fixture failure'}});
   else if(u.pathname.includes('/geolab_browser_')){
    expect(route.request().headers()['authorization']).toBe('Bearer fixture-token');
    expect(u.searchParams.get('dataset_id')).toBe('eq.fixture');
@@ -112,11 +115,58 @@ test('query builder loads scalar groups and renders real chart components from p
  await local.getByLabel('Y source column').selectOption({label:'k'});
  await expect(explorer.getByText('2 series',{exact:true})).toBeVisible();
 
+ // The same release and the same comparison in the workspace.
+ await nav.getByRole('link',{name:'Workspace',exact:true}).click();
+ const datasets=page.getByLabel('Workspace dataset'),dock=page.locator('.module-page:visible').getByTestId('dock-workspace');
+ await datasets.selectOption({label:'Pairing fixture · 1 (Database)'});
+ await expect(page.locator('.module-page:visible')).toContainText('Release status: staging');
+ failResults=true;
+ await page.getByRole('button',{name:'Load release',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Retry release'})).toBeVisible();
+ failResults=false;
+ await page.getByRole('button',{name:'Retry release'}).click();
+ const chart=dock.getByTestId('dock-panel-crossplot');
+ await expect(chart.getByText(/^1 valid pairs/)).toBeVisible();
+ await chart.getByLabel('Data',{exact:true}).selectOption({label:'New subset…'});
+ const editor=dock.getByRole('form',{name:'New subset'});
+ await editor.getByLabel('Subset name').fill('Plug a only');
+ await editor.getByLabel('Filter field').selectOption({label:'sample_id'});
+ await editor.getByLabel('Operator').selectOption('exact');
+ await editor.getByLabel('Text',{exact:true}).fill('a');
+ await editor.getByRole('button',{name:'Create subset'}).click();
+ await expect(chart.getByText('1 of 2 records')).toBeVisible();
+ await chart.getByLabel('Add series').selectOption({index:await chart.getByLabel('Add series').locator('option').count()-1});
+ const compared=chart.getByRole('list',{name:'Compared series'}).getByRole('listitem');
+ await expect(compared).toHaveText([/Plug a only.*points: 1/,/local\.csv.*points: 1/]);
+
  await nav.getByRole('link',{name:'Database Browser'}).click();
  await db.getByRole('button',{name:'Sign out'}).click();
+ await nav.getByRole('link',{name:'Workspace',exact:true}).click();
+ await expect(datasets.locator('option')).not.toContainText([/Pairing fixture/]);
+ await expect(page.getByText('Plug a only')).toHaveCount(0);
  await nav.getByRole('link',{name:'Data Explorer'}).click();
  await expect(explorer.getByRole('heading',{name:'Pairing fixture · 1'})).toHaveCount(0);
  await expect(explorer.getByLabel('Available dataset').locator('option')).toHaveText(['local.csv (Local)']);
+
+ // A response that arrives after sign-out is discarded.
+ await nav.getByRole('link',{name:'Database Browser'}).click();
+ await db.getByLabel('Email').fill('fixture@example.invalid');
+ await db.getByLabel('Password').fill('fixture-password');
+ await db.getByRole('button',{name:'Sign in as administrator'}).click();
+ await expect(db.getByLabel('Dataset and version')).toBeVisible();
+ await nav.getByRole('link',{name:'Workspace',exact:true}).click();
+ await datasets.selectOption({label:'Pairing fixture · 1 (Database)'});
+ let respond;
+ held=new Promise(resolve=>{respond=resolve;});
+ const late=page.waitForResponse(response=>response.url().includes('geolab_browser_')&&response.url().includes('_results'));
+ await page.getByRole('button',{name:'Load release',exact:true}).click();
+ await expect(page.getByText('Loading release…')).toBeVisible();
+ await nav.getByRole('link',{name:'Database Browser'}).click();
+ await db.getByRole('button',{name:'Sign out'}).click();
+ respond();
+ await late;
+ await nav.getByRole('link',{name:'Workspace',exact:true}).click();
+ await expect(datasets.locator('option')).toHaveText(['Choose a dataset','local.csv (Local)']);
 });
 
 test('curve plot pairs experimental steps, renders and switches display units',async({page})=>{

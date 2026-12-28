@@ -16,9 +16,18 @@ import {initialHistory,effectivePatches,prepareCorrection,undo,redo,reset} from 
 import type {History,Request} from '../../../../src/geolab/corrections';
 import {memorySchema,memoryRecords} from './tableAdapter';
 import type {CorrectionControls} from './TableView';
+import type {AnalysisSource,Subset} from '../subsets';
+import {WorkspaceUnitsContext} from './unitSystem';
+import type {WorkspaceUnits} from './unitSystem';
+import {unitSystems} from '../explorerData';
+import type {DatabaseAccess} from '../DatabaseBrowser';
+import {useReleases} from './useReleases';
 import {localMeasurementRef} from '../../../../src/geolab/identity';
 
-export default function WorkspacePage({datasets,publicDatasets,visible,id,setId,projectActive,activation,sessionView,setSessionView,onCorrectedSources}:{
+export default function WorkspacePage({access,subsets,setSubsets,datasets,publicDatasets,visible,id,setId,projectActive,activation,sessionView,setSessionView,onCorrectedSources}:{
+  access:DatabaseAccess|null;
+  subsets:Subset[];
+  setSubsets:React.Dispatch<React.SetStateAction<Subset[]>>;
   datasets:TableSource[];
   publicDatasets:PublicSource[];
   visible:boolean;
@@ -59,15 +68,25 @@ export default function WorkspacePage({datasets,publicDatasets,visible,id,setId,
   const update=(next:History)=>{if([...effectivePatches(next).values()].some(p=>protectedFields.has(p.field)))throw new Error('Correction conflicts with protected source fields.');setHistories(previous=>({...previous,[source.id]:next}));};
   return {history,protectedFields,apply:(requests:Request[],author:string,reason:string)=>update(prepareCorrection(schema,memoryRecords(source,source.identity.rows),history,requests,protectedFields,author,reason,crypto.randomUUID(),new Date().toISOString())),undo:()=>update(undo(history)),redo:()=>update(redo(history)),reset:()=>update(reset(history,schema.source,crypto.randomUUID(),new Date().toISOString())),choose:id=>update({...history,current:id,redo:[]})};
  }
+  const releases=useReleases(access);
+  const [units,setUnits]=useState<WorkspaceUnits>('source');
   const sources=[
-    ...tables.map(source=>({id:source.id,name:source.name+' (Local)',local:source,public:undefined})),
-    ...publicDatasets.map(source=>({id:source.id,name:source.name+' (Public)',local:undefined,public:source})),
+    ...tables.map(source=>({id:source.id,name:source.name+t(' (Local)'),local:source,public:undefined,release:undefined})),
+    ...publicDatasets.map(source=>({id:source.id,name:source.name+t(' (Public)'),local:undefined,public:source,release:undefined})),
+    ...releases.entries.map(entry=>({id:entry.id,name:entry.name+t(' (Database)'),local:undefined,public:undefined,release:entry})),
   ];
+  // Everything loaded in this session can be compared. Local tables take part with their current corrections.
+  const analysisSources=useMemo<AnalysisSource[]>(()=>[
+    ...tables.map(source=>({id:source.id,name:source.name,kind:'local' as const,local:prepared.get(source.id),original:source})),
+    ...publicDatasets.map(source=>({id:source.id,name:source.name,kind:'public' as const,scientific:source.data})),
+    ...releases.entries.flatMap(entry=>entry.data?[{id:entry.id,name:entry.name,kind:'release' as const,scientific:entry.data}]:[]),
+  ],[tables,prepared,publicDatasets,releases.entries]);
+  const analysis=useMemo(()=>({subsets,setSubsets,sources:analysisSources}),[subsets,setSubsets,analysisSources]);
   const selected=id?sources.find(source=>source.id===id):sources[0];
   const counterpart=relation&&tables.find(table=>table.id===relation.rightId);
   const activeRelation=relation&&selected?.id===relation.leftId&&counterpart?.identity.source===relation.index.relation.right?relation:undefined;
   const related=activeRelation?counterpart:undefined;
-  const scientific=selected?.public?.data;
+  const scientific=selected?.public?.data??selected?.release?.data;
   const selectedPrepared=selected?.local?prepared.get(selected.local.id):undefined;
  const mappedSource=useMemo(()=>related&&mapped?{...related,units:{...related.units,[mapped.mapping.pressure]:{quantity:'capillary_pressure_pa',unit:mapped.mapping.pressureUnit},...(mapped.mapping.phase==='water'?{[mapped.mapping.saturation]:{quantity:'water_saturation_fraction',unit:mapped.mapping.saturationUnit}}:{})}}:related,[related,mapped]);
  const relatedPrepared=useMemo(()=>mappedSource?materialize(mappedSource):undefined,[mappedSource,histories]);
@@ -91,10 +110,19 @@ export default function WorkspacePage({datasets,publicDatasets,visible,id,setId,
     {projectActive&&sessionView&&<Button onClick={()=>setSessionView(false)}>{t("Return to current project")}</Button>}
     {projectActive&&!sessionView&&(activeRelation||dirty)&&<Button onClick={()=>setSessionView(true)}>{t('Return to session workspace')}</Button>}
     <div hidden={projectActive&&sessionView}><ProjectActions enabled={visible} table={selected?.local} release={selected?.public} activation={activation} confirmCreate={activeRelation||dirty?()=>window.confirm(t(dirty?'The project contains original values. Corrections stay in this session. Continue?':'This project file contains only the selected source. Linked tables and relationships stay in the current session. Continue?')):undefined}/></div>
-    <div hidden={projectActive&&!sessionView}>{(selected||sources.length>0)&&<label>{t("Workspace dataset")}<select value={selected?.id??''} onChange={event=>setId(event.target.value)}>
+    <div hidden={projectActive&&!sessionView}>{(selected||sources.length>0)&&<div className="workspace-source"><label>{t("Workspace dataset")}<select value={selected?.id??''} onChange={event=>setId(event.target.value)}>
       {!selected&&<option value="">{t("Choose a dataset")}</option>}
       {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}
-    </select></label>}{selected?<>
+    </select></label>
+    <label>{t('Unit system')}<select aria-label={t('Unit system')} value={units} onChange={event=>setUnits(event.target.value as WorkspaceUnits)}>
+      <option value="source">{t('As in the source')}</option>
+      {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{t(preset.label)}</option>)}
+    </select></label></div>}{selected?<>
+    {selected.public&&<p className="note">{selected.public.release.license_id}{t(' · Scientific review pending')}</p>}
+    {selected.release&&<p className="note">{t('Release status: ')}{t(selected.release.release.status)}{t(' · Rights review: ')}{t(selected.release.release.rights_review)}</p>}
+    {selected.release&&!selected.release.data?<div className="dock-controls">{selected.release.loading?<p role="status">{t('Loading release…')}</p>:
+      <Button intent="primary" onClick={()=>void releases.load(selected.release!.release)}>{t(selected.release.error?'Retry release':'Load release')}</Button>}
+      {selected.release.error&&<p role="alert">{t(selected.release.error)}</p>}</div>:<>
     {selected.local&&tables.length>1&&<div className="dock-controls"><Button small icon="link" onClick={()=>setEditing(true)}>{t(activeRelation?'Edit relationship':'Link tables')}</Button>
     {activeRelation&&related&&<><span data-testid="active-relation">{selected.local.name} ↔ {related.name} · {activeRelation.index.relation.cardinality} · {t('Session only')}</span><Button small onClick={()=>setMapping(true)}>{t('Map experimental curves')}</Button><Button small onClick={()=>{setRelation(undefined);setMapped(undefined);}}>{t('Remove relationship')}</Button></>}</div>}
     {activeRelation&&<p className="note">{t('Relationships stay in this session. A project file contains one selected source.')}</p>}
@@ -103,9 +131,9 @@ export default function WorkspacePage({datasets,publicDatasets,visible,id,setId,
     {editing&&selected.local&&<RelationEditor left={selected.local} tables={tables} prior={activeRelation} onClose={()=>setEditing(false)} onConfirm={value=>{if(hasPatches(value.leftId,[...value.index.relation.leftFields])||hasPatches(value.rightId,[...value.index.relation.rightFields])){setRelationError('Correction conflicts with protected source fields.');setEditing(false);return;}setRelationError('');setRelation(value);setMapped(undefined);setEditing(false);}}/>}
     {mapping&&related&&activeRelation&&<CurveMappingDialog source={related} sampleColumns={activeRelation.rightColumns} prior={mapped} onClose={()=>setMapping(false)} onConfirm={value=>{const roles=Object.entries(value.mapping).filter(([key,v])=>typeof v==='number'&&!['pressure','saturation'].includes(key)).map(([,v])=>related.identity.fields[Number(v)]).filter(Boolean);const changedUnits=mapped&&(mapped.mapping.pressure!==value.mapping.pressure||mapped.mapping.saturation!==value.mapping.saturation||mapped.mapping.pressureUnit!==value.mapping.pressureUnit||mapped.mapping.saturationUnit!==value.mapping.saturationUnit||mapped.mapping.phase!==value.mapping.phase);if(hasPatches(related.id,roles)||changedUnits&&hasPatches(related.id,[related.identity.fields[mapped!.mapping.pressure],related.identity.fields[mapped!.mapping.saturation]])){setRelationError('Correction conflicts with protected source fields.');setMapping(false);return;}setRelationError('');setMapped(value);setMapping(false);}}/>}
     {mapped&&activeRelation&&mapped.invalid>0&&<Callout intent="warning">{mapped.invalid} {countLabel(language,'invalidExperimentalRows',mapped.invalid)}</Callout>}
-    <DockWorkspace key={selected.id} id={selected.id} name={selected.name} table={selectedPrepared?.table??scalar?.table??null} decimal={selected.local?.decimal??'.'}
+    <WorkspaceUnitsContext.Provider value={units}><DockWorkspace analysis={analysis} key={selected.id} id={selected.id} name={selected.name} table={selectedPrepared?.table??scalar?.table??null} decimal={selected.local?.decimal??'.'}
       rowIds={selected.local?.identity.rows??scalar?.references.map(reference=>reference.sample)} local={selectedPrepared} original={selected.local} revision={selectedRevision} versions={selected.local?['original',...(histories[selected.local.id]?.operations.map(o=>o.revision)??[])]:undefined} resolveRevision={selected.local?(revision=>({local:pinnedSource(selected.local!,revision)})):undefined} corrections={selected.local?correctionControls(selected.local,protectedColumns(selected.local)):undefined} references={scalar?.references} scientific={scientific}
-      relation={activeRelation?.index} related={related&&{id:related.id,name:related.name,table:relatedPrepared?.table??related.table,decimal:related.decimal,rowIds:related.identity.rows,local:relatedPrepared,original:mappedSource??related,revision:relatedRevision,versions:['original',...(histories[related.id]?.operations.map(o=>o.revision)??[])],resolveRevision:revision=>{const local=pinnedSource(mappedSource??related,revision);return {local,scientific:mapped&&activeRelation?mapLocalCurves(local,activeRelation.rightColumns,mapped.mapping).data:undefined};},corrections:correctionControls(mappedSource??related,protectedColumns(related)),scientific:relatedScientific,curveRevision:mapped?.revision}}/></>:
+      relation={activeRelation?.index} related={related&&{id:related.id,name:related.name,table:relatedPrepared?.table??related.table,decimal:related.decimal,rowIds:related.identity.rows,local:relatedPrepared,original:mappedSource??related,revision:relatedRevision,versions:['original',...(histories[related.id]?.operations.map(o=>o.revision)??[])],resolveRevision:revision=>{const local=pinnedSource(mappedSource??related,revision);return {local,scientific:mapped&&activeRelation?mapLocalCurves(local,activeRelation.rightColumns,mapped.mapping).data:undefined};},corrections:correctionControls(mappedSource??related,protectedColumns(related)),scientific:relatedScientific,curveRevision:mapped?.revision}}/></WorkspaceUnitsContext.Provider></>}</>:
       <>{id&&<p role="alert">{t("The selected workspace dataset is unavailable.")}</p>}<p>{t("Load a public dataset or a local table in ")}<a href="/import">{t("Import")}</a>.</p></>}</div>
   </section>;
 }

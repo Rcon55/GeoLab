@@ -223,6 +223,31 @@ test('a public project plots porosity and permeability without typing series or 
   await expect(status).toContainText('3 valid pairs');
   await settings.getByRole('button', {name:'Minimize chart settings'}).click();
 
+  // A subset by porosity names the sample whose value is repeated. Displayed units do not change its members.
+  await page.getByLabel('Unit system').selectOption('metric');
+  await expect(session.getByRole('img', {name:/Crossplot of X: absolute_permeability \[mD\] and Y: porosity \[%\]/})).toBeVisible();
+  await session.getByLabel('Data', {exact:true}).selectOption({label:'New subset…'});
+  const editor = page.getByRole('form', {name:'New subset'});
+  await choose(editor.getByLabel('Filter field'), 'porosity');
+  await editor.getByLabel('Operator').selectOption('gte');
+  await editor.getByLabel('Number', {exact:true}).fill('0.08');
+  await expect(editor.getByRole('status')).toContainText('3 of 5 records');
+  await expect(editor).toContainText('repeated');
+  await page.setViewportSize({width:1280, height:720});
+  await page.getByRole('button', {name:'Switch to dark theme'}).click();
+  await page.screenshot({path:'test-results/analysis-published-subset.png'});
+  await editor.getByRole('button', {name:'Create subset'}).click();
+  await expect(status).toContainText('2 valid pairs');
+  await page.getByLabel('Unit system').selectOption('si');
+  await expect(session.getByText('3 of 5 records')).toBeVisible();
+  await expect(status).toContainText('2 valid pairs');
+  await page.getByTestId('dock-workspace').getByRole('button', {name:'Add tab'}).click();
+  await page.getByRole('menuitem', {name:'Histogram', exact:true}).click();
+  const histogram = page.getByTestId('dock-panel-histogram');
+  await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 5');
+  await page.screenshot({path:'test-results/analysis-published-histogram.png'});
+  await page.getByRole('button', {name:'Switch to light theme'}).click();
+
   await expect(page.getByRole('button', {name:'Create project from dataset'})).toBeEnabled({timeout:30000});
   await page.getByRole('button', {name:'Create project from dataset'}).click();
 
