@@ -18,6 +18,7 @@ from geolab.public_data import (
     PublicSnapshot,
     ReleaseRef,
     load_public_release,
+    read_saved_snapshot,
     supabase_public_request,
 )
 
@@ -266,47 +267,35 @@ def read_card(value: object, ref: ReleaseRef) -> dict:
     return value
 
 
-def publication_sql(profile: dict, card: dict | None) -> str:
-    """Render one reviewed description for the owner to apply after migration 007."""
+def sql_text(value: str) -> str:
+    """Quote text for a script that runs with standard_conforming_strings."""
+    return "'" + value.replace("'", "''") + "'"
 
-    def quoted(value: str) -> str:
-        return "'" + value.replace("'", "''") + "'"
 
-    def document(value: dict | None) -> str:
-        if value is None:
-            return "null"
-        return quoted(json.dumps(value, ensure_ascii=False, indent=1)) + "::jsonb"
+def sql_json(value: dict | None, indent: int | None = 1) -> str:
+    if value is None:
+        return "null"
+    return sql_text(json.dumps(value, ensure_ascii=False, indent=indent)) + "::jsonb"
 
+
+def profile_insert(profile: dict, card: dict | None) -> str:
+    """Render the statement that stores one reviewed description."""
     release = profile["release"]
     return (
-        "begin;\nset local standard_conforming_strings = on;\n"
         "insert into public.geolab_public_dataset_profiles(dataset_id,version,profile,card)\n"
-        f"values ({quoted(release['datasetId'])},{quoted(release['version'])},\n"
-        f"{document(profile)},\n{document(card)})\n"
+        f"values ({sql_text(release['datasetId'])},{sql_text(release['version'])},\n"
+        f"{sql_json(profile)},\n{sql_json(card)})\n"
         "on conflict (dataset_id,version) do update\n"
-        " set profile=excluded.profile,card=excluded.card;\ncommit;\n"
+        " set profile=excluded.profile,card=excluded.card;\n"
     )
 
 
-def _fixture_request(path: Path):
-    """Replay a saved public snapshot through the same validation as a live release."""
-    fixture = json.loads(path.read_text(encoding="utf-8"))
-
-    def request(view, params):
-        if view.endswith("catalog"):
-            return fixture["catalog"]
-        pages = fixture["pages"]
-        if "section" in params:
-            numbers = params["page"].removeprefix("in.(").removesuffix(")").split(",")
-            return [
-                page
-                for page in pages
-                if page["section"] == params["section"].removeprefix("eq.")
-                and str(page["page"]) in numbers
-            ]
-        return pages[int(params["offset"]) :]
-
-    return request
+def publication_sql(profile: dict, card: dict | None) -> str:
+    """Render one reviewed description for the owner to apply after migration 007."""
+    return (
+        "begin;\nset local standard_conforming_strings = on;\n"
+        f"{profile_insert(profile, card)}commit;\n"
+    )
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -321,7 +310,7 @@ def main(arguments: list[str] | None = None) -> int:
     try:
         ref = ReleaseRef(options.dataset_id, options.version)
         request = (
-            _fixture_request(options.snapshot)
+            read_saved_snapshot(options.snapshot)
             if options.snapshot
             else supabase_public_request(
                 os.environ.get("GEOLAB_SUPABASE_URL", ""),
