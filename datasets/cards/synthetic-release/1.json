@@ -1,0 +1,13 @@
+{
+  "format": "geolab-dataset-card",
+  "version": 1,
+  "release": {"datasetId": "synthetic-release", "version": "1"},
+  "summary": {
+    "en": "One generated mercury injection curve for checking loaders and quality rules.",
+    "ru": "Одна сгенерированная кривая ртутной порометрии для проверки загрузки и правил качества."
+  },
+  "limitations": {
+    "en": "Synthetic values with deliberate defects. Not suitable for interpretation.",
+    "ru": "Синтетические значения с намеренными дефектами. Для интерпретации не подходят."
+  }
+}

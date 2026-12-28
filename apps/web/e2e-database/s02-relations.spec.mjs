@@ -20,6 +20,7 @@ test('published scalar and curve views use exact sample and release identities',
   }
   await page.route('https://fixture.supabase.co/rest/v1/**',async route=>{
     const url=new URL(route.request().url());
+    if(url.pathname.endsWith('geolab_public_dataset_profiles'))return route.fulfill({json:[]});
     if(url.pathname.endsWith('geolab_published_catalog'))return route.fulfill({json:releases});
     expect(url.pathname).toBe('/rest/v1/geolab_public_dataset_pages');
     const version=url.searchParams.get('version')?.slice(3);

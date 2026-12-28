@@ -65,3 +65,25 @@ values and provenance. `PublicReleaseUnavailable` covers a missing catalog entry
 snapshot. `InvalidPublicSnapshot` covers inconsistent responses and the 100,000-record
 budget. `PublicRequestError` covers transport failures. See the
 [Research example](../research/README.md#pinned-public-release) for replay commands.
+
+## Описания публичных наборов (007)
+
+Миграция 007 добавляет `public.geolab_public_dataset_profiles`: рассчитанный состав (`profile`)
+и написанную человеком карточку (`card`) для каждой опубликованной версии. Анонимное чтение
+разрешено, пока версия есть в каталоге. Клиентские роли не могут изменять таблицу.
+
+Порядок публикации описания:
+
+1. Опубликовать снимок по правилам миграции 006.
+2. При необходимости добавить карточку в `datasets/cards/<dataset_id>/<version>.json`.
+3. Задать `GEOLAB_SUPABASE_URL` и `GEOLAB_SUPABASE_PUBLISHABLE_KEY` и рассчитать состав по публичному снимку:
+
+   ```sh
+   uv run python -m geolab.dataset_profile <dataset_id> <version> --card datasets/cards/<dataset_id>/<version>.json --out profile.json
+   ```
+
+4. Проверить числа и текст. Затем повторить команду с `--sql --out profile.sql`: она запишет сценарий публикации.
+5. Владелец применяет сценарий к размещённой базе. Повторное применение заменяет описание.
+
+Ключ `--snapshot datasets/fixtures/synthetic-public-release.json` позволяет проверить команду без сети.
+Без описания набор загружается как раньше. Чтобы убрать описание, удалите его строку.

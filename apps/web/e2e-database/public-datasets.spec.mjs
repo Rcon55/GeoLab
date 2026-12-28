@@ -19,6 +19,7 @@ test('loads public and local data into the shared workspace without signing in',
     expect(route.request().headers().authorization).toBeUndefined();
     expect(route.request().headers().apikey).toBe('sb_publishable_fixture');
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith('geolab_public_dataset_profiles')) return route.fulfill({json:[]});
     if (url.pathname.endsWith('geolab_published_catalog')) return route.fulfill({json:[dataset]});
     expect(url.pathname).toBe('/rest/v1/geolab_public_dataset_pages');
     reads++;
@@ -97,6 +98,7 @@ test('a portable public project resolves only its pinned release after an explic
     requests.push(url);
     expect(route.request().headers().authorization).toBeUndefined();
     expect(route.request().headers().apikey).toBe('sb_publishable_fixture');
+    if (url.pathname.endsWith('geolab_public_dataset_profiles')) return route.fulfill({json:[]});
     if (url.pathname.endsWith('geolab_published_catalog')) {
       if (!url.searchParams.has('version')) return route.fulfill({json:[dataset]});
       expect(url.searchParams.get('version')).toBe('eq.old');
@@ -182,6 +184,7 @@ test('a public project plots porosity and permeability without typing series or 
   };
   await page.route('https://fixture.supabase.co/rest/v1/**', async route => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith('geolab_public_dataset_profiles')) return route.fulfill({json:[]});
     if (url.pathname.endsWith('geolab_published_catalog')) return route.fulfill({json:[dataset]});
     const section = url.searchParams.get('section')?.replace('eq.', '');
     return route.fulfill({json:section ? [{page:0, records:sections[section]}] :
