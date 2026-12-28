@@ -31,7 +31,7 @@ async function readDraft(file:File):Promise<Draft>{
 export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,lockedIds=[]}:{
   lockedIds?:string[];datasets:TableSource[];publicDatasets:PublicSource[];
   confirmImport:(dataset:TableSource,destination:'registry'|'workspace')=>boolean;
-  updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>boolean;openAnalysis:(id:string,name:string)=>void;
+  updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>boolean;openAnalysis:(id:string)=>void;
 }){
   const {t,language}=useLanguage();
   const [draft,setDraft]=useState<Draft|null>(null);

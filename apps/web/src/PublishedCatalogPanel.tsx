@@ -32,7 +32,7 @@ export default function PublishedCatalog({datasets,add}:{datasets:PublicSource[]
     finally{setBusy(false);}
   }
   return <div className="explorer-block"><h3>{t("Published GeoLab datasets")}</h3>
-    <p className="note">{t("Load a public dataset into this browser session to use it in Database Browser and Data Explorer.")}</p>
+    <p className="note">{t("Load a public dataset into this browser session to use it in Database Browser and Workspace.")}</p>
     {!base||!key?<p className="note" role="status">{t("Database connection not configured for this deployment.")}</p>:<>
       <button type="button" disabled={busy||!!importing} onClick={()=>void load()}>{busy?t("Loading…"):t("Load published catalog")}</button>
       {error&&<p role="alert"> {t(error)}</p>}

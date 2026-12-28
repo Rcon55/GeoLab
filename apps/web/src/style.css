@@ -9,7 +9,6 @@ nav{display:flex;gap:16px;flex-wrap:wrap}nav a{font-size:14px;font-weight:600;te
 /* Chart-centric desktop workspace; narrow screens keep controls accessible above/below. */
 main{max-width:1520px;padding-inline:clamp(12px,2vw,28px)}
 main>.intro,main>#lab,main>#data{max-width:920px;margin-inline:auto}
-#explorer{padding:clamp(12px,1.6vw,24px)}
 .chart-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 0 10px}
 .chart-toolbar h3{margin:0;font-size:18px}
 .chart-toolbar-spacer{flex:1}

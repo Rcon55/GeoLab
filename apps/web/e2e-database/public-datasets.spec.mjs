@@ -45,13 +45,15 @@ test('loads public and local data into the shared workspace without signing in',
   });
   await local.getByRole('button',{name:'Add table only',exact:true}).click();
   await local.getByRole('button',{name:'Explore Published core tests · preview'}).click();
-  const explorer=page.locator('#explorer');
-  await expect(explorer.getByLabel('Available dataset').locator('option')).toHaveText([
-    'local.csv (Local)','Published core tests · preview (Public)',
-  ]);
-  await explorer.getByRole('button',{name:'Open Curve Plot'}).click();
-  await explorer.getByText('Data quality',{exact:true}).click();
-  await expect(explorer.getByTestId('curve-audit')).toContainText('1 eligible curves');
+  const datasets=page.getByLabel('Workspace dataset'),dock=page.getByTestId('dock-workspace');
+  await expect(datasets.locator('option')).toHaveText(['local.csv (Local)','Published core tests · preview (Public)']);
+  await expect(datasets.locator('option:checked')).toHaveText('Published core tests · preview (Public)');
+  await dock.getByRole('button',{name:'Add tab'}).click();
+  await page.getByRole('menuitem',{name:'Curve plot',exact:true}).click();
+  await dock.getByRole('button',{name:'Restore chart settings'}).click();
+  const curves=dock.getByRole('complementary',{name:'Chart settings'});
+  await curves.getByText('Data quality',{exact:true}).click();
+  await expect(curves.getByTestId('curve-audit')).toContainText('1 eligible curves');
   const initialReads=reads;
   await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Capillary Lab'}).click();
   await page.getByLabel('Capillary dataset').selectOption({label:'Published core tests · preview'});

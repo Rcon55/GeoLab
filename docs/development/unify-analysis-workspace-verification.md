@@ -1,6 +1,6 @@
 # Перенос «Анализа данных» в рабочую область. Проверка
 
-Изменение OpenSpec: `unify-analysis-workspace`, группы задач 1–4. Страница `/explorer` в этой части не меняется и служит для сверки. Все данные синтетические.
+Изменение OpenSpec: `unify-analysis-workspace`. Сверка групп 1–4 выполнена, пока страница `/explorer` ещё работала. Затем страница удалена (группа 5). Все данные синтетические.
 
 ## Прежняя проверка и новая проверка
 
@@ -13,7 +13,7 @@
 | Малая проницаемость в СИ на логарифмической оси | `charts.spec.mjs`, «tiny SI permeability…» |
 | Стили отдельных рядов | `charts.spec.mjs`, «edits and resets styles…» |
 | Независимые выборки и наложение наборов с разными единицами | `analysis.spec.mjs`, «subsets filter one source…» и «series keep their source…» |
-| Маршруты, оболочка, действие «Explore» после импорта | Меняются во втором PR вместе с переадресацией |
+| Маршруты, оболочка, действие «Explore» после импорта | `studio.spec.mjs`, «module routes…» и «Studio shell…»: `/explorer?lang=ru` и `/?lang=ru#explorer` открывают `/workspace?lang=ru`, «Назад» возвращает на прежнюю страницу. `import.spec.mjs`, «analysis of a dataset asks…»: отказ, согласие и возврат при открытом проекте |
 | Выпуск базы: загрузка, выборка, сравнение с файлом, выход (`browser.spec.mjs`) | Тот же сценарий продолжен в рабочей области. Добавлены ошибка чтения, повтор и ответ после выхода |
 | Опубликованный набор: пары и кривые (`public-datasets.spec.mjs`) | Пары, выборка по пористости с повторным значением, единицы и гистограмма: «a public project plots…». Кривые: `s02-relations.spec.mjs` |
 
@@ -55,6 +55,10 @@ Chromium, один компьютер, сборка для публикации,
 - [Сравнение двух скважин и второго файла, 1440×900](evidence/unify-analysis-workspace/comparison-1440x900.png)
 - [То же в тёмной теме, 1280×720](evidence/unify-analysis-workspace/comparison-1280x720-dark.png)
 - [Редактор выборки](evidence/unify-analysis-workspace/subset-editor-1440x900.png)
+
+## Удаление страницы
+
+Удалены `DataExplorer.tsx`, пункт меню, неиспользуемые строки перевода и функции `matchingRecords`, `displayTable`, `displayValue`, `withCanonicalUnits`, которые использовала только эта страница. Проверки прежней страницы удалены, их замены перечислены в таблице выше.
 
 ## Ограничение локального запуска
 

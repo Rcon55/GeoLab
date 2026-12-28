@@ -188,3 +188,28 @@ test('the axes are chosen above the chart and the default log scale follows them
   await y.selectOption({label: 'Кпр'});
   await expect(log).not.toBeChecked();
 });
+
+test('analysis of a dataset asks before leaving an open project and offers the way back', async ({page}) => {
+  test.setTimeout(60000);
+  await page.goto('/import');
+  const source = page.locator('#local-import');
+  for (const [name, last] of [['first.csv', 20], ['second.csv', 30]]) {
+    await source.getByLabel('Local data file').setInputFiles({name, mimeType: 'text/csv', buffer: Buffer.from('a;b\n1;10\n2;' + last)});
+    await source.getByRole('button', {name: 'Add table only', exact: true}).click();
+  }
+  await source.getByRole('button', {name: 'Explore first.csv'}).click();
+  await expect(page.getByRole('button', {name: 'Create project from dataset'})).toBeEnabled({timeout: 30000});
+  await page.getByRole('button', {name: 'Create project from dataset'}).click();
+  await expect(page.getByLabel('Workspace dataset')).toBeHidden({timeout: 30000});
+
+  await page.getByRole('navigation', {name: 'Modules'}).getByRole('link', {name: 'Import', exact: true}).click();
+  page.once('dialog', dialog => void dialog.dismiss());
+  await source.getByRole('button', {name: 'Explore second.csv'}).click();
+  await expect(page).toHaveURL(/\/import$/);
+  page.once('dialog', dialog => void dialog.accept());
+  await source.getByRole('button', {name: 'Explore second.csv'}).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page.getByLabel('Workspace dataset').locator('option:checked')).toHaveText('second.csv (Local)');
+  await page.getByRole('button', {name: 'Return to current project'}).click();
+  await expect(page.getByLabel('Workspace dataset')).toBeHidden();
+});
