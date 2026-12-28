@@ -17,6 +17,7 @@ import type {DatabaseAccess} from './DatabaseBrowser';
 import AvailableDataBrowser from './AvailableDataBrowser';
 import PublishedCatalog from './PublishedCatalogPanel';
 import type {PublicSource} from './publicData';
+import type {Subset} from './subsets';
 import WorkspacePage from './workspace/WorkspacePage';
 import CapillaryLab from './CapillaryLab';
 import DataManager from './DataManager';
@@ -49,6 +50,7 @@ function App() {
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
   const [access,setAccess]=useState<DatabaseAccess|null>(null);
   const [selections,setSelections]=useState<Selection[]>([]);
+  const [subsets,setSubsets]=useState<Subset[]>([]);
   const [workspaceId,setWorkspaceId]=useState('');
   const [projectActive,setProjectActive]=useState(false);
   const [sessionView,setSessionView]=useState(false);
@@ -58,11 +60,15 @@ function App() {
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setSelections(previous=>previous.filter(selection=>selection.sourceId!==id));
+    setSubsets(previous=>previous.filter(subset=>subset.sourceId!==id));
     return true;
   }
   function updateDatabaseAccess(next:DatabaseAccess|null){
     setAccess(next);
-    if(!next)setSelections(previous=>previous.filter(selection=>!selection.sourceId.startsWith('release:')));
+    if(!next){
+      setSelections(previous=>previous.filter(selection=>!selection.sourceId.startsWith('release:')));
+      setSubsets(previous=>previous.filter(subset=>!subset.sourceId.startsWith('release:')));
+    }
   }
   useEffect(()=>{
     const update=()=>setPage(currentPage());
@@ -115,7 +121,7 @@ function App() {
       </section>
     </div>
     <div className="module-page" hidden={page!=='/explorer'}><DataExplorer datasets={datasets} publicDatasets={publicDatasets} access={access} selections={selections} setSelections={setSelections}/></div>
-    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage access={access} subsets={subsets} setSubsets={setSubsets} datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;

@@ -7,6 +7,7 @@ import type {Row} from '../databaseQuery';
 import {measurementIdentity,sampleIdentity,releaseScope} from '../scientificIdentity';
 import type {QueryInput} from '../scientificQuery';
 import {measurementGroups} from '../scientificQuery';
+import {propertyQuantity} from '../subsets';
 
 export type InputPairs={
   schema:TableSchema;
@@ -14,6 +15,8 @@ export type InputPairs={
   scalar?:{sample:string;measurements:string[];status:'ambiguous'|'missing'|'eligible'}[];
   pairing:NonNullable<CrossplotQuery['pairing']>;
   groups?:ReturnType<typeof measurementGroups>['groups'];
+  /** Names of the records when their position says too little, as in a comparison. */
+  labels?:readonly string[];
   inspectExcluded?:(measurements:Row[])=>void;
   excluded?:{sample:string;label:string;measurements:Row[];status:Exclusion}[];
 };
@@ -44,7 +47,7 @@ export function publishedInput(data:QueryInput,table:Table,references:{sample:st
   const schema:TableSchema={source,revision:'original',decimal:'.',fields:fieldsFor(source,table.headers)};
   for(const [index,group] of [left,right].entries()){
     schema.fields[index].unit=group.unit;
-    schema.fields[index].quantity=group.property;
+    schema.fields[index].quantity=propertyQuantity(group.property)??group.property;
   }
   const records=table.rows.map((cells,index)=>{
     const pair=references[index];

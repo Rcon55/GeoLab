@@ -23,20 +23,19 @@ export const useScientificSelection=()=>useContext(SelectionContext);
 // Renderer-facing indices are resolved from stable source references on each projection.
 export function useWorkspaceSelection(rows:readonly string[]):Selection|null {
  const selection=useScientificSelection();
- const indices=useMemo(()=>new Map(rows.map((id,index)=>[id,index])),[rows]);
  const categoriesByRow=useMemo(()=>{
   const categories=new Map<number,Category>();
-  for(const [id,category] of selection?.categories??[]){const index=indices.get(id);if(index!==undefined)categories.set(index,category);}
+  if(selection?.categories.size)rows.forEach((id,index)=>{const category=selection.categories.get(id);if(category)categories.set(index,category);});
   return categories;
- },[selection?.categories,indices]);
+ },[selection?.categories,rows]);
  return useMemo(()=>{
   if(!selection)return null;
-  const selected:number[]=[];
-  for(const id of selection.selected){const index=indices.get(id);if(index!==undefined)selected.push(index);}
-  const anchors=Array.from(selection.anchors,id=>indices.get(id)).filter((index):index is number=>index!==undefined);
+  // A comparison can show one record in several series, so every occurrence is highlighted.
+  const positions=(ids:ReadonlySet<string>)=>ids.size?rows.flatMap((id,index)=>ids.has(id)?[index]:[]):[];
+  const selected=positions(selection.selected),anchors=positions(selection.anchors);
   return {anchors,selected:selected.length?selected:null,selectedIds:new Set(selected),categoriesByRow,
-   setSelected:ids=>selection.setSelected(ids?.map(index=>rows[index]).filter(Boolean)??null),toggleRow:index=>{if(rows[index])selection.toggleRow(rows[index]);}};
- },[selection,rows,indices,categoriesByRow]);
+   setSelected:ids=>selection.setSelected(ids?[...new Set(ids.map(index=>rows[index]).filter(Boolean))]:null),toggleRow:index=>{if(rows[index])selection.toggleRow(rows[index]);}};
+ },[selection,rows,categoriesByRow]);
 }
 
 export function WorkspaceSelection({children,enabled,rows,relation}:{children:ReactNode;enabled:boolean;rows:readonly string[];relation?:RelationIndex}){
