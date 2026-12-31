@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import {openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction} from './studio.mjs';
+import {openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction, submenuItem} from './studio.mjs';
 
 test('table range, prepared revision, exact export and undo preserve original measurements', async ({
   page,
@@ -272,10 +272,11 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await dialog.getByRole('button', { name: 'Confirm correction' }).click();
   await expect(rca.locator('[data-cell="0:3"]')).toContainText('90');
   await dock.getByRole('button', { name: 'Add tab' }).click();
-  await page.getByRole('menuitem', { name: 'Table · SCAL.csv', exact: true }).click();
+  await submenuItem(page,'SCAL.csv','Table');
   const scal = dock.getByTestId('dock-panel-table').filter({ visible: true });
   await expect(scal.locator('tbody tr[data-selected=true]')).toHaveCount(6);
   await dock.getByRole('tab', { name: 'Table 1', exact: true }).click();
+  await expect(rca.locator('[data-cell="0:3"]')).toContainText('90');
   await rca.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(rca.locator('[data-cell="0:3"]')).toHaveText('80');
   await dock.getByRole('tab', { name: 'Table 2', exact: true }).click();
@@ -303,7 +304,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await dialog.getByRole('button',{name:'Confirm correction'}).click();
   await expect(scal.locator('[data-cell="0:9"]')).toContainText('11');
   await dock.getByRole('button',{name:'Add tab'}).click();
-  await page.getByRole('menuitem',{name:'Curve plot · SCAL.csv',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Curve plot',exact:true}).click();
   const curve=dock.getByTestId('dock-panel-curve').filter({visible:true});
   await expect(curve.getByTestId('linked-curve-count')).toContainText('6 visible linked steps');
   await curve.getByRole('button',{name:'Inspect source measurements'}).click();

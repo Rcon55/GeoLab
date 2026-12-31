@@ -1,26 +1,29 @@
 import {createContext,useCallback,useContext,useMemo,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Subset} from '../subsets';
-import {cleanOwn,dropCategory,dropSource,dropSubset,nextColor,noViews,ownOf,setOwn} from './viewSets';
-import type {OwnSet,ViewSets} from './viewSets';
-import {changeChart,copyChart,createChart,dropCharts,findChart,noCharts,removeChart,restoreChart} from './screens';
-import type {ChartKind,ChartObject,Charts} from './screens';
+import {cleanOwn,dropCategory,dropOwn,dropSource,dropSubset,nextColor,noViews,ownOf,setOwn,setScreen} from './viewSets';
+import type {OwnSet,ViewSet,ViewSets} from './viewSets';
+import {changeChart,changeScreen,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,noCharts,noScreens,removeChart,removeScreen,
+  restoreChart,screensWith,settleScreens} from './screens';
+import type {ChartKind,ChartObject,Charts,Screen,Screens} from './screens';
+import {addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from './layout';
+import type {Layout} from './layout';
 
 export type Category={id:string;name:string;color:string};
 export const categoryColors=['#7c3aed','#be185d','#047857','#c2410c','#0369a1','#a16207'];
-/** The tab in front. A tab without a chart, such as subset conditions, has no panel. */
-export type ActiveTab={panel?:string;sourceId:string;/** Datasets whose rows this screen shows. */sources:readonly string[]};
-/** Where a closed tab stood. */
-export type TabPlace={group:string;index:number;right:boolean;active:boolean};
-export type RemovedChart={chart:ChartObject;index:number;own?:OwnSet;/** Absent when no tab showed the chart. */place?:TabPlace};
+export const MAX_TABS=12;
+/** Conditions of a subset in a tab. A new one is a draft until it is created. */
+export type SubsetTab={subsetId:string;draft?:Subset;/** Chart that asked for the subset. */panel?:string};
+/** What one deletion can give back. */
+export type Removed=
+  |{type:'chart';chart:ChartObject;index:number;own?:OwnSet;/** Arrangement of the screens that showed it. */layouts:readonly {screen:string;layout:Layout}[]}
+  |{type:'screen';screen:Screen;index:number;set?:ViewSet};
+/** What a screen keeps while it is not in memory. Changed in place. */
+export type ScreenMemory={selected?:string[]|null;height?:number|null;axisLinks?:ReadonlyMap<string,string>};
 type ScreenCommands={
   select:(rows:readonly string[])=>void;
   openSubset:(subset:Subset|null,sourceId:string)=>void;
-  openChart:(chart:ChartObject,place?:TabPlace)=>void;
-  closeChart:(id:string)=>TabPlace|undefined;
-  /** Shows the table of a dataset, or the depth tracks of a log. */
-  openData:()=>void;
-  relation:(command:'edit'|'curves'|'remove')=>void;
+  relation:(command:'edit'|'curves'|'remove',sourceId:string)=>void;
 };
 type Waiting={screen:string;run:(commands:Partial<ScreenCommands>)=>boolean};
 
@@ -31,19 +34,30 @@ export function useDataSession(){
   // One category for a row. Stable identities let one category hold rows of several datasets.
   const [assigned,setAssigned]=useState<ReadonlyMap<string,string>>(()=>new Map());
   const [views,setViews]=useState<ViewSets>(noViews);
-  const [active,setActiveTabs]=useState<Readonly<Record<string,ActiveTab>>>({});
-
-  // Tabs are created at once, so they need the new chart before the next render.
+  // Several changes can follow each other before the next render, so each one starts from the latest value.
   const latestCharts=useRef(noCharts);
   const [charts,setCharts]=useState<Charts>(noCharts);
-  const [removed,setRemoved]=useState<RemovedChart>();
+  const latestScreens=useRef(noScreens);
+  const [screens,setScreens]=useState<Screens>(noScreens);
+  const [subsetTabs,setSubsetTabs]=useState<Readonly<Record<string,SubsetTab>>>({});
+  /** Tabs whose conditions are changed and not applied. */
+  const drafts=useRef(new Set<string>()).current;
+  /** Screen that refused one more tab. */
+  const [full,setFull]=useState('');
+  // Dataset with the core of each track chart. The link acts whether or not the chart follows the screen.
+  const [cores,setCores]=useState<Readonly<Record<string,string>>>({});
+  const [removed,setRemoved]=useState<Removed>();
+  const memory=useRef(new Map<string,ScreenMemory>()).current;
   const changeCharts=useCallback((next:Charts)=>{latestCharts.current=next;setCharts(next);},[]);
+  const changeScreens=useCallback((next:Screens)=>{latestScreens.current=settleScreens(next);setScreens(latestScreens.current);},[]);
 
   const saveSubset=useCallback((subset:Subset)=>setSubsets(previous=>previous.some(item=>item.id===subset.id)
     ?previous.map(item=>item.id===subset.id?{...item,...subset,color:item.color}:item)
     :[...previous,{...subset,color:nextColor(previous.map(item=>item.color))}]),[]);
   const removeSubset=useCallback((id:string)=>{setSubsets(previous=>previous.filter(item=>item.id!==id));setViews(previous=>dropSubset(previous,id));
-    setRemoved(previous=>previous?.own?{...previous,own:cleanOwn(previous.own,[id])}:previous);},[]);
+    // Its conditions close together with it.
+    changeScreens(keepOnScreens(latestScreens.current,tab=>tab!=='subset-'+id));
+    setRemoved(previous=>clean(previous,[id]));},[changeScreens]);
   const saveCategory=useCallback((category:Category)=>setCategories(previous=>previous.some(item=>item.id===category.id)
     ?previous.map(item=>item.id===category.id?category:item):[...previous,category]),[]);
   const removeCategory=useCallback((id:string)=>{
@@ -56,94 +70,164 @@ export function useDataSession(){
     for(const row of rows){if(category)next.set(row,category);else next.delete(row);}
     return next;
   }),[]);
-  const removeSource=useCallback((sourceId:string,rows:ReadonlySet<string>,ids:readonly string[])=>{
+  const removeSource=useCallback((sourceId:string,name:string,rows:ReadonlySet<string>,ids:readonly string[])=>{
     setSubsets(previous=>previous.filter(item=>item.sourceId!==sourceId));
     setAssigned(previous=>previous.size?new Map([...previous].filter(([row])=>!rows.has(row))):previous);
-    const leaving=latestCharts.current.items.filter(chart=>chart.screen===sourceId&&chart.sourceId!==sourceId);
-    setViews(previous=>dropSource(leaving.reduce((views,{id,sourceId:home})=>
-      setOwn(views,{screen:home,panel:id},ownOf(views,{screen:sourceId,panel:id})),previous),sourceId,ids));
+    const leaving=latestCharts.current.items.filter(chart=>chart.sourceId===sourceId).map(chart=>chart.id);
+    setViews(previous=>dropSource(dropOwn(previous,leaving),sourceId,ids));
     changeCharts(dropCharts(latestCharts.current,sourceId));
-    setRemoved(previous=>{
-      if(!previous||previous.chart.sourceId===sourceId)return undefined;
-      const {chart,own}=previous,left=chart.screen===sourceId;
-      return {...previous,own:own&&cleanOwn(own,ids,sourceId),...left?{chart:{...chart,screen:chart.sourceId},place:undefined}:{}};
-    });
-    setActiveTabs(({[sourceId]:_,...rest})=>rest);
-  },[]);
+    changeScreens(dropDataset(keepOnScreens(latestScreens.current,tab=>!leaving.includes(tab)&&!ids.includes(tab.slice('subset-'.length))),sourceId,name));
+    setRemoved(previous=>previous?.type==='chart'?previous.chart.sourceId===sourceId?undefined:clean(previous,ids,sourceId):
+      previous&&(previous.screen.dataset===sourceId?undefined:clean(previous,ids,sourceId)));
+  },[changeCharts,changeScreens]);
 
-  const setActive=useCallback((screen:string,tab:ActiveTab)=>setActiveTabs(previous=>({...previous,[screen]:tab})),[]);
-  const screens=useRef(new Map<string,Partial<ScreenCommands>>());
+  const listeners=useRef(new Map<string,Partial<ScreenCommands>>());
   const waiting=useRef<Waiting|undefined>(undefined);
   const register=useCallback((screen:string,commands:Partial<ScreenCommands>)=>{
-    screens.current.set(screen,{...screens.current.get(screen),...commands});
+    listeners.current.set(screen,{...listeners.current.get(screen),...commands});
     const next=waiting.current;
-    if(next?.screen===screen&&next.run(screens.current.get(screen)!))waiting.current=undefined;
+    if(next?.screen===screen&&next.run(listeners.current.get(screen)!))waiting.current=undefined;
     return ()=>{
-      const current={...screens.current.get(screen)};
+      const current={...listeners.current.get(screen)};
       for(const name of Object.keys(commands) as (keyof ScreenCommands)[])if(current[name]===commands[name])delete current[name];
-      screens.current.set(screen,current);
+      listeners.current.set(screen,current);
     };
   },[]);
   /** Runs at once, or as soon as a screen that is only being opened is ready. */
-  const command=useCallback(<K extends 'select'|'openSubset'|'relation'|'openChart'|'openData'>(screen:string,name:K,...args:Parameters<ScreenCommands[K]>)=>{
+  const command=useCallback(<K extends keyof ScreenCommands>(screen:string,name:K,...args:Parameters<ScreenCommands[K]>)=>{
     const run=(commands:Partial<ScreenCommands>)=>{
       const action=commands[name] as ((...args:Parameters<ScreenCommands[K]>)=>void)|undefined;
       action?.(...args);
       return !!action;
     };
-    waiting.current=run(screens.current.get(screen)??{})?undefined:{screen,run};
+    waiting.current=run(listeners.current.get(screen)??{})?undefined:{screen,run};
   },[]);
 
-  const addChart=useCallback((kind:ChartKind,sourceId:string,screen:string)=>{
+  const addChart=useCallback((kind:ChartKind,sourceId:string)=>{
     const id='chart-'+crypto.randomUUID();
-    changeCharts(createChart(latestCharts.current,{id,kind,sourceId,screen}));
-    return findChart(latestCharts.current,id)!;
+    changeCharts(createChart(latestCharts.current,{id,kind,sourceId}));
+    return id;
   },[changeCharts]);
-  /** Knows charts that were created after the last render. */
-  const hasChart=useCallback((id:string)=>!!findChart(latestCharts.current,id),[]);
   const updateChart=useCallback((id:string,patch:Parameters<typeof changeChart>[2])=>changeCharts(changeChart(latestCharts.current,id,patch)),[changeCharts]);
   /** Copies the settings and the own set. */
   const duplicateChart=useCallback((id:string,name:string)=>{
-    const copy='chart-'+crypto.randomUUID(),screen=findChart(latestCharts.current,id)?.screen;
-    if(screen===undefined)return undefined;
+    const copy='chart-'+crypto.randomUUID();
+    if(!findChart(latestCharts.current,id))return undefined;
     changeCharts(copyChart(latestCharts.current,id,{id:copy,name}));
     setViews(previous=>{
-      const own=ownOf(previous,{screen,panel:id});
-      return setOwn(previous,{screen,panel:copy},own&&{...own,series:own.series.map(item=>({...item,id:crypto.randomUUID()}))});
+      const own=ownOf(previous,{screen:'',panel:id});
+      return setOwn(previous,{screen:'',panel:copy},own&&{...own,series:own.series.map(item=>({...item,id:crypto.randomUUID()}))});
     });
-    return findChart(latestCharts.current,copy);
+    return copy;
   },[changeCharts]);
+
+  /** The only way a screen changes its tabs. The chart in front remembers where it was seen last. */
+  const setLayout=useCallback((screen:string,layout:Layout)=>{
+    changeScreens(changeScreen(latestScreens.current,screen,{layout}));
+    const chart=findChart(latestCharts.current,layout.active);
+    if(chart&&chart.screen!==screen)updateChart(chart.id,{screen});
+  },[changeScreens,updateChart]);
+  const addScreen=useCallback((screen:Omit<Parameters<typeof createScreen>[1],'id'>)=>{
+    const id='screen-'+crypto.randomUUID(),{current}=latestScreens;
+    // Only one object at a time is open outside the named screens.
+    const former=screen.alone&&current.items.find(item=>item.alone);
+    changeScreens(createScreen(former?removeScreen(current,former.id):current,{...screen,id}));
+    if(former){setViews(previous=>setScreen(previous,former.id,undefined));memory.delete(former.id);}
+    return id;
+  },[changeScreens,memory]);
+  /** The screen that import opens for a dataset. */
+  const datasetScreen=useCallback((dataset:string)=>latestScreens.current.items.find(screen=>screen.dataset===dataset)?.id??addScreen({dataset}),[addScreen]);
+  /** A full screen says so when one more tab is asked for. */
+  const hasRoom=useCallback((screen:string)=>{
+    const free=tabsOf(findScreen(latestScreens.current,screen)?.layout).length<MAX_TABS;
+    setFull(free?'':screen);
+    return free;
+  },[]);
+  /** Adds a tab, or brings it forward. False when the screen is full. */
+  const openTab=useCallback((screen:string,tab:string,beside?:string)=>{
+    const layout=findScreen(latestScreens.current,screen)?.layout??emptyLayout;
+    if(!tabsOf(layout).includes(tab)&&!hasRoom(screen))return false;
+    setLayout(screen,addTab(layout,tab,beside));
+    return true;
+  },[hasRoom,setLayout]);
+  const openSubsetTab=useCallback((screen:string,tab:SubsetTab)=>{
+    const id='subset-'+tab.subsetId;
+    if(openTab(screen,id))setSubsetTabs(previous=>previous[id]?previous:{...previous,[id]:tab});
+  },[openTab]);
+  const closeTab=useCallback((screen:string,tab:string)=>{
+    const layout=findScreen(latestScreens.current,screen)?.layout;
+    if(layout)setLayout(screen,removeTab(layout,tab));
+    if(isChartTab(tab))return;
+    drafts.delete(tab);
+    if(!screensWith(latestScreens.current,tab).length)setSubsetTabs(({[tab]:_,...rest})=>rest);
+  },[setLayout,drafts]);
+  const renameScreen=useCallback((id:string,name:string)=>changeScreens(changeScreen(latestScreens.current,id,{name})),[changeScreens]);
+  /** The copy shows the same charts with its own checkboxes and arrangement. */
+  const duplicateScreen=useCallback((id:string,name:string)=>{
+    const screen=findScreen(latestScreens.current,id);
+    if(!screen)return undefined;
+    const copy='screen-'+crypto.randomUUID();
+    changeScreens(createScreen(latestScreens.current,{id:copy,name,layout:keepTabs(screen.layout??emptyLayout,isChartTab)},latestScreens.current.items.indexOf(screen)+1));
+    setViews(previous=>setScreen(previous,copy,previous.screens[id]));
+    return copy;
+  },[changeScreens]);
+
   const deleteChart=useCallback((id:string)=>{
     const chart=findChart(latestCharts.current,id);
     if(!chart)return;
-    const target={screen:chart.screen,panel:id};
-    setRemoved({chart,index:latestCharts.current.items.indexOf(chart),own:ownOf(views,target),place:screens.current.get(chart.screen)?.closeChart?.(id)});
-    setViews(previous=>setOwn(previous,target,undefined));
+    setRemoved({type:'chart',chart,index:latestCharts.current.items.indexOf(chart),own:ownOf(views,{screen:'',panel:id}),
+      layouts:screensWith(latestScreens.current,id).map(screen=>({screen:screen.id,layout:screen.layout!}))});
+    setViews(previous=>dropOwn(previous,[id]));
+    changeScreens(keepOnScreens(latestScreens.current,tab=>tab!==id));
     changeCharts(removeChart(latestCharts.current,id));
-  },[changeCharts,views]);
+  },[changeCharts,changeScreens,views]);
+  /** Charts and data stay. */
+  const deleteScreen=useCallback((id:string)=>{
+    const {current}=latestScreens,screen=findScreen(current,id);
+    if(!screen)return;
+    setRemoved({type:'screen',screen:{...screen,layout:keepTabs(screen.layout??emptyLayout,isChartTab)},index:current.items.indexOf(screen),set:views.screens[id]});
+    for(const tab of tabsOf(screen.layout))if(!isChartTab(tab))closeTab(id,tab);
+    setViews(previous=>setScreen(previous,id,undefined));
+    changeScreens(removeScreen(latestScreens.current,id));
+  },[changeScreens,closeTab,views]);
+  /** Returns the screen to show, if a screen came back. */
   const undoDelete=useCallback(()=>{
-    if(!removed)return;
-    const {chart,index,own,place}=removed;
-    changeCharts(restoreChart(latestCharts.current,chart,index));
-    setViews(previous=>setOwn(previous,{screen:chart.screen,panel:chart.id},own));
-    if(place)screens.current.get(chart.screen)?.openChart?.(chart,place);
+    if(!removed)return undefined;
     setRemoved(undefined);
-  },[changeCharts,removed]);
+    if(removed.type==='screen'){
+      const {screen,index,set}=removed,{current}=latestScreens;
+      const layout=keepTabs(screen.layout!,tab=>!!findChart(latestCharts.current,tab));
+      changeScreens({...current,items:[...current.items.slice(0,index),{...screen,layout},...current.items.slice(index)]});
+      setViews(previous=>setScreen(previous,screen.id,set));
+      return screen.id;
+    }
+    const {chart,index,own,layouts}=removed;
+    changeCharts(restoreChart(latestCharts.current,chart,index));
+    setViews(previous=>setOwn(previous,{screen:'',panel:chart.id},own));
+    for(const {screen,layout} of layouts){
+      const now=findScreen(latestScreens.current,screen)?.layout;
+      if(now&&tabsOf(now).length<MAX_TABS)changeScreens(changeScreen(latestScreens.current,screen,{layout:restoreTab(now,layout,chart.id)}));
+    }
+    return undefined;
+  },[changeCharts,changeScreens,removed]);
   const forgetRemoved=useCallback(()=>setRemoved(undefined),[]);
-  /** Moves a chart to the screen of its own dataset, for example when the relationship that showed it is gone. */
-  const moveChart=useCallback((id:string,screen:string)=>{
-    const chart=findChart(latestCharts.current,id);
-    if(!chart||chart.screen===screen)return;
-    screens.current.get(chart.screen)?.closeChart?.(id);
-    const from={screen:chart.screen,panel:id};
-    setViews(previous=>setOwn(setOwn(previous,{screen,panel:id},ownOf(previous,from)),from,undefined));
-    updateChart(id,{screen});
-  },[updateChart]);
+  const chooseCore=useCallback((chart:string,sourceId:string|null)=>setCores(({[chart]:_,...rest})=>sourceId?{...rest,[chart]:sourceId}:rest),[]);
+  const remember=useCallback((screen:string)=>{
+    if(!memory.has(screen))memory.set(screen,{});
+    return memory.get(screen)!;
+  },[memory]);
 
   return useMemo(()=>({subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
-    removeSource,active,setActive,register,command,charts,addChart,hasChart,updateChart,duplicateChart,deleteChart,removed,undoDelete,forgetRemoved,moveChart}),
-    [subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,active,setActive,register,command,
-      charts,addChart,hasChart,updateChart,duplicateChart,deleteChart,removed,undoDelete,forgetRemoved,moveChart]);
+    removeSource,register,command,charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
+    subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,remember,removed,undoDelete,forgetRemoved}),
+    [subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
+      charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
+      subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,remember,removed,undoDelete,forgetRemoved]);
+}
+/** A deletion that is kept for undo, without a removed dataset or subset. */
+function clean(removed:Removed|undefined,ids:readonly string[],sourceId?:string):Removed|undefined{
+  if(removed?.type==='chart')return removed.own?{...removed,own:cleanOwn(removed.own,ids,sourceId)}:removed;
+  return removed?.set?{...removed,set:{...removed.set,subsets:removed.set.subsets.filter(id=>!ids.includes(id))}}:removed;
 }
 export type DataSession=ReturnType<typeof useDataSession>;
 export const DataSessionContext=createContext<DataSession|null>(null);

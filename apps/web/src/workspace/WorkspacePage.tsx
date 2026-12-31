@@ -1,11 +1,13 @@
 import {useLanguage,countLabel} from "../i18n";
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Button,Callout,NonIdealState,Tag} from '@blueprintjs/core';
+import type {QueryInput} from '../scientificQuery';
 import type {TableSource} from '../explorerData';
 import {sourceIdentity,unitSystems} from '../explorerData';
 import type {PublicSource} from '../publicData';
 import {measurementGroups,pairGroups} from '../scientificQuery';
 import DockWorkspace from './DockWorkspace';
+import type {PanelSource} from './DockWorkspace';
 import RelationEditor from './RelationEditor';
 import CurveMappingDialog from './CurveMappingDialog';
 import type {MappedCurves} from './CurveMappingDialog';
@@ -17,11 +19,12 @@ import {memorySchema,memoryRecords} from './tableAdapter';
 import type {CorrectionControls} from './TableView';
 import type {AnalysisSource} from '../subsets';
 import {useSession} from './dataSession';
+import {chartsOn,findChart,findScreen,screenName} from './screens';
+import type {Screen} from './screens';
+import {tabsOf} from './layout';
 import type {LogSource} from '../logs/logSource';
 import {WorkspaceUnitsContext} from './unitSystem';
 import type {WorkspaceUnits} from './unitSystem';
-
-type OpenSource={id:string;name:string;local?:IdentifiedTable;public?:PublicSource;logs?:LogSource};
 
 /** Everything the open datasets share: tables with corrections, the relationship between them, and units. */
 function useSessionTables(datasets:TableSource[],publicDatasets:PublicSource[],onCorrectedSources:(ids:string[])=>void){
@@ -53,102 +56,144 @@ function useSessionTables(datasets:TableSource[],publicDatasets:PublicSource[],o
     ...tables.map(source=>({id:source.id,name:source.name,kind:'local' as const,local:prepared.get(source.id),original:source})),
     ...publicDatasets.map(source=>({id:source.id,name:source.name,kind:'public' as const,scientific:source.data})),
   ],[tables,prepared,publicDatasets]);
-  return {tables,histories,prepared,relation,setRelation,mapped,setMapped,units,setUnits,materialize,protectedColumns,hasPatches,correctionControls,analysisSources};
+  // The relationship acts on every screen that shows both of its tables, and its curves belong to the related table.
+  const related=relation&&tables.some(table=>table.id===relation.leftId)?tables.find(table=>table.id===relation.rightId&&table.identity.source===relation.index.relation.right):undefined;
+  const activeRelation=related&&relation;
+  const mappedSource=useMemo(()=>related&&mapped?{...related,units:{...related.units,[mapped.mapping.pressure]:{quantity:'capillary_pressure_pa',unit:mapped.mapping.pressureUnit},...(mapped.mapping.phase==='water'?{[mapped.mapping.saturation]:{quantity:'water_saturation_fraction',unit:mapped.mapping.saturationUnit}}:{})}}:related,[related,mapped]);
+  const relatedPrepared=useMemo(()=>mappedSource?materialize(mappedSource):undefined,[mappedSource,histories]);
+  const relatedScientific=useMemo(()=>mapped&&relatedPrepared&&activeRelation?mapLocalCurves(relatedPrepared,activeRelation.rightColumns,mapped.mapping).data:mapped?.data,[mapped,relatedPrepared,activeRelation]);
+  const sourceOf=useMemo(()=>{
+    const found=new Map<string,PanelSource|undefined>();
+    function find(id:string):PanelSource|undefined{
+      const table=tables.find(item=>item.id===id),release=publicDatasets.find(item=>item.id===id);
+      if(release){
+        const scalar=scalarPair(release.data);
+        return {id,name:release.name,table:scalar?.table??null,decimal:'.',rowIds:scalar?.references.map(reference=>reference.sample)??[],references:scalar?.references,scientific:release.data};
+      }
+      if(!table)return;
+      const curves=table===related,source=curves?mappedSource!:table,local=curves?relatedPrepared!:prepared.get(id)!;
+      return {id,name:source.name,table:local.table,decimal:source.decimal,rowIds:source.identity.rows,local,original:source,revision:histories[id]?.current??'original',
+        versions:['original',...(histories[id]?.operations.map(operation=>operation.revision)??[])],corrections:correctionControls(source,protectedColumns(source)),
+        resolveRevision:revision=>{const local=materialize(source,revision);return {local,scientific:curves&&mapped&&activeRelation?mapLocalCurves(local,activeRelation.rightColumns,mapped.mapping).data:undefined};},
+        ...curves?{scientific:relatedScientific,curveRevision:mapped?.revision}:{}};
+    }
+    return (id:string)=>{if(!found.has(id))found.set(id,find(id));return found.get(id);};
+  },[tables,publicDatasets,prepared,histories,relation,mapped,related,mappedSource,relatedPrepared,relatedScientific]);
+  return {tables,relation,setRelation,activeRelation,related,mapped,setMapped,units,setUnits,hasPatches,analysisSources,sourceOf};
+}
+const scalarPairs=new WeakMap<QueryInput,ReturnType<typeof pairGroups>|null>();
+/** The first pair of a published dataset: porosity with permeability when it has both. */
+export function scalarPair(data:QueryInput){
+  const known=scalarPairs.get(data);
+  if(known!==undefined)return known;
+  const {groups}=measurementGroups(data);
+  const x=groups.find(group=>group.property==='porosity')??groups[0];
+  const y=groups.find(group=>group.property==='absolute_permeability'&&group!==x)??groups.find(group=>group!==x);
+  const pairs=x&&y?pairGroups(data.samples,x,y):null,pair=pairs?.paired?pairs:null;
+  scalarPairs.set(data,pair);
+  return pair;
 }
 
-function SourceWorkspace({selected,logs,session,visible}:{
-  selected:OpenSource;logs:LogSource[];session:ReturnType<typeof useSessionTables>;visible:boolean;
-}){
+type SessionTables=ReturnType<typeof useSessionTables>;
+
+function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;visible:boolean;publicDatasets:PublicSource[];logs:LogSource[];tables:SessionTables}){
   const {t,language}=useLanguage();
-  const {tables,histories,prepared,relation,setRelation,mapped,setMapped,units,setUnits,materialize,protectedColumns,hasPatches,correctionControls,analysisSources}=session;
+  const {charts}=useSession();
+  const {relation,activeRelation,related,mapped,units,setUnits,analysisSources,sourceOf}=tables;
   const heading=useRef<HTMLHeadingElement>(null);
-  const [editing,setEditing]=useState(false);
-  const [mapping,setMapping]=useState(false);
-  const [relationError,setRelationError]=useState('');
-  // A dataset opened from the object panel leaves the keyboard there.
+  // A screen opened from the object panel leaves the keyboard there.
   useEffect(()=>{if(visible&&!document.activeElement?.closest('.object-panel'))heading.current?.focus();},[visible]);
-  const {register}=useSession();
-  // The relationship is managed from the menu of the dataset in the object panel.
-  useEffect(()=>register(selected.id,{relation:command=>{
-    if(command==='edit')setEditing(true);
-    else if(command==='curves')setMapping(true);
-    else{setRelation(undefined);setMapped(undefined);}
-  }}),[register,selected.id,setRelation,setMapped]);
-  const counterpart=relation&&tables.find(table=>table.id===relation.rightId);
-  const activeRelation=relation&&selected.id===relation.leftId&&counterpart?.identity.source===relation.index.relation.right?relation:undefined;
-  const related=activeRelation?counterpart:undefined;
-  const scientific=selected.public?.data;
-  const selectedPrepared=selected.local?prepared.get(selected.local.id):undefined;
- const mappedSource=useMemo(()=>related&&mapped?{...related,units:{...related.units,[mapped.mapping.pressure]:{quantity:'capillary_pressure_pa',unit:mapped.mapping.pressureUnit},...(mapped.mapping.phase==='water'?{[mapped.mapping.saturation]:{quantity:'water_saturation_fraction',unit:mapped.mapping.saturationUnit}}:{})}}:related,[related,mapped]);
- const relatedPrepared=useMemo(()=>mappedSource?materialize(mappedSource):undefined,[mappedSource,histories]);
-
- const selectedRevision=selected.local?histories[selected.local.id]?.current:'original',relatedRevision=related?histories[related.id]?.current:'original';
- const relatedScientific=useMemo(()=>mapped&&relatedPrepared&&activeRelation?mapLocalCurves(relatedPrepared,activeRelation.rightColumns,mapped.mapping).data:mapped?.data,[mapped,relatedPrepared,activeRelation]);
- const dirty=!!selected.local&&!!histories[selected.local.id]?.operations.length;
- const pinnedSource=(source:IdentifiedTable,revision:string)=>materialize(source,revision);
-
-  const scalar=useMemo(()=>{
-    if(!scientific)return null;
-    const {groups}=measurementGroups(scientific);
-    const x=groups.find(group=>group.property==='porosity')??groups[0];
-    const y=groups.find(group=>group.property==='absolute_permeability'&&group!==x)??groups.find(group=>group!==x);
-    if(!x||!y)return null;
-    const pairs=pairGroups(scientific.samples,x,y);
-    return pairs.paired?pairs:null;
-  },[scientific]);
+  const shown=[...new Set(chartsOn(screen).flatMap(id=>findChart(charts,id)?.sourceId??[]))];
+  // With several datasets each chart names its own.
+  const only=shown.length>1?undefined:shown[0]??screen.dataset;
+  const named=[...analysisSources,...logs],release=publicDatasets.find(source=>source.id===only),log=logs.find(source=>source.id===only);
+  const nameOf=(id:string)=>named.find(source=>source.id===id)?.name;
+  const name=screen.alone&&only!==undefined?nameOf(only)??'':screenName(screen,t,nameOf);
+  const links=(id:string)=>shown.includes(id)||screen.dataset===id;
   return <div className="source-workspace" hidden={!visible}>
     <div className="workspace-heading">
-      <h2 ref={heading} tabIndex={-1}>{selected.name}</h2>
-      <span className={'dataset-origin'+(selected.public?' public':'')}>{t(selected.public?'Public':'Local')}</span>
-      {selected.public&&<span className="note">{selected.public.release.license_id}{t(' · Scientific review pending')}</span>}
-      {activeRelation&&related&&<Tag minimal icon="link" data-testid="active-relation" title={t('Relationships stay in this session. A project file contains one selected source.')}>{related.name} · {activeRelation.index.relation.cardinality} · {t('Session only')}</Tag>}
-      {!selected.logs&&<label>{t('Unit system')}<select value={units} onChange={event=>setUnits(event.target.value as WorkspaceUnits)}>
+      <h2 ref={heading} tabIndex={-1}>{name}</h2>
+      {only!==undefined&&!log&&nameOf(only)!==undefined&&<span className={'dataset-origin'+(release?' public':'')}>{t(release?'Public':'Local')}</span>}
+      {only!==undefined&&name!==nameOf(only)&&<span className="note">{nameOf(only)}</span>}
+      {release&&<span className="note">{release.release.license_id}{t(' · Scientific review pending')}</span>}
+      {activeRelation&&related&&links(activeRelation.leftId)&&<Tag minimal icon="link" data-testid="active-relation" title={t('Relationships stay in this session. A project file contains one selected source.')}>{related.name} · {activeRelation.index.relation.cardinality} · {t('Session only')}</Tag>}
+      {(shown.length?shown:[only]).some(id=>analysisSources.some(source=>source.id===id))&&<label>{t('Unit system')}<select value={units} onChange={event=>setUnits(event.target.value as WorkspaceUnits)}>
         <option value="source">{t('As in the source')}</option>
         {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{t(preset.label)}</option>)}
       </select></label>}
-      {selected.logs&&<span className="note">{selected.logs.fileName}</span>}
+      {log&&<span className="note">{log.fileName}</span>}
     </div>
-    {relationError&&<Callout intent="warning" role="alert">{t(relationError)}</Callout>}
-    {relation&&selected.id===relation.leftId&&!activeRelation&&<Callout intent="warning">{t('Related source revision is unavailable. Recheck the relationship.')}</Callout>}
-    {editing&&selected.local&&<RelationEditor left={selected.local} tables={tables} prior={activeRelation} onClose={()=>setEditing(false)} onConfirm={value=>{if(hasPatches(value.leftId,[...value.index.relation.leftFields])||hasPatches(value.rightId,[...value.index.relation.rightFields])){setRelationError('Correction conflicts with protected source fields.');setEditing(false);return;}setRelationError('');setRelation(value);setMapped(undefined);setEditing(false);}}/>}
-    {mapping&&related&&activeRelation&&<CurveMappingDialog source={related} sampleColumns={activeRelation.rightColumns} prior={mapped} onClose={()=>setMapping(false)} onConfirm={value=>{const roles=Object.entries(value.mapping).filter(([key,v])=>typeof v==='number'&&!['pressure','saturation'].includes(key)).map(([,v])=>related.identity.fields[Number(v)]).filter(Boolean);const changedUnits=mapped&&(mapped.mapping.pressure!==value.mapping.pressure||mapped.mapping.saturation!==value.mapping.saturation||mapped.mapping.pressureUnit!==value.mapping.pressureUnit||mapped.mapping.saturationUnit!==value.mapping.saturationUnit||mapped.mapping.phase!==value.mapping.phase);if(hasPatches(related.id,roles)||changedUnits&&hasPatches(related.id,[related.identity.fields[mapped!.mapping.pressure],related.identity.fields[mapped!.mapping.saturation]])){setRelationError('Correction conflicts with protected source fields.');setMapping(false);return;}setRelationError('');setMapped(value);setMapping(false);}}/>}
-    {mapped&&activeRelation&&mapped.invalid>0&&<Callout intent="warning">{mapped.invalid} {countLabel(language,'invalidExperimentalRows',mapped.invalid)}</Callout>}
-    <WorkspaceUnitsContext.Provider value={units}><DockWorkspace logs={logs} sources={analysisSources} id={selected.id} name={selected.name} table={selectedPrepared?.table??scalar?.table??null} decimal={selected.local?.decimal??'.'}
-      rowIds={selected.local?.identity.rows??scalar?.references.map(reference=>reference.sample)} local={selectedPrepared} original={selected.local} revision={selectedRevision} versions={selected.local?['original',...(histories[selected.local.id]?.operations.map(o=>o.revision)??[])]:undefined} resolveRevision={selected.local?(revision=>({local:pinnedSource(selected.local!,revision)})):undefined} corrections={selected.local?correctionControls(selected.local,protectedColumns(selected.local)):undefined} references={scalar?.references} scientific={scientific}
-      relation={activeRelation?.index} related={related&&{id:related.id,name:related.name,table:relatedPrepared?.table??related.table,decimal:related.decimal,rowIds:related.identity.rows,local:relatedPrepared,original:mappedSource??related,revision:relatedRevision,versions:['original',...(histories[related.id]?.operations.map(o=>o.revision)??[])],resolveRevision:revision=>{const local=pinnedSource(mappedSource??related,revision);return {local,scientific:mapped&&activeRelation?mapLocalCurves(local,activeRelation.rightColumns,mapped.mapping).data:undefined};},corrections:correctionControls(mappedSource??related,protectedColumns(related)),scientific:relatedScientific,curveRevision:mapped?.revision}}/></WorkspaceUnitsContext.Provider>
+    {relation&&!activeRelation&&links(relation.leftId)&&<Callout intent="warning">{t('Related source revision is unavailable. Recheck the relationship.')}</Callout>}
+    {mapped&&activeRelation&&links(activeRelation.leftId)&&mapped.invalid>0&&<Callout intent="warning">{mapped.invalid} {countLabel(language,'invalidExperimentalRows',mapped.invalid)}</Callout>}
+    <DockWorkspace screen={screen} visible={visible} sourceOf={sourceOf} sources={analysisSources} logs={logs}
+      relation={activeRelation&&{index:activeRelation.index,left:activeRelation.leftId,right:activeRelation.rightId}}/>
   </div>;
 }
 
+/** The relationship is managed from the menu of a dataset in the object panel. */
+function RelationDialogs({visible,session}:{visible:boolean;session:SessionTables}){
+  const {t}=useLanguage();
+  const {tables,setRelation,activeRelation,related,mapped,setMapped,hasPatches}=session;
+  const [editing,setEditing]=useState<string>();
+  const [mapping,setMapping]=useState(false);
+  const [error,setError]=useState('');
+  const {register}=useSession();
+  useEffect(()=>register('relations',{relation:(command,sourceId)=>{
+    if(command==='edit')setEditing(sourceId);
+    else if(command==='curves')setMapping(true);
+    else{setRelation(undefined);setMapped(undefined);}
+  }}),[register,setRelation,setMapped]);
+  const left=tables.find(table=>table.id===editing);
+  if(!visible)return null;
+  return <>
+    {error&&<Callout intent="warning" role="alert">{t(error)}</Callout>}
+    {left&&<RelationEditor left={left} tables={tables} prior={activeRelation?.leftId===left.id?activeRelation:undefined} onClose={()=>setEditing(undefined)} onConfirm={value=>{
+      setEditing(undefined);
+      if(hasPatches(value.leftId,[...value.index.relation.leftFields])||hasPatches(value.rightId,[...value.index.relation.rightFields])){setError('Correction conflicts with protected source fields.');return;}
+      setError('');setRelation(value);setMapped(undefined);
+    }}/>}
+    {mapping&&related&&activeRelation&&<CurveMappingDialog source={related} sampleColumns={activeRelation.rightColumns} prior={mapped} onClose={()=>setMapping(false)} onConfirm={value=>{
+      setMapping(false);
+      const roles=Object.entries(value.mapping).filter(([key,v])=>typeof v==='number'&&!['pressure','saturation'].includes(key)).map(([,v])=>related.identity.fields[Number(v)]).filter(Boolean);
+      const changedUnits=mapped&&(mapped.mapping.pressure!==value.mapping.pressure||mapped.mapping.saturation!==value.mapping.saturation||mapped.mapping.pressureUnit!==value.mapping.pressureUnit||mapped.mapping.saturationUnit!==value.mapping.saturationUnit||mapped.mapping.phase!==value.mapping.phase);
+      if(hasPatches(related.id,roles)||changedUnits&&hasPatches(related.id,[related.identity.fields[mapped!.mapping.pressure],related.identity.fields[mapped!.mapping.saturation]])){setError('Correction conflicts with protected source fields.');return;}
+      setError('');setMapped(value);
+    }}/>}
+  </>;
+}
+
+/** Screens in memory. The others are drawn again from what the session keeps about them. */
+const MOUNTED=3;
 export default function WorkspacePage({logs,datasets,publicDatasets,visible,id,onCorrectedSources,onRelatedSources,openImport,openProject,openSample}:{
   logs:LogSource[];
   datasets:TableSource[];
   publicDatasets:PublicSource[];
   visible:boolean;
-  /** The dataset of this session that is shown. */
-  id:string;
+  /** The screen that is shown. */
+  id:string|undefined;
   onCorrectedSources:(ids:string[])=>void;
   onRelatedSources:(related:{left:string;right:string}|null)=>void;
   openImport:()=>void;openProject?:()=>void;openSample:()=>void;
 }) {
   const {t}=useLanguage();
   const session=useSessionTables(datasets,publicDatasets,onCorrectedSources);
-  const {tables,relation}=session;
+  const {relation,units}=session;
+  const {screens,drafts}=useSession();
   useEffect(()=>onRelatedSources(relation?{left:relation.leftId,right:relation.rightId}:null),[relation,onRelatedSources]);
-  const sources:OpenSource[]=[...tables.map(source=>({id:source.id,name:source.name,local:source})),
-    ...publicDatasets.map(source=>({id:source.id,name:source.name,public:source})),
-    ...logs.map(source=>({id:source.id,name:source.name,logs:source}))];
-  // Opened datasets stay mounted, so their charts are unchanged after a visit to another object.
-  const [opened,setOpened]=useState<string[]>([]);
-  const available=sources.some(source=>source.id===id);
-  if(visible&&available&&!opened.includes(id))setOpened([...opened,id]);
+  const [recent,setRecent]=useState<readonly string[]>([]);
+  const current=findScreen(screens,id),empty=!datasets.length&&!publicDatasets.length&&!logs.length;
+  if(visible&&current&&recent[0]!==current.id){
+    // Conditions that are changed and not applied live only in their tab.
+    const held=(item:string)=>tabsOf(findScreen(screens,item)?.layout).some(tab=>drafts.has(tab));
+    setRecent([current.id,...recent.filter(item=>item!==current.id)].filter((item,index)=>index<MOUNTED||held(item)));
+  }
   return <>
-    {opened.map(openedId=>{
-      const source=sources.find(source=>source.id===openedId);
-      return source&&<SourceWorkspace key={openedId} selected={source} logs={logs} session={session} visible={visible&&openedId===id}/>;
-    })}
-    {!available&&<div className="workspace-empty" data-testid="workspace-empty">
-      {id&&<p role="alert">{t('The selected workspace dataset is unavailable.')}</p>}
-      <NonIdealState icon="timeline-line-chart" title={t(sources.length?'Choose a dataset in the panel':'Nothing is open yet')}
+    <RelationDialogs visible={visible} session={session}/>
+    <WorkspaceUnitsContext.Provider value={units}>{screens.items.map(screen=>recent.includes(screen.id)&&
+      <ScreenView key={screen.id} screen={screen} visible={visible&&!empty&&screen===current} publicDatasets={publicDatasets} logs={logs} tables={session}/>)}</WorkspaceUnitsContext.Provider>
+    {(!current||empty)&&<div className="workspace-empty" data-testid="workspace-empty">
+      {id&&!current&&<p role="alert">{t('The selected workspace dataset is unavailable.')}</p>}
+      <NonIdealState icon="timeline-line-chart" title={t(empty?'Nothing is open yet':'Choose a dataset in the panel')}
         description={t('Import a table or a published dataset, or open a saved project. Files stay on this device.')}
         action={<div className="workspace-empty-actions">
           <Button intent="primary" icon="import" onClick={openImport}>{t('Import data')}</Button>

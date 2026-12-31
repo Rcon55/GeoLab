@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {createProject, object, objectAction, openedObject, openImport, openObject, openSettings, saveButton, sessionDock} from './studio.mjs';
+import {createProject, object, objectAction, openedObject, openImport, openObject, openSettings, saveButton, sessionDock, screenObject} from './studio.mjs';
 
 /** Synthetic well: 4001 depths every 0.1 m from 1000 to 1400 m. */
 const rows = Array.from({length: 4001}, (_, i) => {
@@ -192,7 +192,7 @@ test('core joins only after confirmation and shares its selection with a crosspl
   await expect(object(page, 'Good rock')).toBeChecked();
   await expect(panel).toContainText('Core: Good rock');
   await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('2 core points');
-  await openObject(page, 'Synthetic 1');
+  await screenObject(page, 'Synthetic 1').click();
   await expect(object(page, 'Good rock')).not.toBeChecked();
   await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('3 core points');
   await object(page, 'Good rock').press(' ');

@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {closeProject, createProject, object, objectAction, openImport, openObject, openSettings, panel, sessionDock, settingsButton} from './studio.mjs';
+import {closeProject, createProject, object, objectAction, openImport, openObject, openSettings, panel, screenObject, sessionDock, settingsButton} from './studio.mjs';
 
 const core='phi;k;well\n10;1;A\n14;8;A\n18;40;A\n22;200;B\n26;900;B';
 /** A table with declared porosity and permeability, and one subset for each named well. */
@@ -130,7 +130,9 @@ test('a category is assigned on the chart, turns gray, and changes no counts',as
   await expect(object(page,'Categories')).toHaveCount(0);
   const surface=chart.getByRole('img',{name:/Crossplot of/}),height=()=>surface.boundingBox().then(box=>[box.y,box.height]);
   await expect(surface.locator('canvas').first()).toBeVisible();
-  const before=await height();
+  // The first drawing settles within a few frames.
+  let before;
+  await expect.poll(async()=>{const last=before;before=await height();return String(last)===String(before);}).toBe(true);
   await openSettings(chart);
   await chart.getByRole('button',{name:'Select all plotted rows'}).click();
   await chart.getByRole('button',{name:'Close chart settings'}).click();
@@ -235,7 +237,7 @@ test('checkboxes explain why they do not work outside a screen',async({page})=>{
   await importer.getByRole('button',{name:'Confirm and build chart',exact:true}).click();
   await expect(subset).toHaveAccessibleDescription('core.csv · The subset belongs to another dataset.');
   await subset.click();
-  await expect(object(page,'core.csv')).toHaveAttribute('aria-selected','true');
+  await expect(screenObject(page,'core.csv')).toHaveAttribute('aria-selected','true');
   await expect(sessionDock(page).getByRole('form',{name:'Subset conditions'})).toBeVisible();
   await createProject(page);
   await expect(page.getByTestId('project-dock')).toBeVisible({timeout:30000});

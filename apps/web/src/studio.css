@@ -35,6 +35,7 @@ body{background:var(--studio-bg);color:var(--studio-text);font:14px/1.45 Inter,s
 .object-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .object-caption{flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--studio-muted);font-variant-numeric:tabular-nums}
 .object-unsaved{color:var(--studio-alert)}
+.object-front>.object-item .object-name{font-weight:600}
 .object-menu{opacity:0}
 .object-row:hover .object-menu,.object-menu:focus-visible,.object-item:focus-visible~* .object-menu,.object-current .object-menu,.object-menu.bp6-active{opacity:1}
 @media(hover:none){.object-menu{opacity:1}}

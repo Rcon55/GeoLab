@@ -60,9 +60,10 @@ export function useWorkspaceSelection(rows:readonly string[]):Selection|null {
 }
 
 /** The selection of one screen. Categories come from the session. */
-export function WorkspaceSelection({children,enabled,rows,relation,screen}:{children:ReactNode;enabled:boolean;rows:readonly string[];relation?:RelationIndex;screen:string}){
- const {categories,assigned,register}=useSession();
- const [selected,setSelected]=useState<string[]|null>(null);
+export function WorkspaceSelection({children,rows,relation,screen}:{children:ReactNode;rows:readonly string[];relation?:RelationIndex;screen:string}){
+ const {categories,assigned,register,remember}=useSession(),kept=remember(screen);
+ const [selected,setSelected]=useState<string[]|null>(kept.selected??null);
+ useEffect(()=>{kept.selected=selected;},[kept,selected]);
  const available=useMemo(()=>new Set(rows),[rows]);
  const selectedIds=useMemo(()=>new Set((selected??[]).filter(id=>available.has(id))),[selected,available]);
  const projected=useMemo(()=>relation?projectRelation(relation,selectedIds):new Set<string>(),[relation,selectedIds]);
@@ -87,7 +88,7 @@ export function WorkspaceSelection({children,enabled,rows,relation,screen}:{chil
     return ids.size?[...ids]:null;
    });
   }}),[selectedIds,highlighted,byRow,projected,relation]);
- return <SelectionContext.Provider value={enabled?value:null}>{children}</SelectionContext.Provider>;
+ return <SelectionContext.Provider value={value}>{children}</SelectionContext.Provider>;
 }
 
 /** What can be done with the selected rows. The line keeps its height, so the chart below does not move. */

@@ -93,7 +93,7 @@ test('the first save names what the file leaves out, and cancelling changes noth
   await page.evaluate(() => {window.showSaveFilePicker = async () => {throw new DOMException('cancel', 'AbortError');};});
   await saveButton(page).click();
   const review = page.getByRole('dialog', {name: 'Save project'});
-  await expect(review.getByRole('listitem')).toHaveText([/Charts and tables of this session/, 'Subsets']);
+  await expect(review.getByRole('listitem')).toHaveText([/Screens, charts and tables of this session/, 'Subsets']);
   await review.getByRole('button', {name: 'Choose a file and save'}).click();
   await expect(page.locator('.project-area > [role=status]')).toHaveText('Project operation cancelled.');
   await expect(page.locator('.project-area > [role=alert]')).toHaveCount(0);
@@ -148,7 +148,7 @@ test('a dataset with a subset is removed from the tree only with consent, and th
   await dock.getByRole('button', {name: 'New subset', exact: true}).click();
   await dock.getByRole('button', {name: 'Create subset'}).click();
   const remove = async () => {
-    await page.getByRole('button', {name: 'Actions: core.csv'}).click();
+    await panel(page).locator('.object-local').getByRole('button', {name: 'Actions: core.csv'}).click();
     await page.getByRole('menuitem', {name: 'Remove'}).click();
   };
   page.once('dialog', dialog => {expect(dialog.message()).toContain('charts and tables: 1, subsets: 1.'); void dialog.dismiss();});

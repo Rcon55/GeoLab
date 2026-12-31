@@ -4,8 +4,8 @@ import type {LogSource} from '../logs/logSource';
 import type {QueryInput} from '../scientificQuery';
 import type {LocalProjectSource} from '../../../../src/geolab/project_io/source';
 import type {Page} from '../routes';
-import {chartTitles} from '../workspace/screens.ts';
-import type {ChartKind,ChartObject} from '../workspace/screens.ts';
+import {chartTitles,chartsOn} from '../workspace/screens.ts';
+import type {ChartKind,ChartObject,Screen} from '../workspace/screens.ts';
 
 export const recordSections=['samples','experiments','results','conditions','fluids'] as const satisfies readonly (keyof QueryInput)[];
 export type RecordSection=typeof recordSections[number];
@@ -18,6 +18,9 @@ export type ObjectAction=
   |{type:'subset';id:string;sourceId:string}
   |{type:'category';id:string}
   |{type:'chart';id:string}
+  |{type:'screen';id:string}
+  /** A chart in the list of a screen. */
+  |{type:'placed';id:string;screen:string}
   |{type:'page';page:Page};
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
@@ -36,7 +39,7 @@ export type ObjectState={
   project?:{source:LocalProjectSource;unsaved:boolean};
   subsets?:readonly {id:string;sourceId:string;name:string;color?:string}[];
   categories?:readonly {id:string;name:string;color:string}[];
-  charts?:readonly ChartObject[];
+  charts?:readonly ChartObject[];screens?:readonly Screen[];
   /** Category of every classified row. */
   assigned?:ReadonlyMap<string,string>;
 };
@@ -48,14 +51,16 @@ export const projectNode='project';
 export const subsetNode=(id:string)=>'subset:'+id;
 export const categoryNode=(id:string)=>'category:'+id;
 export const chartNode=(id:string)=>'chart:'+id;
-export const subsetSection='section:subsets',categorySection='section:categories';
+export const screenNode=(id:string)=>'screen:'+id;
+export const placedNode=(screen:string,id:string)=>'placed:'+id+':'+screen;
+export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
   return {id:'field:'+index+':'+owner,kind:'field',name,children:[],...mapping};
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],charts=[],assigned}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],charts=[],screens=[],assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -77,13 +82,19 @@ export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],c
     ({id:subsetNode(id),kind:'subset',name,color,source:sources.find(source=>source.id===sourceId)?.name,children:[],action:{type:'subset',id,sourceId}}))});
   if(categories.length)chosen.push({id:categorySection,kind:'section',name:'Categories',translated:true,children:categories.map(({id,name,color})=>
     ({id:categoryNode(id),kind:'category',name,color,count:rows.get(id)??0,children:[],action:{type:'category',id}}))});
+  const chartFields=({kind,number,name,sourceId}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:chartTitles[kind],number,translated:true}),
+    source:sources.find(source=>source.id===sourceId)?.name,children:[]});
+  const own=screens.filter(screen=>!screen.alone).map<ObjectNode>(screen=>{
+    const {id,name,number,dataset}=screen,shown=name||sources.find(source=>source.id===dataset)?.name;
+    const children=chartsOn(screen).flatMap<ObjectNode>(chart=>{const found=charts.find(item=>item.id===chart);return found?[{id:placedNode(id,chart),...chartFields(found),action:{type:'placed',id:chart,screen:id}}]:[];});
+    return {id:screenNode(id),kind:'screen',...(shown?{name:shown}:{name:'Screen',number,translated:true}),count:children.length,children,action:{type:'screen',id}};
+  });
   return [
     {id:'section:data',kind:'section',name:'Data',translated:true,children:data},...chosen,
-    {id:'section:screens',kind:'section',name:'Screens',translated:true,children:[
+    {id:screenSection,kind:'section',name:'Screens',translated:true,children:[...own,
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
-    ...charts.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:charts.map(({id,kind,number,name,sourceId})=>
-      ({id:chartNode(id),kind:'chart' as const,chart:kind,...(name?{name}:{name:chartTitles[kind],number,translated:true}),
-        source:sources.find(source=>source.id===sourceId)?.name,children:[],action:{type:'chart' as const,id}}))}]:[],
+    ...charts.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:charts.map(chart=>
+      ({id:chartNode(chart.id),...chartFields(chart),action:{type:'chart' as const,id:chart.id}}))}]:[],
     {id:'section:models',kind:'section',name:'Models',translated:true,children:[
       {id:pageNode('/hydrostatic'),kind:'model',name:'Hydrostatic pressure',translated:true,children:[],action:{type:'page',page:'/hydrostatic'}}]},
   ];
@@ -97,6 +108,8 @@ export function searchTree(nodes:readonly ObjectNode[],query:string,label:(node:
   const wanted=query.trim().toLocaleLowerCase(),open=new Set<string>();
   if(!wanted)return {nodes:[...nodes],open};
   const visit=(node:ObjectNode):ObjectNode|null=>{
+    // The chart itself is found in its own section.
+    if(node.action?.type==='placed')return null;
     const children=node.children.map(visit).filter(child=>child!==null);
     if(children.length)open.add(node.id);
     const own=node.kind!=='section'&&label(node).toLocaleLowerCase().includes(wanted);

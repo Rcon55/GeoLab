@@ -225,6 +225,8 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(yColumn).toHaveValue('2');
  await expect(inspector).toHaveCount(0);
  await workspace.getByRole('tab',{name:/Histogram 1/}).click();
+ // A tab that can be dragged comes forward a moment after the click.
+ await expect(workspace.getByTestId('dock-panel-histogram')).toBeVisible();
  await openSettings(workspace);
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
  await inspector.getByLabel('Histogram column',{exact:true}).selectOption('2');
