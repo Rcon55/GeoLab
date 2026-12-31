@@ -172,6 +172,19 @@ async function workflow() {
   await until('imported chart', async () => (await text('[data-testid=dock-workspace] .chart-status')).includes('2 valid pairs; 1 excluded'));
   console.log('Windows-1251 file imported and plotted');
 
+  await wait(1500);
+  const probe = async label => {
+    console.log(label, await run(`const found = [];
+      for (const canvas of [...document.querySelectorAll('canvas')]) {
+        let pixels; try {pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.filter(Boolean).length;} catch (error) {pixels = String(error);}
+        found.push([canvas.width, canvas.height, pixels]);
+      }
+      let fresh; try {const c = document.createElement('canvas').getContext('2d'); c.fillRect(0, 0, 9, 9); fresh = c.getImageData(0, 0, 9, 9).data[3];} catch (error) {fresh = String(error);}
+      return {found, fresh};`));
+    console.log('SHOT ' + label + ' ' + await command('GET', session + '/screenshot'));
+  };
+  await probe('crossplot');
+
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
   await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));
@@ -187,6 +200,8 @@ async function workflow() {
     return canvas?.width > 0 && {width: canvas.width, height: canvas.height, ratio: devicePixelRatio, window: [innerWidth, innerHeight]};`));
   console.log('track canvas', canvas);
   if (canvas.height > canvas.window[1] * canvas.ratio) throw new Error('The tracks outgrow the window.');
+  await wait(1500);
+  await probe('tracks');
   // Safari on the CI machine refuses to read canvas pixels from a page, so the curve is looked for in a screenshot.
   const plot = Object.values(await run('return document.querySelector("[data-testid=dock-panel-tracks] .track-canvas")'))[0];
   await until('drawn curve', async () => {
