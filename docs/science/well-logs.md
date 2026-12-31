@@ -74,7 +74,7 @@ spectrum_at(logs, spectrum, row=0)                # амплитуды инте�
 ### Подготовка файла
 
 ```sh
-pip install "geolab[dlis]"
+pip install ".[dlis]"  # из корня репозитория
 python -m geolab.ingest.dlis list well.dlis
 python -m geolab.ingest.dlis image well.dlis --channel BHTA.H --bearing NCNTD.H --output well.geolab-image
 ```
