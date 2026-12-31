@@ -8,6 +8,7 @@ import type { Table, Decimal } from '../data';
 import { ScatterChart } from './charts';
 import type {RowCategory} from './model';
 import { groupPoints } from './model';
+import {useKept,type KeptSettings} from './useKept';
 import {ChartStylePanel,defaultChartStyle,swapAxisStyle} from './ChartStylePanel';
 import ScalePanel from './ScalePanel';
 import {autoBounds,inBounds,marginalHistograms} from './scales';
@@ -33,34 +34,36 @@ import {WorkspaceUnitsContext,systemUnit} from '../workspace/unitSystem';
 
 type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[]};
 export type AxisView={x:number;y:number;logX:boolean;logY:boolean};
-export type CrossplotView={/** Reports the axes on screen, so that another view of the panel can continue from them. */onAxes?:(axes:AxisView)=>void;initialLogX?:boolean;/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
-export default function CrossplotView({pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialLogX=false,onAxes,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
+export type CrossplotView={/** Settings shared by the single view and the comparison of one tab. */kept?:KeptSettings;/** The subset shown as the only series. */onlySeries?:{id:string;name:string;color?:string};overlayColors?:ReadonlyMap<string,string>;/** Reports the axes on screen, so that another view of the panel can continue from them. */onAxes?:(axes:AxisView)=>void;initialLogX?:boolean;/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
+export default function CrossplotView({kept,onlySeries,overlayColors,pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialLogX=false,onAxes,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
  const t=useTranslation();
  const fieldScope=useId();
+ // Column settings of one table mean nothing for the combined table of several series.
+ const columnsKey=overlay?'series:':'table:';
   const [localX,setX]=useState(initialX),[localY,setY]=useState(initialY);
   const x=disk?.settings.x??localX,y=disk?.settings.y??localY;
   const [series,setSeries]=useState(''),[method,setMethod]=useState('');
-  const [publicGroup,setPublicGroup]=useState('');
-  const [colorUnit,setColorUnit]=useState('');
-  const [hidden,setHidden]=useState<Set<string>>(()=>new Set());
-  const [hiddenLegend,setHiddenLegend]=useState(false);
-  const [yBins,setYBins]=useState(20);
-  const [binScaleX,setBinScaleX]=useState<Scale|'axis'>('axis'),[binScaleY,setBinScaleY]=useState<Scale|'axis'>('axis');
-  const [binSizeY,setBinSizeY]=useState(28);
-  const [densityY,setDensityY]=useState(false);
+  const [publicGroup,setPublicGroup]=useKept(kept,columnsKey+'publicGroup','');
+  const [colorUnit,setColorUnit]=useKept(kept,columnsKey+'colorUnit','');
+  const [hidden,setHidden]=useKept<Set<string>>(kept,'hidden',()=>new Set());
+  const [hiddenLegend,setHiddenLegend]=useKept(kept,columnsKey+'hiddenLegend',false);
+  const [yBins,setYBins]=useKept(kept,'yBins',20);
+  const [binScaleX,setBinScaleX]=useKept<Scale|'axis'>(kept,'binScaleX','axis'),[binScaleY,setBinScaleY]=useKept<Scale|'axis'>(kept,'binScaleY','axis');
+  const [binSizeY,setBinSizeY]=useKept(kept,'binSizeY',28);
+  const [densityY,setDensityY]=useKept(kept,'densityY',false);
 
-  const [logX,setLogX]=useState(initialLogX),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useState(false),[inverseY,setInverseY]=useState(false);
-  const [size,setSize]=useState(5),[opacity,setOpacity]=useState(.65);
-  const [colorField,setColorField]=useState(-1),[logColor,setLogColor]=useState(false);
-  const [density,setDensity]=useState(false);
-  const [group,setGroup]=useState(-1),[chartRevision,setChartRevision]=useState(0);
-  const [panels,setPanels]=useState(true);
-  const [xBounds,setXBounds]=useState<Bounds|null>(null),[yBounds,setYBounds]=useState<Bounds|null>(null),[histX,setHistX]=useState(!disk),[histY,setHistY]=useState(!disk);
-  const [style,setStyle]=useState(defaultChartStyle);
+  const [logX,setLogX]=useState(initialLogX),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useKept(kept,'inverseX',false),[inverseY,setInverseY]=useKept(kept,'inverseY',false);
+  const [size,setSize]=useKept(kept,'size',5),[opacity,setOpacity]=useKept(kept,'opacity',.65);
+  const [colorField,setColorField]=useKept(kept,columnsKey+'colorField',-1),[logColor,setLogColor]=useKept(kept,columnsKey+'logColor',false);
+  const [density,setDensity]=useKept(kept,'density',false);
+  const [group,setGroup]=useKept(kept,columnsKey+'group',-1),[chartRevision,setChartRevision]=useState(0);
+  const [panels,setPanels]=useKept(kept,'panels',true);
+  const [xBounds,setXBounds]=useKept<Bounds|null>(kept,'xBounds',null),[yBounds,setYBounds]=useKept<Bounds|null>(kept,'yBounds',null),[histX,setHistX]=useKept(kept,'histX',!disk),[histY,setHistY]=useKept(kept,'histY',!disk);
+  const [style,setStyle]=useKept(kept,'style',defaultChartStyle);
   const chartStyle=useMemo(()=>({...style,histSizeY:binSizeY}),[style,binSizeY]);
-  const [seriesStyles,setSeriesStyles]=useState<SeriesStyles>(()=>new Map());
+  const [seriesStyles,setSeriesStyles]=useKept<SeriesStyles>(kept,'seriesStyles',()=>new Map());
   const detached=useDetachedWindow(t('GeoLab — Crossplot'));
-  const [xUnit,setXUnit]=useState(''),[yUnit,setYUnit]=useState('');
+  const [xUnit,setXUnit]=useKept(kept,'xUnit',''),[yUnit,setYUnit]=useKept(kept,'yUnit','');
   const xMeta=axisSource?.fields[x],yMeta=axisSource?.fields[y];
   const system=useContext(WorkspaceUnitsContext);
   const unitOf=(meta:AxisUnit|undefined,chosen:string)=>displayedAxisUnit(meta,chosen||systemUnit(system,meta?.quantity,meta?.unit)||'');
@@ -185,10 +188,10 @@ export default function CrossplotView({pairControls,anchors,input,disk,table:ori
   },[visible,bx.min,bx.max,by.min,by.max,xScale,yScale,histX,histY,request,snapshot,!!disk]);
   const displayed=useMemo(()=>visible.slice(0,5000),[visible]);
   const grouped=useMemo(()=>{try{return {series:groupPoints(displayed,table,overlay?2:group).map(series=>{
-    if(!overlay)return series.id==='samples'?{...series,name:t('Samples')}:series;
+    if(!overlay)return series.id!=='samples'?series:onlySeries?{...series,...onlySeries}:{...series,name:t('Samples')};
     const key=table.rows[series.points[0].rowId][2];
-    return {...series,id:key,name:overlay.get(key)??key};
-  }),error:''};}catch(e){return {series:[],error:String(e)};}},[displayed,table,group,overlay,t]);
+    return {...series,id:key,name:overlay.get(key)??key,color:overlayColors?.get(key)};
+  }),error:''};}catch(e){return {series:[],error:String(e)};}},[displayed,table,group,overlay,overlayColors,onlySeries?.id,onlySeries?.name,onlySeries?.color,t]);
   const resetSelection=()=>{if(!onTogglePoint&&!disk)setSelected(null);setChartRevision(r=>r+1);};
   const swapAxes=()=>{
     if(disk){
@@ -307,7 +310,7 @@ export default function CrossplotView({pairControls,anchors,input,disk,table:ori
       <label>{t("Marker opacity (")}{Math.round(opacity*100)}%)<input type="range" aria-label={t("Marker opacity")} min="10" max="100" value={opacity*100} onChange={e=>{setOpacity(Number(e.target.value)/100);resetSelection();}}/></label>
     </details>
     <div data-inspector-section="Layers">
-      {grouped.series.length>1&&<details open><summary>{t('Visible series')}</summary>
+      {(grouped.series.length>1||grouped.series.some(item=>hidden.has(item.id)))&&<details open><summary>{t('Visible series')}</summary>
         {grouped.series.map(item=><label className="check" key={item.id}>
           <input type="checkbox" checked={!hidden.has(item.id)} onChange={()=>setHidden(current=>{
             const next=new Set(current);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next;

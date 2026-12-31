@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import {panel, object, openedObject, openImport, openObject, sessionDock} from './studio.mjs';
+import {panel, object, openedObject, openImport, openObject, sessionDock, openSettings} from './studio.mjs';
 import { readFile } from 'node:fs/promises';
 
 async function startImport(page) {
@@ -200,12 +200,9 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(crossplots).toHaveCount(2);
  await expect(workspace.locator('.dv-groupview')).toHaveCount(1);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
- const chart=inspector.getByLabel('Chart to configure');
  const visiblePlot=crossplots.filter({visible:true});
  const yColumn=visiblePlot.getByRole('combobox',{name:'Y axis',exact:true});
- await inspector.getByRole('button',{name:'Restore chart settings'}).click();
- await expect(inspector.getByRole('button',{name:/close/i})).toHaveCount(0);
- await chart.selectOption({label:'Crossplot 3'});
+ await openSettings(workspace);
  const xColumn=visiblePlot.getByRole('combobox',{name:'X axis',exact:true});
  await expect(xColumn).toHaveValue('1');
  await inspector.getByRole('checkbox',{name:'Reverse Y',exact:true}).check();
@@ -218,14 +215,16 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(yColumn).toHaveValue('3');
  await inspector.getByText('Series appearance',{exact:true}).filter({visible:true}).click();
  await inspector.getByRole('textbox',{name:'Series label'}).fill('Reference samples');
- await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
- await expect(chart).toBeHidden();
+ await inspector.getByRole('button',{name:'Close chart settings'}).click();
+ await expect(inspector).toHaveCount(0);
  await expect(crossplots).toHaveCount(2);
- await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+ await openSettings(page);
  await expect(yColumn).toHaveValue('3');
  await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
- await chart.selectOption({label:'Histogram 2'});
+ await expect(inspector).toHaveCount(0);
+ await workspace.getByRole('tab',{name:/Histogram 2/}).click();
+ await openSettings(workspace);
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
  await inspector.getByLabel('Histogram column',{exact:true}).selectOption('2');
  await inspector.getByLabel('Compare groups by').selectOption('0');
@@ -235,7 +234,6 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await inspector.getByLabel('Histogram Y scale').selectOption('log');
  await inspector.getByLabel('Bar gap').fill('28');
  await inspector.getByLabel('Show cumulative percent').check();
- await workspace.getByRole('tab',{name:/Histogram 2/}).click();
  const histogram=workspace.getByTestId('dock-panel-histogram');
  await expect(histogram.getByText('A · A: 3 plotted')).toBeVisible();
  await expect(histogram.getByText('B · B: 3 plotted')).toBeVisible();
@@ -259,7 +257,6 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(histogram.getByText('B · B: 0 plotted · 3 outside X range')).toBeVisible();
  await inspector.getByRole('button',{name:'Auto X',exact:true}).click();
  await expect(histogram.getByText('B · B: 3 plotted')).toBeVisible();
- await chart.selectOption({label:'Crossplot 3'});
  await workspace.getByRole('tab',{name:/Crossplot 3/}).click();
  await expect(yColumn).toHaveValue('3');
  await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
@@ -279,7 +276,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.screenshot({path:'test-results/dock-workspace-light.png',fullPage:false});
  await workspace.getByRole('button',{name:'Close Histogram 2',exact:true}).click();
  await workspace.getByRole('button',{name:'Close Crossplot 1',exact:true}).click();
- await expect(inspector.getByText('Add a chart to configure it here.')).toBeVisible();
+ await expect(inspector).toHaveCount(0);
  await openImport(page);
  await page.getByRole('button',{name:'Remove Synthetic core sample',exact:true}).click();
  await page.goBack();
@@ -307,8 +304,7 @@ test('language changes the interface in place and survives reload', async ({page
   await page.getByRole('menuitem',{name:'Гистограмма',exact:true}).click();
   await expect(workspace.getByRole('tab').getByText('Гистограмма 2',{exact:true})).toBeVisible();
   const inspector=workspace.getByRole('complementary',{name:'Настройки графика'});
-  await inspector.getByRole('button',{name:'Развернуть настройки графика'}).click();
-  await inspector.getByLabel('График для настройки').selectOption({label:'Гистограмма 2'});
+  await workspace.getByRole('button',{name:'Настройки графика',exact:true}).click();
   await inspector.getByLabel('Шкала X гистограммы').selectOption({label:'Логарифмическая'});
   await inspector.getByLabel('Показать накопленный процент').check();
   await expect(workspace.getByText('Накопленный процент рассчитывается по отображаемым значениям каждой группы.')).toBeVisible();
@@ -412,7 +408,7 @@ test('workspace links brushed points and sorted table rows, and shares category 
  await plot.getByLabel('Y axis').selectOption({label:'y'});
  await plot.getByRole('button',{name:'Build chart'}).click();
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
- await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+ await openSettings(page);
  const scales=inspector.getByRole('group',{name:'Axis scales'});
  await scales.getByRole('checkbox',{name:'X histogram'}).uncheck();
  await scales.getByRole('checkbox',{name:'Y histogram'}).uncheck();
@@ -447,13 +443,15 @@ test('workspace links brushed points and sorted table rows, and shares category 
  await table.getByRole('checkbox',{name:'Show selected rows only'}).uncheck();
  await last.check();
 
- await workspace.locator('details.workspace-selection summary').click();
- await workspace.getByRole('textbox',{name:'Category name'}).fill('Cluster A');
- await workspace.getByLabel('Category color').fill('#e600ba');
- await workspace.getByRole('button',{name:'Create and assign'}).click();
+ await table.getByRole('button',{name:'Assign category'}).click();
+ const form=page.getByRole('form',{name:'New category'});
+ await form.getByRole('textbox',{name:'Category name'}).fill('Cluster A');
+ await form.getByLabel('Category color').fill('#e600ba');
+ await form.getByRole('button',{name:'Create and assign'}).click();
  await expect(table.locator('tbody [title="Cluster A"]')).toHaveCount(2);
- const category=workspace.getByRole('list',{name:'Selection categories'}).getByRole('button',{name:'Cluster A (2)'});
- await expect(category).toBeVisible();
+ const category=object(page,'Cluster A');
+ await expect(category).toHaveAccessibleDescription('2 records');
+ await expect(category).toBeChecked();
  await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
  // Verify the visual selection stroke on the point selected from the table.
@@ -472,11 +470,10 @@ test('workspace links brushed points and sorted table rows, and shares category 
  await plot.getByLabel('X axis').selectOption({label:'x'});
  await plot.getByLabel('Y axis').selectOption({label:'y'});
  await plot.getByRole('button',{name:'Build chart'}).click();
- await inspector.getByLabel('Chart to configure').selectOption({label:'Crossplot 3'});
  await plot.getByRole('combobox',{name:'Y axis',exact:true}).selectOption({label:'z'});
  await expect(plot.getByRole('img',{name:'Crossplot of x and z'})).toBeVisible();
  await expect(plot.getByTestId('linked-plot-count')).toHaveText('2 selected points visible');
- await workspace.locator('details.workspace-selection').getByRole('button',{name:'Clear selection'}).click();
+ await plot.getByRole('group',{name:'Selected rows'}).getByRole('button',{name:'Clear selection'}).click();
  await expect(plot.getByTestId('linked-plot-count')).toHaveText('0 selected points visible');
  await expect.poll(()=>canvas.evaluate(element=>{
   const pixels=element.getContext('2d').getImageData(0,0,element.width,element.height).data;

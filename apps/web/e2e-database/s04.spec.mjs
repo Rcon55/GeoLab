@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {openSettings} from '../e2e/studio.mjs';
 import {test,expect} from '@playwright/test';
 
 const fixture=JSON.parse(readFileSync(new URL('../../../tests/fixtures/s04_crossplot.json',import.meta.url)));
@@ -120,7 +121,7 @@ test('S04 keeps a confirmed file plot through delayed, stale and rejected reques
   const count=chart.getByTestId('crossplot-pair-count');
   await expect(count).toContainText('3 / 3',{timeout:30000});
   const inspector=page.getByRole('complementary',{name:'Chart settings'});
-  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+  await openSettings(page);
   await page.evaluate(async()=>{
     const {StudioProject}=await import('/src/project/database.ts');
     const query=StudioProject.prototype.query;

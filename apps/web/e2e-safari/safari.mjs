@@ -53,6 +53,34 @@ async function click(name, scope = 'body') {
   await command('POST', session + '/element/' + Object.values(element)[0] + '/click');
 }
 
+/** Sets a form control the way typing or choosing does, so that React sees the change. */
+async function fill(selector, value) {
+  await until('control ' + selector, () => run('return !!document.querySelector(arguments[0])', selector));
+  await run(`const node = document.querySelector(arguments[0]);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set.call(node, arguments[1]);
+    node.dispatchEvent(new Event(node.localName === 'select' ? 'change' : 'input', {bubbles: true}));`, selector, value);
+}
+
+/** The first column is porosity in percent. */
+async function addSubset(name, operator, bound) {
+  await click('Actions: cp1251.csv', '.object-tree');
+  await click('New subset', '[role=menu]');
+  const form = 'form[aria-label="New subset"] ';
+  await fill(form + '.dock-controls input', name);
+  await click('Add filter', 'form[aria-label="New subset"]');
+  await fill(form + '.explorer-controls label:nth-of-type(2) select', operator);
+  await fill(form + '.explorer-controls input[inputmode=decimal]', bound);
+  await click('Create subset');
+  await until('subset ' + name, async () => await checked(name) === 'true');
+}
+
+const treeitem = `[...document.querySelectorAll('[role=treeitem]')].find(node => node.querySelector('.object-name').innerText === arguments[0])`;
+const checked = name => run(`return ${treeitem}?.getAttribute('aria-checked')`, name);
+async function check(name) {
+  const box = await run(`return ${treeitem}.querySelector('.object-check')`, name);
+  await command('POST', session + '/element/' + Object.values(box)[0] + '/click');
+}
+
 async function projectReady() {
   await until('open project', async () => {
     const alert = await text('.project-area > [role=alert]');
@@ -149,6 +177,38 @@ async function workflow() {
   await until('imported chart', async () => (await text('[data-testid=dock-workspace] .chart-status')).includes('2 valid pairs; 1 excluded'));
   console.log('Windows-1251 file imported and plotted');
 
+  // Two subsets, an own set of the second chart beside the first one, and a category.
+  await addSubset('Tight', 'gte', '15');
+  await addSubset('Good', 'gte', '20');
+  // The right chart is marked, because both columns contain the same buttons.
+  const counts = () => run(`return [...document.querySelectorAll('[data-testid=dock-panel-crossplot]')].filter(node => node.offsetParent)
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+    .map((node, index) => {node.toggleAttribute('data-right', index > 0); return node;}).map(node => node.querySelector('[role=group][aria-label="Chart data"] [role=status]').innerText.trim())`);
+  const charts = expected => until('charts with ' + expected, async () => JSON.stringify(await counts()) === JSON.stringify(expected));
+  await check('Good');
+  await charts(['2 of 3 records']);
+  await click('Add tab', '[data-testid=dock-workspace]');
+  await click('Crossplot', '[role=menu]');
+  await until('second crossplot', () => run('return !!document.querySelector(\'[aria-label="Tab actions: Crossplot 2"]\')'));
+  await click('Tab actions: Crossplot 2');
+  await click('Place on the right');
+  await charts(['2 of 3 records', '2 of 3 records']);
+  const right = '[data-testid=dock-panel-crossplot][data-right]';
+  await click('Own set', right);
+  await check('Tight');
+  await check('Good');
+  await charts(['2 of 3 records', '1 of 3 records']);
+  await click('Chart settings', right);
+  await click('Select all plotted rows', right);
+  await click('Close chart settings', right);
+  await click('Assign category', right);
+  await fill('form[aria-label="New category"] input:not([type=color])', 'Reservoir');
+  await click('Create and assign');
+  await until('category in the tree', async () => await checked('Reservoir') === 'true');
+  await check('Reservoir');
+  await until('gray category', async () => await checked('Reservoir') === 'false');
+  await charts(['2 of 3 records', '1 of 3 records']);
+  console.log('two charts keep different sets, the category is off');
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
   await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));

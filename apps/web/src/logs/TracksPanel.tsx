@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {Button} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
 import type {AnalysisSource} from '../subsets';
-import {useScientificSelection} from '../workspace/WorkspaceSelection';
+import {useRowCategories,useScientificSelection} from '../workspace/WorkspaceSelection';
 import {depthKinds} from './LasImport';
 import type {LogSource} from './logSource';
 import {coreFields,corePoints,coreScale,firstCoreFields,wellValues} from './coreOverlay';
@@ -51,8 +51,10 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({source,sources,cores,preferredCore,onCore,settingsTarget,label}:{
+export default function TracksPanel({source,sources,cores,coreRows,preferredCore,onCore,settingsTarget,label}:{
   source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
+  /** Rows of the core dataset that checked subsets keep. */
+  coreRows?:ReadonlySet<string>;
   /** The dataset of the workspace, offered first. */
   preferredCore:string;
   /** The linked dataset joins the shared selection of the workspace. */
@@ -74,14 +76,14 @@ export default function TracksPanel({source,sources,cores,preferredCore,onCore,s
     core:track.core.filter(item=>fields.some(field=>field.ref===item.field))})),[stored,sources,fields]);
   const shownSources=useMemo(()=>{const ids=new Set(tracks.flatMap(track=>track.curves.map(curve=>curve.logId)));return sources.filter(item=>item.id===source.id||ids.has(item.id));},[tracks,sources,source.id]);
   const full=useMemo(()=>fullInterval(shownSources),[shownSources]);
-  const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field)]):[]),[tracks,core,link]);
+  const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
   const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
 
   const legends=useMemo(()=>new Map(tracks.flatMap(track=>track.curves.map(curve=>{
     const from=sources.find(item=>item.id===curve.logId)!,own=from.logs.curves[curve.position-1],factor=displayFactor(from,curve.position,curve.unit);
     return [curve.id,{from,own,factor,...hiddenSamples(own.values,factor,curve.scale)}] as const;
   }))),[tracks,sources]);
-  const categories=selection?.categories;
+  const categoryOf=useRowCategories();
   const drawing=useMemo(()=>{
     let decimated=false;
     const drawn=tracks.map<TrackDrawing>(track=>{
@@ -95,12 +97,12 @@ export default function TracksPanel({source,sources,cores,preferredCore,onCore,s
         }),
         points:track.core.map(item=>{
           const place=trackPosition(item.scale);
-          return {points:(points.get(item.field)?.points??[]).map(({ref,depth,value})=>({ref,depth,x:place(value),color:categories?.get(ref)?.color??item.color}))
+          return {points:(points.get(item.field)?.points??[]).map(({ref,depth,value})=>({ref,depth,x:place(value),color:categoryOf(ref)?.color??item.color}))
             .filter(({depth,x})=>!Number.isNaN(x)&&depth>=interval.from&&depth<=interval.to)};
         })};
     });
     return {drawn,decimated};
-  },[tracks,legends,points,categories,interval,height]);
+  },[tracks,legends,points,categoryOf,interval,height]);
 
   const addCore=(field:CoreField,color:string,own=core,at=link):CoreView=>{
     const log=/permeability/.test(field.quantity??field.name);

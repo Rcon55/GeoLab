@@ -134,9 +134,13 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
   },[series,selected,linked]);
   const option=useMemo<EChartsOption>(()=>{
     const {grid,xAxis,yAxis,marginals,right}=layout(x,y,series.flatMap(s=>s.points.map(p=>[p.x,p.y] as [number,number])),config.histX,config.histY,style,fullMarginals);
-    const names=seriesDisplayNames(series,seriesStyles);
+    const present=new Map<string,RowCategory>();
+    if(rowCategories?.size)for(const {points} of series)for(const point of points){const category=rowCategories.get(point.rowId);if(category&&!(category.off&&pointColors))present.set(category.name,category);}
+    // Categories have no points of their own. Empty series carry them into the legend and the saved image.
+    const categories=[...present.values()].map(({name,color,off})=>({id:'category:'+name,name:off?name+' · '+t('off'):name,color}));
+    const shown=seriesDisplayNames([...series,...categories],seriesStyles),names=shown.slice(0,series.length);
     return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
-    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:names,selectedMode:false},
+    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:shown,selectedMode:false},
     grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
     toolbox:{right:16,feature:{brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
     brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:linked?{}:{colorAlpha:0.15}},
@@ -151,14 +155,15 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
           const category=rowCategories?.get(p.rowId);
           const color=pointColors?.get(p.rowId)??category?.color;
           if(!linked&&!color)return value;
-          return {value:linked?[...value,category?.name??'—']:value,itemStyle:color?{color,...(category&&pointColors?{borderColor:category.color,borderWidth:1.5}:{})}:undefined};
+          return {value:linked?[...value,category?.name??'—']:value,itemStyle:color?{color,...(category&&!category.off&&pointColors?{borderColor:category.color,borderWidth:1.5}:{})}:undefined};
         }),
         symbol:appearance?.symbol ?? 'circle',symbolSize:appearance?.markerSize ?? markerSize,
-        itemStyle:{color:appearance?.color,opacity:appearance?.opacity ?? opacity},
+        itemStyle:{color:appearance?.color ?? s.color,opacity:appearance?.opacity ?? opacity},
         selectedMode:linked?'multiple' as const:false,
         select:{itemStyle:{borderColor:'#111827',borderWidth:2,opacity:1}},
         large:false,progressive:0};
-    }),...marginals]};
+    }),...marginals,...categories.map(({id,color},index)=>({type:'scatter' as const,id,name:shown[series.length+index],data:[],silent:true,
+      itemStyle:pointColors?{color:'transparent',borderColor:color,borderWidth:2}:{color}}))]};
   },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,pointColors,fullMarginals,t]);
   useEffect(()=>{if(linked)hadBrush.current=false;},[option,linked]);
   const handleBrush=(event:BrushEvent)=>{

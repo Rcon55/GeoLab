@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {closeProject, createProject, object, openedObject, openImport, openObject, panel, saveButton, saveProject, sessionDock} from './studio.mjs';
+import {closeProject, createProject, object, openedObject, openImport, openObject, panel, saveButton, saveProject, sessionDock, openSettings} from './studio.mjs';
 
 const importer = page => page.locator('#local-import');
 async function addTable(page, name, text, action = 'Add table only') {
@@ -77,7 +77,7 @@ test('charts stay as they were left when several datasets are visited', async ({
 
   // Long chart settings scroll inside and do not stretch the chart.
   const before = (await dock.locator('.dock-layout').boundingBox()).height;
-  await dock.getByRole('button', {name: 'Restore chart settings'}).click();
+  await openSettings(page);
   await expect.poll(async () => Math.abs((await dock.locator('.dock-layout').boundingBox()).height - before)).toBeLessThanOrEqual(1);
 });
 
@@ -89,18 +89,17 @@ test('the first save names what the file leaves out, and cancelling changes noth
   await page.getByRole('button', {name: 'Try a synthetic example'}).click();
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
   const dock = sessionDock(page);
-  await dock.locator('details.workspace-subsets > summary').click();
   await dock.getByRole('button', {name: 'New subset', exact: true}).click();
   await dock.getByRole('button', {name: 'Create subset'}).click();
   await page.evaluate(() => {window.showSaveFilePicker = async () => {throw new DOMException('cancel', 'AbortError');};});
   await saveButton(page).click();
   const review = page.getByRole('dialog', {name: 'Save project'});
-  await expect(review.getByRole('listitem')).toHaveText([/Charts, tables and selection categories/, 'Subsets']);
+  await expect(review.getByRole('listitem')).toHaveText([/Charts and tables of this session/, 'Subsets']);
   await review.getByRole('button', {name: 'Choose a file and save'}).click();
   await expect(page.locator('.project-area > [role=status]')).toHaveText('Project operation cancelled.');
   await expect(page.locator('.project-area > [role=alert]')).toHaveCount(0);
   await expect(panel(page).locator('.object-project')).toHaveCount(0);
-  await expect(dock.getByRole('list', {name: 'Subsets'}).getByRole('listitem')).toHaveCount(1);
+  await expect(panel(page).locator('.object-subset')).toHaveCount(1);
 
   // The project exists but the file could not be written: it stays open and is marked.
   await page.evaluate(() => {window.showSaveFilePicker = async () => ({createWritable: async () => {throw new DOMException('denied', 'NotAllowedError');}});});
@@ -147,7 +146,6 @@ test('a dataset with a subset is removed from the tree only with consent, and th
   await page.goto('/import');
   await addTable(page, 'core.csv', core, 'Confirm and build chart');
   const dock = sessionDock(page);
-  await dock.locator('details.workspace-subsets > summary').click();
   await dock.getByRole('button', {name: 'New subset', exact: true}).click();
   await dock.getByRole('button', {name: 'Create subset'}).click();
   const remove = async () => {
@@ -157,7 +155,7 @@ test('a dataset with a subset is removed from the tree only with consent, and th
   page.once('dialog', dialog => {expect(dialog.message()).toContain('corrections and subsets'); void dialog.dismiss();});
   await remove();
   await expect(object(page, 'core.csv')).toBeVisible();
-  await expect(dock.getByRole('list', {name: 'Subsets'}).getByRole('listitem')).toHaveCount(1);
+  await expect(panel(page).locator('.object-subset')).toHaveCount(1);
   page.once('dialog', dialog => void dialog.accept());
   await remove();
   await expect(object(page, 'core.csv')).toHaveCount(0);

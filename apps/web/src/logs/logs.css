@@ -1,5 +1,6 @@
 .las-summary{margin:0}
-.tracks{display:flex;flex-direction:column;gap:6px;height:100%;min-height:420px}
+.dock-panel[data-testid="dock-panel-tracks"] .dock-panel-content{display:flex;flex-direction:column}
+.tracks{display:flex;flex-direction:column;gap:6px;flex:1;min-height:420px}
 .tracks-toolbar{align-items:center}
 .tracks>.note{margin:0}
 .track-depths{margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
