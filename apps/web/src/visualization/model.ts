@@ -3,7 +3,7 @@ import { numberCell } from '../data.ts';
 import type { Decimal, Table } from '../data.ts';
 
 // Stable within a loaded table; not a global sample identifier.
-export type RowCategory = {name:string;color:string};
+export type RowCategory = {name:string;color:string;/** Switched off: its points stay on the chart in gray. */off?:boolean};
 export type Point = { x:number; y:number; rowId:number };
 export type Axis = { label:string; scale:'linear'|'log'; inverse?:boolean; min?:number; max?:number };
 export type ScatterConfig = { x:Axis; y:Axis; markerSize:number; opacity:number; histX?:boolean; histY?:boolean };
@@ -27,7 +27,7 @@ export function selectedRowIds(points:Point[],indices:number[]):number[] {
   return Array.from(new Set(indices.filter(i=>Number.isInteger(i)&&i>=0&&i<points.length).map(i=>points[i].rowId)));
 }
 
-export type ScatterSeries = { id:string; name:string; points:Point[] };
+export type ScatterSeries = { id:string; name:string; points:Point[]; color?:string };
 export const MAX_GROUPS=24;
 // Exact categories; missing is distinct from any nonempty source string.
 export function groupPoints(points:Point[],table:Table,column:number):ScatterSeries[] {

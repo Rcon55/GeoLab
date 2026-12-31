@@ -35,6 +35,6 @@
 
 ## Workflow follow-up
 
-- Код начинать после утверждения объёма владельцем.
+- Владелец утвердил объём 31.12.2026, код начат после этого.
 - Перед началом влить текущие изменения панели треков (`add-well-logs`) и S05, если они уже в `main`.
 - Архивировать после `unify-analysis-workspace`, `unify-crossplot-and-chart-inspector` и `introduce-object-panel`.

@@ -37,7 +37,7 @@ export function SeriesStylePanel({series, styles, onChange, defaults, numericCol
       <label>{t("Series label")}<input type="text" value={value.label ?? ''} placeholder={active.name}
         onChange={e => update({label: e.target.value})}/></label>
       <label className="check"><input type="checkbox" checked={value.color !== undefined} disabled={numericColor}
-        onChange={e => update({color: e.target.checked ? '#176b62' : undefined})}/>{t(" Custom series color")}</label>
+        onChange={e => update({color: e.target.checked ? active.color ?? '#176b62' : undefined})}/>{t(" Custom series color")}</label>
       {numericColor && <p className="note">{t("The numeric color scale controls series colors.")}</p>}
       {value.color && <label>{t("Series color")}<input type="color" value={value.color} disabled={numericColor}
         onChange={e => update({color: e.target.value})}/></label>}

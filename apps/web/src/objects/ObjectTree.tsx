@@ -3,18 +3,37 @@ import type {KeyboardEvent} from 'react';
 import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
-import {useLanguage} from '../i18n';
-import {objectTree,searchTree,visibleRows} from './nodes';
+import {countLabel,useLanguage} from '../i18n';
+import {categorySection,objectTree,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
   project:'projects',local:'th',public:'globe-network',records:'th-list',screen:'control',model:'function',
 };
 
+type Checkable=Extract<ObjectAction,{type:'subset'|'category'}>;
+type CheckState={checked:boolean;/** Why the checkbox does not work. */reason?:string};
+export type Checkboxes={
+  /** Whose set is shown: a detached tab, or the whole screen when there is no title. */
+  owner?:{title?:string;number?:number};
+  /** Why no checkbox works. */
+  reason?:string;
+  subset:(id:string,sourceId:string)=>CheckState;category:(id:string)=>CheckState;
+  toggle:(action:Checkable)=>void;
+};
+/** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
+export type ObjectCommand=
+  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'copy-subset';id:string}
+  |{type:'new-subset';sourceId:string}
+  |{type:'relation';id:string;command:'edit'|'curves'|'remove'}
+  |{type:'rename-subset'|'rename-category';id:string;name:string}
+  |{type:'color-category';id:string;color:string};
+
 /** The objects of the session, as an ARIA tree with one tab stop. */
-export default function ObjectTree({state,current,open,remove,closeProject,busy}:{
+export default function ObjectTree({state,current,open,command,checkboxes,linkable,linked,closeProject,busy}:{
   state:ObjectState;current:string|null;open:(action:ObjectAction)=>void;
-  remove:(id:string)=>void;closeProject:()=>void;busy:boolean;
+  command:(action:ObjectCommand)=>boolean;checkboxes:Checkboxes;
+  /** Two local tables can be linked. */linkable:boolean;/** Dataset that starts the relationship. */linked:string;closeProject:()=>void;busy:boolean;
 }){
   const {language,t}=useLanguage();
   const [query,setQuery]=useState('');
@@ -23,8 +42,8 @@ export default function ObjectTree({state,current,open,remove,closeProject,busy}
   const [menu,setMenu]=useState<string>();
   const items=useRef(new Map<string,HTMLElement>());
   const typed=useRef({text:'',at:0});
-  const {datasets,publicDatasets,project}=state;
-  const nodes=useMemo(()=>objectTree({datasets,publicDatasets,project}),[datasets,publicDatasets,project]);
+  const [renaming,setRenaming]=useState<string>();
+  const nodes=useMemo(()=>objectTree(state),[state]);
   const label=(node:ObjectNode)=>node.translated?t(node.name):node.name;
   const found=useMemo(()=>searchTree(nodes,query,label),[nodes,query,t]);
   const isOpen=(node:ObjectNode)=>found.open.has(node.id)||(expanded[node.id]??node.kind==='section');
@@ -47,12 +66,25 @@ export default function ObjectTree({state,current,open,remove,closeProject,busy}
     if(node.action)open(node.action);
     else if(node.children.length)toggle(node);
   }
-  const removable=(node:ObjectNode)=>node.action?.type==='dataset'?node.action.id:undefined;
+  const removable=(node:ObjectNode)=>{
+    const {action}=node;
+    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
+  };
   function removeNode(node:ObjectNode){
-    const id=removable(node);
-    if(!id)return;
+    const action=removable(node);
+    if(!action)return;
     lost.current=rows.findIndex(row=>row.node===node);
-    remove(id);
+    if(!command(action))lost.current=null;
+  }
+  function check(node:ObjectNode):CheckState&{action:Checkable}|undefined{
+    const {action}=node;
+    if(action?.type!=='subset'&&action?.type!=='category')return;
+    const {checked,reason}=action.type==='subset'?checkboxes.subset(action.id,action.sourceId):checkboxes.category(action.id);
+    return {action,checked,reason:checkboxes.reason??reason};
+  }
+  function toggleCheck(node:ObjectNode){
+    const state=check(node);
+    if(state&&!state.reason)checkboxes.toggle(state.action);
   }
 
   function onKeyDown(event:KeyboardEvent,index:number){
@@ -69,7 +101,9 @@ export default function ObjectTree({state,current,open,remove,closeProject,busy}
     }else if(event.key==='ArrowLeft'){
       if(expandable&&isOpen(node)&&!found.open.has(node.id))toggle(node,false);
       else if(parent)focus(parent);
-    }else if(event.key==='Enter'||event.key===' ')activate(node);
+    }else if(event.key===' '&&check(node))toggleCheck(node);
+    else if(event.key==='Enter'||event.key===' ')activate(node);
+    else if(event.key==='F2'&&check(node))setRenaming(node.id);
     else if(event.key==='Delete'&&removable(node))removeNode(node);
     else if(event.key.length===1){
       const now=Date.now();
@@ -92,8 +126,36 @@ export default function ObjectTree({state,current,open,remove,closeProject,busy}
     if(node.kind==='project'){const text=t(node.unsaved?'Not saved':'Project');return {short:text,full:node.unsaved?t('Project')+' · '+text:text};}
     const count=node.count?.toLocaleString(language)??'';
     if(node.kind==='local'||node.kind==='public')return {short:count,full:t(node.kind==='local'?'Local':'Public')+' · '+count};
+    if(node.id===subsetSection||node.id===categorySection){
+      const {owner,reason}=checkboxes;
+      const short=!owner?'':owner.title?t('Own set')+': '+t(owner.title)+' '+owner.number:t('Whole screen');
+      return {short,full:reason?t(reason):short};
+    }
+    const checkbox=check(node);
+    if(checkbox){
+      const short=node.kind==='category'?count:state.datasets.length+state.publicDatasets.length>1?node.source??'':'';
+      return {short,full:[node.source,node.kind==='category'&&count+' '+countLabel(language,'records',node.count??0),checkbox.reason&&t(checkbox.reason)].filter(Boolean).join(' · ')};
+    }
     if(node.kind==='section'&&!node.children.length)return {short:t('Empty'),full:t('Empty')};
     return {short:count,full:count};
+  }
+
+  function menuItems(node:ObjectNode){
+    const {action}=node;
+    if(action?.type==='dataset'){
+      const {id}=action,active=linked===id;
+      return <><MenuItem icon="filter" text={t('New subset')} onClick={()=>command({type:'new-subset',sourceId:id})}/>
+        {node.kind==='local'&&linkable&&<MenuItem icon="link" text={t(active?'Edit relationship':'Link tables')} onClick={()=>command({type:'relation',id,command:'edit'})}/>}
+        {active&&<><MenuItem icon="timeline-line-chart" text={t('Map experimental curves')} onClick={()=>command({type:'relation',id,command:'curves'})}/>
+          <MenuItem icon="unlink" text={t('Remove relationship')} onClick={()=>command({type:'relation',id,command:'remove'})}/></>}
+        <MenuItem icon="trash" text={t('Remove')} onClick={()=>removeNode(node)}/></>;
+    }
+    if(action?.type==='subset'||action?.type==='category')return <><MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
+      {action.type==='subset'?<MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-subset',id:action.id})}/>
+        :<li role="none" className="object-menu-color"><label>{t('Category color')}<input type="color" defaultValue={node.color}
+          onChange={event=>command({type:'color-category',id:action.id,color:event.target.value})}/></label></li>}
+      <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
+    return <MenuItem icon="cross" text={t('Close project')} disabled={busy} onClick={closeProject}/>;
   }
 
   return <div className="object-tree-area">
@@ -101,25 +163,28 @@ export default function ObjectTree({state,current,open,remove,closeProject,busy}
       onValueChange={setQuery} rightElement={query?<Button small minimal icon="cross" aria-label={t('Clear search')} onClick={()=>setQuery('')}/>:undefined}/>
     <div role="tree" aria-label={t('Project objects')} className="object-tree">
       {rows.map(({node,level,position,size},index)=>{
-        const text=caption(node),key='object-'+node.id,expandable=node.children.length>0;
+        const text=caption(node),key='object-'+node.id,expandable=node.children.length>0,checkbox=check(node);
         return <div role="none" key={node.id} className={'object-row object-'+node.kind+(current===node.id?' object-current':'')}>
           <div role="treeitem" className="object-item" style={{paddingInlineStart:4+(level-1)*14}}
             aria-level={level} aria-posinset={position} aria-setsize={size} aria-expanded={expandable?isOpen(node):undefined}
-            aria-selected={current===node.id} aria-labelledby={key+'-name'} aria-describedby={text.full?key+'-caption':undefined}
+            aria-selected={current===node.id} aria-checked={checkbox?.checked} aria-labelledby={key+'-name'} aria-describedby={text.full?key+'-caption':undefined}
             tabIndex={stop===node.id?0:-1} title={label(node)+(text.full?' · '+text.full:'')}
             ref={element=>{if(element)items.current.set(node.id,element);else items.current.delete(node.id);}}
             onFocus={()=>setFocused(node.id)} onKeyDown={event=>onKeyDown(event,index)} onClick={()=>activate(node)}>
             <span className="object-caret" aria-hidden onClick={event=>{if(expandable){event.stopPropagation();toggle(node);}}}>
               {expandable&&<Icon size={14} icon={isOpen(node)?'chevron-down':'chevron-right'}/>}</span>
+            {checkbox&&<span className={'object-check'+(checkbox.checked?' object-checked':'')+(checkbox.reason?' object-check-off':'')} aria-hidden
+              onClick={event=>{event.stopPropagation();toggleCheck(node);}}>{checkbox.checked&&<Icon size={12} icon="small-tick"/>}</span>}
+            {node.color&&<span className="category-color" aria-hidden style={{backgroundColor:node.color}}/>}
             {icons[node.kind]&&<Icon size={14} icon={icons[node.kind]}/>}
             <span className="object-name" id={key+'-name'}>{label(node)}</span>
             <span className={'object-caption'+(node.unsaved?' object-unsaved':'')} aria-hidden>{text.short}</span>
             <span hidden id={key+'-caption'}>{text.full}</span>
           </div>
+          {renaming===node.id&&<Rename name={node.name} label={t('New name')+': '+node.name} close={keyboard=>{setRenaming(undefined);if(keyboard)focus(node.id);}}
+            save={name=>node.action?.type==='subset'||node.action?.type==='category'?command({type:`rename-${node.action.type}`,id:node.action.id,name}):false}/>}
           {(removable(node)||node.kind==='project')&&<Popover isOpen={menu===node.id} onInteraction={next=>setMenu(next?node.id:undefined)} placement="bottom-end"
-            content={<Menu aria-label={t('Actions')+': '+label(node)}>{node.kind==='project'
-              ?<MenuItem icon="cross" text={t('Close project')} disabled={busy} onClick={closeProject}/>
-              :<MenuItem icon="trash" text={t('Remove')} onClick={()=>removeNode(node)}/>}</Menu>}>
+            content={<Menu aria-label={t('Actions')+': '+label(node)}>{menuItems(node)}</Menu>}>
             <Button minimal small icon="more" className="object-menu" tabIndex={stop===node.id?0:-1} aria-label={t('Actions')+': '+label(node)}/>
           </Popover>}
         </div>;
@@ -127,4 +192,27 @@ export default function ObjectTree({state,current,open,remove,closeProject,busy}
     </div>
     {!rows.length&&<p role="status" className="note">{t('Nothing found.')}</p>}
   </div>;
+}
+
+/** Replaces the name in the row. Enter saves, Escape and leaving the field keep the old name. */
+function Rename({name,label,save,close}:{name:string;label:string;save:(name:string)=>boolean;close:(keyboard:boolean)=>void}){
+  const {t}=useLanguage();
+  const [value,setValue]=useState(name),[refused,setRefused]=useState(false);
+  const field=useRef<HTMLInputElement>(null);
+  // The menu that starts renaming gives the focus back when it closes.
+  useEffect(()=>{
+    const timer=setTimeout(()=>{field.current?.focus();field.current?.select();},120);
+    return ()=>clearTimeout(timer);
+  },[]);
+  return <input ref={field} className="object-rename" aria-label={label} aria-invalid={refused} title={refused?t('A category with this name exists.'):undefined} maxLength={80} value={value}
+    onChange={event=>{setValue(event.target.value);setRefused(false);}} onBlur={()=>close(false)}
+    onKeyDown={event=>{
+      event.stopPropagation();
+      if(event.key==='Escape')close(true);
+      else if(event.key==='Enter'){
+        const next=value.trim();
+        if(!next||next===name||save(next))close(true);
+        else setRefused(true);
+      }
+    }}/>;
 }

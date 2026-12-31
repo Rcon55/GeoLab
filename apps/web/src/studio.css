@@ -114,3 +114,12 @@ main.studio-content{grid-column:2;max-width:none;width:100%;margin:0;padding:0;m
 .profile-line{position:relative;height:10px;max-width:420px;background:linear-gradient(var(--studio-muted),var(--studio-muted)) center/100% 2px no-repeat}
 .profile-line i{position:absolute;top:1px;height:8px;border-radius:2px;background:var(--studio-link)}
 .profile-line b{position:absolute;top:-1px;width:3px;height:12px;margin-left:-1px;background:var(--studio-text);outline:1px solid var(--studio-panel)}
+.object-check{display:grid;place-items:center;flex:none;width:15px;height:15px;border:1px solid var(--studio-muted);border-radius:3px;background:var(--studio-panel);cursor:pointer}
+.object-checked{background:var(--studio-link);border-color:var(--studio-link)}
+.object-item .object-check .bp6-icon{color:var(--studio-panel)}
+.object-check-off{opacity:.45;cursor:not-allowed}
+.object-section .object-caption{max-width:70%}
+.object-menu-color{padding:5px 7px}
+.object-menu-color label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.object-row{position:relative}
+.object-rename{position:absolute;inset:0 28px 0 32px;width:auto;min-width:0;padding:2px 6px;font-size:13px}

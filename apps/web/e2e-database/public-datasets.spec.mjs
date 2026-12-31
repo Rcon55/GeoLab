@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {object, openedObject, openImport, openObject, sessionDock, saveProject, createProject, closeProject} from '../e2e/studio.mjs';
+import {object, openedObject, openImport, openObject, sessionDock, saveProject, createProject, closeProject, openSettings} from '../e2e/studio.mjs';
 
 test('loads public and local data into the shared workspace without signing in', async ({page}) => {
   const identity = {dataset_id:'fixture',version:'preview'};
@@ -52,7 +52,7 @@ test('loads public and local data into the shared workspace without signing in',
   await expect(openedObject(page)).toHaveAccessibleDescription('Public · 5');
   await dock.getByRole('button',{name:'Add tab'}).click();
   await page.getByRole('menuitem',{name:'Curve plot',exact:true}).click();
-  await dock.getByRole('button',{name:'Restore chart settings'}).click();
+  await openSettings(page);
   const curves=dock.getByRole('complementary',{name:'Chart settings'});
   await curves.getByText('Data quality',{exact:true}).click();
   await expect(curves.getByTestId('curve-audit')).toContainText('1 eligible curves');
@@ -230,17 +230,17 @@ test('a public project plots porosity and permeability without typing series or 
   await choose(sessionX, 'grain_density');
   await expect(sessionY.locator('option:checked')).toContainText('gas_steady_state');
   const settings = page.getByRole('complementary', {name:'Chart settings'});
-  await settings.getByRole('button', {name:'Restore chart settings'}).click();
+  await openSettings(page);
   await settings.getByRole('button', {name:'Swap X and Y'}).click();
   await expect(sessionX.locator('option:checked')).toContainText('gas_steady_state');
   await choose(sessionY, 'helium_expansion');
   await expect(status).toContainText('3 valid pairs');
-  await settings.getByRole('button', {name:'Minimize chart settings'}).click();
+  await settings.getByRole('button',{name:'Close chart settings'}).click();
 
   // A subset by porosity names the sample whose value is repeated. Displayed units do not change its members.
   await page.getByLabel('Unit system').selectOption('metric');
   await expect(session.getByRole('img', {name:/Crossplot of X: absolute_permeability \[mD\] and Y: porosity \[%\]/})).toBeVisible();
-  await session.getByLabel('Data', {exact:true}).selectOption({label:'New subset…'});
+  await session.getByRole('button', {name:'New subset', exact:true}).click();
   const editor = page.getByRole('form', {name:'New subset'});
   await choose(editor.getByLabel('Filter field'), 'porosity');
   await editor.getByLabel('Operator').selectOption('gte');
@@ -258,7 +258,7 @@ test('a public project plots porosity and permeability without typing series or 
   await sessionDock(page).getByRole('button', {name:'Add tab'}).click();
   await page.getByRole('menuitem', {name:'Histogram', exact:true}).click();
   const histogram = page.getByTestId('dock-panel-histogram');
-  await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 5');
+  await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 3');
   await page.screenshot({path:'test-results/analysis-published-histogram.png'});
   await page.getByRole('button', {name:'Switch to light theme'}).click();
 
@@ -277,7 +277,7 @@ test('a public project plots porosity and permeability without typing series or 
 
   // Color and swapped axes keep the same sample pairs.
   const inspector = page.getByRole('complementary', {name:'Chart settings'});
-  await inspector.getByRole('button', {name:'Restore chart settings'}).click();
+  await openSettings(page);
   await inspector.getByLabel('Numeric color field').selectOption({label:'absolute_permeability'});
   await expect(panel.getByLabel('Numeric color legend')).toContainText('3 usable values');
   await inspector.getByRole('button', {name:'Swap X and Y'}).click();

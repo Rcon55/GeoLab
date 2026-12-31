@@ -16,7 +16,7 @@ import {CurveChart} from './visualization/charts';
 import {useDetachedWindow} from './visualization/useDetachedWindow';
 const MAX_CURVES=24;
 type LinkedCurves={selected:ReadonlySet<string>;references:(curve:Curve)=>string[];select:(refs:string[])=>void;inspect:(point:CurvePoint)=>void};
-export default function CurvePlot({data,settingsTarget,embedded=false,linked}:{data:QueryInput;embedded?:boolean;settingsTarget?:HTMLElement;linked?:LinkedCurves}){
+export default function CurvePlot({data,settingsTarget,embedded=false,linked,within}:{/** Limits the curves, for example to the samples of checked subsets. */within?:(curve:Curve)=>boolean;data:QueryInput;embedded?:boolean;settingsTarget?:HTMLElement;linked?:LinkedCurves}){
  const {t,language}=useLanguage();
  const axes=useMemo(()=>curveAxes(data),[data]);
  const first=axes.find(a=>a.property==='saturation'&&a.method==='micp')??axes.find(a=>a.property==='saturation')??axes[0];
@@ -36,7 +36,7 @@ export default function CurvePlot({data,settingsTarget,embedded=false,linked}:{d
  const result=useMemo(()=>buildCurves(data,xKey,yKey,quality),[data,xKey,yKey,quality]);
  const wells=[...new Set(result.curves.map(c=>c.well).filter(Boolean))].sort(),branches=[...new Set(result.curves.map(c=>c.branch))].sort();
  const linkedCurves=useMemo(()=>new Set(linked?result.curves.filter(curve=>linked.references(curve).some(id=>linked.selected.has(id))).map(curve=>curve.id):[]),[linked,result.curves]);
- const filtered=result.curves.filter(c=>(!well||c.well===well)&&(!branch||c.branch===branch)&&(!linked||!onlyLinked||linkedCurves.has(c.id)));
+ const filtered=result.curves.filter(c=>(!within||within(c))&&(!well||c.well===well)&&(!branch||c.branch===branch)&&(!linked||!onlyLinked||linkedCurves.has(c.id)));
  const selected=filtered.filter(c=>selection===null||selection.includes(c.id)).slice(0,MAX_CURVES);
  const [inspectCurve,setInspectCurve]=useState(''),[inspectStep,setInspectStep]=useState('');
  const xu=displayUnits(x?.unit??'').find(u=>u.label===xUnit)??displayUnits(x?.unit??'')[0],yu=displayUnits(y?.unit??'').find(u=>u.label===yUnit)??displayUnits(y?.unit??'')[0];

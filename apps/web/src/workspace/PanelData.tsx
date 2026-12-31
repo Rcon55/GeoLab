@@ -1,5 +1,5 @@
 import {createContext,useContext,useMemo,useState} from 'react';
-import type {ComponentProps,Dispatch,ReactNode,SetStateAction} from 'react';
+import type {ComponentProps,ReactNode} from 'react';
 import {Button} from '@blueprintjs/core';
 import {useLanguage,useTranslation,countLabel,fillMessage} from '../i18n';
 import {quantities} from '../explorerData';
@@ -7,7 +7,12 @@ import {axisOptions,compareSeries,matchAxis} from '../comparison';
 import type {AxisMatch,AxisOption,Comparison,ComparisonSeries} from '../comparison';
 import {sourceGroups,subsetMembers,subsetScope} from '../subsets';
 import type {AnalysisSource,Subset,SubsetFilter,SubsetMembers} from '../subsets';
-import {MAX_GROUPS,selectRows} from '../visualization/model';
+import {selectRows} from '../visualization/model';
+import {forgetAxes} from '../visualization/useKept';
+import type {KeptSettings} from '../visualization/useKept';
+import {MAX_SERIES,addedSeries,attach,detach,isDetached,nextColor,panelSeries,restoreOwn} from './viewSets';
+import type {SeriesChoice,ViewTarget} from './viewSets';
+import {useSession} from './dataSession';
 import Crossplot from '../visualization/Crossplot';
 import HistogramEditor from '../visualization/HistogramEditor';
 import {isPorosityPermeability} from '../visualization/firstChart';
@@ -18,29 +23,16 @@ import {localOrigins,observationOrigins} from './OriginDialog';
 import type {OriginRecord} from './OriginDialog';
 import {WorkspaceUnitsContext,displayFactor,headerInUnit} from './unitSystem';
 
-/** Data of a panel. An empty subset means every row of the source. */
-export type SeriesChoice={id:string;sourceId:string;subsetId:string;x?:string;y?:string};
-export type AnalysisSession={subsets:Subset[];setSubsets:Dispatch<SetStateAction<Subset[]>>;sources:AnalysisSource[]};
-type PanelData=AnalysisSession&{
-  choices:Readonly<Record<string,SeriesChoice[]>>;
-  choose:(panel:string,series:SeriesChoice[])=>void;
-  /** Opens the editor with a new subset. The panel, if given, shows the subset once it is created. */
-  editSubset:(sourceId:string,filters?:SubsetFilter[],panel?:string)=>void;
-};
-export const PanelDataContext=createContext<PanelData|null>(null);
+export type AnalysisSources=readonly AnalysisSource[];
+/** Datasets that a chart can compare, and the way to describe a new subset. */
+export const PanelDataContext=createContext<{sources:AnalysisSources;createSubset:(sourceId:string,filters?:SubsetFilter[],panel?:string)=>void}|null>(null);
 /** Column of a chart, or the key of a measurement group, on each axis. */
 export type AxisKeys={x:string;y:string;logX:boolean;logY:boolean};
 
-export function usePanelChoices(panel:string,sourceId:string):SeriesChoice[]{
-  const data=useContext(PanelDataContext);
-  const stored=data?.choices[panel];
-  const sources=data?.sources,subsets=data?.subsets;
-  return useMemo(()=>{
-    const known=(stored??[]).filter(item=>(item.sourceId===sourceId||sources?.some(source=>source.id===item.sourceId))&&
-      (!item.subsetId||subsets?.some(subset=>subset.id===item.subsetId)));
-    // The first series always belongs to the dataset of the panel.
-    return known[0]?.sourceId===sourceId?known:[{id:'base',sourceId,subsetId:''},...known];
-  },[stored,sources,subsets,sourceId]);
+/** Series that the checkboxes of the tree and the additions of this tab give. */
+export function usePanelSeries(target:ViewTarget,sourceId:string){
+  const {subsets,views}=useSession();
+  return useMemo(()=>panelSeries(views,target,sourceId,subsets),[views,target,sourceId,subsets]);
 }
 
 export function readMembers(source:Pick<AnalysisSource,'local'|'scientific'>|undefined,subset:Subset|undefined):{members?:SubsetMembers;error?:string}{
@@ -50,54 +42,60 @@ export function readMembers(source:Pick<AnalysisSource,'local'|'scientific'>|und
   catch(error){return {error:error instanceof Error?error.message:String(error)};}
 }
 
-/** Chooses all rows or one subset, and adds further series where the panel can compare them. */
-export function DataControls({panel,sourceId,choices,members,addable=false,children}:{
-  panel:string;sourceId:string;choices:SeriesChoice[];members?:SubsetMembers;addable?:boolean;children?:ReactNode;
+/** Says which rows the tab shows and whose checkboxes choose them. */
+export function PanelDataBar({target,sourceId,series,shown,total,union,addable,children}:{
+  target:ViewTarget;sourceId:string;series:readonly SeriesChoice[];shown:number;total:number;/** Rows of several subsets are joined. */union:boolean;addable:boolean;children?:ReactNode;
 }){
   const {t,language}=useLanguage();
-  const data=useContext(PanelDataContext);
-  if(!data)return null;
-  const base=choices[0];
-  const used=new Set(choices.map(item=>JSON.stringify([item.sourceId,item.subsetId])));
-  const own=data.subsets.filter(subset=>subset.sourceId===sourceId);
-  const candidates=data.sources.map(source=>({source,items:[
-    {subsetId:'',name:t('All rows')},...data.subsets.filter(subset=>subset.sourceId===source.id).map(subset=>({subsetId:subset.id,name:subset.name})),
-  ].filter(item=>!used.has(JSON.stringify([source.id,item.subsetId])))})).filter(entry=>entry.items.length)
+  const {sources,createSubset}=useContext(PanelDataContext)!;
+  const {subsets,views,setViews}=useSession();
+  const detached=isDetached(views,target);
+  const used=new Set(series.map(item=>JSON.stringify([item.sourceId,item.subsetId])));
+  // Subsets of this dataset are checked in the tree. Other rows are added to one chart by hand.
+  const candidates=sources.map(source=>({source,items:[{subsetId:'',name:t('All rows')},
+    ...source.id===sourceId?[]:subsets.filter(subset=>subset.sourceId===source.id).map(subset=>({subsetId:subset.id,name:subset.name}))]
+    .filter(item=>!used.has(JSON.stringify([source.id,item.subsetId])))})).filter(entry=>entry.items.length)
     .sort((a,b)=>Number(b.source.id===sourceId)-Number(a.source.id===sourceId));
+  function add(value:string){
+    const [source,subsetId]=JSON.parse(value) as [string,string];
+    setViews(previous=>{
+      const added=addedSeries(previous,target);
+      const color=subsets.find(subset=>subset.id===subsetId)?.color??nextColor([...subsets,...added].map(item=>item.color));
+      return detach(previous,target,[...added,{id:crypto.randomUUID(),sourceId:source,subsetId,color}]);
+    });
+  }
   return <div className="panel-data" role="group" aria-label={t('Chart data')}>
-    <div className="dock-controls">
-      <label>{t('Data')}<select aria-label={t('Data')} value={base.subsetId} onChange={event=>{
-        if(event.target.value==='new')data.editSubset(sourceId,undefined,panel);
-        else data.choose(panel,[{...base,subsetId:event.target.value},...choices.slice(1)]);
-      }}>
-        <option value="">{t('All rows')}</option>
-        {own.map(subset=><option key={subset.id} value={subset.id}>{subset.name}</option>)}
-        <option value="new">{t('New subset…')}</option>
-      </select></label>
-      {members&&<span className="note" role="status">{fillMessage(t('{matched} of {total}'),{matched:members.matched,total:members.total})} {countLabel(language,'records',members.total)}</span>}
-      {addable&&candidates.length>0&&<label>{t('Compare')}<select aria-label={t('Add series')} value="" disabled={choices.length>=MAX_GROUPS} onChange={event=>{
-        const [source,subsetId]=JSON.parse(event.target.value) as [string,string];
-        data.choose(panel,[...choices,{id:crypto.randomUUID(),sourceId:source,subsetId}]);
-      }}>
-        <option value="">{choices.length>=MAX_GROUPS?t('Series limit reached'):t('Add series…')}</option>
-        {candidates.map(({source,items})=><optgroup key={source.id} label={source.name}>
-          {items.map(item=><option key={item.subsetId} value={JSON.stringify([source.id,item.subsetId])}>{item.name}</option>)}
-        </optgroup>)}
-      </select></label>}
-    </div>
+    <span className="note" role="status">{fillMessage(t('{matched} of {total}'),{matched:shown.toLocaleString(language),total:total.toLocaleString(language)})} {countLabel(language,'records',total)}
+      {union&&<> · {t('all checked subsets together, each row once')}</>}</span>
+    <Button small active={detached} aria-pressed={detached} icon={detached?'unlink':'link'}
+      title={t(detached?'Follow the checkboxes of the whole screen again':'Choose data for this tab only')}
+      onClick={()=>setViews(previous=>detached?attach(previous,target):restoreOwn(previous,target))}>{t('Own set')}</Button>
+    {addable&&candidates.length>0&&<select aria-label={t('Add series')} value="" disabled={series.length>=MAX_SERIES} onChange={event=>add(event.target.value)}>
+      <option value="">{series.length>=MAX_SERIES?t('Series limit reached'):t('Add series…')}</option>
+      {candidates.map(({source,items})=><optgroup key={source.id} label={source.name}>
+        {items.map(item=><option key={item.subsetId} value={JSON.stringify([source.id,item.subsetId])}>{item.name}</option>)}
+      </optgroup>)}
+    </select>}
+    <Button small minimal icon="filter" onClick={()=>createSubset(sourceId,undefined,target.panel)}>{t('New subset')}</Button>
+    <span className="panel-data-spacer"/>
     {children}
   </div>;
 }
 
-type Resolved={choice:SeriesChoice;name:string;source:AnalysisSource;x:AxisMatch;y:AxisMatch;members?:SubsetMembers;error?:string};
+type Resolved={choice:SeriesChoice;name:string;color:string;source:AnalysisSource;x:AxisMatch;y:AxisMatch;members?:SubsetMembers;error?:string};
+/** Every row of a dataset. Subsets never take this color. */
+const ROWS_COLOR='#176b62';
 /** One crossplot of several subsets or datasets. */
-export function ComparisonPanel({panel,label,settingsTarget,source,choices,axes,setAxes,onOrigins}:{
-  panel:string;label:string;settingsTarget:HTMLElement;source:AnalysisSource;choices:SeriesChoice[];
+export function ComparisonPanel({target,panel,label,settingsTarget,kept,source,choices,axes,setAxes,onOrigins}:{
+  target:ViewTarget;panel:string;label:string;settingsTarget:HTMLElement;kept:KeptSettings;source:AnalysisSource;choices:SeriesChoice[];
   axes:AxisKeys;setAxes:(axes:AxisKeys)=>void;onOrigins:(records:OriginRecord[])=>void;
 }){
   const t=useTranslation();
-  const data=useContext(PanelDataContext)!;
-  const {sources,subsets,choose}=data;
+  const {sources}=useContext(PanelDataContext)!;
+  const {subsets,setViews}=useSession();
+  // Only series added by hand choose their own fields or leave the chart here.
+  const changeAdded=(update:(series:readonly SeriesChoice[])=>readonly SeriesChoice[])=>setViews(previous=>detach(previous,target,update(addedSeries(previous,target))));
+  const others=choices.some(item=>item.sourceId!==source.id);
   const options=useMemo(()=>axisOptions(source),[source]);
   const x=options.find(option=>option.key===axes.x)??options[0],y=options.find(option=>option.key===axes.y)??options[1]??options[0];
   // A new measurement starts a new view. Swapping the axes keeps the current one.
@@ -107,7 +105,7 @@ export function ComparisonPanel({panel,label,settingsTarget,source,choices,axes,
     const own=choice.sourceId===source.id,from=own?source:sources.find(item=>item.id===choice.sourceId)!;
     const subset=subsets.find(item=>item.id===choice.subsetId);
     const fields=own?[]:axisOptions(from);
-    return {choice,source:from,name:subset?.name||(single?t('All rows'):from.name),...readMembers(from,subset),
+    return {choice,source:from,color:choice.color??subset?.color??ROWS_COLOR,name:subset?.name||(single?t('All rows'):from.name),...readMembers(from,subset),
       x:own?{option:x}:matchAxis(x,fields,choice.x),y:own?{option:y}:matchAxis(y,fields,choice.y)};
   }),[choices,source,sources,subsets,x,y,single,t]);
   const comparison=useMemo<Comparison>(()=>{
@@ -119,6 +117,7 @@ export function ComparisonPanel({panel,label,settingsTarget,source,choices,axes,
     };
     return compareSeries(series,{x,y},axisName);
   },[resolved,x,y,single,t]);
+  const colors=useMemo(()=>new Map(resolved.map(({choice,color})=>[choice.id,color])),[resolved]);
   const input=useMemo(()=>({schema:comparison.schema,records:comparison.records,labels:comparison.labels,excluded:comparison.excluded,
     inspectExcluded:(rows:Parameters<typeof observationOrigins>[0])=>onOrigins(observationOrigins(rows)),pairing:{kind:'wide' as const}}),[comparison,onOrigins]);
   const selection=useWorkspaceSelection(comparison.rowIds)!;
@@ -135,12 +134,13 @@ export function ComparisonPanel({panel,label,settingsTarget,source,choices,axes,
     const next={...axes,[role]:key,...(swap?{[other]:axes[role]}:{})};
     const quantity=(value:string)=>options.find(option=>option.key===value)?.quantity;
     const logY=isPorosityPermeability(quantity(next.x),quantity(next.y));
+    forgetAxes(kept);
     setAxes({...next,logX:false,logY});
     setView(previous=>({revision:previous.revision+1,logX:false,logY}));
     // Field choices of other sources were made for the previous quantity.
-    choose(panel,choices.map(({x,y,...item})=>swap?item:role==='x'?{...item,y}:{...item,x}));
+    if(others)changeAdded(series=>series.map(({x,y,...item})=>swap?item:role==='x'?{...item,y}:{...item,x}));
   };
-  const update=(id:string,patch:Partial<SeriesChoice>)=>choose(panel,choices.map(item=>item.id===id?{...item,...patch}:item));
+  const update=(id:string,patch:Partial<SeriesChoice>)=>changeAdded(series=>series.map(item=>item.id===id?{...item,...patch}:item));
   const axisSelect=(role:'x'|'y',name:string,value:AxisOption)=><label>{t(name)}<select value={value.key} title={value.label} onChange={event=>setAxis(role,event.target.value)}>
     {options.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}</select></label>;
   const field=(entry:Resolved,role:'x'|'y')=>{
@@ -160,22 +160,20 @@ export function ComparisonPanel({panel,label,settingsTarget,source,choices,axes,
       </select></label>;
   };
   return <>
-    <DataControls panel={panel} sourceId={source.id} choices={choices} members={resolved[0].members} addable>
-      <ul className="panel-series" aria-label={t('Compared series')}>{resolved.map(entry=><li key={entry.choice.id}>
-        <strong>{entry.name}</strong>{!(single||entry.name===entry.source.name)&&<span className="note">{entry.source.name}</span>}
+    <ul className="panel-series" aria-label={t('Compared series')}>{resolved.map(entry=><li key={entry.choice.id}>
+        <span className="category-color" aria-hidden style={{backgroundColor:entry.color}}/><strong>{entry.name}</strong>{!(single||entry.name===entry.source.name)&&<span className="note">{entry.source.name}</span>}
         {entry.error?<span role="alert">{t(entry.error)}</span>:<>
           {field(entry,'x')}{field(entry,'y')}
           <span className="note">{t('points:')} {comparison.points.get(entry.choice.id)??0}</span></>}
-        {entry.choice!==choices[0]&&<Button small minimal icon="cross" aria-label={fillMessage(t('Remove series {name}'),{name:entry.name})}
-          onClick={()=>choose(panel,choices.filter(item=>item.id!==entry.choice.id))}/>}
+        {entry.choice.id!=='all'&&entry.choice.id!==entry.choice.subsetId&&<Button small minimal icon="cross" aria-label={fillMessage(t('Remove series {name}'),{name:entry.name})}
+          onClick={()=>changeAdded(series=>series.filter(item=>item.id!==entry.choice.id))}/>}
       </li>)}</ul>
       {!single&&<p className="note">{t('Series share a quantity and units. This does not prove that their methods and conditions are comparable.')}</p>}
-    </DataControls>
-    <Crossplot key={view.revision} input={input} table={comparison.table} decimal="." overlay={comparison.overlay} settingsTarget={settingsTarget}
+    <Crossplot key={view.revision} kept={kept} overlayColors={colors} input={input} table={comparison.table} decimal="." overlay={comparison.overlay} settingsTarget={settingsTarget}
       initialX={0} initialY={1} initialLogX={view.logX} initialLogY={view.logY} anchors={selection.anchors} selected={selection.selected} setSelected={selection.setSelected}
       rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={index=>onOrigins(origins(index))}
       axisSource={{id:panel,label,fields:comparison.schema.fields}}
-      onSwapOverlay={()=>{setAxes({x:axes.y,y:axes.x,logX:axes.logY,logY:axes.logX});choose(panel,choices.map(item=>({...item,x:item.y,y:item.x})));}}
+      onSwapOverlay={()=>{setAxes({x:axes.y,y:axes.x,logX:axes.logY,logY:axes.logX});if(others)changeAdded(series=>series.map(item=>({...item,x:item.y,y:item.x})));}}
       onAxes={useAxisScales(axes,setAxes)} pairControls={()=><>{axisSelect('x','X axis',x)}{axisSelect('y','Y axis',y)}</>}
       exportSource={resolved.every(item=>item.source.local)?{source:JSON.stringify([...new Set(resolved.map(item=>item.source.local!.identity.source))]),revision:'original',
         fields:comparison.schema.fields.map(item=>item.ref),rowRefs:comparison.rowIds,origins}:undefined}/>

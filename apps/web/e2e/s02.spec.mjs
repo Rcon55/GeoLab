@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {panel, openedObject, openImport, openObject, sessionDock, saveButton, createProject} from './studio.mjs';
+import {panel, openedObject, openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction} from './studio.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -10,7 +10,7 @@ async function load(page,table,name,destination){
   await importer(page).getByRole('button',{name:destination,exact:true}).click();
 }
 async function configure(page,matched=2,pairs=9){
-  await page.getByRole('button',{name:'Link tables',exact:true}).click();
+  await objectAction(page,'RCA.csv','Link tables');
   const relation=page.getByRole('dialog',{name:'Link tables by sample'});
   await relation.getByLabel('Related table').selectOption({label:'SCAL.csv'});
   await relation.getByLabel('Left key field 1').selectOption('0');
@@ -22,7 +22,7 @@ async function configure(page,matched=2,pairs=9){
   await expect(relation.getByTestId('relation-preview')).toContainText('Matched keys: '+matched);
   await expect(relation.getByTestId('relation-preview')).toContainText('Potential row pairs: '+pairs);
   await relation.getByRole('button',{name:'Confirm relationship'}).click();
-  await page.getByRole('button',{name:'Map experimental curves'}).click();
+  await objectAction(page,'RCA.csv','Map experimental curves');
   const mapping=page.getByRole('dialog',{name:'Map experimental curves'});
   for(const [label,index] of [['Experiment field',2],['Branch field',3],['Cycle field',4],['Step ID field',5],['Acquisition index field',6],['Replicate field',7],['Conditions field',8],['Capillary pressure field',9],['Saturation field',10]])await mapping.getByLabel(label,{exact:true}).selectOption(String(index));
   await mapping.getByLabel('Pressure source unit').selectOption('kPa');
@@ -54,7 +54,7 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await plot.getByLabel('Y axis').selectOption({label:'k'});
   await plot.getByRole('button',{name:'Build chart'}).click();
   const inspector=dock.getByRole('complementary',{name:'Chart settings'});
-  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+  await openSettings(page);
   const scales=inspector.getByRole('group',{name:'Axis scales'});
   await scales.getByRole('checkbox',{name:'X histogram'}).uncheck();
   await scales.getByRole('checkbox',{name:'Y histogram'}).uncheck();
@@ -98,7 +98,7 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await origin.getByText('Show identity',{exact:true}).first().click();
   await expect(origin.getByText(/SHA-256: [a-f0-9]{64}/).first()).toBeVisible();
   await origin.getByRole('button',{name:'Close',exact:true}).last().click();
-  await inspector.getByLabel('Chart to configure').selectOption({label:'Curve plot 4'});
+  await openSettings(dock);
   await inspector.getByLabel('Branch',{exact:true}).selectOption('drainage');
   await expect(curve.getByTestId('linked-curve-count')).toHaveText('1/2 linked curves · 3 visible linked steps');
   await inspector.getByLabel('Branch',{exact:true}).selectOption('');
@@ -122,7 +122,7 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await expect(curve.getByTestId('linked-curve-count')).toContainText('6 visible linked steps');
   await saveButton(page).click();
   const review=page.getByRole('dialog',{name:'Save project'});
-  await expect(review.getByRole('listitem')).toHaveText([/Charts, tables and selection categories/,/Relationships between tables/,/Other datasets/]);
+  await expect(review.getByRole('listitem')).toHaveText([/Charts and tables of this session/,/Relationships between tables/,/Other datasets/]);
   await review.getByRole('button',{name:'Cancel'}).click();
   await expect(review).toBeHidden();
   await expect(curve).toBeVisible();
@@ -149,7 +149,7 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await page.screenshot({path:test.info().outputPath('linked-curves-1280-dark-ru.png')});
   await page.getByLabel('Язык').selectOption('en');
-  await page.getByRole('button',{name:'Edit relationship'}).click();
+  await objectAction(page,'RCA.csv','Edit relationship');
   const editor=page.getByRole('dialog');
   await editor.getByLabel('Expected cardinality').selectOption('1:1');
   await editor.getByRole('button',{name:'Preview relationship'}).click();
@@ -184,7 +184,7 @@ test('linked curve totals retain all 25 curves when only 24 can be visible',asyn
   await page.getByRole('menuitem',{name:'Curve plot · SCAL.csv',exact:true}).click();
   const curve=dock.getByTestId('dock-panel-curve');
   await expect(curve.getByTestId('linked-curve-count')).toHaveText('24/25 linked curves · 72 visible linked steps');
-  await page.getByRole('button',{name:'Remove relationship'}).click();
+  await objectAction(page,'RCA.csv','Remove relationship');
   await expect(dock.getByRole('tab',{name:/Crossplot 1/})).toBeVisible();
 });
 

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import type { Decimal, Table } from '../data';
 import type { TableSource } from '../explorerData';
-import { useScientificSelection } from './WorkspaceSelection';
+import { useRowCategories, useScientificSelection } from './WorkspaceSelection';
 import { memorySchema, memoryRecords, queryTable, streamMemoryTable } from './tableAdapter';
 import type { TableQuery } from '../../../../src/geolab/table_query';
 import type { Row } from '../databaseQuery';
@@ -37,6 +37,7 @@ export default function TablePanel({
   saveFilters?: (filters: Filter[]) => void;
 }) {
   const selection = useScientificSelection();
+  const category = useRowCategories();
   const fallback = useMemo(
     () => ({ id: 'table-view', name: 'Table', table, decimal }),
     [table, decimal],
@@ -92,7 +93,7 @@ export default function TablePanel({
       selected={selection?.selected ?? new Set()}
       toggle={(refs) => refs.forEach((ref) => selection?.toggleRow(ref))}
       select={(refs) => selection?.setSelected(refs)}
-      category={(ref) => selection?.categories.get(ref)}
+      category={category}
       inspect={
         onInspect
           ? (ref, fields) => {

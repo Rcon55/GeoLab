@@ -1,4 +1,4 @@
-import {LanguageProvider,useTranslation} from "./i18n";
+import {LanguageProvider,fillMessage,useTranslation} from "./i18n";
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {MouseEvent} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -13,13 +13,17 @@ import type {Page} from './routes';
 import ObjectTree from './objects/ObjectTree';
 import {datasetNode,pageNode,projectNode,recordsNode} from './objects/nodes';
 import type {ObjectAction,RecordSection} from './objects/nodes';
+import type {Checkboxes,ObjectCommand} from './objects/ObjectTree';
 import LocalImport from './LocalImport';
 import type {TableSource} from './explorerData';
 import PublishedCatalog from './PublishedCatalogPanel';
 import SourceCatalog from './SourceCatalog';
 import RecordBrowser from './RecordBrowser';
 import type {PublicSource} from './publicData';
-import type {Subset} from './subsets';
+import {sourceIdentity} from './explorerData';
+import {sampleIdentity} from './scientificIdentity';
+import {DataSessionContext,useDataSession} from './workspace/dataSession';
+import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
 import {useProject} from './project/useProject';
 import ProjectCommands from './project/ProjectCommands';
 import ProjectWorkspace from './project/ProjectWorkspace';
@@ -34,7 +38,8 @@ function App() {
   const [records,setRecords]=useState<{id:string;section:RecordSection}|null>(null);
   const [datasets,setDatasets]=useState<TableSource[]>([]);
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
-  const [subsets,setSubsets]=useState<Subset[]>([]);
+  const session=useDataSession();
+  const {subsets,categories,assigned,views}=session;
   const [chosenId,setChosenId]=useState('');
   const [sessionView,setSessionView]=useState(false);
   const [correctedSources,setCorrectedSources]=useState<string[]>([]);
@@ -84,15 +89,60 @@ function App() {
   function open(action:ObjectAction){
     if(action.type==='dataset'){if(confirmLeaveProject())showDataset(action.id);}
     else if(action.type==='records'){navigate('/workspace');setRecords(action);}
+    else if(action.type==='subset'){
+      const subset=subsets.find(item=>item.id===action.id);
+      // A related table is a part of the open screen.
+      if(subset&&(choosing&&sources.includes(action.sourceId)||openScreen(action.sourceId)))
+        session.command(choosing&&sources.includes(action.sourceId)?datasetId:action.sourceId,'openSubset',subset,action.sourceId);
+    }else if(action.type==='category'){if(choosing)session.command(datasetId,'select',[...assigned].flatMap(([row,id])=>id===action.id?[row]:[]));}
     else if(action.type==='project'){setSessionView(false);navigate('/workspace');}
     else navigate(action.page);
+  }
+  /** False when the user prefers to stay in the project. */
+  function openScreen(id:string){
+    if(!confirmLeaveProject())return false;
+    showDataset(id);
+    return true;
+  }
+  function removeSubset(id:string){
+    const used=session.openPanels().filter(({screen,panel,sourceId})=>panelSeries(views,{screen,panel},sourceId,subsets).some(item=>item.subsetId===id)).length;
+    const name=subsets.find(item=>item.id===id)?.name??'';
+    if(used&&!window.confirm(fillMessage(t('Tabs that use “{name}”: {count}. Delete the subset? Its series will be removed.'),{name,count:used})))return false;
+    session.removeSubset(id);
+    return true;
+  }
+  function removeCategory(id:string){
+    const name=categories.find(item=>item.id===id)?.name??'',count=[...assigned.values()].filter(category=>category===id).length;
+    if(count&&!window.confirm(fillMessage(t('Rows in the category “{name}”: {count}. Delete the category? The rows stay without it.'),{name,count})))return false;
+    session.removeCategory(id);
+    return true;
+  }
+  function command(action:ObjectCommand):boolean{
+    if(action.type==='remove-dataset')return removeDataset(action.id);
+    if(action.type==='remove-subset')return removeSubset(action.id);
+    if(action.type==='remove-category')return removeCategory(action.id);
+    if(action.type==='new-subset'){if(openScreen(action.sourceId))session.command(action.sourceId,'openSubset',null,action.sourceId);}
+    else if(action.type==='relation'){if(openScreen(action.id))session.command(action.id,'relation',action.command);}
+    else if(action.type==='rename-subset'||action.type==='copy-subset'){
+      const subset=subsets.find(item=>item.id===action.id);
+      if(!subset)return false;
+      session.saveSubset(action.type==='rename-subset'?{...subset,name:action.name}:{...subset,id:crypto.randomUUID(),name:fillMessage(t('{name} (copy)'),{name:subset.name}),
+        filters:subset.filters.map(filter=>({...filter,id:crypto.randomUUID()}))});
+    }else if(action.type==='rename-category'||action.type==='color-category'){
+      const category=categories.find(item=>item.id===action.id);
+      if(!category||action.type==='rename-category'&&categories.some(item=>item.id!==action.id&&item.name===action.name))return false;
+      session.saveCategory(action.type==='color-category'?{...category,color:action.color}:{...category,name:action.name});
+    }
+    return true;
   }
   function removeDataset(id:string){
     if((correctedSources.includes(id)||subsets.some(subset=>subset.sourceId===id))&&
       !window.confirm(t('Removing this source discards its corrections and subsets. Continue?')))return false;
+    const local=datasets.find(dataset=>dataset.id===id),published=publicDatasets.find(dataset=>dataset.id===id);
+    session.removeSource(id,new Set(local?(local.identity??sourceIdentity(id,local.table)).rows:published?.data.samples.map(sampleIdentity)),
+      subsets.filter(subset=>subset.sourceId===id).map(subset=>subset.id));
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
-    setSubsets(previous=>previous.filter(subset=>subset.sourceId!==id));
     setRecords(previous=>previous?.id===id?null:previous);
     return true;
   }
@@ -109,8 +159,10 @@ function App() {
     project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),
     project.omitted.table&&t('Additional table settings'),
   ]:[
-    t('Charts, tables and selection categories of this session. The project starts with a new crossplot.'),
+    t('Charts and tables of this session. The project starts with a new crossplot.'),
     !!subsets.length&&t('Subsets'),
+    !!categories.length&&t('Categories'),
+    Object.values(views.own).some(own=>own.detached)&&t('Own sets of charts'),
     correctedSources.includes(datasetId)&&t('Corrections. The project contains original values.'),
     relatedSource===datasetId&&!!datasetId&&t('Relationships between tables'),
     others>0&&t('Other datasets of this session'),
@@ -118,20 +170,39 @@ function App() {
   const opened=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:datasetNode(datasetId)
     :page&&page!=='/import'?pageNode(page):null;
   const source=project.active?.source,unsaved=project.unsaved;
-  const objects=useMemo(()=>({datasets,publicDatasets,project:source&&{source,unsaved}}),[datasets,publicDatasets,source,unsaved]);
+  const objects=useMemo(()=>({datasets,publicDatasets,project:source&&{source,unsaved},subsets,categories,assigned}),
+    [datasets,publicDatasets,source,unsaved,subsets,categories,assigned]);
   const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
   const workspace=page==='/workspace'&&!recordSource;
+  // Checkboxes belong to the active tab of the open screen.
+  const choosing=workspace&&!projectShown&&(!!table||!!release);
+  const tab=session.active[datasetId],target={screen:datasetId,panel:tab?.panel};
+  const detached=isDetached(views,target),view=viewOf(views,target);
+  const sources=detached&&tab?[tab.sourceId]:tab?.sources??[datasetId];
+  const checkboxes:Checkboxes={
+    owner:!choosing?undefined:detached&&tab?{title:tab.title,number:tab.number}:{},
+    reason:choosing?undefined:projectShown&&page==='/workspace'?'Checkboxes do not work for a project file yet.':'Open a dataset to use the checkboxes.',
+    subset:(id,sourceId)=>{
+      const checked=choosing&&view.subsets.includes(id);
+      const reason=!sources.includes(sourceId)?'The subset belongs to another dataset.':
+        !checked&&panelSeries(views,target,sourceId,subsets).filter(item=>item.id!=='all').length>=MAX_SERIES?'Series limit reached':undefined;
+      return {checked,reason};
+    },
+    category:id=>({checked:choosing&&!view.off.includes(id)}),
+    toggle:action=>session.setViews(previous=>(action.type==='subset'?toggleSubset:toggleCategory)(previous,target,action.id)),
+  };
 
-  return <StudioShell place={page+' '+opened} attention={project.error||project.pending}
+  return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+opened} attention={project.error||project.pending}
     commands={<ProjectCommands project={project} save={()=>project.save({table,release})} savable={!!project.active||!!table||!!release}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
-    tree={<ObjectTree state={objects} current={opened} open={open} remove={removeDataset} closeProject={project.close} busy={!!project.busy}/>}>
+    tree={<ObjectTree state={objects} current={opened} open={open} command={command} checkboxes={checkboxes}
+      linkable={datasets.length>1} linked={relatedSource} closeProject={project.close} busy={!!project.busy}/>}>
     <div ref={content} className="work-area">
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose an object in the panel.")}</Callout>}
     {recordSource&&records&&<RecordBrowser key={opened} source={recordSource} section={records.section}/>}
     <div className="module-page workspace-page" hidden={!workspace||!projectShown}><ProjectWorkspace project={project}/></div>
     <div className="module-page workspace-page" hidden={!workspace||projectShown}>
-      <WorkspacePage subsets={subsets} setSubsets={setSubsets} datasets={datasets} publicDatasets={publicDatasets}
+      <WorkspacePage datasets={datasets} publicDatasets={publicDatasets}
         visible={workspace&&!projectShown} id={datasetId} onCorrectedSources={setCorrectedSources} onRelatedSource={setRelatedSource}
         openImport={()=>navigate('/import')} openProject={project.ready?()=>fileInput.current?.click():undefined}
         openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
@@ -151,6 +222,6 @@ function App() {
       <SourceCatalog visible={page==='/import'}/>
     </div>
     </div>
-  </StudioShell>;
+  </StudioShell></DataSessionContext.Provider>;
 }
 createRoot(document.getElementById('root')!).render(<LanguageProvider><App/></LanguageProvider>);
