@@ -6,6 +6,7 @@ import {createServer} from 'node:http';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {inflateSync} from 'node:zlib';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const evidence = join(root, 'test-results');
@@ -51,6 +52,28 @@ async function click(name, scope = 'body') {
     button?.scrollIntoView({block: 'center'});
     return button;`, name, scope));
   await command('POST', session + '/element/' + Object.values(element)[0] + '/click');
+}
+
+/** Counts clearly blue pixels of an 8-bit PNG without interlacing. The first curve of a track is blue. */
+function bluePixels(png) {
+  const width = png.readUInt32BE(16), height = png.readUInt32BE(20), channels = {2: 3, 6: 4}[png[25]], parts = [];
+  if (png[24] !== 8 || !channels) throw new Error('Unexpected PNG format.');
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const data = inflateSync(Buffer.concat(parts)), stride = width * channels;
+  let count = 0, above = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const start = y * (stride + 1), filter = data[start], row = new Uint8Array(data.subarray(start + 1, start + 1 + stride));
+    for (let x = 0; x < stride; x++) {
+      const a = x < channels ? 0 : row[x - channels], b = above[x], c = x < channels ? 0 : above[x - channels];
+      const [da, db, dc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
+      row[x] += [0, a, b, (a + b) >> 1, da <= db && da <= dc ? a : db <= dc ? b : c][filter];
+    }
+    for (let x = 0; x < stride; x += channels) if (row[x + 2] - row[x] > 70) count++;
+    above = row;
+  }
+  return count;
 }
 
 async function projectReady() {
@@ -164,11 +187,14 @@ async function workflow() {
     return canvas?.width > 0 && {width: canvas.width, height: canvas.height, ratio: devicePixelRatio, window: [innerWidth, innerHeight]};`));
   console.log('track canvas', canvas);
   if (canvas.height > canvas.window[1] * canvas.ratio) throw new Error('The tracks outgrow the window.');
-  // Safari may refuse to read a large canvas, so a small copy is read.
-  await until('drawn tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
-    const copy = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
-    copy.drawImage(canvas, 0, 0, 300, 150);
-    return copy.getImageData(0, 0, 300, 150).data.some(Boolean);`));
+  // Safari on the CI machine refuses to read canvas pixels from a page, so the curve is looked for in a screenshot.
+  const plot = Object.values(await run('return document.querySelector("[data-testid=dock-panel-tracks] .track-canvas")'))[0];
+  await until('drawn curve', async () => {
+    const curve = bluePixels(Buffer.from(await command('GET', session + '/element/' + plot + '/screenshot'), 'base64'));
+    if (curve < 500) throw new Error('Blue pixels: ' + curve);
+    console.log('curve pixels', curve);
+    return true;
+  });
   if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
   console.log('LAS file imported and drawn');
 }
