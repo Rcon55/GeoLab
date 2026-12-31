@@ -1,4 +1,4 @@
-import {request} from './adminApi';
+import {request} from './publicApi';
 import type {Row} from './databaseQuery';
 import type {PublishedDataset} from './publishedCatalog';
 import type {QueryInput} from './scientificQuery';

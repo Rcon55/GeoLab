@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {object, openedObject, openImport, openObject, sessionDock, saveProject, createProject, closeProject} from '../e2e/studio.mjs';
 
 test('loads public and local data into the shared workspace without signing in', async ({page}) => {
   const identity = {dataset_id:'fixture',version:'preview'};
@@ -45,9 +46,10 @@ test('loads public and local data into the shared workspace without signing in',
   });
   await local.getByRole('button',{name:'Add table only',exact:true}).click();
   await local.getByRole('button',{name:'Explore Published core tests · preview'}).click();
-  const datasets=page.getByLabel('Workspace dataset'),dock=page.getByTestId('dock-workspace');
-  await expect(datasets.locator('option')).toHaveText(['local.csv (Local)','Published core tests · preview (Public)']);
-  await expect(datasets.locator('option:checked')).toHaveText('Published core tests · preview (Public)');
+  const dock=sessionDock(page);
+  await expect(object(page,'local.csv')).toHaveAccessibleDescription('Local · 2');
+  await expect(openedObject(page)).toHaveAccessibleName('Published core tests · preview');
+  await expect(openedObject(page)).toHaveAccessibleDescription('Public · 5');
   await dock.getByRole('button',{name:'Add tab'}).click();
   await page.getByRole('menuitem',{name:'Curve plot',exact:true}).click();
   await dock.getByRole('button',{name:'Restore chart settings'}).click();
@@ -55,7 +57,7 @@ test('loads public and local data into the shared workspace without signing in',
   await curves.getByText('Data quality',{exact:true}).click();
   await expect(curves.getByTestId('curve-audit')).toContainText('1 eligible curves');
   const initialReads=reads;
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Capillary Lab'}).click();
+  await openObject(page, 'Capillary Lab');
   await page.getByLabel('Capillary dataset').selectOption({label:'Published core tests · preview'});
   const lab=page.locator('[aria-labelledby="capillary-lab-heading"]');
   const review=lab.getByRole('button',{name:/Review curves/});
@@ -68,24 +70,35 @@ test('loads public and local data into the shared workspace without signing in',
   const curve=lab.getByRole('img',{name:/Curve plot of/}).locator('canvas').first();
   await expect(curve).toBeVisible();
   const calculator=page.locator('#lab');
-  await calculator.getByText('Hydrostatic pressure',{exact:true}).click();
+  await openObject(page,'Hydrostatic pressure');
   await calculator.getByRole('button',{name:'Calculate in Python'}).click();
   await expect(calculator.locator('output')).toContainText('19.6133 kPa',{timeout:70000});
+  await openObject(page,'Capillary Lab');
+  await expect(page.getByLabel('Capillary dataset').locator('option:checked')).toHaveText('Published core tests · preview');
   await expect(review).toHaveAttribute('aria-pressed','true');
   await expect(curve).toBeVisible();
   await page.getByRole('button',{name:'Switch to dark theme'}).click();
   await expect(curve).toBeVisible();
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Import'}).click();
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Capillary Lab'}).click();
+  await openImport(page);
+  await openObject(page, 'Capillary Lab');
   await expect(review).toHaveAttribute('aria-pressed','true');
   await expect(curve).toBeVisible();
   await page.getByRole('button',{name:'Switch to light theme'}).click();
   expect(reads).toBe(initialReads);
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Database Browser'}).click();
-  await page.getByRole('combobox',{name:'Available dataset',exact:true}).selectOption({label:'Published core tests · preview (Public)'});
-  await expect(page.getByText('Published sample',{exact:true})).toBeVisible();
-  await page.getByRole('combobox',{name:'Available dataset',exact:true}).selectOption({label:'local.csv (Local)'});
-  await expect(page.getByRole('cell',{name:'4',exact:true})).toBeVisible();
+  // Each table of the published dataset is an object of its own.
+  await object(page,'Published core tests · preview').press('ArrowRight');
+  await openObject(page,'samples');
+  await expect(page.getByRole('heading',{name:'Published core tests · preview · samples'})).toBeVisible();
+  await expect(page.getByRole('cell',{name:'Published sample',exact:true})).toBeVisible();
+  await expect(openedObject(page)).toHaveAccessibleName('samples');
+  await openObject(page,'results');
+  await expect(page.getByText('Rows 1–5 of 5')).toBeVisible();
+  await openObject(page,'conditions');
+  await expect(page.getByText('No records in this table.')).toBeVisible();
+  // The charts are as they were before the visit to the records.
+  await openObject(page,'Published core tests · preview');
+  await expect(curves.getByTestId('curve-audit')).toContainText('1 eligible curves');
+  expect(reads).toBe(initialReads);
 });
 
 test('a portable public project resolves only its pinned release after an explicit action', async ({page}) => {
@@ -117,16 +130,15 @@ test('a portable public project resolves only its pinned release after an explic
   await page.getByRole('button', {name:'Load published catalog'}).click();
   await page.getByRole('button', {name:'Add public dataset'}).click();
   await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
-  await page.getByRole('navigation', {name:'Modules'}).getByRole('link', {name:'Workspace'}).click();
-  await expect(page.getByRole('button', {name:'Create project from dataset'})).toBeEnabled({timeout:30000});
-  await page.getByRole('button', {name:'Create project from dataset'}).click();
+  await openObject(page, 'Published fixture · old');
+  await createProject(page);
   await expect(page.getByTestId('project-dock')).toBeVisible();
   await page.evaluate(() => {
     window.showSaveFilePicker = async () => (await navigator.storage.getDirectory())
       .getFileHandle('public.geolab.duckdb', {create:true});
   });
-  await page.getByRole('button', {name:'Export project'}).click();
-  await expect(page.getByText('Project exported.', {exact:true})).toBeVisible({timeout:30000});
+  await saveProject(page);
+  await expect(page.getByText('Project saved.', {exact:true})).toBeVisible({timeout:30000});
   const bytes = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const file = await (await root.getFileHandle('public.geolab.duckdb')).getFile();
@@ -196,7 +208,7 @@ test('a public project plots porosity and permeability without typing series or 
   await page.getByRole('button', {name:'Load published catalog'}).click();
   await page.getByRole('button', {name:'Add public dataset'}).click();
   await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
-  await page.getByRole('navigation', {name:'Modules'}).getByRole('link', {name:'Workspace'}).click();
+  await openObject(page, 'Synthetic core release · phi-k');
 
   // The session chart offers the same measurements before a project exists.
   const session = page.getByTestId('dock-panel-crossplot');
@@ -243,15 +255,14 @@ test('a public project plots porosity and permeability without typing series or 
   await page.getByLabel('Unit system').selectOption('si');
   await expect(session.getByText('3 of 5 records')).toBeVisible();
   await expect(status).toContainText('2 valid pairs');
-  await page.getByTestId('dock-workspace').getByRole('button', {name:'Add tab'}).click();
+  await sessionDock(page).getByRole('button', {name:'Add tab'}).click();
   await page.getByRole('menuitem', {name:'Histogram', exact:true}).click();
   const histogram = page.getByTestId('dock-panel-histogram');
   await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 5');
   await page.screenshot({path:'test-results/analysis-published-histogram.png'});
   await page.getByRole('button', {name:'Switch to light theme'}).click();
 
-  await expect(page.getByRole('button', {name:'Create project from dataset'})).toBeEnabled({timeout:30000});
-  await page.getByRole('button', {name:'Create project from dataset'}).click();
+  await createProject(page);
 
   // Samples a, b and c pair once. Sample e repeats porosity, d has no permeability.
   const panel = page.getByTestId('project-panel-crossplot');
@@ -296,14 +307,14 @@ test('a public project plots porosity and permeability without typing series or 
   });
   // Style changes are session-only, so export and close ask before dropping them.
   page.on('dialog', dialog => dialog.accept());
-  await page.getByRole('button', {name:'Export project'}).click();
-  await expect(page.getByText('Project exported.', {exact:true})).toBeVisible({timeout:30000});
+  await saveProject(page, {review:true});
+  await expect(page.getByText('Project saved.', {exact:true})).toBeVisible({timeout:30000});
   const bytes = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const file = await (await root.getFileHandle('phi-k.geolab.duckdb')).getFile();
     return Array.from(new Uint8Array(await file.arrayBuffer()));
   });
-  await page.getByRole('button', {name:'Close project'}).click();
+  await closeProject(page);
   await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
   await page.getByTestId('project-file-input').setInputFiles({
     name:'phi-k.geolab.duckdb', mimeType:'application/octet-stream', buffer:Buffer.from(bytes),

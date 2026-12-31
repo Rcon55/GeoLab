@@ -1,60 +1,88 @@
-import {useLanguage} from "./i18n";
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { Button, Icon, Tag } from '@blueprintjs/core';
-import type { IconName } from '@blueprintjs/core';
+import {useEffect,useRef,useState} from 'react';
+import type {CSSProperties,ReactNode} from 'react';
+import {Button,Icon,Tag} from '@blueprintjs/core';
+import {useLanguage} from './i18n';
 
-export const pages = [
-  {path:'/',title:'Overview',description:'Choose a research tool and start a session.',icon:'home',group:'General'},
-  {path:'/import',title:'Import',description:'Open local CSV, TSV and Excel files, review columns and units.',icon:'import',group:'Data'},
-  {path:'/database',title:'Database Browser',description:'Browse scientific releases, samples, experiments and results.',icon:'database',group:'Data'},
-  {path:'/datasets',title:'Open Data',description:'Discover research sources and check provenance.',icon:'book',group:'Data'},
-  {path:'/manager',title:'Data Manager',description:'Restricted research intake and original files.',icon:'folder-open',group:'Data'},
-  {path:'/workspace',title:'Workspace',description:'Filter and compare datasets in charts and tables.',icon:'layout',group:'Analysis'},
-  {path:'/capillary',title:'Capillary Lab',description:'Experimental pressure–saturation curves and hydrostatic pressure.',icon:'lab-test',group:'Modeling'},
-] as const satisfies readonly {path:string;title:string;description:string;icon:IconName;group:string}[];
-export type Page=typeof pages[number]['path'];
-const pathname=()=>location.pathname.replace(/\/$/,'')||'/';
-/** Current address of a page that was moved or had a hash address. */
-export function redirectedPage():Page|undefined{
-  const moved:Record<string,Page>={'/explorer':'/workspace'};
-  const hashes:Record<string,Page>={'#explorer':'/workspace','#data':'/datasets','#lab':'/capillary'};
-  return moved[pathname()]??(pathname()==='/'?hashes[location.hash]:undefined);
-}
-export function currentPage():Page|null{
-  return redirectedPage()??pages.find(p=>p.path===pathname())?.path??null;
-}
 type Theme='light'|'dark';
 function readPreference(key:string,fallback:string){try{return localStorage.getItem(key)??fallback;}catch{return fallback;}}
 function savePreference(key:string,value:string){try{localStorage.setItem(key,value);}catch{/* Private browsing: session only. */}}
-export function StudioShell({page,navigate,children}:{page:Page|null;navigate:(e:MouseEvent<HTMLAnchorElement>,path:Page)=>void;children:ReactNode}){
- const {language,setLanguage,t}=useLanguage();
+
+const panelWidth={min:240,max:420,initial:280};
+const limitWidth=(width:number)=>Math.min(panelWidth.max,Math.max(panelWidth.min,Math.round(width)||panelWidth.initial));
+const narrowScreen='(max-width: 960px)';
+
+function useNarrow(){
+  const [narrow,setNarrow]=useState(()=>matchMedia(narrowScreen).matches);
+  useEffect(()=>{
+    const query=matchMedia(narrowScreen),update=()=>setNarrow(query.matches);
+    query.addEventListener('change',update);
+    return ()=>query.removeEventListener('change',update);
+  },[]);
+  return narrow;
+}
+
+/**
+ * The object panel on the left and the work area on the right.
+ * `attention` is a message of the panel that must be seen, so a collapsed panel opens for it.
+ */
+export function StudioShell({commands,tree,attention,place,children}:{
+  commands:ReactNode;tree:ReactNode;attention:unknown;
+  /** Identifies the open object. A change closes the panel where it covers the work area. */
+  place:string;children:ReactNode;
+}){
+  const {language,setLanguage,t}=useLanguage();
   const [theme,setTheme]=useState<Theme>(()=>readPreference('geolab.theme','light')==='dark'?'dark':'light');
-  const [collapsed,setCollapsed]=useState(()=>readPreference('geolab.sidebar','expanded')==='collapsed');
+  const [folded,setFolded]=useState(()=>readPreference('geolab.sidebar','expanded')==='collapsed');
+  const [width,setWidth]=useState(()=>limitWidth(Number(readPreference('geolab.objects.width',String(panelWidth.initial)))));
+  const narrow=useNarrow();
+  const [covering,setCovering]=useState(false);
+  const drag=useRef<{x:number;width:number}|null>(null);
+  const toggle=useRef<HTMLButtonElement>(null);
+  const collapsed=narrow?!covering:folded;
   useEffect(()=>{
     document.body.classList.toggle('bp6-dark',theme==='dark');
     document.documentElement.dataset.theme=theme;
     savePreference('geolab.theme',theme);
     return ()=>{document.body.classList.remove('bp6-dark');delete document.documentElement.dataset.theme;};
   },[theme]);
-  useEffect(()=>savePreference('geolab.sidebar',collapsed?'collapsed':'expanded'),[collapsed]);
-  const active=pages.find(p=>p.path===page);
-  return <div className={'studio-shell'+(collapsed?' studio-collapsed':'')}>
+  useEffect(()=>savePreference('geolab.sidebar',folded?'collapsed':'expanded'),[folded]);
+  useEffect(()=>savePreference('geolab.objects.width',String(width)),[width]);
+  useEffect(()=>setCovering(false),[place,narrow]);
+  useEffect(()=>{if(attention){setFolded(false);setCovering(true);}},[attention]);
+  const setCollapsed=(next:boolean)=>narrow?setCovering(!next):setFolded(next);
+  const label=t(collapsed?'Expand object panel':'Collapse object panel');
+  const themeLabel=t(theme==='dark'?'Switch to light theme':'Switch to dark theme');
+  return <div className={'studio-shell'+(collapsed?' studio-collapsed':'')+(narrow&&covering?' studio-covering':'')} style={{'--objects-width':width+'px'} as CSSProperties}>
     <a className="studio-skip" href="#studio-content">{t("Skip to content")}</a>
-    <aside className="studio-sidebar" aria-label={t("Studio sidebar")}>
-      <div className="studio-brand"><a href="/" onClick={e=>navigate(e,'/')} aria-label={t("GeoLab home")}><Icon icon="layers" size={24}/><span className="studio-nav-label">GeoLab <small>STUDIO</small></span></a></div>
-      <nav aria-label={t("Modules")} className="studio-nav">
-        {['General','Data','Analysis','Modeling'].map(group=><div key={group} className="studio-nav-group"><div className="studio-nav-heading">{t(group)}</div>{pages.filter(p=>p.group===group).map(p=><a key={p.path} className={'bp6-button bp6-minimal studio-nav-link'+(page===p.path?' bp6-active':'')} aria-label={t(p.title)} title={t(p.title)} href={p.path} aria-current={page===p.path?'page':undefined} onClick={e=>navigate(e,p.path)}><Icon icon={p.icon}/><span className="studio-nav-label">{t(p.title)}</span></a>)}</div>)}
-      </nav>
-      <div className="studio-side-bottom"><a href="https://github.com/Rcon55/GeoLab" target="_blank" rel="noreferrer" className="bp6-button bp6-minimal studio-nav-link" aria-label={t("Source on GitHub")} title={t("Source on GitHub")}><Icon icon="code"/><span className="studio-nav-label">{t("Source on GitHub")}</span></a></div>
+    <aside className="object-panel" aria-label={t('Objects')} onKeyDown={event=>{
+      if(event.key==='Escape'&&narrow&&covering){setCovering(false);toggle.current?.focus();}
+    }}>
+      <div className="object-panel-heading">
+        <span className="object-panel-brand"><Icon icon="layers" size={18}/>GeoLab <Tag minimal>PRE-ALPHA</Tag></span>
+        <Button ref={toggle} minimal small icon={collapsed?'chevron-right':'chevron-left'} aria-label={label} title={label} aria-expanded={!collapsed} onClick={()=>setCollapsed(!collapsed)}/>
+      </div>
+      {commands}
+      {tree}
+      <div className="object-panel-footer">
+        <p className="note">{t("Research prototype · Not validated for operational decisions")}</p>
+        <label className="studio-language"><Icon icon="globe"/><select aria-label={t("Language")} value={language} onChange={event=>setLanguage(event.target.value==='ru'?'ru':'en')}><option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select></label>
+        <Button minimal small icon={theme==='dark'?'flash':'moon'} aria-label={themeLabel} title={themeLabel} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}/>
+        <a href="https://github.com/Rcon55/GeoLab" target="_blank" rel="noreferrer" className="bp6-button bp6-minimal bp6-small" aria-label={t("Source on GitHub")} title={t("Source on GitHub")}><Icon icon="code"/></a>
+      </div>
     </aside>
-    <div className="studio-body">
-      <header className="studio-topbar">
-        <Button minimal icon={collapsed?'chevron-right':'chevron-left'} aria-label={collapsed?t("Expand navigation"):t("Collapse navigation")} title={collapsed?t("Expand navigation"):t("Collapse navigation")} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}/>
-        <div className="studio-breadcrumb"><span>{t("Studio")}</span><Icon icon="chevron-right" size={12}/><strong>{t(active?.title??'Page not found')}</strong></div>
-        <div className="studio-topbar-end"><label className="studio-language"><Icon icon="globe"/><select aria-label={t("Language")} value={language} onChange={event=>setLanguage(event.target.value==='ru'?'ru':'en')}><option value="ru" lang="ru">Русский</option><option value="en" lang="en">English</option></select></label><Tag minimal>PRE-ALPHA</Tag><Button minimal icon={theme==='dark'?'flash':'moon'} aria-label={theme==='dark'?t("Switch to light theme"):t("Switch to dark theme")} title={theme==='dark'?t("Switch to light theme"):t("Switch to dark theme")} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}/></div>
-      </header>
-      <main id="studio-content" className="studio-content" tabIndex={-1}>{children}</main>
-      <footer className="studio-status"><span>{t("Research prototype · Not validated for operational decisions")}</span><span>GeoLab Studio</span></footer>
-    </div>
+    {!collapsed&&!narrow&&<div className="object-panel-resize" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t('Resize object panel')}
+      aria-valuemin={panelWidth.min} aria-valuemax={panelWidth.max} aria-valuenow={width}
+      onPointerDown={event=>{
+        if(event.button!==0)return;
+        drag.current={x:event.clientX,width};
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }} onPointerMove={event=>{if(drag.current)setWidth(limitWidth(drag.current.width+event.clientX-drag.current.x));}}
+      onLostPointerCapture={()=>{drag.current=null;}} onDoubleClick={()=>setWidth(panelWidth.initial)}
+      onKeyDown={event=>{
+        const next=event.key==='ArrowLeft'?width-20:event.key==='ArrowRight'?width+20:event.key==='Home'?panelWidth.min:event.key==='End'?panelWidth.max:null;
+        if(next!==null){event.preventDefault();setWidth(limitWidth(next));}
+      }}/>}
+    {narrow&&covering&&<div className="object-panel-backdrop" onClick={()=>setCovering(false)}/>}
+    <main id="studio-content" className="studio-content" tabIndex={-1}>{children}</main>
   </div>;
 }

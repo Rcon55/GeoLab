@@ -1,122 +1,156 @@
 import {LanguageProvider,useTranslation} from "./i18n";
-import { useEffect, useState } from 'react';
-import type { MouseEvent } from 'react';
-import { createRoot } from 'react-dom/client';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import type {MouseEvent} from 'react';
+import {createRoot} from 'react-dom/client';
+import {Callout} from '@blueprintjs/core';
 import '@blueprintjs/core/lib/css/blueprint.css';
 import '@blueprintjs/icons/lib/css/blueprint-icons.css';
 import './style.css';
 import './studio.css';
-import { Card, Callout } from '@blueprintjs/core';
-import { StudioShell, type Page, pages, currentPage, redirectedPage } from './StudioShell';
+import {StudioShell} from './StudioShell';
+import {isRemoved,pageAt,pages,redirect,redirectedUrl} from './routes';
+import type {Page} from './routes';
+import ObjectTree from './objects/ObjectTree';
+import {datasetNode,pageNode,projectNode,recordsNode} from './objects/nodes';
+import type {ObjectAction,RecordSection} from './objects/nodes';
 import LocalImport from './LocalImport';
 import type {TableSource} from './explorerData';
-import type {DatabaseAccess} from './DatabaseBrowser';
-import AvailableDataBrowser from './AvailableDataBrowser';
 import PublishedCatalog from './PublishedCatalogPanel';
+import SourceCatalog from './SourceCatalog';
+import RecordBrowser from './RecordBrowser';
 import type {PublicSource} from './publicData';
 import type {Subset} from './subsets';
+import {useProject} from './project/useProject';
+import ProjectCommands from './project/ProjectCommands';
+import ProjectWorkspace from './project/ProjectWorkspace';
 import WorkspacePage from './workspace/WorkspacePage';
 import CapillaryLab from './CapillaryLab';
-import DataManager from './DataManager';
-import DatabaseBrowser from './DatabaseBrowser';
-import catalogRaw from '../../../datasets/catalog.json?raw';
+import HydrostaticCalculator from './HydrostaticCalculator';
 
-type Entry = {id:string; title:string; publisher:string; url:string; license:string|null; review:string; origin:string; measurements:string[]; notes:string; priority:number};
-const catalog: Entry[] = JSON.parse(catalogRaw);
-
-function Catalog() {
- const t=useTranslation();
-  const [query, setQuery] = useState('');
-  const [verified, setVerified] = useState(false);
-  const items = catalog.filter(x => (!verified || x.review === 'record-license-confirmed') &&
-    [x.title,x.publisher,...x.measurements,x.notes].join(' ').toLowerCase().includes(query.toLowerCase()))
-    .sort((a,b)=>a.priority-b.priority);
-  return <section className="panel" id="data"><p className="eyebrow">{t("02 / OPEN DATA")}</p><h2>{t("Research data catalog")}</h2>
-    <p>{t("Browse candidate research sources. Published data are available in Import.")}</p>
-    <div className="catalog-notice"><strong>{t("Preparing an open dataset?")}</strong><p className="note">{t("Preserve original files and record the source, exact license and units before transformation. ")}<a href="https://github.com/Rcon55/GeoLab/blob/main/datasets/ingestion/README.md" target="_blank" rel="noreferrer">{t("Ingestion guide (repository)")}</a>{t(". No upload endpoint is enabled yet.")}</p></div><div className="filters"><label>{t("Search sources")}<input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t("MICP, resistivity, sandstone…")}/></label>
-    <label className="check"><input type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/>{t(" Record license confirmed")}</label></div>
-    <p><a href="/import">{t("Load public datasets in Import")}</a></p><h3>{t("Candidate research sources")}</h3><p className="note">{items.length}{t(" sources")}</p>
-    {items.map(x=><article className="dataset" key={x.id}><h3><a href={x.url} target="_blank" rel="noreferrer">{x.title}</a></h3><p className="note">{x.publisher} · {x.origin} · {x.license ?? t("License unknown")}</p>
-    <p className="note">{x.review.replaceAll('-',' ')}{t(" · files not reviewed")}</p><p>{x.notes}</p><div className="tags">{x.measurements.map(m=><span key={m}>{m.replaceAll('_',' ')}</span>)}</div></article>)}
-    {!items.length && <p>{t("No matching sources.")}</p>}</section>;
-}
 function App() {
- const t=useTranslation();
-  const [page,setPage]=useState(currentPage);
+  const t=useTranslation();
+  const [page,setPage]=useState<Page|null>(()=>pageAt(location));
+  const [fromRemoved,setFromRemoved]=useState(()=>isRemoved(location));
+  const [records,setRecords]=useState<{id:string;section:RecordSection}|null>(null);
   const [datasets,setDatasets]=useState<TableSource[]>([]);
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
-  const [access,setAccess]=useState<DatabaseAccess|null>(null);
   const [subsets,setSubsets]=useState<Subset[]>([]);
-  const [workspaceId,setWorkspaceId]=useState('');
-  const [projectActive,setProjectActive]=useState(false);
+  const [chosenId,setChosenId]=useState('');
   const [sessionView,setSessionView]=useState(false);
   const [correctedSources,setCorrectedSources]=useState<string[]>([]);
+  const [relatedSource,setRelatedSource]=useState('');
+  const [samples,setSamples]=useState(0);
+  const fileInput=useRef<HTMLInputElement>(null);
+  const content=useRef<HTMLDivElement>(null);
+  const project=useProject(active=>{
+    setSessionView(false);
+    if(active)navigate('/workspace');
+  });
+  const projectShown=!!project.active&&!sessionView;
+  const datasetId=chosenId||datasets[0]?.id||publicDatasets[0]?.id||'';
+
+  useEffect(()=>{
+    const update=()=>{
+      const target=redirect(location);
+      if(target){
+        if(isRemoved(location))setFromRemoved(true);
+        history.replaceState(null,'',redirectedUrl(target,location.search));
+      }
+      setPage(pageAt(location));
+      setRecords(null);
+    };
+    update();
+    window.addEventListener('popstate',update);
+    window.addEventListener('hashchange',update);
+    return ()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update);};
+  },[]);
+  useEffect(()=>{document.title=t(page?pages[page]:'Page not found')+' · GeoLab';},[page,t]);
+  useEffect(()=>{content.current?.parentElement?.scrollTo(0,0);},[page,records,chosenId,projectShown]);
+
+  function navigate(path:Page){
+    if(pageAt(location)!==path)history.pushState(null,'',path);
+    setPage(path);setRecords(null);setFromRemoved(false);
+  }
+  function followImport(event:MouseEvent<HTMLAnchorElement>){
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    navigate('/import');
+  }
+  /** An open project stays available and is left only with consent. */
+  const confirmLeaveProject=()=>!projectShown||window.confirm(t('Open the session workspace? You can return to the current project.'));
+  function showDataset(id:string){
+    setChosenId(id);setSessionView(true);navigate('/workspace');
+  }
+  function open(action:ObjectAction){
+    if(action.type==='dataset'){if(confirmLeaveProject())showDataset(action.id);}
+    else if(action.type==='records'){navigate('/workspace');setRecords(action);}
+    else if(action.type==='project'){setSessionView(false);navigate('/workspace');}
+    else navigate(action.page);
+  }
   function removeDataset(id:string){
-    if(correctedSources.includes(id)&&!window.confirm(t('Removing this source discards its correction history. Continue?')))return false;
+    if((correctedSources.includes(id)||subsets.some(subset=>subset.sourceId===id))&&
+      !window.confirm(t('Removing this source discards its corrections and subsets. Continue?')))return false;
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setSubsets(previous=>previous.filter(subset=>subset.sourceId!==id));
+    setRecords(previous=>previous?.id===id?null:previous);
     return true;
   }
-  function updateDatabaseAccess(next:DatabaseAccess|null){
-    setAccess(next);
-    if(!next)setSubsets(previous=>previous.filter(subset=>!subset.sourceId.startsWith('release:')));
-  }
-  useEffect(()=>{
-    const update=()=>setPage(currentPage());
-    window.addEventListener('popstate',update);
-    window.addEventListener('hashchange',update);
-    const target=redirectedPage();
-    if(target)history.replaceState(null,'',target+location.search);
-    return ()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update);};
-  },[]);
-  useEffect(()=>{document.title=t(pages.find(p=>p.path===page)?.title??'Page not found')+' · GeoLab';},[page,t]);
-  function navigate(e:MouseEvent<HTMLAnchorElement>,path:Page){
-    if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
-    e.preventDefault();
-    if(page!==path){history.pushState(null,'',path);setPage(path);window.scrollTo(0,0);}
-  }
-  /** Shows a dataset of this session. An open project stays available and is left only with consent. */
-  function openInWorkspace(id:string){
-    if(confirmLeaveProject())showInWorkspace(id);
-  }
-  function showInWorkspace(id:string){
-    setWorkspaceId(id);
-    setSessionView(true);
-    if(currentPage()!=='/workspace')history.pushState(null,'','/workspace');
-    setPage('/workspace');window.scrollTo(0,0);
-  }
-  const confirmLeaveProject=()=>!projectActive||sessionView||currentPage()==='/workspace'||window.confirm(t('Open the session workspace? You can return to the current project.'));
   function confirmImport(dataset:TableSource,destination:'registry'|'workspace'){
     if(destination==='workspace'&&!confirmLeaveProject())return false;
     setDatasets(previous=>previous.some(existing=>existing.id===dataset.id)?previous.map(existing=>existing.id===dataset.id&&!correctedSources.includes(dataset.id)?{...existing,units:dataset.units}:existing):[...previous,dataset]);
-    if(destination==='workspace')showInWorkspace(dataset.id);
+    if(destination==='workspace')showDataset(dataset.id);
     return true;
   }
-  return <StudioShell page={page} navigate={navigate}>
-    {page==='/'&&<section className="studio-overview">
-      <div className="overview-intro"><h1>GeoLab Studio</h1><p>{t("Open geoscience and reproducible research. Choose a module to start working.")}</p></div>
-      <Callout intent="primary" icon="info-sign" title={t("Research workspace")}>{t("Use a synthetic dataset or import authorized local measurements. Local analysis does not upload files.")}</Callout>
-      <div className="module-grid">{pages.filter(p=>p.path!=='/').map(p=><Card key={p.path} className="overview-card"><h2>{t(p.title)}</h2><p>{t(p.description)}</p><a className="bp6-button bp6-intent-primary bp6-minimal" href={p.path} onClick={e=>navigate(e,p.path)}>{t("Open ")}{t(p.title)} →</a></Card>)}</div>
-    </section>}
-    {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose a module from the navigation.")}</Callout>}
-    <div className="module-page" hidden={page!=='/capillary'}>
-    <CapillaryLab datasets={publicDatasets} openImport={event=>navigate(event,'/import')}/>
+
+  const table=datasets.find(dataset=>dataset.id===datasetId),release=publicDatasets.find(dataset=>dataset.id===datasetId);
+  const others=datasets.length+publicDatasets.length-1;
+  const omitted=project.active?[
+    project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),
+    project.omitted.table&&t('Additional table settings'),
+  ]:[
+    t('Charts, tables and selection categories of this session. The project starts with a new crossplot.'),
+    !!subsets.length&&t('Subsets'),
+    correctedSources.includes(datasetId)&&t('Corrections. The project contains original values.'),
+    relatedSource===datasetId&&!!datasetId&&t('Relationships between tables'),
+    others>0&&t('Other datasets of this session'),
+  ];
+  const opened=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:datasetNode(datasetId)
+    :page&&page!=='/import'?pageNode(page):null;
+  const source=project.active?.source,unsaved=project.unsaved;
+  const objects=useMemo(()=>({datasets,publicDatasets,project:source&&{source,unsaved}}),[datasets,publicDatasets,source,unsaved]);
+  const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
+  const workspace=page==='/workspace'&&!recordSource;
+
+  return <StudioShell place={page+' '+opened} attention={project.error||project.pending}
+    commands={<ProjectCommands project={project} save={()=>project.save({table,release})} savable={!!project.active||!!table||!!release}
+      omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
+    tree={<ObjectTree state={objects} current={opened} open={open} remove={removeDataset} closeProject={project.close} busy={!!project.busy}/>}>
+    <div ref={content} className="work-area">
+    {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose an object in the panel.")}</Callout>}
+    {recordSource&&records&&<RecordBrowser key={opened} source={recordSource} section={records.section}/>}
+    <div className="module-page workspace-page" hidden={!workspace||!projectShown}><ProjectWorkspace project={project}/></div>
+    <div className="module-page workspace-page" hidden={!workspace||projectShown}>
+      <WorkspacePage subsets={subsets} setSubsets={setSubsets} datasets={datasets} publicDatasets={publicDatasets}
+        visible={workspace&&!projectShown} id={datasetId} onCorrectedSources={setCorrectedSources} onRelatedSource={setRelatedSource}
+        openImport={()=>navigate('/import')} openProject={project.ready?()=>fileInput.current?.click():undefined}
+        openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
     </div>
-    <div className="module-page" hidden={page!=='/datasets'}><Catalog/></div>
+    <div className="module-page" hidden={page!=='/capillary'}><CapillaryLab datasets={publicDatasets} openImport={followImport}/></div>
+    <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
-      <LocalImport datasets={datasets} publicDatasets={publicDatasets}
+      {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
+      <LocalImport datasets={datasets} publicDatasets={publicDatasets} samples={samples}
         confirmImport={confirmImport}
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
-        remove={removeDataset} openAnalysis={openInWorkspace}/>
+        remove={removeDataset} openAnalysis={id=>open({type:'dataset',id})}/>
       <section className="panel"><h2>{t("Import public data")}</h2>
         <PublishedCatalog datasets={publicDatasets} add={dataset=>setPublicDatasets(previous=>
           previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
       </section>
+      <SourceCatalog visible={page==='/import'}/>
     </div>
-    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage access={access} subsets={subsets} setSubsets={setSubsets} datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
-    <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
-    <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
+    </div>
   </StudioShell>;
 }
 createRoot(document.getElementById('root')!).render(<LanguageProvider><App/></LanguageProvider>);

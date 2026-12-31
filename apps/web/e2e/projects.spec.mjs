@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {chromium, expect, test} from '@playwright/test';
+import {object, openImport, openObject, saveProject, createProject, closeProject} from './studio.mjs';
 
 const nativeTestDriver = fileURLToPath(new URL('./project_interchange.py', import.meta.url));
 const nativePython = process.env.GEOLAB_PROJECT_PYTHON;
@@ -35,7 +36,7 @@ async function expectExport(page) {
     const error = await area.locator(':scope > [role=alert]').allTextContents();
     if (error.length) throw new Error(error.join('\n'));
     return area.locator(':scope > [role=status]').textContent();
-  }, {timeout:60000}).toBe('Project exported.');
+  }, {timeout:60000}).toBe('Project saved.');
 }
 
 test('exchanges project files between Studio and the native Core adapter', async ({page, browser}) => {
@@ -68,7 +69,7 @@ test('exchanges project files between Studio and the native Core adapter', async
     await table.getByRole('button', {name:'Apply settings'}).click();
     await expect(table.locator('tbody tr')).toHaveCount(1);
     await useLocalTestDestination(page);
-    await page.getByRole('button', {name:'Export project'}).click();
+    await saveProject(page);
     await expectExport(page);
     const studioPath = join(directory, 'studio.geolab.duckdb');
     const bytes = await page.evaluate(async () => {
@@ -107,9 +108,8 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from('Sample;Pressure [bar]\nA;1,5\nB;0\nC;\nD;invalid'),
   });
   await importer.getByRole('button', {name: 'Add table only', exact: true}).click();
-  await page.getByRole('navigation', {name: 'Modules'}).getByRole('link', {name: 'Workspace'}).click();
-  await expect(page.getByRole('button', {name: 'Create project from dataset'})).toBeEnabled({timeout: 30000});
-  await page.getByRole('button', {name: 'Create project from dataset'}).click();
+  await openObject(page, 'synthetic.csv');
+  await createProject(page);
   const dock = page.getByTestId('project-dock');
   await expect(dock).toBeVisible();
   await page.getByText('Analytical field mappings', {exact: true}).click();
@@ -135,13 +135,13 @@ test('creates, maps, exports and restores a local project', async ({page, browse
   const height = await separator.getAttribute('aria-valuenow');
   await page.getByRole('button', {name: 'Switch to dark theme'}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('navigation', {name: 'Modules'}).getByRole('link', {name: 'Import'}).click();
-  await page.getByRole('navigation', {name: 'Modules'}).getByRole('link', {name: 'Workspace'}).click();
+  await openImport(page);
+  await object(page, 'synthetic.csv').first().click();
   await expect(panel.getByLabel('Minimum')).toHaveValue('0');
   await useLocalTestDestination(page);
   const requests = [];
   page.on('request', request => {if (request.url().startsWith('http')) requests.push(request.url());});
-  await page.getByRole('button', {name: 'Export project'}).click();
+  await saveProject(page);
   await expectExport(page);
   const bytes = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
@@ -387,7 +387,7 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
       });
       await inspect(page, false);
       await timed('export', async () => {
-        await page.getByRole('button', {name: 'Export project'}).click();
+        await saveProject(page);
         await expectExport(page);
       });
       metrics.exportedSize = await page.evaluate(async () => {
@@ -398,7 +398,7 @@ test('round-trips the multi-GiB scientific project in desktop Chromium', async (
       metrics.peakOpfsBytes = Math.max(metrics.opfsBytes, await page.evaluate(() => window.peakProjectOpfsBytes));
       metrics.maxChunkBytes = await page.evaluate(() => window.maxProjectChunk);
       expect(metrics.maxChunkBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
-      await page.getByRole('button', {name: 'Close project'}).click();
+      await closeProject(page);
       await expect(page.getByTestId('project-dock')).toHaveCount(0);
       await expect(page.getByText('Closing project…', {exact: true})).toHaveCount(0, {timeout:30000});
     } finally {await initial.close();}

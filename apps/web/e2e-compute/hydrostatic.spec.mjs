@@ -8,7 +8,7 @@ test('the real Chromium adapter agrees with the native hydrostatic fixture', asy
   page.on('request', request => {
     if (new URL(request.url()).pathname.endsWith('/pyodide.mjs')) entries.push(request.url());
   });
-  await page.goto('/capillary');
+  await page.goto('/hydrostatic');
   const results = await page.evaluate(async cases => {
     const {calculateHydrostaticPressure} = await import('/src/adapters/compute/pyodide.ts');
     return Promise.all(cases.map(input => calculateHydrostaticPressure({
