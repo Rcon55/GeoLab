@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -11,8 +11,10 @@ import type {CoreField,CoreLink,CoreView} from './coreOverlay';
 import TrackChart,{depthAxisWidth} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
-import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,limitInterval,nearestSample,trackPosition,zoomInterval} from './trackModel';
+import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
 import type {Interval,Track,TrackScale} from './trackModel';
+import {amplitudeReader,outsideColors,spectrumAxis,spectrumCurves,spectrumRows} from './spectrumModel';
+import {SpectrumHeading,SpectrumTable} from './SpectrumReading';
 import './logs.css';
 
 const depthAxisLabels={unknown:'Depth',measured:'MD',vertical:'TVD'} as const;
@@ -72,9 +74,17 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
   const core=usable.find(item=>item.id===storedLink?.sourceId),link=core&&storedLink;
   useEffect(()=>{if(storedLink&&!core){setLink(undefined);onCore(null);}},[storedLink,core]);
   const fields=useMemo<CoreField[]>(()=>core?coreFields(core)!.values:[],[core]);
-  const tracks=useMemo(()=>stored.map(track=>({...track,curves:track.curves.filter(curve=>sources.some(item=>item.id===curve.logId)),
-    core:track.core.filter(item=>fields.some(field=>field.ref===item.field))})),[stored,sources,fields]);
-  const shownSources=useMemo(()=>{const ids=new Set(tracks.flatMap(track=>track.curves.map(curve=>curve.logId)));return sources.filter(item=>item.id===source.id||ids.has(item.id));},[tracks,sources,source.id]);
+  const spectra=useMemo(()=>new Map(sources.flatMap(from=>from.spectra.map(spectrum=>[spectrum.id,{from,spectrum}] as const))),[sources]);
+  // A spectrum built while the panel is open gets its own track at once.
+  const known=useRef(new Set(source.spectra.map(({id})=>id)));
+  useEffect(()=>{
+    const added=source.spectra.filter(({id})=>!known.current.has(id));
+    known.current=new Set(source.spectra.map(({id})=>id));
+    if(added.length)setTracks(previous=>[...previous.filter(track=>!track.spectrum||spectra.has(track.spectrum.spectrumId)),...added.map(item=>spectrumTrack(source,item))].slice(0,maxTracks));
+  },[source.spectra]);
+  const tracks=useMemo(()=>stored.filter(track=>!track.spectrum||spectra.has(track.spectrum.spectrumId)).map(track=>({...track,curves:track.curves.filter(curve=>sources.some(item=>item.id===curve.logId)),
+    core:track.core.filter(item=>fields.some(field=>field.ref===item.field))})),[stored,sources,fields,spectra]);
+  const shownSources=useMemo(()=>{const ids=new Set(tracks.flatMap(track=>[...track.curves.map(curve=>curve.logId),...track.spectrum?[track.spectrum.logId]:[]]));return sources.filter(item=>item.id===source.id||ids.has(item.id));},[tracks,sources,source.id]);
   const full=useMemo(()=>fullInterval(shownSources),[shownSources]);
   const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
   const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
@@ -83,12 +93,23 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
     const from=sources.find(item=>item.id===curve.logId)!,own=from.logs.curves[curve.position-1],factor=displayFactor(from,curve.position,curve.unit);
     return [curve.id,{from,own,factor,...hiddenSamples(own.values,factor,curve.scale)}] as const;
   }))),[tracks,sources]);
+  const colored=useMemo(()=>new Map(tracks.flatMap(({id,spectrum:view})=>{
+    if(!view)return [];
+    const {from,spectrum}=spectra.get(view.spectrumId)!;
+    return [[id,{view,from,spectrum,axis:spectrumAxis(spectrum),read:amplitudeReader(from.logs,spectrum,view.density),outside:outsideColors(from.logs,spectrum,view.density,view.scale)}] as const];
+  })),[tracks,spectra]);
   const categoryOf=useRowCategories();
   const drawing=useMemo(()=>{
-    let decimated=false;
+    let decimated=false,highest=false,thinned=false;
     const drawn=tracks.map<TrackDrawing>(track=>{
       const scales=[...track.curves,...track.core].map(item=>item.scale),first=scales[0];
-      return {id:track.id,log:first?.log?Math.max(1,Math.round(Math.abs(Math.log10(first.right/first.left)))):0,
+      const item=colored.get(track.id);
+      const across=item?.spectrum.positions.length??0;
+      const spectrum=item&&{axis:item.axis,scale:item.view.scale,rows:spectrumRows(item.from.logs.depthsM,item.read,across,interval,height),
+        curves:item.view.display==='curves'?{...spectrumCurves(item.from.logs.depthsM,item.read,across,interval,height,item.view.height),interval,height:item.view.height}:undefined};
+      highest||=!!spectrum&&!spectrum.curves&&spectrum.rows.decimated;
+      thinned||=!!spectrum?.curves?.thinned;
+      return {id:track.id,spectrum,log:first?.log?Math.max(1,Math.round(Math.abs(Math.log10(first.right/first.left)))):0,
         lines:track.curves.map(curve=>{
           const {from,own,factor}=legends.get(curve.id)!,place=trackPosition(curve.scale);
           const result=curveLine(from.logs.depthsM,own.values,value=>place(value*factor),interval,height);
@@ -101,8 +122,8 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
             .filter(({depth,x})=>!Number.isNaN(x)&&depth>=interval.from&&depth<=interval.to)};
         })};
     });
-    return {drawn,decimated};
-  },[tracks,legends,points,categoryOf,interval,height]);
+    return {drawn,decimated,highest,thinned};
+  },[tracks,colored,legends,points,categoryOf,interval,height]);
 
   const addCore=(field:CoreField,color:string,own=core,at=link):CoreView=>{
     const log=/permeability/.test(field.quantity??field.name);
@@ -112,7 +133,7 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
     const own=usable.find(item=>item.id===next.sourceId)!;
     const chosen=firstCoreFields(coreFields(own)!.values);
     setLink(next);setLinking(false);onCore(next.sourceId);
-    setTracks(previous=>[...previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length),
+    setTracks(previous=>[...previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum),
       ...chosen.map((field,index)=>({id:crypto.randomUUID(),curves:[],core:[addCore(field,['#b4234b','#0f766e'][index],own,next)]}))]);
   }
   const scaleText=({left,right}:TrackScale,unit:string)=><span className="track-scale-text"><span>{number(left)}</span><span>{unit}</span><span>{number(right)}</span></span>;
@@ -128,13 +149,14 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
       <Button small icon="zoom-out" aria-label={t('Zoom out')} title={t('Zoom out')} onClick={()=>setInterval(zoomInterval(interval,2,(interval.from+interval.to)/2,full))}/>
       <Button small onClick={()=>setInterval(full)}>{t('Whole well')}</Button>
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
-      {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length));}}>{t('Remove core')}</Button>}
+      {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum));}}>{t('Remove core')}</Button>}
     </div>
     {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
     {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
     <div className="track-headings" style={columns}>
       <div className="track-heading"><span title={t(depthKinds[source.logs.depthKind])}>{t(depthAxisLabels[source.logs.depthKind])}, {t('m')}</span><output data-testid="track-cursor">{cursor===null?'—':cursor.toLocaleString(language,{maximumFractionDigits:2,minimumFractionDigits:2})}</output></div>
       {tracks.map((track,index)=><div key={track.id} className="track-heading" role="group" aria-label={t('Track')+' '+(index+1)}>
+        {colored.has(track.id)&&(({from,spectrum,view,outside})=><SpectrumHeading source={from} own={from.id===source.id} view={view} spectrum={spectrum} cursor={cursor} outside={outside}/>)(colored.get(track.id)!)}
         {track.curves.map(curve=>{
           const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;
           const at=cursor===null?-1:nearestSample(from.logs.depthsM,cursor),value=at<0?NaN:own.values[at]*factor;
@@ -142,7 +164,7 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
           return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
             <span className="track-name"><strong>{own.name}</strong>{from.id!==source.id&&<small> {from.name}</small>}</span>
             <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small> @ {from.logs.depthsM[at].toLocaleString(language,{maximumFractionDigits:3})}</small>}</output>
-            {scaleText(curve.scale,curve.unit||own.unit||'—')}{hidden&&<small className="note">{hidden}</small>}
+            {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{hidden&&<small className="note">{hidden}</small>}
           </div>;
         })}
         {track.core.map(item=>{
@@ -155,13 +177,14 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
           return <div key={item.id} className="track-legend track-core" style={{borderColor:item.color}} title={field.name}>
             <span className="track-name"><strong>{t('Core')}: {field.name}</strong></span>{scaleText(item.scale,field.unit??'')}<small className="note">{notes}</small></div>;
         })}
-        {!track.curves.length&&!track.core.length&&<span className="note">{t('Empty track. Add a curve in the chart settings.')}</span>}
+        {!track.curves.length&&!track.core.length&&!track.spectrum&&<span className="note">{t('Empty track. Add a curve in the chart settings.')}</span>}
       </div>)}
     </div>
     {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} onHeight={setHeight}
       selected={selection?.selected} onPoint={ref=>selection?.toggleRow(ref)}
       label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')}/>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
-    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):t('Every sample is drawn.')} {t('Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.')}</p>
+    {[...colored].map(([id,{from,spectrum,view}])=><SpectrumTable key={id} source={from} spectrum={spectrum} view={view} cursor={cursor}/>)}
+    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{drawing.thinned&&t('Not every depth has room for its spectrum. Each interval shows a typical recorded one, with the median sum. Zoom in or switch to the color map to find thin beds.')+' '}{t('Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.')}</p>
   </div>;
 }

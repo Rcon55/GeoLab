@@ -39,7 +39,7 @@ test('a published dataset opens each of its tables, empty ones included', () => 
 
 test('a well lists its curves with units, repeated names included', () => {
   const curve = (position, name, unit) => ({position, name, unit, description: '', values: new Float64Array(1)});
-  const well = {id: 'log:1', name: 'W-1', quantities: {1: 'gamma_ray_gapi'}, logs: {curves: [curve(1, 'GR', 'GAPI'), curve(2, 'GR', '')]}};
+  const well = {id: 'log:1', name: 'W-1', quantities: {1: 'gamma_ray_gapi'}, spectra: [], logs: {curves: [curve(1, 'GR', 'GAPI'), curve(2, 'GR', '')]}};
   const [node] = objectTree({datasets: [], publicDatasets: [], logs: [well]})[0].children;
   assert.deepEqual([node.kind, node.count, node.action], ['log', 2, {type: 'dataset', id: 'log:1'}]);
   assert.deepEqual(node.children.map(({name, unit, quantity}) => [name, unit, quantity]), [['GR', 'GAPI', 'gamma_ray_gapi'], ['GR', undefined, undefined]]);
