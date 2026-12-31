@@ -21,7 +21,7 @@ Core SHALL calculate the gamma ray index between a declared clean line and a dec
 
 ### Requirement: Calculate total and effective porosity
 
-Core SHALL calculate porosity from density, from sonic by the Wyllie equation, or from density and neutron together, and SHALL accept a porosity curve of the file. Matrix, fluid and shale values MUST be declared. Total and effective porosity MUST have different names. A value outside the open range from 0 to 1 MUST NOT be replaced: the depth has no porosity and the reason is counted.
+Core SHALL calculate porosity from density, from sonic by the Wyllie equation, or from density and neutron together, with shale volume at the same depths or without a shale correction. Matrix, fluid and shale values MUST be declared. Total and effective porosity MUST have different names. A value outside the open range from 0 to 1 MUST NOT be replaced: the depth has no porosity and the reason is counted.
 
 #### Scenario: Density porosity
 
@@ -33,11 +33,11 @@ Core SHALL calculate porosity from density, from sonic by the Wyllie equation, o
 
 - **GIVEN** a depth where the shale correction is larger than total porosity
 - **WHEN** the model is calculated
-- **THEN** effective porosity and Simandoux saturation have no value there and the reason is counted
+- **THEN** effective porosity has no value there and the reason is counted
 
 ### Requirement: Calculate water saturation
 
-Core SHALL offer the Archie equation with total porosity and the Simandoux (1963) equation with effective porosity, shale volume and shale resistivity. The result SHALL name the equation. Saturation above one MUST be kept, marked and counted.
+Core SHALL offer the Archie equation with total porosity and the Simandoux (1963) equation with effective porosity, shale volume and shale resistivity. Porosity and shale volume SHALL be inputs, so that a curve of any origin can be used. The result SHALL name the equation. Saturation above one MUST be kept, marked and counted.
 
 #### Scenario: Hand calculation
 
@@ -58,9 +58,9 @@ For each calculated curve and depth Core SHALL give a value or one reason. Missi
 
 #### Scenario: A gap in resistivity
 
-- **GIVEN** an interval without resistivity
-- **WHEN** the model is calculated
-- **THEN** shale volume and porosity are present there and saturation is absent with its reason
+- **GIVEN** an interval with porosity and without resistivity
+- **WHEN** saturation is calculated
+- **THEN** it is absent there with its reason and present at the other depths
 
 ### Requirement: Suggest water resistivity from a water-bearing interval
 
