@@ -81,7 +81,8 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await expect(curve.getByRole('img',{name:/Curve plot of/})).toBeVisible();
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await expect(page.getByRole('menuitem',{name:'Crossplot'})).toBeDisabled();
- await page.keyboard.press('Escape');
+ // The menu takes focus one frame after it appears, so the key goes to the menu itself.
+ await page.getByRole('menuitem',{name:'Curve plot'}).press('Escape');
  await expect(page.getByRole('menuitem',{name:'Crossplot'})).toHaveCount(0);
  await expect(workspace.getByTestId('dock-panel-curve')).toBeVisible();
  await expect(workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
