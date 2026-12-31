@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {exploreDataset, openObject, sessionDock, openSettings} from './studio.mjs';
+import {exploreDataset, sessionDock, openSettings} from './studio.mjs';
 
 /** Opens one local table in the workspace with its chart settings visible. Porosity and permeability are declared. */
 async function openChart(page,name,text,y='k',unit='mD'){

@@ -1,0 +1,22 @@
+{
+  "format": "geolab-studio-project",
+  "version": 2,
+  "source": {"kind": "session"},
+  "maxBodyChars": 16777216,
+  "maxSources": 200,
+  "maxColumns": 200,
+  "maxRows": 50000,
+  "maxSamples": 60000000,
+  "maxObjects": 20000,
+  "maxAssignments": 5000000,
+  "depthPosition": -1,
+  "tables": {
+    "studio_project": "format:VARCHAR,version:INTEGER,source:VARCHAR,workspace:VARCHAR",
+    "project_sources": "position:INTEGER,id:VARCHAR,kind:VARCHAR,body:VARCHAR",
+    "project_rows": "source:VARCHAR,ordinal:BIGINT,cells:VARCHAR[]",
+    "project_patches": "source:VARCHAR,revision:VARCHAR,position:INTEGER,ordinal:BIGINT,field:INTEGER,original:VARCHAR,previous:VARCHAR,value:VARCHAR,unit:VARCHAR",
+    "project_curves": "source:VARCHAR,position:INTEGER,part:INTEGER,samples:DOUBLE[]",
+    "project_objects": "position:INTEGER,kind:VARCHAR,id:VARCHAR,body:VARCHAR",
+    "project_assignments": "category:VARCHAR,record:VARCHAR"
+  }
+}

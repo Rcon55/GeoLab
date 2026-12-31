@@ -15,6 +15,32 @@ The native and browser builds use the same [schema](../../src/geolab/project_io/
 
 Public references retain the exact dataset ID and release version. Core file operations keep data on-device. Studio can load the release using its existing explicit public-data action.
 
+## Version 2
+
+Studio saves the whole session as version 2: several sources, their corrections and every object of the tree. The [schema](../../src/geolab/project_io/v2.sql), [limits and table shapes](../../src/geolab/project_io/v2.json) are shared by both adapters. `session.py` and `session.ts` read the same [fixture](../../tests/fixtures/local_project_v2.json).
+
+| Table | Contents |
+| --- | --- |
+| `studio_project` | Format marker and version. It keeps the shape of version 1, so an older reader reports an unsupported version. |
+| `project_sources` | Local tables, pinned releases (`datasetId`, `version`) and well logs. The body describes the source and its corrections and holds no measurements. |
+| `project_rows` | Original cells of local tables. |
+| `project_patches` | Values of each correction with the original, the previous value and the unit. |
+| `project_curves` | Curve samples in parts of up to 65,536. Position `-1` holds depth in metres, a missing sample is `NULL`. |
+| `project_objects` | Subsets, categories, charts, own sets, screens, relations and image references as JSON. Core copies the kinds it does not know. |
+| `project_assignments` | Records of the categories. |
+
+A reader checks the version, table shapes and limits before the data come to memory. A reference to a missing object makes the file damaged, and nothing of it is opened. The borehole image itself stays outside: the project keeps its description and asks for the file again.
+
+Core reads version 2 and copies it. Writing version 2 from Python is not supported yet; `write_project` creates version 1.
+
+```python
+with open_project("session.geolab.duckdb") as project:
+    for identifier, source in project.sources.items():
+        print(source["kind"], identifier)
+    rows = next(project.row_batches("core-table", corrected=True), [])
+    project.export_copy("copy.geolab.duckdb")
+```
+
 ## Native API
 
 Install `geolab-core[project-io]` for a native Python caller, or use the locked [Research environment](../../research/README.md).

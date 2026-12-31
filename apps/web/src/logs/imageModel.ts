@@ -23,7 +23,8 @@ export class ImageParts{
   readonly depths:readonly Float64Array[];
   readonly bearing:Float64Array|null;
   readonly problems=new Map<PartKey,ImageProblem>();
-  private image:BoreholeImage;
+  /** Absent when the project was opened and the file is not chosen again. */
+  private image:BoreholeImage|undefined;
   private kept=new Map<PartKey,ImageValues>();
   private bytes=0;
   private wanted=new Map<unknown,Part[]>();
@@ -31,24 +32,33 @@ export class ImageParts{
   private listeners=new Set<()=>void>();
   /** Grows with every part, so a view knows when to draw again. */
   version=0;
-  private constructor(image:BoreholeImage,depths:Float64Array[],bearing:Float64Array|null){
-    this.image=image;this.manifest=image.manifest;this.depths=depths;this.bearing=bearing;
+  private constructor(manifest:ImageManifest,image:BoreholeImage|undefined,depths:readonly Float64Array[],bearing:Float64Array|null){
+    this.image=image;this.manifest=manifest;this.depths=depths;this.bearing=bearing;
   }
   static async open(file:Blob){
     const image=await BoreholeImage.open(file);
     const depths=await Promise.all(image.manifest.levels.map((_,level)=>image.depthsM(level)));
-    const parts=new ImageParts(image,depths,await image.bearingDeg());
+    const parts=new ImageParts(image.manifest,image,depths,await image.bearingDeg());
     // The coarsest level is always there to show while finer parts are read.
     const level=image.manifest.levels.length-1;
     await Promise.all(image.manifest.levels[level].variants.flatMap(variant=>
       Array.from({length:Math.ceil(depths[level].length/image.manifest.partRows)},(_,index)=>parts.read({level,variant,index}))));
     return parts;
   }
+  /** An image described by a project. Its file stayed on the disk and has to be chosen again. */
+  static restore(manifest:ImageManifest,depths:readonly Float64Array[],bearing:Float64Array|null){
+    return new ImageParts(manifest,undefined,depths,bearing);
+  }
+  get absent(){return !this.image;}
   /** The same file, chosen again after it was moved. */
   async replace(file:Blob){
     const image=await BoreholeImage.open(file);
     if(JSON.stringify(image.manifest)!==JSON.stringify(this.manifest))return false;
-    this.image=image;this.problems.clear();this.changed();this.start();
+    this.image=image;this.problems.clear();
+    const level=this.manifest.levels.length-1;
+    await Promise.all(this.manifest.levels[level].variants.flatMap(variant=>
+      Array.from({length:Math.ceil(this.depths[level].length/this.manifest.partRows)},(_,index)=>this.kept.has(keyOf({level,variant,index}))?undefined:this.read({level,variant,index}))));
+    this.changed();this.start();
     return true;
   }
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
@@ -78,6 +88,7 @@ export class ImageParts{
     const key=keyOf(part);
     this.running.add(key);
     try{
+      if(!this.image)throw new ImageError('gone');
       const values=await this.image.part(part.level,part.variant,part.index);
       this.kept.set(key,values);this.bytes+=values.byteLength;
       const needed=new Set([...this.wanted.values()].flat().map(keyOf)),last=String(this.manifest.levels.length-1);

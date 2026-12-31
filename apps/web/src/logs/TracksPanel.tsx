@@ -57,8 +57,10 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({kept,source,sources,cores,coreRows,preferredCore,onCore,settingsTarget,label}:{
+export default function TracksPanel({kept,source,sources,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label}:{
   kept:KeptSettings;source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
+  /** Datasets that are not loaded. A link to them is kept. */
+  missing:readonly {id:string}[];
   /** Rows of the core dataset that checked subsets keep. */
   coreRows?:ReadonlySet<string>;
   /** The dataset of the workspace, offered first. */
@@ -78,7 +80,7 @@ export default function TracksPanel({kept,source,sources,cores,coreRows,preferre
   const core=usable.find(item=>item.id===storedLink?.sourceId),link=core&&storedLink;
   // A reopened panel joins the selection of its core dataset again.
   useEffect(()=>{if(core)onCore(core.id);},[]);
-  useEffect(()=>{if(storedLink&&!core){setLink(undefined);onCore(null);}},[storedLink,core]);
+  useEffect(()=>{if(storedLink&&!core&&!missing.some(item=>item.id===storedLink.sourceId)){setLink(undefined);onCore(null);}},[storedLink,core]);
   const fields=useMemo<CoreField[]>(()=>core?coreFields(core)!.values:[],[core]);
   const spectra=useMemo(()=>new Map(sources.flatMap(from=>from.spectra.map(spectrum=>[spectrum.id,{from,spectrum}] as const))),[sources]);
   const images=useMemo(()=>new Map(sources.flatMap(from=>from.images.map(image=>[image.id,{from,image}] as const))),[sources]);

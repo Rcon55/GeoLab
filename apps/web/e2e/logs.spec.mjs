@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {createProject, object, objectAction, openedObject, openImport, openObject, openSettings, saveButton, sessionDock, screenObject} from './studio.mjs';
+import {object, objectAction, openedObject, openImport, openObject, openSettings, reopenSession, screenObject, sessionDock} from './studio.mjs';
 
 /** Synthetic well: 4001 depths every 0.1 m from 1000 to 1400 m. */
 const rows = Array.from({length: 4001}, (_, i) => {
@@ -209,14 +209,23 @@ test('core joins only after confirmation and shares its selection with a crosspl
   await expect(panel).toContainText('Core: Good rock');
 });
 
-test('a project says that well logs stay out of the file', async ({page}) => {
+test('a project returns curves, gaps, tracks and their core', async ({page}, info) => {
   test.slow();
   await openWell(page);
-  await expect(saveButton(page)).toBeDisabled();
   await addCore(page);
-  await saveButton(page).click({timeout: 30000});
-  await expect(page.getByRole('dialog')).toContainText('Well logs and their tracks');
-  await page.getByRole('dialog').getByRole('button', {name: 'Cancel'}).click();
-  await createProject(page);
-  await expect(object(page, 'Synthetic 1')).toBeVisible();
+  await openObject(page, 'Synthetic 1');
+  await linkCore(page);
+  await expect(tracks(page).getByRole('group', {name: 'Track 4'})).toContainText('3 core points');
+  await tracks(page).getByLabel('From, m').fill('1100');
+  await tracks(page).getByRole('button', {name: 'Show interval'}).click();
+  const headings = () => tracks(page).locator('.track-headings').innerText();
+  const before = await headings();
+  await reopenSession(page);
+  await expect(tracks(page).getByLabel('From, m')).toHaveValue('1100');
+  await expect(tracks(page).getByRole('group', {name: 'Track 4'})).toContainText('3 core points');
+  expect(await headings()).toBe(before);
+  await page.screenshot({path: info.outputPath('reopened.png')});
+  await object(page, 'Synthetic 1').press('ArrowRight');
+  // 199 samples of RT are missing.
+  await expect(object(page, 'RT')).toHaveAccessibleDescription(/Ω|OHMM/i);
 });

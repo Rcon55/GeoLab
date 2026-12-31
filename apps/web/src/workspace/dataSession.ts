@@ -1,13 +1,14 @@
 import {createContext,useCallback,useContext,useMemo,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Subset} from '../subsets';
-import {cleanOwn,dropCategory,dropOwn,dropSource,dropSubset,nextColor,noViews,ownOf,setOwn,setScreen} from './viewSets';
+import {cleanOwn,dropCategory,dropOwn,dropSource,dropSubset,nextColor,ownOf,setOwn,setScreen} from './viewSets';
 import type {OwnSet,ViewSet,ViewSets} from './viewSets';
-import {changeChart,changeScreen,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,noCharts,noScreens,removeChart,removeScreen,
+import {changeChart,changeScreen,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,removeChart,removeScreen,
   restoreChart,screensWith,settleScreens} from './screens';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from './screens';
 import {addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from './layout';
 import type {Layout} from './layout';
+import type {SessionSnapshot} from '../project/snapshot';
 
 export type Category={id:string;name:string;color:string};
 export const categoryColors=['#7c3aed','#be185d','#047857','#c2410c','#0369a1','#a16207'];
@@ -28,26 +29,29 @@ type ScreenCommands={
 type Waiting={screen:string;run:(commands:Partial<ScreenCommands>)=>boolean};
 
 /** Subsets, categories and their checkboxes. They belong to the session, not to one screen. */
-export function useDataSession(){
-  const [subsets,setSubsets]=useState<Subset[]>([]);
-  const [categories,setCategories]=useState<Category[]>([]);
+export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categories'|'assigned'|'views'|'charts'|'screens'|'cores'|'memory'|'missing'>){
+  const [subsets,setSubsets]=useState(initial.subsets);
+  const [categories,setCategories]=useState(initial.categories);
   // One category for a row. Stable identities let one category hold rows of several datasets.
-  const [assigned,setAssigned]=useState<ReadonlyMap<string,string>>(()=>new Map());
-  const [views,setViews]=useState<ViewSets>(noViews);
+  const [assigned,setAssigned]=useState(initial.assigned);
+  const [views,setViews]=useState(initial.views);
   // Several changes can follow each other before the next render, so each one starts from the latest value.
-  const latestCharts=useRef(noCharts);
-  const [charts,setCharts]=useState<Charts>(noCharts);
-  const latestScreens=useRef(noScreens);
-  const [screens,setScreens]=useState<Screens>(noScreens);
-  const [subsetTabs,setSubsetTabs]=useState<Readonly<Record<string,SubsetTab>>>({});
+  const latestCharts=useRef(initial.charts);
+  const [charts,setCharts]=useState(initial.charts);
+  const latestScreens=useRef(initial.screens);
+  const [screens,setScreens]=useState(initial.screens);
+  const [subsetTabs,setSubsetTabs]=useState<Readonly<Record<string,SubsetTab>>>(()=>Object.fromEntries(initial.screens.items.flatMap(screen=>tabsOf(screen.layout))
+    .filter(tab=>!isChartTab(tab)).map(tab=>[tab,{subsetId:tab.slice('subset-'.length)}])));
   /** Tabs whose conditions are changed and not applied. */
   const drafts=useRef(new Set<string>()).current;
   /** Screen that refused one more tab. */
   const [full,setFull]=useState('');
   // Dataset with the core of each track chart. The link acts whether or not the chart follows the screen.
-  const [cores,setCores]=useState<Readonly<Record<string,string>>>({});
+  const [cores,setCores]=useState(initial.cores);
   const [removed,setRemoved]=useState<Removed>();
-  const memory=useRef(new Map<string,ScreenMemory>()).current;
+  /** Published datasets that the project names and this session has not loaded. */
+  const [missing,setMissing]=useState(initial.missing);
+  const memory=useRef(new Map(initial.memory)).current;
   const changeCharts=useCallback((next:Charts)=>{latestCharts.current=next;setCharts(next);},[]);
   const changeScreens=useCallback((next:Screens)=>{latestScreens.current=settleScreens(next);setScreens(latestScreens.current);},[]);
 
@@ -220,10 +224,10 @@ export function useDataSession(){
 
   return useMemo(()=>({subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
     removeSource,register,command,charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
-    subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,remember,removed,undoDelete,forgetRemoved}),
+    subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,setMissing,memory,remember,removed,undoDelete,forgetRemoved}),
     [subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
       charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
-      subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,remember,removed,undoDelete,forgetRemoved]);
+      subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,memory,remember,removed,undoDelete,forgetRemoved]);
 }
 /** A deletion that is kept for undo, without a removed dataset or subset. */
 function clean(removed:Removed|undefined,ids:readonly string[],sourceId?:string):Removed|undefined{

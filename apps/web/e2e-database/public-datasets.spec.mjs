@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
-import {object, openedObject, openImport, openObject, sessionDock, saveProject, createProject, closeProject, openSettings} from '../e2e/studio.mjs';
+import {chosenFile, closeProject, object, openedObject, openFile, openImport, openObject, openSettings, projectLine, replaceDialog, saveProject, saveSession, sessionDock} from '../e2e/studio.mjs';
+import {v1File} from '../e2e/v1.mjs';
 
 test('loads public and local data into the shared workspace without signing in', async ({page}) => {
   const identity = {dataset_id:'fixture',version:'preview'};
@@ -131,23 +132,14 @@ test('a portable public project resolves only its pinned release after an explic
   await page.getByRole('button', {name:'Add public dataset'}).click();
   await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
   await openObject(page, 'Published fixture · old');
-  await createProject(page);
-  await expect(page.getByTestId('project-dock')).toBeVisible();
-  await page.evaluate(() => {
-    window.showSaveFilePicker = async () => (await navigator.storage.getDirectory())
-      .getFileHandle('public.geolab.duckdb', {create:true});
-  });
-  await saveProject(page);
-  await expect(page.getByText('Project saved.', {exact:true})).toBeVisible({timeout:30000});
-  const bytes = await page.evaluate(async () => {
-    const root = await navigator.storage.getDirectory();
-    const file = await (await root.getFileHandle('public.geolab.duckdb')).getFile();
-    return Array.from(new Uint8Array(await file.arrayBuffer()));
-  });
-  const before = requests.length;
-  await page.getByTestId('project-file-input').setInputFiles({
-    name:'public.geolab.duckdb', mimeType:'application/octet-stream', buffer:Buffer.from(bytes),
-  });
+  await replaceDialog(page);
+  await sessionDock(page).getByRole('button', {name:'Add tab'}).click();
+  await page.getByRole('menuitem', {name:'Curve plot', exact:true}).click();
+  await saveSession(page);
+  const saved = await chosenFile(page), before = requests.length;
+
+  // The same release in a version 1 file.
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({release:['fixture', 'old']}));
   const load = page.getByRole('button', {name:'Load pinned release'});
   await expect(load).toBeEnabled();
   expect(requests).toHaveLength(before);
@@ -156,18 +148,51 @@ test('a portable public project resolves only its pinned release after an explic
   await load.click();
   const alert = page.locator('.project-area > [role=alert]');
   await expect(alert).toContainText('fixture · old');
-  await expect(page.getByTestId('project-dock')).toBeVisible();
+  await expect(object(page, 'Curve plot 1')).toBeVisible();
   failure = false;
   withdrawn = true;
   await load.click();
   await expect(alert).toContainText('The pinned public release is unavailable.');
-  await expect(page.getByTestId('project-dock')).toBeVisible();
+  await expect(object(page, 'Curve plot 1')).toBeVisible();
   withdrawn = false;
   await load.click();
   await expect(load).toHaveCount(0);
   await expect(page.getByRole('heading', {name:'Published fixture · old'})).toBeVisible();
   const lookups = requests.slice(before).filter(url => url.pathname.endsWith('geolab_published_catalog'));
   expect(lookups).toHaveLength(3);
+
+  // A clean session asks before it downloads, and opens without a release that was withdrawn.
+  const clean = async () => {
+    await page.goto('/workspace');
+    await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
+    await replaceDialog(page);
+    requests.length = 0;
+  };
+  page.on('dialog', dialog => void dialog.accept());
+  await clean();
+  await openFile(page, saved);
+  const releases = page.locator('.project-releases');
+  await expect(releases).toContainText('fixture · old', {timeout:30000});
+  expect(requests).toHaveLength(0);
+  withdrawn = true;
+  await releases.getByRole('button', {name:'Load and open'}).click();
+  await expect(releases.getByRole('alert')).toContainText('The pinned public release is unavailable.');
+  await releases.getByRole('button', {name:'Open without them'}).click();
+  await expect(object(page, 'Published fixture · old')).toHaveAccessibleDescription('Public · Not loaded');
+  await expect(sessionDock(page).getByText('The published dataset “Published fixture · old” is not loaded.')).toBeVisible();
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  await saveSession(page);
+  const kept = await chosenFile(page);
+
+  await clean();
+  withdrawn = false;
+  await openFile(page, kept);
+  await releases.getByRole('button', {name:'Load and open'}).click();
+  await expect(object(page, 'Published fixture · old')).toHaveAccessibleDescription('Public · 0', {timeout:30000});
+  await expect(object(page, 'Curve plot 1')).toBeVisible();
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  expect(requests.filter(url => url.pathname.endsWith('geolab_published_catalog'))).toHaveLength(1);
+  expect(requests.every(url => url.searchParams.get('dataset_id') === 'eq.fixture' && url.searchParams.get('version') === 'eq.old')).toBe(true);
 });
 
 test('a public project plots porosity and permeability without typing series or methods', async ({page}) => {
@@ -281,7 +306,8 @@ test('a public project plots porosity and permeability without typing series or 
   await expect(sessionY.locator('option:checked')).toContainText('helium_expansion');
   await expect(status).toContainText('2 valid pairs');
 
-  await createProject(page);
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({release:['fixture', 'phi-k']}));
+  await page.getByRole('button', {name:'Load pinned release'}).click();
 
   // Samples a, b and c pair once. Sample e repeats porosity, d has no permeability.
   const panel = page.getByTestId('project-panel-crossplot');

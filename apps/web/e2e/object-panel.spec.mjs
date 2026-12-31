@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
-import {closeProject, createProject, object, openedObject, openImport, openObject, panel, saveButton, saveProject, sessionDock, openSettings} from './studio.mjs';
+import {object, openedObject, openImport, openObject, openSettings, panel, projectLine, projectStatus, replaceDialog, saveButton, saveSession, sessionDock} from './studio.mjs';
+import {v1File} from './v1.mjs';
 
 const importer = page => page.locator('#local-import');
 async function addTable(page, name, text, action = 'Add table only') {
@@ -80,52 +81,70 @@ test('charts stay as they were left when several datasets are visited', async ({
   await expect.poll(async () => Math.abs((await dock.locator('.dock-layout').boundingBox()).height - before)).toBeLessThanOrEqual(1);
 });
 
-test('the first save names what the file leaves out, and cancelling changes nothing', async ({page}) => {
+test('a project is named, marked and saved again to the same file', async ({page}) => {
   await page.goto('/workspace');
   await expect(saveButton(page)).toBeDisabled();
   await expect(page.getByRole('button', {name: 'Open project', exact: true})).toBeEnabled({timeout: 30000});
   await expect(saveButton(page)).toHaveAccessibleDescription('Import data or open a project to save it.');
   await page.getByRole('button', {name: 'Try a synthetic example'}).click();
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  const dock = sessionDock(page);
-  await dock.getByRole('button', {name: 'New subset', exact: true}).click();
-  await dock.getByRole('button', {name: 'Create subset'}).click();
+  await expect(projectLine(page)).toContainText('New project');
+  await expect(projectLine(page)).toContainText('Not saved');
   await page.evaluate(() => {window.showSaveFilePicker = async () => {throw new DOMException('cancel', 'AbortError');};});
   await saveButton(page).click();
-  const review = page.getByRole('dialog', {name: 'Save project'});
-  await expect(review.getByRole('listitem')).toHaveText([/Screens, charts and tables of this session/, 'Subsets']);
-  await review.getByRole('button', {name: 'Choose a file and save'}).click();
-  await expect(page.locator('.project-area > [role=status]')).toHaveText('Project operation cancelled.');
+  await expect(projectStatus(page)).toHaveText('Project operation cancelled.');
   await expect(page.locator('.project-area > [role=alert]')).toHaveCount(0);
-  await expect(panel(page).locator('.object-project')).toHaveCount(0);
-  await expect(panel(page).locator('.object-subset')).toHaveCount(1);
 
-  // The project exists but the file could not be written: it stays open and is marked.
+  // A file that cannot be written leaves the session open and marked.
   await page.evaluate(() => {window.showSaveFilePicker = async () => ({createWritable: async () => {throw new DOMException('denied', 'NotAllowedError');}});});
-  await saveProject(page, {review: true});
+  await saveButton(page).click();
   await expect(page.locator('.project-area > [role=alert]')).toContainText('Browser denied access', {timeout: 30000});
-  const project = panel(page).locator('.object-project').getByRole('treeitem');
-  await expect(project).toHaveAccessibleDescription('Project · Not saved');
-  await expect(page.getByTestId('project-dock')).toBeVisible();
-  await page.evaluate(() => {window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('second.duckdb', {create: true});});
-  await saveProject(page);
-  await expect(page.locator('.project-area > [role=status]')).toHaveText('Project saved.', {timeout: 30000});
-  await expect(project).toHaveAccessibleDescription('Project');
-  await page.getByTestId('project-dock').getByRole('button', {name: 'Add tab'}).click();
-  await page.getByRole('menuitem', {name: 'Histogram', exact: true}).click();
-  await expect(project).toHaveAccessibleDescription('Project · Not saved');
+  await expect(projectLine(page)).toContainText('Not saved');
+  await expect(sessionDock(page)).toBeVisible();
+
+  await replaceDialog(page);
+  await saveSession(page);
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  await sessionDock(page).getByLabel('X axis').selectOption({label: 'pc_kpa'});
+  await expect(projectLine(page)).toContainText('Not saved');
+  await saveSession(page);
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  expect(await page.evaluate(() => window.chosenFiles)).toEqual(['project.geolab.duckdb']);
+
+  // Another program wrote to the file after that.
+  await page.waitForTimeout(20);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory(), handle = await (await root.getDirectoryHandle('chosen-0')).getFileHandle(window.chosenFiles[0]);
+    const writer = await handle.createWritable();
+    await writer.write('other');
+    await writer.close();
+  });
+  page.once('dialog', dialog => {expect(dialog.message()).toContain('changed by another program'); void dialog.dismiss();});
+  await saveButton(page).click();
+  await expect(projectStatus(page)).toHaveText('Project operation cancelled.');
+  const actions = async name => {
+    await page.getByRole('button', {name: 'Project actions'}).click();
+    await page.getByRole('menuitem', {name, exact: true}).click();
+  };
+  await actions('Save as…');
+  await expect(projectStatus(page)).toHaveText('Project saved.', {timeout: 30000});
+  expect(await page.evaluate(() => window.chosenFiles)).toHaveLength(2);
+
+  await sessionDock(page).getByLabel('X axis').selectOption({label: 'porosity_pct'});
+  await expect(projectLine(page)).toContainText('Not saved');
+  page.once('dialog', dialog => void dialog.dismiss());
+  await actions('New project');
+  await expect(object(page, 'Synthetic core sample')).toBeVisible();
+  page.once('dialog', dialog => void dialog.accept());
+  await actions('New project');
+  await expect(page.getByTestId('workspace-empty')).toBeVisible();
+  await expect(object(page, 'Synthetic core sample')).toHaveCount(0);
+  await expect(projectLine(page)).toHaveCount(0);
 });
 
 test('a project opens from any object and a broken file leaves the open object in place', async ({page}) => {
   await page.goto('/import');
   await addTable(page, 'core.csv', core);
-  await createProject(page);
-  const bytes = await page.evaluate(async () => {
-    const file = await (await (await navigator.storage.getDirectory()).getFileHandle('created.geolab.duckdb')).getFile();
-    return Array.from(new Uint8Array(await file.arrayBuffer()));
-  });
-  await closeProject(page);
-  await expect(panel(page).locator('.object-project')).toHaveCount(0);
   await openObject(page, 'Capillary Lab');
   await expect(page.getByRole('button', {name: 'Open project', exact: true})).toBeEnabled();
   const file = (name, buffer) => ({name, mimeType: 'application/octet-stream', buffer});
@@ -134,7 +153,7 @@ test('a project opens from any object and a broken file leaves the open object i
   // The collapsed panel opens to show the error.
   await expect(page.locator('.project-area > [role=alert]')).toBeVisible();
   await expect(openedObject(page)).toHaveAccessibleName('Capillary Lab');
-  await page.getByTestId('project-file-input').setInputFiles(file('core.duckdb', Buffer.from(bytes)));
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({text: 'a;b\n1;2\n3;4'}));
   await expect(page.getByTestId('project-dock')).toBeVisible({timeout: 30000});
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(openedObject(page)).toHaveAccessibleDescription('Project');

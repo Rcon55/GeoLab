@@ -13,7 +13,7 @@ export type FileWriter = {
   close(): Promise<void>;
   abort(): Promise<void>;
 };
-export type SaveTarget = {kind: 'file' | 'download'; open(): Promise<FileWriter>};
+export type SaveTarget = {kind: 'file' | 'download'; open(): Promise<FileWriter>; /** The chosen file, where the browser can write to it again. */ handle?: FileSystemFileHandle};
 type FileType = {description: string; accept: Record<string, string[]>};
 type SavePicker = (options: {suggestedName: string; types?: FileType[]}) => Promise<FileSystemFileHandle>;
 
@@ -156,7 +156,7 @@ function openMemoryDownload(name: string, type: string): FileWriter {
 }
 
 export function fileTarget(handle: FileSystemFileHandle): SaveTarget {
-  return {kind: 'file', open: () => openStream(handle)};
+  return {kind: 'file', handle, open: () => openStream(handle)};
 }
 
 /** Asks where to save, or prepares a regular download in browsers without a save dialog. */

@@ -1,6 +1,6 @@
 import {LanguageProvider,fillMessage,useTranslation} from "./i18n";
 import {useEffect,useMemo,useRef,useState} from 'react';
-import type {MouseEvent} from 'react';
+import type {MouseEvent,RefObject} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Callout} from '@blueprintjs/core';
 import '@blueprintjs/core/lib/css/blueprint.css';
@@ -31,44 +31,71 @@ import {chartName,chartsOn,findChart,findScreen,screenName,screensWith} from './
 import {emptyLayout,tabsOf} from './workspace/layout';
 import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
 import {useProject} from './project/useProject';
+import type {ProjectState,SessionHost} from './project/useProject';
 import ProjectCommands from './project/ProjectCommands';
 import ProjectWorkspace from './project/ProjectWorkspace';
-import WorkspacePage,{scalarPair} from './workspace/WorkspacePage';
+import WorkspacePage from './workspace/WorkspacePage';
+import {scalarPair,useSessionTables} from './workspace/sessionTables';
+import {onSettingsChange} from './workspace/chartSettings';
+import {describeChanges,emptySession} from './project/snapshot';
+import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
 
-function App() {
+/** Opening a project replaces the whole session at once, so the session never holds a half of it. */
+function App(){
+  const [opened,setOpened]=useState({key:0,session:emptySession});
+  const host=useRef<SessionHost>(null);
+  const project=useProject(host,session=>{
+    if(pageAt(location)!=='/workspace')history.pushState(null,'','/workspace');
+    setOpened(({key})=>({key:key+1,session}));
+  });
+  return <Session key={opened.key} initial={opened.session} project={project} host={host}/>;
+}
+
+function Session({initial,project,host}:{initial:SessionSnapshot;project:ProjectState;host:RefObject<SessionHost|null>}) {
   const t=useTranslation();
   const [page,setPage]=useState<Page|null>(()=>pageAt(location));
   const [fromRemoved,setFromRemoved]=useState(()=>isRemoved(location));
   const [records,setRecords]=useState<{id:string;section:RecordSection}|null>(null);
-  const [datasets,setDatasets]=useState<TableSource[]>([]);
-  const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
-  const session=useDataSession();
-  const {subsets,categories,assigned,views,charts}=session;
-  const [logs,setLogs]=useState<LogSource[]>([]);
+  const [datasets,setDatasets]=useState(initial.datasets);
+  const [publicDatasets,setPublicDatasets]=useState(initial.publicDatasets);
+  const session=useDataSession(initial);
+  const {subsets,categories,assigned,views,charts,missing}=session;
+  const [logs,setLogs]=useState(initial.logs);
   const [spectrumFor,setSpectrumFor]=useState('');
-  const [chosenId,setChosenId]=useState('');
+  const [chosenId,setChosenId]=useState(initial.active??'');
   const [sessionView,setSessionView]=useState(false);
-  const [correctedSources,setCorrectedSources]=useState<string[]>([]);
-  const [relatedSources,setRelatedSources]=useState<{left:string;right:string}|null>(null);
-  const relatedSource=relatedSources?.left??'';
+  const tables=useSessionTables(datasets,publicDatasets,initial);
+  const {corrected:correctedSources,relation,histories,mapped,units}=tables;
   const [samples,setSamples]=useState(0);
   const fileInput=useRef<HTMLInputElement>(null);
   const content=useRef<HTMLDivElement>(null);
-  const project=useProject(active=>{
-    setSessionView(false);
-    if(active)navigate('/workspace');
-  });
   const projectShown=!!project.active&&!sessionView;
-  const sourceName=(id:string)=>[...datasets,...publicDatasets,...logs].find(source=>source.id===id)?.name;
+  const sourceName=(id:string)=>[...datasets,...publicDatasets,...logs,...missing].find(source=>source.id===id)?.name;
   const screen=findScreen(session.screens,chosenId)??(chosenId?undefined:session.screens.items[0]);
   const front=findChart(charts,screen?.layout?.active);
   /** Datasets of the charts on the screen, with the core that tracks show. */
   const present=[...new Set(chartsOn(screen).flatMap(id=>[findChart(charts,id)?.sourceId,session.cores[id]]).filter(id=>id!==undefined))];
-  // A project file holds one dataset: the one of the screen, or of the chart in front when the screen has no dataset of its own.
-  const datasetId=(screen?.dataset??front?.sourceId??present[0])||datasets[0]?.id||publicDatasets[0]?.id||logs[0]?.id||'';
+  const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,active:screen?.id};
+  // Rows are compared by the table that holds them, and settings of charts report their own changes.
+  const text=useMemo(()=>describeChanges(current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores]);
+  const [saved,setSaved]=useState({text,assigned}),[adjusted,setAdjusted]=useState(false),adjustments=useRef(0);
+  useEffect(()=>onSettingsChange(()=>{adjustments.current++;setAdjusted(true);}),[]);
+  const unsavedSession=adjusted||text!==saved.text||assigned!==saved.assigned;
+  host.current={unsaved:unsavedSession,
+    capture(){
+      const count=adjustments.current;
+      return {session:current,saved(){setSaved({text,assigned});if(count===adjustments.current)setAdjusted(false);}};
+    },
+    activate(active){setSessionView(false);if(active)navigate('/workspace');}};
+  useEffect(()=>{
+    if(!unsavedSession)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return ()=>window.removeEventListener('beforeunload',warn);
+  },[unsavedSession]);
 
   useEffect(()=>{
     const update=()=>{
@@ -229,6 +256,7 @@ function App() {
       subsets.filter(subset=>subset.sourceId===id).map(subset=>subset.id));
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
+    session.setMissing(previous=>previous.filter(source=>source.id!==id));
     setLogs(previous=>previous.filter(source=>source.id!==id));
     setRecords(previous=>previous?.id===id?null:previous);
     return true;
@@ -256,35 +284,19 @@ function App() {
     openData(logId);
   }
 
-  const table=datasets.find(dataset=>dataset.id===datasetId),release=publicDatasets.find(dataset=>dataset.id===datasetId);
   const spectrumLogs=logs.find(source=>source.id===spectrumFor);
-  const others=datasets.length+publicDatasets.length-1;
-  const omitted=project.active?[
-    project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),
-    project.omitted.table&&t('Additional table settings'),
-    !!logs.length&&t('Well logs and their tracks'),
-    logs.some(source=>source.spectra.length)&&t('NMR spectra'),
-    logs.some(source=>source.images.length)&&t('Borehole images'),
-  ]:[
-    t('Screens, charts and tables of this session. The project starts with a new crossplot.'),
-    !!subsets.length&&t('Subsets'),
-    !!categories.length&&t('Categories'),
-    Object.values(views.own).some(own=>own.detached)&&t('Own sets of charts'),
-    correctedSources.includes(datasetId)&&t('Corrections. The project contains original values.'),
-    !!datasetId&&(relatedSources?.left===datasetId||relatedSources?.right===datasetId)&&t('Relationships between tables'),
-    others>0&&t('Other datasets of this session'),
-    !!logs.length&&t('Well logs and their tracks'),
-    logs.some(source=>source.spectra.length)&&t('NMR spectra'),
-    logs.some(source=>source.images.length)&&t('Borehole images'),
-  ];
+  // A version 1 file keeps only a part of its window. A session leaves out only files of images.
+  const omitted=projectShown?[project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),project.omitted.table&&t('Additional table settings')]
+    :[!project.writable&&logs.some(source=>source.images.length)&&t('Files of borehole images. Studio will ask for them again.')];
+  const filled=[datasets,publicDatasets,logs,missing,session.screens.items].some(items=>items.length);
   // `place` is the page. The tree marks the active chart in it.
   const place=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:screen&&!screen.alone?screenNode(screen.id):null
     :page&&page!=='/import'?pageNode(page):null;
   const working=page==='/workspace'&&!records&&!projectShown;
   const opened=working&&front?chartNode(front.id):place;
   const source=project.active?.source,unsaved=project.unsaved;
-  const objects=useMemo(()=>({datasets,publicDatasets,logs,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items}),
-    [datasets,publicDatasets,logs,source,unsaved,subsets,categories,assigned,charts,session.screens]);
+  const objects=useMemo(()=>({datasets,publicDatasets,logs,missing,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items}),
+    [datasets,publicDatasets,logs,missing,source,unsaved,subsets,categories,assigned,charts,session.screens]);
   const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
   const workspace=page==='/workspace'&&!recordSource;
   // Checkboxes belong to the active tab of the open screen.
@@ -306,12 +318,12 @@ function App() {
     toggle:action=>session.setViews(previous=>(action.type==='subset'?toggleSubset:toggleCategory)(previous,target,action.id)),
   };
 
-  return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+place} attention={project.error||project.pending}
-    commands={<ProjectCommands project={project} save={()=>project.save({table,release})} savable={!!project.active||!!table||!!release}
-      unsavable={logs.some(item=>item.id===datasetId)?'A project file cannot hold well logs yet. Open a table to save it.':undefined}
+  return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting}
+    commands={<ProjectCommands project={project} save={projectShown?project.saveActive:project.saveSession} savable={projectShown||filled}
+      name={projectShown?project.active!.source.name:project.name} unsaved={projectShown?unsaved:unsavedSession} session={!projectShown}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
     tree={<ObjectTree state={objects} current={opened} screen={working&&screen?screenNode(screen.id):null} open={open} command={command} checkboxes={checkboxes}
-      linkable={datasets.length>1} linked={relatedSource} removed={session.removed&&(session.removed.type==='chart'?chartName(session.removed.chart,t):screenName(session.removed.screen,t,sourceName))} closeProject={project.close} busy={!!project.busy}/>}>
+      linkable={datasets.length>1} linked={relation?.leftId??''} removed={session.removed&&(session.removed.type==='chart'?chartName(session.removed.chart,t):screenName(session.removed.screen,t,sourceName))} closeProject={project.close} busy={!!project.busy}/>}>
     {spectrumLogs&&<SpectrumDialog source={spectrumLogs} close={()=>setSpectrumFor('')}
       add={spectrum=>{setLogs(previous=>previous.map(source=>source.id===spectrumLogs.id?{...source,spectra:[...source.spectra,spectrum]}:source));openData(spectrumLogs.id);setSpectrumFor('');}}/>}
     <div ref={content} className="work-area">
@@ -319,8 +331,8 @@ function App() {
     {recordSource&&records&&<RecordBrowser key={place} source={recordSource} section={records.section}/>}
     <div className="module-page workspace-page" hidden={!workspace||!projectShown}><ProjectWorkspace project={project}/></div>
     <div className="module-page workspace-page" hidden={!workspace||projectShown}>
-      <WorkspacePage logs={logs} datasets={datasets} publicDatasets={publicDatasets}
-        visible={workspace&&!projectShown} id={screen?.id??(chosenId||undefined)} onCorrectedSources={setCorrectedSources} onRelatedSources={setRelatedSources}
+      <WorkspacePage tables={tables} logs={logs} datasets={datasets} publicDatasets={publicDatasets}
+        visible={workspace&&!projectShown} id={screen?.id??(chosenId||undefined)}
         openImport={()=>navigate('/import')} openProject={project.ready?()=>fileInput.current?.click():undefined}
         openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
     </div>
@@ -333,8 +345,10 @@ function App() {
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
         remove={removeDataset} openAnalysis={openScreen}/>
       <section className="panel"><h2>{t("Import public data")}</h2>
-        <PublishedCatalog datasets={publicDatasets} add={dataset=>setPublicDatasets(previous=>
-          previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
+        <PublishedCatalog datasets={publicDatasets} add={dataset=>{
+          setPublicDatasets(previous=>previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset]);
+          session.setMissing(previous=>previous.filter(existing=>existing.id!==dataset.id));
+        }}/>
       </section>
       <SourceCatalog visible={page==='/import'}/>
     </div>

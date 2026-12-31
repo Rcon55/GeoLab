@@ -72,9 +72,9 @@ def test_invalid_versions_and_shape_fail_without_changing_input(tmp_path):
     path = tmp_path / "future.geolab.duckdb"
     _write_fixture(path)
     with duckdb.connect(str(path)) as db:
-        db.execute("UPDATE studio_project SET version = 2")
+        db.execute("UPDATE studio_project SET version = 3")
     with (
-        pytest.raises(ProjectFormatError, match="Unsupported project version: 2"),
+        pytest.raises(ProjectFormatError, match="Unsupported project version: 3"),
         open_project(path),
     ):
         pass
@@ -141,7 +141,7 @@ def test_failed_stream_copy_keeps_destination(tmp_path, monkeypatch):
         target.write(source.read(16))
         raise OSError("simulated filesystem failure")
 
-    monkeypatch.setattr("geolab.project_io.native.shutil.copyfileobj", fail)
+    monkeypatch.setattr("geolab.project_io.records.shutil.copyfileobj", fail)
     with open_project(path) as project, pytest.raises(OSError, match="filesystem failure"):
         project.export_copy(copy, overwrite=True)
     assert copy.read_bytes() == original

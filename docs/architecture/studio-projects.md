@@ -1,12 +1,22 @@
 # Portable Studio projects
 
-**Save project** in the object panel starts a project from the open dataset when no project is open. Studio first lists what the file leaves out, then asks for a location, creates the project and writes it. Cancelling the file dialog changes nothing. Local data can come from a CSV, TSV or XLSX imported through the existing Import workflow. **Open** in the same panel opens an existing `.geolab.duckdb` file. A project that references public data asks to load its pinned release before replacing the current workspace.
+**Save project** in the object panel writes everything in the tree to one `.geolab.duckdb` file: local tables with corrections, well logs, pinned releases, relations, subsets, categories, charts, own sets and screens with their arrangement. The line above the tree shows the project name and **Not saved** after a change. Looking at another object is not a change.
+
+- The next save writes to the same file when the browser allows it. If another program changed the file, Studio asks first. **Save as…** and **New project** are in the menu next to the project name.
+- A file opened through the file input has no write access, so its first save asks for a location.
+- **Open** reads and checks the whole file first. A damaged file, a newer version or a cancelled operation leaves the open work as it was. Studio asks before it replaces unsaved work.
+- A project with published datasets names them and downloads nothing until **Load and open**. **Open without them** keeps their charts in the project and marks the datasets **Not loaded**.
+- A borehole image is not copied to the project. Studio asks for its file again.
+
+## Version 1 files
+
+A version 1 file opens in its previous window with one dataset. A project that references public data asks to load its pinned release before replacing the current workspace. **Save project** there writes version 1 again, and **Close project** is in the menu of the project in the tree. The rest of this section and the limits of large files below describe that window.
 
 Use **Analytical field mappings** to declare which source fields and units to analyze. A numeric mapping stores converted values and a validity status. For a measurement table, explicitly map the experiment, series, method, branch, acquisition step, conditions and replicate columns to enable a Curve Plot. The plot controls specify the series and methods on both axes and the replicate pairing policy. A condition-set identifier is scoped to its experiment. The **Match explicit replicate IDs** policy requires matching identifiers and excludes groups with more than one candidate on either axis.
 
 A crossplot of a pinned public release pairs measurements by sample. Each point needs exactly one measurement in each of two groups that share property, method, protocol and conditions. Studio starts with porosity and the permeability group that has the most samples in common, and lists the other groups. Repeats are excluded with a reason and never averaged. Choose **Within one experiment step** to pair by experiment, series and method instead.
 
-**Save project** writes a checkpointed file through a browser file picker. **Close project** is in the menu of the project in the object tree. Browsers without a save dialog, including Safari, download the file instead. The exported file contains the local input data as well as the analysis settings. Keep the export in a location appropriate for those data. Working copies and query results stay on-device.
+**Save project** writes a checkpointed file through a browser file picker. Browsers without a save dialog, including Safari, download the file instead. The exported file contains the local input data as well as the analysis settings. Keep the export in a location appropriate for those data. Working copies and query results stay on-device.
 
 ## Version 1 database
 

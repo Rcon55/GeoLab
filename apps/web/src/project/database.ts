@@ -1,10 +1,9 @@
-import type {TableSource} from '../explorerData';
 import {BrowserProjectFile} from '../adapters/project/database';
 import type {BrowserRawRow} from '../adapters/project/database';
-import {canonicalMapping, defaultWorkspace, readSource, readWorkspace, withMappedAxes} from './contract';
-import type {ProjectSource, ProjectWorkspace, PublicProjectSource} from './contract';
+import {defaultWorkspace, readSource, readWorkspace, withMappedAxes} from './contract';
+import type {ProjectSource, ProjectWorkspace} from './contract';
 import type {ScalarPairs} from './scalarPairs';
-import type {ProjectProgress} from '../adapters/project/storage';
+import type {ProjectProgress, ProjectStorage} from '../adapters/project/storage';
 import {localSourceRef,releaseSourceRef,rowRef,fieldRef,localMeasurementRef} from '../../../../src/geolab/identity';
 
 type OperationOptions = {signal?:AbortSignal;progress?:ProjectProgress};
@@ -24,24 +23,14 @@ export class StudioProject {
   rowReference(ordinal:string){return this.releaseIdentities?.get(ordinal)??rowRef(this.sourceRevision,ordinal);}
   measurementReference(ordinal:string,field:number){return this.releaseIdentities?.get(ordinal)??localMeasurementRef(this.rowReference(ordinal),fieldRef(this.sourceRevision,field));}
 
-  static async open(file: File, signal?: AbortSignal, progress?: ProjectProgress) {
+  /** Opens a version 1 file that is already in browser storage. */
+  static async open(storage: ProjectStorage, signal?: AbortSignal, progress?: ProjectProgress) {
     let workspace: ProjectWorkspace | undefined;
-    const project = await BrowserProjectFile.open(file, {
+    const project = await BrowserProjectFile.openStaged(storage, {
       signal, progress,
       validate: ({source, workspacePayload}) => {workspace = readWorkspace(JSON.parse(workspacePayload), source);},
     });
     return new StudioProject(project, workspace!);
-  }
-
-  static async create(table: TableSource | undefined, publicSource?: PublicProjectSource, options?: OperationOptions) {
-    const source = readSource(table ? {
-      kind: 'local', id: table.id, name: table.name, decimal: table.decimal, observations: false,
-      columns: table.table.headers.map((name, index) => {
-        const mapping = table.units?.[index];
-        return {name, reportedUnit: null, mapping: mapping?.unit ? canonicalMapping(mapping.quantity, mapping.unit) : null};
-      }),
-    } : publicSource);
-    return StudioProject.createFromRows(source, table?.table.rows, undefined, options,table?.identity?.ordinals);
   }
 
   static async createFromRows(source: ProjectSource, rows?: string[][], observations?: string[][], options?: OperationOptions,ordinals?:readonly string[],releaseIdentities?:ReadonlyMap<string,string>,scalarPairs?:ScalarPairs) {

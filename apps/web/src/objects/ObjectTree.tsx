@@ -134,6 +134,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     }
     if(node.kind==='curve')return {short:node.unit??'',full:[node.quantity&&t(logQuantities[node.quantity].label),node.unit].filter(Boolean).join(', ')||t('No unit declared')};
     if(node.kind==='project'){const text=t(node.unsaved?'Not saved':'Project');return {short:text,full:node.unsaved?t('Project')+' · '+text:text};}
+    if(node.missing)return {short:t('Not loaded'),full:t('Public')+' · '+t('Not loaded')};
     const count=node.count?.toLocaleString(language)??'';
     if(node.kind==='local'||node.kind==='public')return {short:count,full:t(node.kind==='local'?'Local':'Public')+' · '+count};
     if(node.id===subsetSection||node.id===categorySection){

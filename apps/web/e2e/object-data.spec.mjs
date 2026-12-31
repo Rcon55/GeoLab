@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
-import {closeProject, createProject, object, objectAction, openImport, openObject, openSettings, panel, screenObject, sessionDock, settingsButton} from './studio.mjs';
+import {closeProject, object, objectAction, openImport, openObject, openSettings, panel, screenObject, sessionDock, settingsButton} from './studio.mjs';
+import {openV1} from './v1.mjs';
 
 const core='phi;k;well\n10;1;A\n14;8;A\n18;40;A\n22;200;B\n26;900;B';
 /** A table with declared porosity and permeability, and one subset for each named well. */
@@ -239,8 +240,7 @@ test('checkboxes explain why they do not work outside a screen',async({page})=>{
   await subset.click();
   await expect(screenObject(page,'core.csv')).toHaveAttribute('aria-selected','true');
   await expect(sessionDock(page).getByRole('form',{name:'Subset conditions'})).toBeVisible();
-  await createProject(page);
-  await expect(page.getByTestId('project-dock')).toBeVisible({timeout:30000});
+  await openV1(page,{text:'a;b\n1;2\n3;4'});
   await expect(object(page,'Subsets')).toHaveAccessibleDescription('Checkboxes do not work for a project file yet.');
   await closeProject(page);
   await expect(subset).toBeChecked();

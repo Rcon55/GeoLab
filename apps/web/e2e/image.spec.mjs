@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
-import {object, objectAction, openImport, openSettings, sessionDock} from './studio.mjs';
+import {chosenFile, object, objectAction, openFile, openImport, openSettings, projectLine, projectStatus, replaceDialog, sessionDock} from './studio.mjs';
 
 /** Synthetic image: 6000 rows of 12 points from 2000 m every 0.01 m. A stripe of 900 turns with the tool. */
 const content = readFileSync(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url));
@@ -87,7 +87,7 @@ test('an image is checked, opened alone, turned and read at the cursor', async (
   expect(errors).toEqual([]);
 });
 
-test('an image joins an open well next to its curves and stays out of the project', async ({page}) => {
+test('an image joins an open well next to its curves, and a project asks for its file again', async ({page}) => {
   await page.goto('/import');
   await chosen(page).setInputFiles({name: 'well.las', mimeType: 'text/plain', buffer: Buffer.from(las)});
   await page.getByTestId('las-import').getByRole('button', {name: 'Add and open the logs'}).click();
@@ -101,6 +101,26 @@ test('an image joins an open well next to its curves and stays out of the projec
   await expect(tracks(page).getByLabel('To, m')).toHaveValue('2080');
   await object(page, 'synthetic').press('ArrowRight');
   await expect(object(page, 'IMG')).toBeVisible();
+  // The project keeps the description. The image itself is chosen again on the device.
+  await replaceDialog(page);
+  await page.getByRole('button', {name: 'Save project', exact: true}).click({timeout: 30000});
+  await expect(page.getByRole('dialog')).toContainText('Files of borehole images');
+  await page.getByRole('button', {name: 'Choose a file and save'}).click();
+  await expect(projectStatus(page)).toHaveText('Project saved.', {timeout: 30000});
+  await openFile(page, await chosenFile(page));
+  const ask = tracks(page).getByRole('alert');
+  await expect(ask).toContainText('The project does not hold the image file. Choose it on this device.', {timeout: 30000});
+  await expect(tracks(page).getByLabel('To, m')).toHaveValue('2080');
+  const other = Buffer.from(content);
+  other[other.indexOf('"IMG"') + 1] = 'X'.charCodeAt(0);
+  await ask.getByLabel('Choose the image file again').setInputFiles(file(other));
+  await expect(ask).toContainText('This is another file.');
+  await ask.getByLabel('Choose the image file again').setInputFiles(file());
+  await expect(ask).toHaveCount(0);
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  await show(page, 2010, 2011);
+  await expect.poll(async () => new Set(await colors(page)).size).toBeGreaterThan(3);
+  await object(page, 'synthetic').press('ArrowRight');
   await objectAction(page, 'IMG', 'Remove image');
   await expect(heading(page, /^Track/)).toHaveCount(1);
 });

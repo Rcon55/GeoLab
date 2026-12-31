@@ -31,11 +31,12 @@ export type ObjectNode={
   translated?:boolean;
   /** Mark of a subset or category on charts. */
   color?:string;/** Dataset of a subset or chart. */source?:string;
-  count?:number;quantity?:string;unit?:string;unsaved?:boolean;
+  count?:number;quantity?:string;unit?:string;unsaved?:boolean;/** Named by the project and not loaded. */missing?:boolean;
   children:ObjectNode[];action?:ObjectAction;
 };
 export type ObjectState={
   datasets:readonly TableSource[];publicDatasets:readonly PublicSource[];logs?:readonly LogSource[];
+  /** Published datasets that could not be loaded. */missing?:readonly {id:string;name:string}[];
   project?:{source:LocalProjectSource;unsaved:boolean};
   subsets?:readonly {id:string;sourceId:string;name:string;color?:string}[];
   categories?:readonly {id:string;name:string;color:string}[];
@@ -60,7 +61,7 @@ function field(owner:string,index:number,name:string,mapping?:{quantity:string;u
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],charts=[],screens=[],assigned}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,subsets=[],categories=[],charts=[],screens=[],assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -70,11 +71,12 @@ export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],c
   for(const {id,name,data:records} of publicDatasets)data.push({id:datasetNode(id),kind:'public',name,count:records.results.length,
     action:{type:'dataset',id},children:recordSections.map(section=>({id:recordsNode(id,section),kind:'records',name:section,translated:true,
       count:records[section].length,children:[],action:{type:'records',id,section}}))});
+  for(const {id,name} of missing)data.push({id:datasetNode(id),kind:'public',name,missing:true,children:[],action:{type:'dataset',id}});
   for(const {id,name,logs:{curves},quantities,spectra,images} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
     children:[...spectra.map<ObjectNode>(spectrum=>({id:spectrum.id,kind:'spectrum',name:spectrum.name,unit:spectrum.unit||undefined,count:spectrum.positions.length,children:[],action:{type:'spectrum',id:spectrum.id,logId:id}})),
       ...images.map<ObjectNode>(image=>({id:image.id,kind:'image',name:image.name,unit:image.parts.manifest.unit||undefined,count:image.parts.manifest.points,children:[],action:{type:'image',id:image.id,logId:id}})),
       ...curves.map<ObjectNode>(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))]});
-  const sources=[...datasets,...publicDatasets,...logs],rows=new Map<string,number>();
+  const sources=[...datasets,...publicDatasets,...missing,...logs],rows=new Map<string,number>();
   for(const id of assigned?.values()??[])rows.set(id,(rows.get(id)??0)+1);
   // Both sections appear with their first object.
   const chosen:ObjectNode[]=[];

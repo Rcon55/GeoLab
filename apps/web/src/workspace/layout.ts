@@ -95,3 +95,25 @@ export function restoreTab(layout:Layout,before:Layout,tab:string):Layout{
 }
 /** Removes tabs for which `keep` is false. */
 export const keepTabs=(layout:Layout,keep:(tab:string)=>boolean)=>tabsOf(layout).reduce((next,tab)=>keep(tab)?next:removeTab(next,tab),layout);
+
+/** Reads a stored arrangement. Undefined when it is broken or names a tab that is not there. */
+export function parseLayout(value:unknown,known:(tab:string)=>boolean):Layout|undefined{
+  const seen=new Set<string>();
+  function read(value:unknown,depth:number):AreaTree|undefined{
+    const {tabs,active,direction,parts}=(value??{}) as Record<string,unknown>;
+    if(Array.isArray(tabs)){
+      for(const tab of tabs){
+        if(typeof tab!=='string'||seen.has(tab)||!known(tab))return;
+        seen.add(tab);
+      }
+      return tabs.length?{tabs,active:tabs.includes(active)?active as string:tabs[0]}:{tabs};
+    }
+    if(direction!=='row'&&direction!=='column'||!Array.isArray(parts)||!parts.length||depth>MAX_AREAS)return;
+    const next=parts.map(part=>({size:Number(part?.size),tree:read(part?.tree,depth+1)}));
+    if(next.some(({size,tree})=>!tree||!(size>0&&size<=1)))return;
+    return {direction,parts:next as Split['parts']};
+  }
+  const {tree:stored,active}=(value??{}) as Record<string,unknown>,tree=read(stored,1);
+  if(!tree||areasOf(tree).length>MAX_AREAS)return;
+  return {tree:tidy(tree)??{tabs:[]},active:typeof active==='string'&&seen.has(active)?active:areasOf(tree).find(area=>area.active)?.active};
+}

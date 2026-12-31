@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
-import {object, openedObject, openImport, openObject, sessionDock, saveProject, createProject, closeProject} from './studio.mjs';
+import {object, openedObject, openImport, openObject, panel, saveProject, sessionDock} from './studio.mjs';
+import {openV1} from './v1.mjs';
 
 const core = new URL('fixtures/core-24.csv', import.meta.url).pathname;
 const importer = page => page.locator('#local-import');
@@ -68,21 +69,18 @@ test('keyboard review counts the points that the workspace and the project draw'
   await expect(session.getByText(/Missing values — 1, Invalid values — 1/)).toBeVisible();
 
   await page.addScriptTag({content: 'window.showSaveFilePicker=undefined'});
-  await createProject(page);
-  const dock = page.getByTestId('project-dock');
-  await expect(dock.locator('.chart-status')).toContainText('22 valid pairs');
   const download = page.waitForEvent('download');
   await saveProject(page);
   const path = await (await download).path();
   expect((await readFile(path)).subarray(8, 12).toString()).toBe('DUCK');
-  await closeProject(page);
-  await expect(dock).toBeHidden();
-  // Closing stays busy until the project storage is removed.
+  await expect(page.locator('.project-area > [role=status]')).toHaveText('Project file is ready. Check your browser downloads.');
+  await page.getByRole('button', {name: 'Project actions'}).click();
+  await page.getByRole('menuitem', {name: 'New project'}).click();
+  await expect(session).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Open project'})).toBeEnabled();
   await page.getByTestId('project-file-input').setInputFiles(path);
-  await expect(dock.locator('.chart-status')).toContainText('22 valid pairs', {timeout: 30000});
-  await expect(dock.getByLabel('X field')).toHaveValue('3');
-  await expect(dock.getByLabel('Y field')).toHaveValue('4');
+  await expect(session.locator('.chart-status')).toContainText('22 valid pairs; 2 excluded', {timeout: 30000});
+  await expect(session.getByRole('img', {name: /^Crossplot of Porosity .*Кпр/})).toBeVisible();
 });
 
 test('dropped files replace the draft only when they can be read', async ({page}) => {
@@ -199,8 +197,7 @@ test('analysis of a dataset asks before leaving an open project and offers the w
     await source.getByRole('button', {name: 'Add table only', exact: true}).click();
   }
   await source.getByRole('button', {name: 'Explore first.csv'}).click();
-  await createProject(page);
-  await expect(page.getByTestId('project-dock')).toBeVisible();
+  await openV1(page, {name: 'project.csv', text: 'a;b\n1;10\n2;20'});
 
   await openImport(page);
   page.once('dialog', dialog => void dialog.dismiss());
@@ -212,7 +209,7 @@ test('analysis of a dataset asks before leaving an open project and offers the w
   await expect(openedObject(page)).toHaveAccessibleName('Crossplot 2');
   await expect(page.getByTestId('project-dock')).toBeHidden();
   // The tree asks the same question.
-  const project = object(page, 'first.csv').first();
+  const project = panel(page).locator('.object-project').getByRole('treeitem');
   await project.click();
   await expect(page.getByTestId('project-dock')).toBeVisible();
   page.once('dialog', dialog => void dialog.dismiss());

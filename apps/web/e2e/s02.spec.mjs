@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {object, panel, openedObject, openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction, submenuItem} from './studio.mjs';
+import {object, objectAction, openedObject, openImport, openObject, openSettings, panel, reopenSession, sessionDock, submenuItem} from './studio.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -121,22 +121,15 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await curveSelect.selectOption(w1);
   await curve.getByRole('button',{name:'Select curve sample'}).click();
   await expect(curve.getByTestId('linked-curve-count')).toContainText('6 visible linked steps');
-  await saveButton(page).click();
-  const review=page.getByRole('dialog',{name:'Save project'});
-  await expect(review.getByRole('listitem')).toHaveText([/Screens, charts and tables of this session/,/Relationships between tables/,/Other datasets/]);
-  await review.getByRole('button',{name:'Cancel'}).click();
-  await expect(review).toBeHidden();
-  await expect(curve).toBeVisible();
-  await createProject(page);
-  await expect(page.getByTestId('project-dock')).toBeVisible({timeout:30000});
-  page.on('dialog',dialog=>dialog.accept());
+  // The selection is not a part of the project. The relationship and the mapped curves are.
+  await reopenSession(page);
   const sessionSource=object(page,'Curve plot 1');
-  await sessionSource.click();
-  await expect(curve.getByTestId('linked-curve-count')).toContainText('6 visible linked steps');
-  await panel(page).locator('.object-project').getByRole('treeitem').click();
-  await expect(page.getByTestId('project-dock')).toBeVisible();
-  await sessionSource.click();
+  await expect(page.getByTestId('active-relation')).toContainText('SCAL.csv · 1:N');
   await expect(curve.getByRole('img')).toBeVisible();
+  await curveSelect.selectOption(w1);
+  await curve.getByRole('button',{name:'Select curve sample'}).click();
+  await expect(curve.getByTestId('linked-curve-count')).toContainText('6 visible linked steps');
+  page.on('dialog',dialog=>dialog.accept());
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await page.screenshot({path:test.info().outputPath('linked-curves-1440.png')});
   await openImport(page);
