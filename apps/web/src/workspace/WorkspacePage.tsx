@@ -7,6 +7,7 @@ import type {PublicSource} from '../publicData';
 import {measurementGroups,pairGroups} from '../scientificQuery';
 import DockWorkspace from './DockWorkspace';
 import ProjectActions from '../project/ProjectActions';
+import type {ProjectState} from '../project/useProject';
 import RelationEditor from './RelationEditor';
 import CurveMappingDialog from './CurveMappingDialog';
 import type {MappedCurves} from './CurveMappingDialog';
@@ -24,7 +25,7 @@ import type {DatabaseAccess} from '../DatabaseBrowser';
 import {useReleases} from './useReleases';
 import {localMeasurementRef} from '../../../../src/geolab/identity';
 
-export default function WorkspacePage({access,subsets,setSubsets,datasets,publicDatasets,visible,id,setId,projectActive,activation,sessionView,setSessionView,onCorrectedSources}:{
+export default function WorkspacePage({access,subsets,setSubsets,datasets,publicDatasets,visible,id,setId,project,sessionView,setSessionView,onCorrectedSources}:{
   access:DatabaseAccess|null;
   subsets:Subset[];
   setSubsets:React.Dispatch<React.SetStateAction<Subset[]>>;
@@ -33,14 +34,14 @@ export default function WorkspacePage({access,subsets,setSubsets,datasets,public
   visible:boolean;
   id:string;
   setId:(id:string)=>void;
-  projectActive:boolean;
-  activation:(active:boolean)=>void;
+  project:ProjectState;
   sessionView:boolean;
   setSessionView:(session:boolean)=>void;
   onCorrectedSources:(ids:string[])=>void;
 }) {
  const {t,language}=useLanguage();
   const heading=useRef<HTMLHeadingElement>(null);
+  const projectActive=!!project.active;
  const [histories,setHistories]=useState<Record<string,History>>({});
  useEffect(()=>onCorrectedSources(Object.entries(histories).filter(([,h])=>h.operations.length).map(([id])=>id)),[histories,onCorrectedSources]);
  const [relation,setRelation]=useState<WorkspaceRelation>();
@@ -109,7 +110,7 @@ export default function WorkspacePage({access,subsets,setSubsets,datasets,public
     <h2 ref={heading} tabIndex={-1}>{t("Workspace")}</h2>
     {projectActive&&sessionView&&<Button onClick={()=>setSessionView(false)}>{t("Return to current project")}</Button>}
     {projectActive&&!sessionView&&(activeRelation||dirty)&&<Button onClick={()=>setSessionView(true)}>{t('Return to session workspace')}</Button>}
-    <div hidden={projectActive&&sessionView}><ProjectActions enabled={visible} table={selected?.local} release={selected?.public} activation={activation} confirmCreate={activeRelation||dirty?()=>window.confirm(t(dirty?'The project contains original values. Corrections stay in this session. Continue?':'This project file contains only the selected source. Linked tables and relationships stay in the current session. Continue?')):undefined}/></div>
+    <div hidden={projectActive&&sessionView}><ProjectActions project={project} input={{table:selected?.local,release:selected?.public}} confirmCreate={activeRelation||dirty?()=>window.confirm(t(dirty?'The project contains original values. Corrections stay in this session. Continue?':'This project file contains only the selected source. Linked tables and relationships stay in the current session. Continue?')):undefined}/></div>
     <div hidden={projectActive&&!sessionView}>{(selected||sources.length>0)&&<div className="workspace-source"><label>{t("Workspace dataset")}<select value={selected?.id??''} onChange={event=>setId(event.target.value)}>
       {!selected&&<option value="">{t("Choose a dataset")}</option>}
       {sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}

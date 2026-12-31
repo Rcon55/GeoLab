@@ -15,6 +15,7 @@ import AvailableDataBrowser from './AvailableDataBrowser';
 import PublishedCatalog from './PublishedCatalogPanel';
 import type {PublicSource} from './publicData';
 import type {Subset} from './subsets';
+import {useProject} from './project/useProject';
 import WorkspacePage from './workspace/WorkspacePage';
 import CapillaryLab from './CapillaryLab';
 import DataManager from './DataManager';
@@ -48,8 +49,9 @@ function App() {
   const [access,setAccess]=useState<DatabaseAccess|null>(null);
   const [subsets,setSubsets]=useState<Subset[]>([]);
   const [workspaceId,setWorkspaceId]=useState('');
-  const [projectActive,setProjectActive]=useState(false);
   const [sessionView,setSessionView]=useState(false);
+  const project=useProject({enabled:page==='/workspace',activation:()=>setSessionView(false)});
+  const projectActive=!!project.active;
   const [correctedSources,setCorrectedSources]=useState<string[]>([]);
   function removeDataset(id:string){
     if(correctedSources.includes(id)&&!window.confirm(t('Removing this source discards its correction history. Continue?')))return false;
@@ -114,7 +116,7 @@ function App() {
           previous.some(existing=>existing.id===dataset.id)?previous:[...previous,dataset])}/>
       </section>
     </div>
-    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage access={access} subsets={subsets} setSubsets={setSubsets} datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} projectActive={projectActive} activation={active=>{setProjectActive(active);setSessionView(false);}} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
+    <div className="module-page" hidden={page!=='/workspace'}><WorkspacePage access={access} subsets={subsets} setSubsets={setSubsets} datasets={datasets} publicDatasets={publicDatasets} visible={page==='/workspace'} id={workspaceId} setId={setWorkspaceId} project={project} sessionView={sessionView} setSessionView={setSessionView} onCorrectedSources={setCorrectedSources}/></div>
     <div className="module-page" hidden={page!=='/manager'}><DataManager/></div>
     <div className="module-page" hidden={page!=='/database'}><AvailableDataBrowser datasets={datasets} publicDatasets={publicDatasets}/><DatabaseBrowser access={access} setAccess={updateDatabaseAccess}/></div>
   </StudioShell>;
