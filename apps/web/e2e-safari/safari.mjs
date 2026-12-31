@@ -27,10 +27,29 @@ async function until(label, check, timeout = 30000) {
     try {
       const value = await check();
       if (value) return value;
-    } catch (error) {last = error;}
+    } catch (error) {
+      if (error.message.includes('invalid session id')) throw new Error('Safari ended the session: ' + label, {cause: error});
+      last = error;
+    }
     await wait(200);
   }
   throw new Error('Timed out: ' + label, {cause: last});
+}
+
+/** Safari ends the session without a reason when its page process stops. macOS keeps a report of it. */
+async function crashReports() {
+  const folder = join(homedir(), 'Library/Logs/DiagnosticReports');
+  await wait(5000);
+  for (const name of await readdir(folder).catch(() => [])) {
+    if (!name.endsWith('.ips') || Date.now() - (await stat(join(folder, name))).mtimeMs > 600000) continue;
+    const text = await readFile(join(folder, name), 'utf8');
+    console.error('Crash report', name);
+    try {
+      const report = JSON.parse(text.slice(text.indexOf('\n')));
+      console.error(JSON.stringify({exception: report.exception, termination: report.termination, asi: report.asi}));
+      for (const frame of (report.threads?.find(thread => thread.triggered)?.frames ?? []).slice(0, 25)) console.error('  ', frame.symbol ?? frame.imageOffset);
+    } catch {console.error(text.slice(0, 3000));}
+  }
 }
 
 async function command(method, path, body) {
@@ -114,7 +133,12 @@ async function workflow() {
 
   await click('Try synthetic data', '#local-import');
   await click('Confirm and build chart', '#local-import');
-  const plotted = () => until('φ–k chart', async () => (await text('[data-testid=dock-workspace] .chart-status')).includes('9 valid pairs'));
+  let stage = '';
+  const plotted = () => until('φ–k chart', async () => {
+    const next = await text('.project-area');
+    if (next !== stage) console.log(new Date().toISOString(), JSON.stringify(stage = next));
+    return (await text('[data-testid=dock-workspace] .chart-status')).includes('9 valid pairs');
+  });
   await plotted();
   const status = message => until('project status: ' + message, async () => {
     const alert = await text('.project-area > [role=alert]');
@@ -302,6 +326,7 @@ try {
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
+  await crashReports();
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
     console.error(await text('.project-area').catch(String));
