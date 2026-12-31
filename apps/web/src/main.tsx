@@ -27,9 +27,11 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {chartName,chartsOn,findChart,findScreen,screenName,screensWith} from './workspace/screens';
+import {baseSource,chartName,chartsOf,chartsOn,findChart,findScreen,screenName,screensWith,setOwner} from './workspace/screens';
+import {ModelsContext,useModels} from './models/useModels';
+import {defaultSettings,suggestRoles} from './models/leverettModel';
 import {emptyLayout,tabsOf} from './workspace/layout';
-import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
+import {MAX_SERIES,detach,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
 import {useProject} from './project/useProject';
 import type {ProjectState,SessionHost} from './project/useProject';
 import ProjectCommands from './project/ProjectCommands';
@@ -68,6 +70,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const [chosenId,setChosenId]=useState(initial.active??'');
   const [sessionView,setSessionView]=useState(false);
   const tables=useSessionTables(datasets,publicDatasets,initial);
+  const models=useModels(session,tables);
   const {corrected:correctedSources,relation,histories,mapped,units}=tables;
   const [samples,setSamples]=useState(0);
   const fileInput=useRef<HTMLInputElement>(null);
@@ -77,8 +80,8 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const screen=findScreen(session.screens,chosenId)??(chosenId?undefined:session.screens.items[0]);
   const front=findChart(charts,screen?.layout?.active);
   /** Datasets of the charts on the screen, with the core that tracks show. */
-  const present=[...new Set(chartsOn(screen).flatMap(id=>[findChart(charts,id)?.sourceId,session.cores[id]]).filter(id=>id!==undefined))];
-  const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,active:screen?.id};
+  const present=[...new Set(chartsOn(screen).flatMap(id=>[baseSource(charts,findChart(charts,id)?.sourceId),session.cores[id]]).filter(id=>id!==undefined))];
+  const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,results:session.results,active:screen?.id};
   // Rows are compared by the table that holds them, and settings of charts report their own changes.
   const text=useMemo(()=>describeChanges(current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores]);
   const [saved,setSaved]=useState({text,assigned}),[adjusted,setAdjusted]=useState(restored),adjustments=useRef(0);
@@ -207,7 +210,11 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     if(action.type==='remove-screen')return removeScreen(action.id);
     if(action.type==='take-chart')session.closeTab(action.screen,action.id);
     else if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
-    else if(action.type==='remove-chart')session.deleteChart(action.id);
+    else if(action.type==='remove-chart'){
+      const built=chartsOf(charts,action.id).length;
+      if(built&&!window.confirm(fillMessage(t('Charts and tables of the model: {count}. Delete the model together with them?'),{count:built})))return false;
+      session.deleteChart(action.id);
+    }else if(action.type==='new-model')return addModel();
     else if(action.type==='undo'){const back=session.undoDelete();if(back&&!projectShown)showScreen(back);}
     else if(action.type==='forget')session.forgetRemoved();
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
@@ -244,6 +251,16 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     }
     return true;
   }
+  /** A new model takes the data in front and keeps a set of its own. */
+  function addModel(){
+    const sources=[...datasets,...publicDatasets].map(source=>source.id),base=[baseSource(charts,front?.sourceId),...present,...sources].find(id=>id!==undefined&&sources.includes(id));
+    if(base===undefined||!confirmLeaveProject())return false;
+    const data=models.dataOf(base);
+    const target=session.addScreen({alone:true}),id=session.addChart('leverett',base,{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
+    session.setViews(previous=>detach(previous,{screen:target,panel:id}));
+    showScreen(target);session.openTab(target,id);
+    return true;
+  }
   /** Charts and data stay, so only conditions that are not applied need consent. */
   function removeScreen(id:string){
     const {items}=session.screens,index=items.findIndex(item=>item.id===id);
@@ -253,7 +270,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     return true;
   }
   function removeDataset(id:string){
-    const built=charts.items.filter(chart=>chart.sourceId===id).length,limited=subsets.filter(subset=>subset.sourceId===id).length;
+    const built=charts.items.filter(chart=>baseSource(charts,chart.sourceId)===id).length,limited=subsets.filter(subset=>subset.sourceId===id).length;
     const lost=[built&&t('charts and tables')+': '+built,limited&&t('subsets')+': '+limited,correctedSources.includes(id)&&t('corrections')].filter(Boolean);
     const name=sourceName(id)??'';
     if(lost.length&&!window.confirm(fillMessage(t('Remove “{name}”? It takes with it {lost}.'),{name,lost:lost.join(', ')})))return false;
@@ -307,12 +324,12 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const workspace=page==='/workspace'&&!recordSource;
   // Checkboxes belong to the active tab of the open screen.
   const choosing=workspace&&!projectShown&&!!screen;
-  const target={screen:screen?.id??'',panel:front?.id};
+  const target={screen:screen?.id??'',panel:setOwner(front)};
   const detached=isDetached(views,target),view=viewOf(views,target);
   // Rows of a track chart are the core on it.
-  const sources=detached&&front?[front.kind==='tracks'?session.cores[front.id]:front.sourceId]:present;
+  const sources=detached&&front?[front.kind==='tracks'?session.cores[front.id]:baseSource(charts,front.sourceId)]:present;
   const checkboxes:Checkboxes={
-    owner:!choosing?undefined:detached&&front?{title:chartName(front,t)}:{},
+    owner:!choosing?undefined:detached&&front?{title:chartName(findChart(charts,setOwner(front))??front,t)}:{},
     reason:choosing?undefined:projectShown&&page==='/workspace'?'Checkboxes do not work for a project file yet.':'Open a dataset to use the checkboxes.',
     subset:(id,sourceId)=>{
       const checked=choosing&&view.subsets.includes(id);
@@ -324,7 +341,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     toggle:action=>session.setViews(previous=>(action.type==='subset'?toggleSubset:toggleCategory)(previous,target,action.id)),
   };
 
-  return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
+  return <DataSessionContext.Provider value={session}><ModelsContext.Provider value={models}><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
     commands={<ProjectCommands project={project} save={projectShown?project.saveActive:project.saveSession} savable={projectShown||filled}
       name={projectShown?project.active!.source.name:project.name} unsaved={projectShown?unsaved:unsavedSession} session={!projectShown}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
@@ -359,6 +376,6 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
       <SourceCatalog visible={page==='/import'}/>
     </div>
     </div>
-  </StudioShell></DataSessionContext.Provider>;
+  </StudioShell></ModelsContext.Provider></DataSessionContext.Provider>;
 }
 createRoot(document.getElementById('root')!).render(<LanguageProvider><App/></LanguageProvider>);

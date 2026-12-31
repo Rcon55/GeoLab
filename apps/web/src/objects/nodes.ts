@@ -4,7 +4,7 @@ import type {LogSource} from '../logs/logSource';
 import type {QueryInput} from '../scientificQuery';
 import type {LocalProjectSource} from '../../../../src/geolab/project_io/source';
 import type {Page} from '../routes';
-import {chartTitles,chartsOn} from '../workspace/screens.ts';
+import {baseSource,chartTitles,chartsOn,isModel} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Screen} from '../workspace/screens.ts';
 
 export const recordSections=['samples','experiments','results','conditions','fluids'] as const satisfies readonly (keyof QueryInput)[];
@@ -54,6 +54,7 @@ export const categoryNode=(id:string)=>'category:'+id;
 export const chartNode=(id:string)=>'chart:'+id;
 export const screenNode=(id:string)=>'screen:'+id;
 export const placedNode=(screen:string,id:string)=>'placed:'+id+':'+screen;
+export const modelSection='section:models';
 export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
@@ -84,8 +85,11 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
     ({id:subsetNode(id),kind:'subset',name,color,source:sources.find(source=>source.id===sourceId)?.name,children:[],action:{type:'subset',id,sourceId}}))});
   if(categories.length)chosen.push({id:categorySection,kind:'section',name:'Categories',translated:true,children:categories.map(({id,name,color})=>
     ({id:categoryNode(id),kind:'category',name,color,count:rows.get(id)??0,children:[],action:{type:'category',id}}))});
+  const all={items:charts,last:{}};
   const chartFields=({kind,number,name,sourceId}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:chartTitles[kind],number,translated:true}),
-    source:sources.find(source=>source.id===sourceId)?.name,children:[]});
+    source:sources.find(source=>source.id===baseSource(all,sourceId))?.name,children:[]});
+  const chartNodes=(items:readonly ChartObject[])=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),action:{type:'chart',id:chart.id}}));
+  const models=charts.filter(isModel),drawn=charts.filter(chart=>!isModel(chart));
   const own=screens.filter(screen=>!screen.alone).map<ObjectNode>(screen=>{
     const {id,name,number,dataset}=screen,shown=name||sources.find(source=>source.id===dataset)?.name;
     const children=chartsOn(screen).flatMap<ObjectNode>(chart=>{const found=charts.find(item=>item.id===chart);return found?[{id:placedNode(id,chart),...chartFields(found),action:{type:'placed',id:chart,screen:id}}]:[];});
@@ -95,9 +99,8 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
     {id:'section:data',kind:'section',name:'Data',translated:true,children:data},...chosen,
     {id:screenSection,kind:'section',name:'Screens',translated:true,children:[...own,
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
-    ...charts.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:charts.map(chart=>
-      ({id:chartNode(chart.id),...chartFields(chart),action:{type:'chart' as const,id:chart.id}}))}]:[],
-    {id:'section:models',kind:'section',name:'Models',translated:true,children:[
+    ...drawn.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:chartNodes(drawn)}]:[],
+    {id:modelSection,kind:'section',name:'Models',translated:true,children:[...chartNodes(models),
       {id:pageNode('/hydrostatic'),kind:'model',name:'Hydrostatic pressure',translated:true,children:[],action:{type:'page',page:'/hydrostatic'}}]},
   ];
 }

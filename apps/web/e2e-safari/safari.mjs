@@ -227,6 +227,8 @@ async function workflow() {
   await click('Close chart settings', right);
   await click('Assign category', right);
   await fill('form[aria-label="New category"] input:not([type=color])', 'Reservoir');
+  // A click on a form that still moves can miss its button.
+  await until('still form', () => run(`return !document.querySelector('form[aria-label="New category"]').closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running')`));
   await click('Create and assign');
   await until('category in the tree', async () => await checked('Reservoir') === 'true');
   await check('Reservoir');
@@ -285,6 +287,41 @@ async function workflow() {
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
   console.log('two datasets on one screen');
+
+  // A J-function model calculates in the Python worker, and its button draws a chart.
+  const samples = ['sample;phi;k;pc;sw', ...[[20, 200], [15, 20], [10, 2]].flatMap(([phi, k], sample) =>
+    [1, 0.7, 0.4, 0.2].map((sw, step) => [`S${sample + 1}`, phi, k, (2 ** step * 30 * Math.sqrt(phi / k)).toFixed(3), sw * 100].join(';')))].join('\n');
+  await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
+  await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'samples.csv'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, samples);
+  const select = (label, value, scope) => until('choice ' + label, () => run(`const node = [...document.querySelectorAll(arguments[2] + ' select')].find(node => node.offsetWidth &&
+      (node.getAttribute('aria-label') ?? document.querySelector('label[for="' + node.id + '"]')?.innerText) === arguments[0]);
+    if (![...node?.options ?? []].some(option => option.value === arguments[1])) return false;
+    node.value = arguments[1];
+    node.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;`, label, value, scope));
+  for (const [column, quantity, unit] of [['phi', 'porosity_fraction', '%'], ['k', 'absolute_permeability_m2', 'mD'], ['pc', 'capillary_pressure_pa', 'kPa'], ['sw', 'water_saturation_fraction', '%']]) {
+    await select(column + ' quantity', quantity, '#local-import');
+    await select(column + ' source unit', unit, '#local-import');
+  }
+  await click('Confirm and build chart', '#local-import');
+  await charts(['12 of 12 records']);
+  await click('New model: J-function', '.object-panel');
+  const page = '[data-testid=dock-panel-model]';
+  await select('Fluids', 'air-water', page);
+  await until('confirmed conditions', () => run(`const box = [...document.querySelectorAll(arguments[0] + ' .check')].find(node => node.innerText.includes('The conditions fit'))?.querySelector('input');
+    box?.click();
+    return !!box;`, page));
+  await until('fitted forms', () => run(`return document.querySelectorAll(arguments[0] + ' .model-result > tbody > tr').length === 3`, page), 60000);
+  await click('J and saturation', page);
+  await until('chart of the model', async () => (await text('.dock-panel[aria-label="J and saturation · J-function 1"]')).includes('Calculated by the model: J-function 1 · 12 rows'));
+  console.log('model calculated and drawn');
+  await openNode('Crossplot 3');
+  await charts(['4 of 4 records']);
 
   // Leaving the page without saving keeps a copy of the work in browser storage.
   await wait(3500);

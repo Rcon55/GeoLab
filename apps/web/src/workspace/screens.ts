@@ -2,15 +2,24 @@ import {copySettings} from './chartSettings.ts';
 import type {KeptSettings} from './chartSettings.ts';
 import {keepTabs,tabsOf} from './layout.ts';
 import type {Layout} from './layout.ts';
+import type {LeverettSettings} from '../models/leverettModel.ts';
 
-export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks';
-export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks'};
+export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks'|'leverett';
+export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function'};
+/** Kinds that calculate. They stand in their own section of the tree. */
+export const isModel=(chart:{kind:ChartKind}|undefined)=>chart?.kind==='leverett';
+/** Charts of a model take their rows from it. The part names one of its tables. */
+export const modelSourceId=(model:string,part:string)=>'model:'+model+':'+part;
+export function readModelSource(sourceId:string){
+  const [mark,model,part]=sourceId.split(':');
+  return mark==='model'&&part?{model,part}:undefined;
+}
 /** A chart, a table or depth tracks. It exists whether or not a tab shows it. */
 export type ChartObject={
   id:string;kind:ChartKind;
   /** Belongs to the default name and is never given again. */number:number;
   /** Given by the user and shown as it is. Empty means the kind and the number, which follow the language. */name:string;
-  sourceId:string;/** Screen where the chart was in front last. It can be gone. */screen?:string;
+  sourceId:string;/** Choices on the page of a model. */model?:LeverettSettings;/** Screen where the chart was in front last. It can be gone. */screen?:string;
   /** Changed in place, so a slider does not redraw the whole session. */settings:KeptSettings;
 };
 export type Charts={items:readonly ChartObject[];last:Readonly<Partial<Record<ChartKind,number>>>};
@@ -28,7 +37,7 @@ export function copyChart(charts:Charts,id:string,copy:{id:string;name:string}):
   const chart=findChart(charts,id);
   return chart?createChart(charts,{...chart,...copy,settings:copySettings(chart.settings)}):charts;
 }
-export const changeChart=(charts:Charts,id:string,patch:Partial<Pick<ChartObject,'name'|'sourceId'|'screen'>>):Charts=>
+export const changeChart=(charts:Charts,id:string,patch:Partial<Pick<ChartObject,'name'|'sourceId'|'screen'|'model'>>):Charts=>
   ({...charts,items:charts.items.map(chart=>chart.id===id?{...chart,...patch}:chart)});
 export const removeChart=(charts:Charts,id:string):Charts=>({...charts,items:charts.items.filter(chart=>chart.id!==id)});
 /** Puts a removed chart back at its place in the list. */
@@ -38,7 +47,15 @@ export function restoreChart(charts:Charts,chart:ChartObject,index:number):Chart
   items.splice(index,0,chart);
   return {...charts,items};
 }
-export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>chart.sourceId!==sourceId)});
+/** Dataset behind a chart, through the model when there is one. */
+export function baseSource(charts:Charts,sourceId:string|undefined){
+  const found=sourceId===undefined?undefined:readModelSource(sourceId);
+  return found?findChart(charts,found.model)?.sourceId:sourceId;
+}
+/** A chart of a model shows the set of the model. */
+export const setOwner=(chart:Pick<ChartObject,'id'|'sourceId'>|undefined)=>chart&&(readModelSource(chart.sourceId)?.model??chart.id);
+export const chartsOf=(charts:Charts,model:string)=>charts.items.filter(chart=>readModelSource(chart.sourceId)?.model===model);
+export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>baseSource(charts,chart.sourceId)!==sourceId)});
 
 /** Named tabs with their arrangement. One chart can stand on several screens. */
 export type Screen={

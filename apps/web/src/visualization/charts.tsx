@@ -13,9 +13,11 @@ import type {Bin,Bounds,Scale} from './scales';
 import { seriesDisplayNames } from './seriesStyle';
 import type { SeriesStyles } from './seriesStyle';
 import type {HistogramSeries} from './histogram';
+import type {PlotLine} from '../models/modelTables';
 import { selectedSeriesRows } from './model';
 import type { ScatterSeries, ScatterConfig, RowCategory } from './model';
 
+const noLines:readonly PlotLine[]=[];
 use([Scatter,LineChart,CustomChart,BarChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 type PointTarget={seriesIndex:number;dataIndex:number[]};
@@ -100,8 +102,8 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  if(my&&h){const i=grid.length;grid.push({right:35,width:yThickness,top,bottom});xs.push({gridIndex:i,type:'value',min:0,max:Math.max(Number.MIN_VALUE,...h.y.map(b=>b.count)),show:false});ys.push(hidden(y,i));marginals.push(marginalSeries(h.y,false,i,i,y.scale));}
  return {grid,xAxis:xs,yAxis:ys,marginals,right};
 }
-export function ScatterChart({series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label,fullMarginals,pointColors}:{
-  series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void;
+export function ScatterChart({lines=noLines,series,seriesStyles,config,onSelection,style=defaultChartStyle,selected,rowCategories,onTogglePoint,label,fullMarginals,pointColors}:{
+  lines?:readonly PlotLine[];series:ScatterSeries[];seriesStyles:SeriesStyles;config:ScatterConfig;style?:ChartStyle;onSelection:(ids:number[]|null)=>void;
   fullMarginals?:ReturnType<typeof marginalHistograms>;pointColors?:ReadonlyMap<number,string>;
   label?:string;selected?:number[]|null;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;
 }){
@@ -139,8 +141,10 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
     // Categories have no points of their own. Empty series carry them into the legend and the saved image.
     const categories=[...present.values()].map(({name,color,off})=>({id:'category:'+name,name:off?name+' · '+t('off'):name,color}));
     const shown=seriesDisplayNames([...series,...categories],seriesStyles),names=shown.slice(0,series.length);
+    // Lines of one form share a name and one place in the legend.
+    const drawn=lines.map(line=>({...line,name:shown.includes(line.name)?line.name+' · '+t('model'):line.name,points:line.points.filter(([a,b])=>(x.scale!=='log'||a>0)&&(y.scale!=='log'||b>0))}));
     return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
-    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:shown,selectedMode:false},
+    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:[...shown,...new Set(drawn.map(line=>line.name))],selectedMode:false},
     grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
     toolbox:{right:16,feature:{brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
     brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:linked?{}:{colorAlpha:0.15}},
@@ -163,8 +167,10 @@ export function ScatterChart({series,seriesStyles,config,onSelection,style=defau
         select:{itemStyle:{borderColor:'#111827',borderWidth:2,opacity:1}},
         large:false,progressive:0};
     }),...marginals,...categories.map(({id,color},index)=>({type:'scatter' as const,id,name:shown[series.length+index],data:[],silent:true,
-      itemStyle:pointColors?{color:'transparent',borderColor:color,borderWidth:2}:{color}}))]};
-  },[series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,pointColors,fullMarginals,t]);
+      itemStyle:pointColors?{color:'transparent',borderColor:color,borderWidth:2}:{color}})),
+    ...drawn.map(line=>({type:'line' as const,id:line.id,name:line.name,data:line.points.map(([a,b])=>[renderCoordinate(a,x.scale),renderCoordinate(b,y.scale)]),
+      symbol:'none',silent:true,clip:true,z:4,tooltip:{show:false},lineStyle:{color:line.color,width:line.id.startsWith('curve:')?1:2,type:line.dash.length?[...line.dash]:'solid' as const},itemStyle:{color:line.color}}))]};
+  },[lines,series,seriesStyles,x.label,x.scale,x.inverse,x.min,x.max,y.label,y.scale,y.inverse,y.min,y.max,markerSize,opacity,config.histX,config.histY,style,linked,rowCategories,pointColors,fullMarginals,t]);
   useEffect(()=>{if(linked)hadBrush.current=false;},[option,linked]);
   const handleBrush=(event:BrushEvent)=>{
     const b=event.batch?.[0];

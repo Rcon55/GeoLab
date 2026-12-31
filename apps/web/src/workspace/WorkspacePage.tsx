@@ -1,5 +1,5 @@
 import {useLanguage,countLabel} from "../i18n";
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useContext,useEffect,useRef,useState} from 'react';
 import {Button,Callout,NonIdealState,Tag} from '@blueprintjs/core';
 import type {TableSource} from '../explorerData';
 import {unitSystems} from '../explorerData';
@@ -9,7 +9,8 @@ import RelationEditor from './RelationEditor';
 import CurveMappingDialog from './CurveMappingDialog';
 import type {SessionTables} from './sessionTables';
 import {useSession} from './dataSession';
-import {chartsOn,findChart,findScreen,screenName} from './screens';
+import {ModelsContext} from '../models/useModels';
+import {baseSource,chartsOn,findChart,findScreen,screenName} from './screens';
 import type {Screen} from './screens';
 import {tabsOf} from './layout';
 import type {LogSource} from '../logs/logSource';
@@ -19,7 +20,7 @@ import type {WorkspaceUnits} from './unitSystem';
 function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;visible:boolean;publicDatasets:PublicSource[];logs:LogSource[];tables:SessionTables}){
   const {t,language}=useLanguage();
   const {charts,missing}=useSession();
-  const {relation,activeRelation,related,mapped,units,setUnits,analysisSources,sourceOf}=tables;
+  const {relation,activeRelation,related,mapped,units,setUnits,analysisSources}=tables,{sourceOf}=useContext(ModelsContext)!;
   const heading=useRef<HTMLHeadingElement>(null);
   // A screen opened from the object panel leaves the keyboard there.
   useEffect(()=>{
@@ -29,7 +30,7 @@ function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;v
     const timer=setTimeout(()=>{if(document.activeElement===document.body)heading.current?.focus();},300);
     return ()=>clearTimeout(timer);
   },[visible]);
-  const shown=[...new Set(chartsOn(screen).flatMap(id=>findChart(charts,id)?.sourceId??[]))];
+  const shown=[...new Set(chartsOn(screen).flatMap(id=>baseSource(charts,findChart(charts,id)?.sourceId)??[]))];
   // With several datasets each chart names its own.
   const only=shown.length>1?undefined:shown[0]??screen.dataset;
   const named=[...analysisSources,...logs,...missing],release=publicDatasets.find(source=>source.id===only),log=logs.find(source=>source.id===only);

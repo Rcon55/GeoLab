@@ -65,6 +65,11 @@ export function splitTab(layout:Layout,tab:string,side:Side):Layout{
     parts:[{size:.5,tree:without(area,tab)},{size:.5,tree:{tabs:[tab],active:tab}}]});
   return {tree:tidy(tree)!,active:tab};
 }
+/** Puts a tab on the right of another one: in the area that is there, or in a new one. */
+export function addBeside(layout:Layout,tab:string,beside:string):Layout{
+  const right=neighbour(layout,beside,'right');
+  return right?addTab(layout,tab,right.tabs[0]):splitTab(addTab(layout,tab,beside),tab,'right');
+}
 /** The area that already stands on this side of a tab, if there is one. */
 export function neighbour(layout:Layout,tab:string,side:Side):Area|undefined{
   const direction=side==='right'?'row':'column';
