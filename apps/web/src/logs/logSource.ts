@@ -1,9 +1,17 @@
 import {logQuantities,logUnitFactor,suggestLogQuantity} from '../../../../src/geolab/well_logs.ts';
 import type {LogCurve,LogSet} from '../../../../src/geolab/well_logs.ts';
+import type {ImageParts} from './imageModel.ts';
+import type {LogSpectrum} from '../../../../src/geolab/log_spectra.ts';
 
 /** Quantities confirmed by the person, by curve position. Other curves keep only the unit of the file. */
 export type LogQuantities=Readonly<Record<number,string>>;
-export type LogSource={id:string;name:string;fileName:string;checksum:string;logs:LogSet;quantities:LogQuantities};
+export type LogSource={id:string;name:string;fileName:string;checksum:string;logs:LogSet;quantities:LogQuantities;
+  /** Built by the person from columns of this file. */
+  spectra:readonly SourceSpectrum[];
+  /** Borehole images of this well. Their files stay on disk. */
+  images:readonly ImageSource[]};
+export type ImageSource={id:string;name:string;fileName:string;parts:ImageParts};
+export type SourceSpectrum=LogSpectrum&{id:string};
 export type CurveSummary={curve:LogCurve;count:number;from:number;to:number;min:number;max:number};
 
 /** Counts samples and finds the interval that holds them. An empty curve has a zero count. */
@@ -27,6 +35,20 @@ export const suggestedQuantities=(logs:LogSet):Record<number,string>=>Object.fro
 }));
 /** Quantities that can be declared for a unit. Empty when the unit is not known. */
 export const quantitiesFor=(unit:string)=>Object.keys(logQuantities).filter(quantity=>logUnitFactor(quantity,unit)!==undefined);
+
+/** Boundaries as typed. One number less than usual leaves the first bin open below. */
+export function readEdges(text:string,bins:number):(number|null)[]|null{
+  const edges=text.split(/[\s;]+/).filter(Boolean).map(item=>Number(item.replace(',','.')));
+  if(!edges.length)return null;
+  return edges.length===bins?[null,...edges]:edges;
+}
+
+/** A well known only by its image. It has a depth range and no curves. */
+export function imageWell(image:ImageSource):Omit<LogSource,'id'|'name'>{
+  const {manifest,depths:[depths]}=image.parts;
+  return {fileName:image.fileName,checksum:manifest.source.sha256??'',quantities:{},spectra:[],images:[image],
+    logs:{version:'',well:manifest.well,depthName:'',depthUnit:'m',depthKind:'unknown',direction:'down',curves:[],depthsM:Float64Array.of(depths[0],depths[depths.length-1])}};
+}
 
 /** Several files of one well stay distinguishable. */
 export function uniqueName(name:string,used:Iterable<string>){

@@ -1,15 +1,23 @@
 import {logQuantities,logUnitFactor} from '../../../../src/geolab/well_logs.ts';
 import type {LogCurve} from '../../../../src/geolab/well_logs.ts';
-import type {LogSource} from './logSource.ts';
+import {firstColors} from './imageModel.ts';
+import type {ImageView} from './imageModel.ts';
+import type {ImageSource,LogSource,SourceSpectrum} from './logSource.ts';
 import {summarizeCurve} from './logSource.ts';
 import type {CoreView} from './coreOverlay';
+import {defaultColorScale,spectrumAxis} from './spectrumModel.ts';
+import type {SpectrumView} from './spectrumModel.ts';
 
 /** Values at the left and right edges of a track. The left one may be larger, as for neutron porosity. */
 export type TrackScale={left:number;right:number;log:boolean};
 export type CurveView={id:string;logId:string;position:number;color:string;scale:TrackScale;
   /** Display unit. Empty keeps the unit of the file. */
   unit:string};
-export type Track={id:string;curves:CurveView[];core:CoreView[]};
+export type Track={id:string;curves:CurveView[];core:CoreView[];
+  /** A spectrum takes the whole track. Only curves in milliseconds join it, on its own axis. */
+  spectrum?:SpectrumView;
+  /** An image takes the whole track. */
+  image?:ImageView};
 export type Interval={from:number;to:number};
 export const maxTracks=8;
 export const trackColors=['#1f6fb2','#c2410c','#047857','#7c3aed','#a16207','#be185d'];
@@ -58,6 +66,19 @@ export function curveView(source:LogSource,position:number,color:string):CurveVi
   return {id:crypto.randomUUID(),logId:source.id,position,color,scale:defaultScale(source,position),unit:''};
 }
 
+export function spectrumTrack(source:LogSource,spectrum:SourceSpectrum):Track{
+  return {id:crypto.randomUUID(),curves:[],core:[],spectrum:{spectrumId:spectrum.id,logId:source.id,density:false,display:'curves',height:40,scale:defaultColorScale(source.logs,spectrum,false)}};
+}
+export function imageTrack(source:LogSource,image:ImageSource):Track{
+  return {id:crypto.randomUUID(),curves:[],core:[],image:{imageId:image.id,logId:source.id,turn:0,north:'',order:'',colors:firstColors(image.parts.manifest)}};
+}
+/** Scale of a curve in milliseconds over a spectrum. Null when the times of the spectrum are not known. */
+export function timeScale(spectrum:SourceSpectrum):TrackScale|null{
+  const {times}=spectrumAxis(spectrum);
+  return times&&{...times,log:true};
+}
+export const inMilliseconds=(curve:LogCurve)=>curve.unit.toLowerCase()==='ms';
+
 /** Gamma ray and caliper, resistivity, density with neutron and sonic. Without quantities, the first curves. */
 export function defaultTracks(source:LogSource):Track[]{
   const filled=source.logs.curves.filter(curve=>curve.values.some(value=>!Number.isNaN(value)));
@@ -73,7 +94,8 @@ export function defaultTracks(source:LogSource):Track[]{
     [...pick('bulk_density_kg_m3',1),...pick('neutron_porosity_fraction',1),...pick('slowness_s_m',1)],
   ].filter(group=>group.length);
   if(!groups.length)groups=filled.slice(0,3).map(curve=>[curve]);
-  return groups.map(curves=>({id:crypto.randomUUID(),curves:curves.map((curve,index)=>curveView(source,curve.position,trackColors[index])),core:[]}));
+  return [...groups.map(curves=>({id:crypto.randomUUID(),curves:curves.map((curve,index)=>curveView(source,curve.position,trackColors[index])),core:[]})),
+    ...source.spectra.map(spectrum=>spectrumTrack(source,spectrum)),...source.images.map(image=>imageTrack(source,image))].slice(0,maxTracks);
 }
 
 /** Position across a track: 0 at the left edge and 1 at the right. NaN where a logarithm does not exist. */
@@ -167,7 +189,7 @@ export function curveLine(depths:Float64Array,values:Float64Array,place:(value:n
 }
 
 export function fullInterval(sources:readonly LogSource[]):Interval{
-  const ends=sources.flatMap(({logs:{depthsM}})=>[depthsM[0],depthsM[depthsM.length-1]]);
+  const ends=sources.flatMap(({logs:{depthsM},images})=>[depthsM,...images.map(({parts})=>parts.depths[0])]).flatMap(depths=>[depths[0],depths[depths.length-1]]);
   const from=Math.min(...ends),to=Math.max(...ends);
   return from<to?{from,to}:{from:from-1,to:to+1};
 }

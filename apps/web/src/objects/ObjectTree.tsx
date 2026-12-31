@@ -3,7 +3,7 @@ import type {KeyboardEvent} from 'react';
 import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
-import {countLabel,useLanguage} from '../i18n';
+import {countLabel,fillMessage,useLanguage} from '../i18n';
 import {logQuantities} from '../../../../src/geolab/well_logs';
 import {chartTitles} from '../workspace/screens';
 import {categorySection,objectTree,searchTree,subsetSection,visibleRows} from './nodes';
@@ -11,7 +11,7 @@ import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 import type {ChartKind} from '../workspace/screens';
 
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
-  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',screen:'control',model:'function',
+  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',spectrum:'heatmap',image:'media',screen:'control',model:'function',
 };
 const chartIcons:Record<ChartKind,IconName>={crossplot:'scatter-plot',histogram:'timeline-bar-chart',curve:'timeline-line-chart',table:'panel-table',tracks:'vertical-bar-chart-asc'};
 
@@ -27,7 +27,7 @@ export type Checkboxes={
 };
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
-  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'copy-subset'|'copy-chart'|'undo-chart'|'forget-chart';id:string}
+  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'new-spectrum'|'copy-subset'|'copy-chart'|'undo-chart'|'forget-chart';id:string}
   |{type:'new-subset';sourceId:string}
   |{type:'relation';id:string;command:'edit'|'curves'|'remove'}
   |{type:'rename-subset'|'rename-category'|'rename-chart';id:string;name:string}
@@ -72,7 +72,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
   }
   const removable=(node:ObjectNode)=>{
     const {action}=node;
-    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
+    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='spectrum'||action?.type==='image'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
   };
   function removeNode(node:ObjectNode){
     const action=removable(node);
@@ -143,6 +143,8 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
       return {short,full:[node.source,node.kind==='category'&&count+' '+countLabel(language,'records',node.count??0),checkbox.reason&&t(checkbox.reason)].filter(Boolean).join(' · ')};
     }
     if(node.kind==='chart')return {short:state.datasets.length+state.publicDatasets.length+(state.logs?.length??0)>1?node.source??'':'',full:[t(chartTitles[node.chart!]),node.source].filter(Boolean).join(' · ')};
+    if(node.kind==='spectrum')return {short:node.unit??'',full:[t('NMR spectrum'),fillMessage(t('{count} columns'),{count}),node.unit].filter(Boolean).join(' · ')};
+    if(node.kind==='image')return {short:node.unit??'',full:[t('Borehole image'),node.unit].filter(Boolean).join(' · ')};
     if(node.kind==='log')return {short:count,full:t('Well logs')+' · '+count};
     if(node.kind==='section'&&!node.children.length)return {short:t('Empty'),full:t('Empty')};
     return {short:count,full:count};
@@ -152,7 +154,8 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     const {action}=node;
     if(action?.type==='dataset'){
       const {id}=action,active=linked===id;
-      return <><MenuItem icon="filter" text={t('New subset')} onClick={()=>command({type:'new-subset',sourceId:id})}/>
+      return <>{node.kind==='log'?<MenuItem icon="heatmap" disabled={!node.count} text={t('Build an NMR spectrum…')} onClick={()=>command({type:'new-spectrum',id})}/>
+        :<MenuItem icon="filter" text={t('New subset')} onClick={()=>command({type:'new-subset',sourceId:id})}/>}
         {node.kind==='local'&&linkable&&<MenuItem icon="link" text={t(active?'Edit relationship':'Link tables')} onClick={()=>command({type:'relation',id,command:'edit'})}/>}
         {active&&<><MenuItem icon="timeline-line-chart" text={t('Map experimental curves')} onClick={()=>command({type:'relation',id,command:'curves'})}/>
           <MenuItem icon="unlink" text={t('Remove relationship')} onClick={()=>command({type:'relation',id,command:'remove'})}/></>}
@@ -167,6 +170,8 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
       <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
       <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-chart',id:action.id})}/>
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
+    if(action?.type==='spectrum')return <MenuItem icon="trash" text={t('Remove spectrum')} onClick={()=>removeNode(node)}/>;
+    if(action?.type==='image')return <MenuItem icon="trash" text={t('Remove image')} onClick={()=>removeNode(node)}/>;
     return <MenuItem icon="cross" text={t('Close project')} disabled={busy} onClick={closeProject}/>;
   }
 

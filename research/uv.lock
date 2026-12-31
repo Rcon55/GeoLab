@@ -240,17 +240,19 @@ project-io = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dlisio", marker = "extra == 'dlis'", specifier = "==1.0.5" },
     { name = "duckdb", marker = "extra == 'project-io'", specifier = "==1.4.4" },
+    { name = "numpy", marker = "extra == 'dlis'", specifier = ">=1.26,<3" },
     { name = "openpyxl", marker = "extra == 'harvey'", specifier = ">=3.1,<4" },
     { name = "pypdf", marker = "extra == 'harvey'", specifier = ">=6,<8" },
     { name = "xlrd", marker = "extra == 'harvey'", specifier = ">=2.0.2,<3" },
     { name = "xlrd", marker = "extra == 'mesaverde-xls'", specifier = ">=2.0.2,<3" },
 ]
-provides-extras = ["mesaverde-xls", "harvey", "project-io"]
+provides-extras = ["mesaverde-xls", "harvey", "project-io", "dlis"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "geolab-core", extras = ["harvey", "project-io"] },
+    { name = "geolab-core", extras = ["dlis", "harvey", "project-io"] },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "ruff", specifier = ">=0.9,<1" },
 ]

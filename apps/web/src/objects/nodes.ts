@@ -13,6 +13,8 @@ export type ObjectAction=
   |{type:'dataset';id:string}
   |{type:'records';id:string;section:RecordSection}
   |{type:'project'}
+  |{type:'spectrum';id:string;logId:string}
+  |{type:'image';id:string;logId:string}
   |{type:'subset';id:string;sourceId:string}
   |{type:'category';id:string}
   |{type:'chart';id:string}
@@ -20,7 +22,7 @@ export type ObjectAction=
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
-  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'screen'|'model'|'subset'|'category'|'chart';
+  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'spectrum'|'image'|'screen'|'model'|'subset'|'category'|'chart';
   name:string;/** Follows a translated name. */number?:number;chart?:ChartKind;
   /** The name is interface text and has a translation. Names of datasets and fields are shown as they are. */
   translated?:boolean;
@@ -63,8 +65,10 @@ export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],c
   for(const {id,name,data:records} of publicDatasets)data.push({id:datasetNode(id),kind:'public',name,count:records.results.length,
     action:{type:'dataset',id},children:recordSections.map(section=>({id:recordsNode(id,section),kind:'records',name:section,translated:true,
       count:records[section].length,children:[],action:{type:'records',id,section}}))});
-  for(const {id,name,logs:{curves},quantities} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
-    children:curves.map(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))});
+  for(const {id,name,logs:{curves},quantities,spectra,images} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
+    children:[...spectra.map<ObjectNode>(spectrum=>({id:spectrum.id,kind:'spectrum',name:spectrum.name,unit:spectrum.unit||undefined,count:spectrum.positions.length,children:[],action:{type:'spectrum',id:spectrum.id,logId:id}})),
+      ...images.map<ObjectNode>(image=>({id:image.id,kind:'image',name:image.name,unit:image.parts.manifest.unit||undefined,count:image.parts.manifest.points,children:[],action:{type:'image',id:image.id,logId:id}})),
+      ...curves.map<ObjectNode>(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))]});
   const sources=[...datasets,...publicDatasets,...logs],rows=new Map<string,number>();
   for(const id of assigned?.values()??[])rows.set(id,(rows.get(id)??0)+1);
   // Both sections appear with their first object.
