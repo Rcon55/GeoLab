@@ -2,11 +2,12 @@ import {useState} from 'react';
 import {Button} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
 import {logQuantities} from '../../../../src/geolab/well_logs.ts';
-import {curveView,defaultScale,inMilliseconds,maxTracks,spectrumTrack,timeScale,trackColors,validScale} from './trackModel';
+import {curveView,defaultScale,imageTrack,inMilliseconds,maxTracks,spectrumTrack,timeScale,trackColors,validScale} from './trackModel';
 import type {CurveView,Track,TrackScale} from './trackModel';
 import {curveHeights,defaultColorScale} from './spectrumModel';
 import type {SpectrumView} from './spectrumModel';
 import type {LogSource} from './logSource';
+import ImageSettings from './ImageSettings';
 import type {CoreField,CoreView} from './coreOverlay';
 
 /** With `color` the two numbers are the ends of a color ramp. */
@@ -55,10 +56,12 @@ export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields
     {tracks.map((track,index)=>{
       const title=t('Track')+' '+(index+1),color=trackColors[(track.curves.length+track.core.length+Number(!!track.spectrum))%trackColors.length];
       const view=track.spectrum,owner=view&&sources.find(source=>source.id===view.logId),spectrum=owner?.spectra.find(item=>item.id===view?.spectrumId);
-      if(view&&!spectrum)return null;
+      const picture=track.image,shown=picture&&sources.find(source=>source.id===picture.logId)?.images.find(item=>item.id===picture.imageId);
+      if(view&&!spectrum||picture&&!shown)return null;
       const scale=spectrum&&timeScale(spectrum),changeSpectrum=(next:Partial<SpectrumView>)=>change(track.id,item=>({...item,spectrum:{...view!,...next}}));
       const addable=(source:LogSource)=>view?scale?source.logs.curves.filter(inMilliseconds):[]:source.logs.curves;
       return <fieldset key={track.id}><legend>{title}</legend>
+        {picture&&shown&&<ImageSettings image={shown} view={picture} change={image=>change(track.id,item=>({...item,image}))}/>}
         {view&&owner&&spectrum&&<div className="track-item">
           <div className="track-item-heading"><strong>{t('Spectrum')}: {spectrum.name}</strong></div>
           <label>{t('Display')}<select aria-label={t('Display')+': '+spectrum.name} value={view.display} onChange={event=>changeSpectrum({display:event.target.value as SpectrumView['display'],scale:{...view.scale,low:0}})}>
@@ -95,17 +98,19 @@ export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields
             <ScaleFields name={name} scale={core.scale} change={scale=>change(track.id,item=>({...item,core:item.core.map(old=>old.id===core.id?{...core,scale}:old)}))}/>
           </div>;
         })}
-        {(!view||sources.some(source=>addable(source).length>0))&&<label>{t('Add')}<select aria-label={t('Add to track')+' '+(index+1)} value="" onChange={event=>{
+        {!picture&&(!view||sources.some(source=>addable(source).length>0))&&<label>{t('Add')}<select aria-label={t('Add to track')+' '+(index+1)} value="" onChange={event=>{
           const [kind,first,second]=JSON.parse(event.target.value) as [string,string,number];
           if(kind==='core'){const field=coreFields.find(item=>item.ref===first);if(field)change(track.id,item=>({...item,core:[...item.core,addCore(field,color)]}));}
           else{
             const source=sources.find(item=>item.id===first);
             if(source&&kind==='spectrum'){const own=source.spectra[second];if(own)change(track.id,item=>({...spectrumTrack(source,own),id:item.id}));}
+            else if(source&&kind==='image'){const own=source.images[second];if(own)change(track.id,item=>({...imageTrack(source,own),id:item.id}));}
             else if(source){const curve=curveView(source,second,color);change(track.id,item=>({...item,curves:[...item.curves,scale?{...curve,scale}:curve]}));}
           }
         }}><option value="">{t('Choose a curve…')}</option>
           {[...sources].sort((a,b)=>Number(b.id===ownId)-Number(a.id===ownId)).map(source=><optgroup key={source.id} label={source.name}>
             {!view&&!track.curves.length&&!track.core.length&&source.spectra.map((item,index)=><option key={item.id} value={JSON.stringify(['spectrum',source.id,index])}>{t('Spectrum')}: {item.name}</option>)}
+            {!view&&!track.curves.length&&!track.core.length&&source.images.map((item,index)=><option key={item.id} value={JSON.stringify(['image',source.id,index])}>{t('Image')}: {item.name}</option>)}
             {addable(source).map(curve=><option key={curve.position} value={JSON.stringify(['log',source.id,curve.position])}>{curve.name}{curve.unit&&' ['+curve.unit+']'}</option>)}</optgroup>)}
           {!view&&coreFields.length>0&&<optgroup label={t('Core')}>{coreFields.map(field=><option key={field.ref} value={JSON.stringify(['core',field.ref])}>{field.name}</option>)}</optgroup>}
         </select></label>}

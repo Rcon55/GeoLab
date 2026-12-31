@@ -12,7 +12,7 @@ const range=(count,make)=>Float64Array.from({length:count},(_,index)=>make(index
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,actual+' is not '+expected);
 function source(curves,rows,id='a'){
   const logs=parseLas('~V\nVERS. 2.0 :\nWRAP. NO :\n~W\nNULL. -999.25 :\nWELL. W-1 :\n~C\nDEPT.M :\n'+curves.join('\n')+'\n~A\n'+rows.join('\n'));
-  return {id,name:id,fileName:'a.las',checksum:'',logs,quantities:suggestedQuantities(logs),spectra:[]};
+  return {id,name:id,fileName:'a.las',checksum:'',logs,quantities:suggestedQuantities(logs),spectra:[],images:[]};
 }
 
 test('a peak of one sample survives at full scale',()=>{

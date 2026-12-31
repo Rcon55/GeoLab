@@ -68,3 +68,11 @@
 .spectrum-facts td,.spectrum-facts th{padding:3px 10px 3px 0;text-align:left}
 .spectrum-height{display:flex;align-items:flex-end;gap:6px;color:var(--studio-muted)}
 .spectrum-height i{width:5px;border:1px solid var(--studio-text);border-right:0}
+.image-angle{min-height:1.4em;color:var(--studio-muted)}
+.image-missing{display:inline-block;width:14px;height:10px;background:#6f8fb3}
+.image-facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
+.image-facts dt{color:var(--studio-muted)}
+.image-facts dd{margin:0;overflow-wrap:anywhere}
+.image-target{display:flex;align-items:center;gap:8px}
+.image-target select{width:auto}
+.track-across{position:absolute;top:8px;bottom:8px;width:0;border-left:1px dashed #fff;mix-blend-mode:difference;pointer-events:none}

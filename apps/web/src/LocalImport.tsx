@@ -11,7 +11,8 @@ import type {Draft,DraftUnits,Issue} from './import/draft';
 import {FormatQuestion,SheetFormat,TextFormat} from './import/FormatControls';
 import ImportReview from './import/ImportReview';
 import LasImport from './logs/LasImport';
-import type {LogSource} from './logs/logSource';
+import ImageImport from './logs/ImageImport';
+import type {ImageSource,LogSource} from './logs/logSource';
 import AvailableDatasets from './import/AvailableDatasets';
 import './import/import.css';
 
@@ -30,8 +31,8 @@ async function readDraft(file:File):Promise<Draft>{
   return sheetDraft(file.name,sheets,checksum);
 }
 
-export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,samples=0,lockedIds=[],logs,addLogs}:{
-  logs:LogSource[];addLogs:(source:Omit<LogSource,'id'|'name'>)=>void;
+export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,samples=0,lockedIds=[],logs,addLogs,addImage}:{
+  logs:LogSource[];addLogs:(source:Omit<LogSource,'id'|'name'>)=>void;addImage:(image:Omit<ImageSource,'id'>,logId:string)=>void;
   /** Each increase opens the synthetic table for review. */
   samples?:number;
   lockedIds?:string[];datasets:TableSource[];publicDatasets:PublicSource[];
@@ -58,7 +59,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
   const open=(files:FileList|null)=>{
     if(!files?.length)return;
     if(files.length>1)setIssue({text:'Open one file at a time.'});
-    else if(/\.las$/i.test(files[0].name)){setIssue(null);setLas(files[0]);}
+    else if(/\.(las|geolab-image)$/i.test(files[0].name)){setIssue(null);setLas(files[0]);}
     else{setLas(null);void load(()=>readDraft(files[0]));}
   };
   const openDemo=()=>void load(async()=>{
@@ -105,7 +106,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
 
   const source=<>
     <label className="import-choose">{t(draft?'Choose another local data file':'Choose a local data file')}
-      <input type="file" accept=".csv,.tsv,.xlsx,.las,text/csv,text/tab-separated-values" disabled={busy}
+      <input type="file" accept=".csv,.tsv,.xlsx,.las,.geolab-image,text/csv,text/tab-separated-values" disabled={busy}
         onChange={event=>{open(event.target.files);event.target.value='';}}/></label>
     <button type="button" className="secondary" disabled={busy} onClick={openDemo}>{t('Try synthetic data')}</button>
   </>;
@@ -117,11 +118,12 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
         <button type="button" className="secondary" disabled={busy} onClick={()=>replace(null)}>{t('Clear')}</button>
       </div>}
     </div>
-    {las&&<LasImport key={las.name+las.lastModified+las.size} file={las} close={()=>setLas(null)} add={source=>{setLas(null);addLogs(source);}}/>}
+    {las&&/\.geolab-image$/i.test(las.name)?<ImageImport key={las.name+las.lastModified+las.size} file={las} logs={logs} close={()=>setLas(null)} add={(image,logId)=>{setLas(null);addImage(image,logId);}}/>
+    :las&&<LasImport key={las.name+las.lastModified+las.size} file={las} close={()=>setLas(null)} add={source=>{setLas(null);addLogs(source);}}/>}
     {!draft&&!las&&<div className="import-drop">
       <p><strong>{t('Drop a CSV, TSV, Excel or LAS file here')}</strong></p>
       {source}
-      <p className="note">{t('The file stays on this device. Tables: up to 5 MiB, 50,000 rows and 200 columns, Excel formulas are not recalculated. Well logs in LAS: up to 200 MB.')}</p>
+      <p className="note">{t('The file stays on this device. Tables: up to 5 MiB, 50,000 rows and 200 columns, Excel formulas are not recalculated. Well logs in LAS: up to 200 MB. Borehole images: a .geolab-image file prepared from DLIS.')}</p>
     </div>}
     {busy&&<p role="status">{t('Reading local file…')}</p>}
     {shown&&<p role="alert">{fillMessage(t(shown.text),shown.values)}</p>}
