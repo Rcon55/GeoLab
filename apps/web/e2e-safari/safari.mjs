@@ -160,8 +160,15 @@ async function workflow() {
   ['~V', 'VERS. 2.0 :', 'WRAP. NO :', '~W', 'NULL. -999.25 :', 'WELL. Synthetic :', '~C', 'DEPT.M :', 'GR.GAPI :', 'RT.OHMM :', '~A',
     ...Array.from({length: 2000}, (_, index) => `${1000 + index / 10} ${60 + index % 50} ${index % 9 ? 10 : -999.25}`)].join('\n'));
   await click('Add and open the logs', '#local-import');
-  await until('depth tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
-    return canvas?.width > 0 && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean);`));
+  const canvas = await until('depth tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
+    return canvas?.width > 0 && {width: canvas.width, height: canvas.height, ratio: devicePixelRatio, window: [innerWidth, innerHeight]};`));
+  console.log('track canvas', canvas);
+  if (canvas.height > canvas.window[1] * canvas.ratio) throw new Error('The tracks outgrow the window.');
+  // Safari may refuse to read a large canvas, so a small copy is read.
+  await until('drawn tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
+    const copy = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+    copy.drawImage(canvas, 0, 0, 300, 150);
+    return copy.getImageData(0, 0, 300, 150).data.some(Boolean);`));
   if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
   console.log('LAS file imported and drawn');
 }
