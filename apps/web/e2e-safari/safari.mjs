@@ -224,6 +224,38 @@ async function workflow() {
   await openNode('cp1251.csv');
   await until('table of the dataset', () => run(`return !![...document.querySelectorAll('[data-testid=dock-panel-table]')].find(node => getComputedStyle(node).visibility === 'visible')`));
   console.log('a closed and a deleted chart return with their own set');
+  // Charts of two datasets stand on one screen. A closed one returns to it.
+  await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
+  await until('import page', () => run(`return !!document.querySelector('#local-import')?.offsetWidth`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File(['a;b\\n1;2\\n3;4\\n5;6\\n7;8'], 'second.csv'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`);
+  await click('Confirm and build chart', '#local-import');
+  await until('chart of the second table', () => run(`return !!${treeitem}`, 'Crossplot 3'));
+  /** A submenu opens under the pointer. */
+  const put = async (chart, place) => {
+    await until('closed menus', () => run('return !document.querySelector(\'[role=menu]\')'));
+    await click('Actions: ' + chart, '.object-tree');
+    await click('Put on a screen', '[role=menu]');
+    await until('submenu item ' + place, () => run(`const item = [...document.querySelectorAll('[role=menu] [role=menu] [role=menuitem]')].find(node => node.innerText.trim() === arguments[0]);
+      item?.click();
+      return !!item;`, place));
+  };
+  await put('Crossplot 3', 'New screen');
+  await until('new screen', async () => (await run(`return [...document.querySelectorAll('.workspace-heading h2')].find(node => node.offsetWidth)?.innerText`)) === 'Screen 1');
+  await put('Crossplot 1', 'Screen 1');
+  await until('both charts in the menu', () => run('return !!document.querySelector(\'.source-workspace:not([hidden]) [aria-label="Tab actions: Crossplot 1"]\')'));
+  await click('Tab actions: Crossplot 1', '.source-workspace:not([hidden])');
+  await click('Place below', '[role=menu]');
+  await charts(['4 of 4 records', '3 of 3 records']);
+  await click('Close Crossplot 3', '.source-workspace:not([hidden])');
+  await charts(['3 of 3 records']);
+  await openNode('Crossplot 3');
+  await charts(['4 of 4 records']);
+  console.log('two datasets on one screen');
+
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
   await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));

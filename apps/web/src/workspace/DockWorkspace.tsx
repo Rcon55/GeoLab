@@ -1,5 +1,5 @@
 import {useTranslation} from "../i18n";
-import {createContext,useContext,useCallback,useEffect,useRef,useState,useMemo,useId} from 'react';
+import {createContext,useContext,useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
 import {AxisLinks} from './AxisLinks';
 import {publishedInput,publishedPair} from '../visualization/crossplotSource';
@@ -8,8 +8,8 @@ import type {Group} from '../scientificQuery';
 import {firstChart} from '../visualization/firstChart';
 import {memorySchema,memoryRecords} from './tableAdapter';
 import {ChartSettingsBlock,ChartSettingsButton,ChartSettingsProvider,useChartSettingsHost} from './ChartInspector';
-import {Button,Callout,Menu,MenuItem,Popover,Tag} from '@blueprintjs/core';
-import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type IDockviewHeaderActionsProps,type IDockviewPanelProps,type IDockviewPanelHeaderProps} from 'dockview-react';
+import {Button,Callout,Menu,MenuDivider,MenuItem,Popover,Tag} from '@blueprintjs/core';
+import {DockviewReact,themeDark,themeLight,type DockviewApi,type DockviewReadyEvent,type DockviewWillDropEvent,type DockviewWillShowOverlayLocationEvent,type IDockviewHeaderActionsProps,type IDockviewPanelProps,type IDockviewPanelHeaderProps} from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import './workspace.css';
 import type {Table,Decimal} from '../data';
@@ -21,14 +21,17 @@ import TablePanel from './TablePanel';
 import {CategoriesOffContext,SelectionActions,WorkspaceSelection,useWorkspaceSelection,useScientificSelection} from './WorkspaceSelection';
 import MissingFields from '../visualization/MissingFields';
 import {useKept} from '../visualization/useKept';
-import {forgetAxes,missingFields} from './chartSettings';
+import {forgetAxes,missingFields,saveSettings} from './chartSettings';
 import type {FieldName,KeptSettings} from './chartSettings';
-import {chartName,findChart} from './screens';
-import type {ChartKind as Kind,ChartObject} from './screens';
+import {chartName,chartsOn,findChart,isChartTab} from './screens';
+import type {ChartKind as Kind,ChartObject,Screen} from './screens';
+import {MAX_AREAS,areaOf,areasOf,emptyLayout,flatten,joinTab,neighbour,sameAreas,splitTab,tabsOf} from './layout';
+import type {Layout,Side} from './layout';
+import {mergeNarrow,readLayout,writeLayout} from './dockLayout';
 import {chartTitles as titles} from './screens';
 import type {Row} from '../databaseQuery';
 import type {RowRef,RelationIndex} from '../../../../src/geolab/identity';
-import {localMeasurementRef,localSourceRef,rowRef} from '../../../../src/geolab/identity';
+import {localMeasurementRef} from '../../../../src/geolab/identity';
 import {sampleIdentity} from '../scientificIdentity';
 import type {Curve} from '../curveModel';
 import type {IdentifiedTable} from './relations';
@@ -39,8 +42,7 @@ import {ComparisonPanel,HistogramPanel,PanelDataBar,PanelDataContext,scientificC
 import type {AnalysisSources,AxisKeys} from './PanelData';
 import SubsetConditions from './SubsetConditions';
 import {useSession} from './dataSession';
-import type {TabPlace} from './dataSession';
-import {MAX_SERIES,checkSubset,isDetached,screenSeries,viewOf} from './viewSets';
+import {MAX_SERIES,chartSeries,checkSubset,isDetached,viewOf} from './viewSets';
 import {checkedRows,groupField,restrictTable,sampleField,sourceRows,subsetScope,toSubsetFilters} from '../subsets';
 import type {AnalysisSource,Subset,SubsetFilter} from '../subsets';
 import type {Filter} from '../explorerData';
@@ -48,11 +50,11 @@ import TracksPanel from '../logs/TracksPanel';
 import type {LogSource} from '../logs/logSource';
 import type {AxisView} from '../visualization/Crossplot';
 
-type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string;original?:IdentifiedTable;revision?:string;corrections?:CorrectionControls;versions?:string[];resolveRevision?:(revision:string)=>{local:IdentifiedTable;scientific?:QueryInput}};
-type Source=Omit<PanelSource,'id'|'rowIds'>&{id?:string;rowIds?:readonly RowRef[];related?:PanelSource;relation?:RelationIndex;sources:AnalysisSources;logs?:readonly LogSource[]};
-type WorkspaceSource=PanelSource&{related?:PanelSource;relation?:RelationIndex;sources:AnalysisSources;logs?:readonly LogSource[]};
-const DockSource=createContext<WorkspaceSource|null>(null);
-const MAX_PANELS=12;
+export type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string;original?:IdentifiedTable;revision?:string;corrections?:CorrectionControls;versions?:string[];resolveRevision?:(revision:string)=>{local:IdentifiedTable;scientific?:QueryInput}};
+/** A screen and everything its charts can take data from. */
+type ScreenData={screen:Screen;visible:boolean;sourceOf:(id:string)=>PanelSource|undefined;sources:AnalysisSources;logs:readonly LogSource[];/** Its charts show more than one dataset. */several:boolean};
+const ScreenContext=createContext<ScreenData|null>(null);
+const useScreen=()=>useContext(ScreenContext)!;
 const crossplotSections=['Data','Axes','Layers','Appearance','Links'] as const;
 function numericColumns(table:Table,decimal:Decimal){return table.headers.map((_,i)=>i).filter(i=>table.rows.some(row=>numberCell(row[i]??'',decimal)!==null));}
 function AxisChoice({headers,columns,choose,missing}:{/** The chart had axes before. */missing?:boolean;headers:readonly string[];columns:number[];choose:(x:number,y:number)=>void}){
@@ -118,16 +120,26 @@ function LinkedCurvePanel({kept,source,settingsTarget,inspect,rows}:{kept:KeptSe
  }
  return <CurvePlot kept={kept} key={source.curveRevision??source.id} settingsTarget={settingsTarget} data={source.scientific!} embedded within={rows&&(curve=>curveRefs(curve).some(id=>rows.has(id)))} linked={selection?{selected:selection.selected,references:curveRefs,select:selection.setSelected,inspect:point=>inspect([point.x,point.y].filter((row):row is Row=>!!row))}:undefined}/>;
 }
+const print=(chart:ChartObject|undefined)=>chart&&JSON.stringify(saveSettings(chart.settings));
 /** A deleted chart leaves the session a moment before its tab closes. */
 function Panel({api}:IDockviewPanelProps){
- const chart=findChart(useSession().charts,api.id);
- return chart?chart.kind==='tracks'?<LogsPanel api={api} chart={chart}/>:<ChartPanel api={api} chart={chart}/>:null;
+ const chart=findChart(useSession().charts,api.id),{visible}=useScreen();
+ // Another screen can change the same chart while this one is hidden. Then it is read again.
+ const hidden=useRef<string>(undefined),latest=useRef(chart);
+ latest.current=chart;
+ const [revision,setRevision]=useState(0);
+ useLayoutEffect(()=>{
+  if(!visible){hidden.current=print(latest.current);return;}
+  if(hidden.current!==undefined&&hidden.current!==print(latest.current))setRevision(previous=>previous+1);
+  hidden.current=undefined;
+ },[visible]);
+ return chart?chart.kind==='tracks'?<LogsPanel key={revision} api={api} chart={chart}/>:<ChartPanel key={revision} api={api} chart={chart}/>:null;
 }
 function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
  const t=useTranslation();
- const root=useContext(DockSource)!;
+ const {screen,sourceOf,sources,several}=useScreen();
  const {sourceId,kind,settings:kept}=chart;
- const currentSource=sourceId===root.id?root:root.related?.id===sourceId?root.related:undefined;
+ const currentSource=sourceOf(sourceId);
  const [pinned,setPinned]=useKept(kept,'revision','');
  const pinnedData=useMemo(()=>pinned&&currentSource?.versions?.includes(pinned)?currentSource.resolveRevision?.(pinned):undefined,[pinned,currentSource?.original,currentSource?.revision]);
  const baseSource=pinnedData&&currentSource?{...currentSource,...pinnedData,table:pinnedData.local.table,revision:pinned,corrections:undefined}:currentSource;
@@ -136,7 +148,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
  const pairedSource=baseSource&&paired?{...baseSource,...paired}:baseSource;
  const session=useSession();
  const {createSubset}=useContext(PanelDataContext)!;
- const target=useMemo(()=>({screen:root.id,panel:api.id}),[root.id,api.id]);
+ const target=useMemo(()=>({screen:screen.id,panel:api.id}),[screen.id,api.id]);
  const choices=usePanelSeries(target,sourceId);
  const view=viewOf(session.views,target),detached=isDetached(session.views,target);
  const checked=useMemo(()=>choices.flatMap(item=>session.subsets.find(subset=>subset.id===item.id)??[]),[choices,session.subsets]);
@@ -173,8 +185,8 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
   if(keys)setAxes(previous=>previous?.x===keys[0]&&previous.y===keys[1]&&previous.logX===logX&&previous.logY===logY?previous:{x:keys[0],y:keys[1],logX,logY});
  },[local?.identity.fields,pair]);
  const comparing=kind==='crossplot'&&choices.length>1&&!!axes&&!missing.length;
- const own=useMemo<AnalysisSource|undefined>(()=>baseSource&&{id:sourceId,name:root.sources.find(item=>item.id===sourceId)?.name??baseSource.name??'',
-  kind:baseSource.local?'local':'public',local:baseSource.local,original:baseSource.original,scientific:baseSource.local?undefined:baseSource.scientific},[sourceId,root.sources,baseSource?.name,baseSource?.local,baseSource?.original,baseSource?.scientific]);
+ const own=useMemo<AnalysisSource|undefined>(()=>baseSource&&{id:sourceId,name:sources.find(item=>item.id===sourceId)?.name??baseSource.name??'',
+  kind:baseSource.local?'local':'public',local:baseSource.local,original:baseSource.original,scientific:baseSource.local?undefined:baseSource.scientific},[sourceId,sources,baseSource?.name,baseSource?.local,baseSource?.original,baseSource?.scientific]);
  // Comparison and single view continue from each other's axes.
  useEffect(()=>{if(comparing&&pair&&(pair.x.key!==axes.x||pair.y.key!==axes.y))choose(axes.x,axes.y);},[comparing,pair,axes]);
  const continued=!axes?undefined:local?{x:local.identity.fields.indexOf(axes.x),y:local.identity.fields.indexOf(axes.y),logX:axes.logX,logY:axes.logY}:
@@ -230,7 +242,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
  return <CategoriesOffContext.Provider value={view.off}><section className="dock-panel" data-testid={'dock-panel-'+kind} aria-label={label}>
  <div className="dock-panel-frame">
  <div className="dock-panel-content">
- {root.related&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
+ {several&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
  <PanelDataBar target={target} sourceId={sourceId} series={choices} shown={members?members.ids.size:sourceRows(baseSource)} total={members?.total??sourceRows(baseSource)}
   union={checked.length>1&&kind!=='crossplot'} addable={kind==='crossplot'&&!!axes}>
   {kind!=='table'&&<ChartSettingsButton id={api.id}/>}
@@ -260,295 +272,278 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
  </div></section></CategoriesOffContext.Provider>;
 }
 /** Conditions of a subset. A new one is a draft of its tab until it is created. */
-type SubsetTab={subsetId:string;draft?:Subset;/** Chart that asked for the subset. */panel?:string};
-function SubsetPanel({api,params}:IDockviewPanelProps<SubsetTab>){
- const root=useContext(DockSource)!;
- const {subsets,saveSubset,setViews}=useSession();
- const {drafts}=useContext(PanelMenuContext)!;
- const subset=subsets.find(item=>item.id===params.subsetId)??params.draft;
+function SubsetPanel({api}:IDockviewPanelProps){
+ const {screen,sources}=useScreen();
+ const {subsets,saveSubset,setViews,subsetTabs,drafts,closeTab}=useSession();
+ const tab=subsetTabs[api.id];
+ const subset=subsets.find(item=>item.id===tab?.subsetId)??tab?.draft;
  const onDirty=useCallback((dirty:boolean)=>{if(dirty)drafts.add(api.id);else drafts.delete(api.id);},[drafts,api.id]);
- const close=useCloseTab(api);
+ const close=useCloseTab(api.id);
  if(!subset)return null;
  function save(next:Subset){
   saveSubset(next);
-  if(!params.draft)return;
-  const target={screen:root.id,panel:params.panel};
+  if(!tab?.draft)return;
+  const target={screen:screen.id,panel:tab.panel};
   setViews(previous=>viewOf(previous,target).subsets.length<MAX_SERIES?checkSubset(previous,target,next.id):previous);
-  drafts.delete(api.id);
-  api.close();
+  closeTab(screen.id,api.id);
  }
  return <section className="dock-panel" data-testid="dock-panel-subset"><div className="dock-panel-content">
-  <SubsetConditions key={subset.id} subset={subset} created={!!params.draft} source={root.sources.find(source=>source.id===subset.sourceId)} save={save}
+  <SubsetConditions key={subset.id} subset={subset} created={!!tab?.draft} source={sources.find(source=>source.id===subset.sourceId)} save={save}
    onDirty={onDirty} cancel={close}/>
  </div></section>;
 }
 /** Depth tracks of one well. The well stays with the panel, core comes from any dataset of the session. */
 function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
  const t=useTranslation();
- const root=useContext(DockSource)!,{cores,chooseCore}=useContext(PanelDataContext)!;
- const {subsets,views,updateChart}=useSession();
+ const {screen,sources,logs,several}=useScreen();
+ const {subsets,views,updateChart,charts,cores,chooseCore}=useSession();
  const label=chartName(chart,t);
  const settingsTarget=useChartSettingsHost(api.id,label,true);
- const logs=root.logs??[],own=logs.find(item=>item.id===root.id);
  const source=logs.find(item=>item.id===chart.sourceId);
  const onCore=useCallback((sourceId:string|null)=>chooseCore(api.id,sourceId),[chooseCore,api.id]);
- const view=viewOf(views,{screen:root.id,panel:api.id}),coreId=cores[api.id];
+ const view=viewOf(views,{screen:screen.id,panel:api.id}),coreId=cores[api.id];
  // Checked subsets narrow core points. Log curves have no rows of the dataset.
  const checked=useMemo(()=>subsets.filter(subset=>subset.sourceId===coreId&&view.subsets.includes(subset.id)),[subsets,coreId,view.subsets]);
- const core=root.sources.find(item=>item.id===coreId);
+ const core=sources.find(item=>item.id===coreId);
+ // A table that already stands on this screen is offered first.
+ const preferred=chartsOn(screen).flatMap(id=>findChart(charts,id)?.sourceId??[]).find(id=>sources.some(item=>item.id===id));
  const members=useMemo(()=>checkedRows(core,checked),[core,checked]);
  return <CategoriesOffContext.Provider value={view.off}><section className="dock-panel" data-testid="dock-panel-tracks" aria-label={label}><div className="dock-panel-frame"><div className="dock-panel-content">
   <div className="panel-data">
-   {!own&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+   {several&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+   {several&&logs.length===1&&<span className="note panel-source">{t('Source')}: {source?.name}</span>}
    {members&&<span className="note" role="status">{t('Core')}: {checked.map(subset=>subset.name).join(', ')}</span>}
    <span className="panel-data-spacer"/><ChartSettingsButton id={api.id}/>
   </div>
   {members?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
   {coreId&&<SelectionActions/>}
-  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={logs} cores={root.sources} coreRows={members?.ids} preferredCore={root.id} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
+  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={logs} cores={sources} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
    :<Callout intent="warning">{t('No compatible source data.')}</Callout>}
  </div><ChartSettingsBlock id={api.id}/></div></section></CategoriesOffContext.Provider>;
 }
 const components={analysis:Panel,subset:SubsetPanel};
 /** Conditions that were changed but not applied are discarded only with consent. */
-function useCloseTab(api:{id:string;close:()=>void}){
+function useCloseTab(id:string){
  const t=useTranslation();
- const {drafts}=useContext(PanelMenuContext)!;
- return ()=>{
-  if(drafts.has(api.id)&&!window.confirm(t('The changed conditions are not applied. Close the tab?')))return;
-  drafts.delete(api.id);
-  api.close();
- };
+ const {drafts,closeTab}=useSession(),{screen}=useScreen();
+ return ()=>{if(!drafts.has(id)||window.confirm(t('The changed conditions are not applied. Close the tab?')))closeTab(screen.id,id);};
 }
-const isChartTab=(id:string)=>!id.startsWith('subset-');
-function useTabLabel(id:string,params:Partial<SubsetTab>){
+function useTabLabel(id:string){
  const t=useTranslation();
- const {subsets,charts}=useSession(),chart=findChart(charts,id);
- if(!isChartTab(id))return params.draft?t('New subset'):t('Conditions: ')+(subsets.find(item=>item.id===params.subsetId)?.name??'');
+ const {subsets,charts,subsetTabs}=useSession(),chart=findChart(charts,id),tab=subsetTabs[id];
+ if(!isChartTab(id))return tab?.draft?t('New subset'):t('Conditions: ')+(subsets.find(item=>item.id===tab?.subsetId)?.name??'');
  return chart?chartName(chart,t):'';
 }
-function PanelTab({api,params}:IDockviewPanelHeaderProps<Partial<SubsetTab>>){
+function PanelTab({api}:IDockviewPanelHeaderProps){
  const t=useTranslation();
- const root=useContext(DockSource)!;
+ const {screen}=useScreen();
  const {views}=useSession();
- const {column}=useContext(PanelMenuContext)!;
- const close=useCloseTab(api);
- const label=useTabLabel(api.id,params);
+ const close=useCloseTab(api.id);
+ const label=useTabLabel(api.id);
  useEffect(()=>{api.setTitle(label);},[api,label]);
- const side=column(api.id);
  return <div className="dock-tab">
   <span>{label}</span>
-  {isChartTab(api.id)&&isDetached(views,{screen:root.id,panel:api.id})&&<Tag minimal intent="primary">{t('Own set')}</Tag>}
+  {isChartTab(api.id)&&isDetached(views,{screen:screen.id,panel:api.id})&&<Tag minimal intent="primary">{t('Own set')}</Tag>}
   <span className="dock-tab-actions">
-  {side&&<Popover placement="bottom-start" content={<Menu aria-label={t('Tab actions')+': '+label}>
-    <MenuItem icon={side.right?'arrow-left':'add-column-right'} text={t(side.right?'Move back to the left':'Place on the right')} disabled={!side.move}
-     labelElement={side.reason&&<span className="note">{t(side.reason)}</span>} onClick={side.move}/>
-    <MenuItem icon="cross" text={t('Close')} onClick={close}/></Menu>}>
-   <Button small minimal icon="more" aria-label={t('Tab actions')+': '+label} onPointerDown={event=>event.stopPropagation()}/></Popover>}
+  <Popover placement="bottom-start" content={<TabMenu id={api.id} label={label} close={close}/>}>
+   <Button small minimal icon="more" data-tab-menu={api.id} aria-label={t('Tab actions')+': '+label} onPointerDown={event=>event.stopPropagation()}/></Popover>
   <Button small minimal icon="cross" aria-label={t("Close ")+label} onPointerDown={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();close();}}/></span>
  </div>;
 }
+/** Everything that dragging a tab does. */
+function TabMenu({id,label,close}:{id:string;label:string;close:()=>void}){
+ const t=useTranslation();
+ const {screen}=useScreen(),{setLayout}=useSession(),{narrow,follow}=useContext(PanelMenuContext)!;
+ const layout=screen.layout??emptyLayout,area=areaOf(layout,id),areas=areasOf(layout.tree);
+ if(!area)return null;
+ const move=(next:Layout)=>{follow(id);setLayout(screen.id,next);};
+ const place=(side:Side,icon:'add-column-right'|'add-row-bottom',text:string)=>{
+  // A new area while there is something to divide and room for it, otherwise the one that is already there.
+  const divided=splitTab(layout,id,side),next=divided===layout?neighbour(layout,id,side):undefined;
+  const reason=narrow?'The window is too narrow for several areas.':divided!==layout||next?undefined:area.tabs.length<2?areas.length>1?'The tab already has its own area.':'Add another tab first.':
+   areas.length>=MAX_AREAS?'A screen has four areas at most.':undefined;
+  return <MenuItem icon={icon} text={t(text)} disabled={!!reason} labelElement={reason&&<span className="note">{t(reason)}</span>}
+   onClick={()=>move(next?joinTab(layout,id,next.tabs[0]):divided)}/>;
+ };
+ const others=areas.filter(item=>item!==area);
+ return <Menu aria-label={t('Tab actions')+': '+label}>
+  {place('right','add-column-right','Place on the right')}
+  {place('below','add-row-bottom','Place below')}
+  {!narrow&&others.length>0&&<MenuItem icon="exchange" text={t('To another area')}>{others.map(item=><AreaItem key={item.tabs[0]} tab={item.active??item.tabs[0]} onClick={()=>move(joinTab(layout,id,item.tabs[0]))}/>)}</MenuItem>}
+  {!narrow&&area!==areas[0]&&<MenuItem icon="arrow-left" text={t('Move back to the left')} onClick={()=>move(joinTab(layout,id,areas[0].tabs[0]))}/>}
+  <MenuItem icon="cross" text={t('Close')} onClick={close}/>
+ </Menu>;
+}
+/** An area is known by the tab in front of it. */
+function AreaItem({tab,onClick}:{tab:string;onClick:()=>void}){return <MenuItem text={useTabLabel(tab)} onClick={onClick}/>;}
 const minHeight=380,maxHeight=2200;
 const limitHeight=(height:number)=>Math.min(maxHeight,Math.max(minHeight,Math.round(height)));
 const kinds:Kind[]=['crossplot','histogram','curve','table','tracks'];
-type Column={right:boolean;/** Absent when the tab cannot move. */move?:()=>void;reason?:string};
-type PanelMenu={add:(kind:Kind,id?:string,group?:string)=>void;available:(kind:Kind,id?:string)=>boolean;related?:PanelSource;
- column:(id:string)=>Column|undefined;/** Tabs whose conditions are changed and not applied. */drafts:Set<string>};
+type PanelMenu={add:(kind:Kind,sourceId:string,beside?:string)=>void;available:(kind:Kind,sourceId:string)=>boolean;/** The window has room for one area only. */narrow:boolean;/** Leaves the keyboard at a tab that is about to move. */follow:(tab:string)=>void};
 const PanelMenuContext=createContext<PanelMenu|null>(null);
-function AddPanelMenu({group}:{group?:Pick<IDockviewHeaderActionsProps['group'],'id'>}){
+/** Charts for the data of the tab in front. Other datasets have a menu of their own. */
+function AddPanelMenu({activePanel,empty}:{activePanel?:IDockviewHeaderActionsProps['activePanel'];empty?:boolean}){
  const t=useTranslation();
- const actions=useContext(PanelMenuContext);
- if(!actions)return null;
+ const {add,available}=useContext(PanelMenuContext)!,{screen,sources,logs}=useScreen(),{charts,subsetTabs,subsets}=useSession();
+ const datasets=[...sources,...logs],beside=activePanel?.id,tab=beside===undefined?undefined:subsetTabs[beside];
+ const own=[findChart(charts,beside)?.sourceId,(subsets.find(item=>item.id===tab?.subsetId)??tab?.draft)?.sourceId,screen.dataset,...chartsOn(screen).map(id=>findChart(charts,id)?.sourceId),datasets[0]?.id]
+  .find(id=>datasets.some(item=>item.id===id));
+ if(own===undefined)return null;
+ const items=(id:string)=>kinds.map(kind=><MenuItem key={kind} text={t(titles[kind])} disabled={!available(kind,id)} onClick={()=>add(kind,id,beside)}/>);
+ const others=datasets.filter(item=>item.id!==own);
  return <Popover placement="bottom-end" content={<Menu aria-label={t("Panel types")}>
-  {kinds.map(kind=><MenuItem key={kind} text={t(titles[kind])} disabled={!actions.available(kind)}
-   onClick={()=>actions.add(kind,undefined,group?.id)}/>)}
-  {actions.related&&kinds.filter(kind=>kind!=='tracks').map(kind=><MenuItem key={'related-'+kind} text={t(titles[kind])+' · '+actions.related!.name} disabled={!actions.available(kind,actions.related!.id)} onClick={()=>actions.add(kind,actions.related!.id,group?.id)}/>)}
+  {others.length>0&&<MenuDivider title={datasets.find(item=>item.id===own)!.name}/>}
+  {items(own)}
+  {others.length>0&&<><MenuDivider title={t('Other datasets')}/>{others.map(({id,name})=><MenuItem key={id} text={name}>{items(id)}</MenuItem>)}</>}
  </Menu>}>
-  <Button small minimal icon="plus" aria-label={t("Add tab")} title={t("Add tab")}/>
+  {empty?<Button icon="plus" aria-label={t("Add tab")}>{t('Add a chart or a table')}</Button>:<Button small minimal icon="plus" aria-label={t("Add tab")} title={t("Add tab")}/>}
  </Popover>;
 }
-export default function DockWorkspace(source:Source){
- const fallback=useId();
- const id=source.id??fallback;
- const rowIds=useMemo(()=>source.rowIds??source.references?.map(reference=>reference.sample)??source.table?.rows.map((_,index)=>rowRef(localSourceRef(id),String(index+1)))??[],[source.rowIds,source.references,source.table,id]);
- const [snapshot,setSnapshot]=useState({table:source.table,revision:0});
- if(!source.local&&snapshot.table!==source.table)setSnapshot({table:source.table,revision:snapshot.revision+1});
- return <DockWorkspaceLayout key={snapshot.revision} {...source} id={id} rowIds={rowIds}/>;
-}
+const HeaderActions=({activePanel}:IDockviewHeaderActionsProps)=><AddPanelMenu activePanel={activePanel}/>;
+const EmptyScreen=()=><div className="dock-empty"><AddPanelMenu empty/></div>;
 
 const narrowWindow='(max-width: 959px)';
-const leftEdge=(group:{element:HTMLElement})=>group.element.getBoundingClientRect().left;
-function DockWorkspaceLayout(source:WorkspaceSource){
+const groupCounts=new WeakMap<QueryInput,number>();
+function groupCount(data:QueryInput){
+ if(!groupCounts.has(data))groupCounts.set(data,measurementGroups(data).groups.length);
+ return groupCounts.get(data)!;
+}
+/** Whether a dataset has what this kind of chart needs. */
+export function canShow(kind:Kind,source:Pick<PanelSource,'table'|'local'|'scientific'>|undefined){
+ if(kind==='curve')return !!source?.scientific;
+ return !!source?.table||!source?.local&&!!source?.scientific&&groupCount(source.scientific)>(kind==='histogram'?0:1);
+}
+/** A tab that stands alone, or a whole area, takes its place with it. */
+function addsArea(dock:DockviewApi,event:DockviewWillDropEvent|DockviewWillShowOverlayLocationEvent){
+ if(event.kind!=='edge'&&(event.kind!=='content'||event.position==='center'))return false;
+ const panel=event.getData()?.panelId;
+ return !!panel&&(dock.getPanel(panel)?.group.panels.length??0)>1;
+}
+export default function DockWorkspace({screen,visible,sourceOf,sources,logs,relation}:Omit<ScreenData,'several'>&{relation?:{index:RelationIndex;left:string;right:string}}){
  const t=useTranslation();
  const api=useRef<DockviewApi|null>(null);
- const [message,setMessage]=useState('');
  const session=useSession();
- const {subsets,views,setActive,register,charts,addChart,hasChart}=session;
- const drafts=useRef(new Set<string>()).current;
- // Dataset with the core of each track tab. The link acts whether or not the tab follows the screen.
- const [cores,setCores]=useState<Readonly<Record<string,string>>>({});
- const chooseCore=useCallback((panel:string,sourceId:string|null)=>setCores(({[panel]:_,...rest})=>sourceId?{...rest,[panel]:sourceId}:rest),[]);
- const activeSubscription=useRef<{dispose:()=>void}|null>(null);
- useEffect(()=>()=>activeSubscription.current?.dispose(),[]);
+ const {subsets,views,register,charts,addChart,openTab,hasRoom,openSubsetTab,setLayout,full,cores,remember}=session;
+ const kept=remember(screen.id);
+ const subscriptions=useRef<{dispose:()=>void}[]>([]);
+ useEffect(()=>()=>subscriptions.current.forEach(item=>item.dispose()),[]);
  const layoutId=useId();
  const layout=useRef<HTMLDivElement>(null);
  const drag=useRef<{pointer:number;y:number;height:number}|null>(null);
- const [height,setHeight]=useState<number|null>(null);
+ const [height,setHeight]=useState<number|null>(kept.height??null);
+ useEffect(()=>{kept.height=height;},[kept,height]);
  const currentHeight=()=>layout.current?.offsetHeight??minHeight;
  const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
  useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);
- const scalarGroups=useMemo(()=>!source.local&&source.scientific?measurementGroups(source.scientific).groups.length:0,[source.local,source.scientific]);
- const wellLogs=source.logs?.some(item=>item.id===source.id);
- const available=(kind:Kind,id=source.id)=>{if(kind==='tracks')return !!source.logs?.length;const target=id===source.id?source:source.related?.id===id?source.related:undefined;return kind==='curve'?!!target?.scientific:!!target?.table||target===source&&scalarGroups>(kind==='histogram'?0:1);};
+ const isLog=(id:string|undefined)=>logs.some(item=>item.id===id);
+ const available=(kind:Kind,id:string)=>kind==='tracks'?logs.length>0:!isLog(id)&&canShow(kind,sourceOf(id));
+ function add(kind:Kind,sourceId:string,beside?:string){
+  if(!available(kind,sourceId))return;
+  // A full screen refuses before the chart is made.
+  if(!hasRoom(screen.id))return;
+  // Tracks belong to a log, even beside a table.
+  openTab(screen.id,addChart(kind,kind==='tracks'&&!isLog(sourceId)?logs[0].id:sourceId),beside);
+ }
  const createSubset=useCallback((sourceId:string,filters?:SubsetFilter[],panel?:string)=>{
   const names=new Set(subsets.map(subset=>subset.name));
   let number=subsets.length+1;
   while(names.has(t('Subset')+' '+number))number++;
-  openSubset({id:crypto.randomUUID(),sourceId,name:t('Subset')+' '+number,
-   filters:filters??[{id:crypto.randomUUID(),field:firstField(source.sources.find(item=>item.id===sourceId)),operator:'filled',value:'',upper:'',categories:[],lowerClosed:true,upperClosed:false}]},true,panel);
- },[subsets,source.sources,t]);
- function openSubset(subset:Subset,created:boolean,panel?:string){
-  const dock=api.current;
-  if(!dock)return;
-  const id='subset-'+subset.id,open=dock.getPanel(id);
-  if(open){open.api.setActive();return;}
-  if(!room(dock))return;
-  const params:SubsetTab={subsetId:subset.id,panel:panel??(dock.activePanel&&isChartTab(dock.activePanel.id)?dock.activePanel.id:undefined),...(created?{draft:subset}:{})};
-  dock.addPanel({id,component:'subset',title:subset.name,renderer:'always',params,...place(dock)});
- }
- const place=(dock:DockviewApi,group?:string)=>{
-  const target=group?dock.groups.find(item=>item.id===group):undefined;
-  const panel=dock.activePanel?.id??dock.panels[0]?.id;
-  return target?{position:{referenceGroup:target.id,direction:'within' as const}}:panel?{position:{referencePanel:panel,direction:'within' as const}}:{};
- };
- function room(dock:DockviewApi){
-  const free=dock.panels.length<MAX_PANELS;
-  setMessage(free?'':'Panel limit reached. Close a tab first.');
-  return free;
- }
- // Conditions of a deleted subset close together with it.
- useEffect(()=>{
-  for(const panel of api.current?.panels??[]){
-   const params=panel.params as Partial<SubsetTab>|undefined;
-   if(!isChartTab(panel.id)&&!params?.draft&&!subsets.some(subset=>subset.id===params?.subsetId))panel.api.close();
-  }
- },[subsets]);
- const [ready,setReady]=useState(false);
- const commands=useRef({openSubset,createSubset,openChart,closeChart,openData});
- commands.current={openSubset,createSubset,openChart,closeChart,openData};
- useEffect(()=>{
-  if(!ready)return;
-  return register(source.id,{
-   openSubset:(subset,sourceId)=>subset?commands.current.openSubset(subset,false):commands.current.createSubset(sourceId),
-   openChart:(chart,place)=>commands.current.openChart(chart,place),closeChart:id=>commands.current.closeChart(id),openData:()=>commands.current.openData(),
-  });
- },[ready,register,source.id]);
- // The object panel shows the checkboxes of the active tab.
- const [activeId,setActiveId]=useState<string>();
- const relatedId=source.related?.id,coreId=activeId===undefined?undefined:cores[activeId],activeSource=findChart(charts,activeId)?.sourceId;
- useEffect(()=>{
-  const chart=findChart(charts,activeId);
-  setActive(source.id,{panel:chart&&activeId,sourceId:chart?.kind==='tracks'?coreId??source.id:chart?.sourceId??source.id,sources:[source.id,relatedId,coreId].filter(id=>id!==undefined)});
- },[activeId,activeSource,relatedId,coreId,source.id,setActive]);
+  const subset={id:crypto.randomUUID(),sourceId,name:t('Subset')+' '+number,
+   filters:filters??[{id:crypto.randomUUID(),field:firstField(sources.find(item=>item.id===sourceId)),operator:'filled' as const,value:'',upper:'',categories:[],lowerClosed:true,upperClosed:false}]};
+  openSubsetTab(screen.id,{subsetId:subset.id,draft:subset,panel:panel??front.current});
+ },[subsets,sources,t,openSubsetTab,screen.id]);
+ /** Chart in front, for which a new subset is made. */
+ const front=useRef<string>(undefined);
+ front.current=screen.layout?.active!==undefined&&isChartTab(screen.layout.active)?screen.layout.active:undefined;
+ const latestCreate=useRef(createSubset);
+ latestCreate.current=createSubset;
+ useEffect(()=>register(screen.id,{openSubset:(subset,sourceId)=>subset?openSubsetTab(screen.id,{subsetId:subset.id}):latestCreate.current(sourceId)}),[register,screen.id,openSubsetTab]);
 
- // Two columns at most. A narrow window has one, and its tabs return to it.
  const [narrow,setNarrow]=useState(()=>matchMedia(narrowWindow).matches);
- const [columns,setColumns]=useState('');
- function column(id:string):Column|undefined{
-  const dock=api.current,panel=dock?.getPanel(id);
-  if(!dock||!panel)return;
-  const own=panel.group,other=dock.groups.find(group=>group!==own);
-  const right=!!other&&leftEdge(own)>leftEdge(other);
-  const reason=right?undefined:narrow?'The window is too narrow for two columns.':!other&&own.panels.length<2?'Add another tab first.':undefined;
-  return {right,reason,move:reason?undefined:()=>panel.api.moveTo({group:other??dock.addGroup({direction:'right'})})};
- }
  useEffect(()=>{
-  const query=matchMedia(narrowWindow);
-  const update=()=>{
-   setNarrow(query.matches);
-   const dock=api.current;
-   if(!query.matches||!dock||dock.groups.length<2)return;
-   const active=dock.activePanel,[left,...rest]=[...dock.groups].sort((a,b)=>leftEdge(a)-leftEdge(b));
-   for(const panel of rest.flatMap(group=>[...group.panels]))panel.api.moveTo({group:left});
-   active?.api.setActive();
-  };
+  const query=matchMedia(narrowWindow),update=()=>setNarrow(query.matches);
   query.addEventListener('change',update);
   return ()=>query.removeEventListener('change',update);
  },[]);
-
- // Rows of compared datasets take part in the selection as well.
- const comparedIds=JSON.stringify([...new Set([...screenSeries(views,source.id).map(item=>item.sourceId),...Object.values(cores)])].sort());
- const compared=useMemo(()=>{
-  const ids=new Set<string>(JSON.parse(comparedIds));
-  return source.sources.filter(item=>item.id!==source.id&&ids.has(item.id)).flatMap(item=>item.local?item.local.identity.rows:item.scientific?.samples.map(sampleIdentity)??[]);
- },[comparedIds,source.sources,source.id]);
- const scopeRows=useMemo(()=>[...new Set([...compared,...source.rowIds,...(source.related?.rowIds??[]),...(source.scientific?.samples.map(sampleIdentity)??[])])],[compared,source.rowIds,source.related?.rowIds,source.scientific]);
- function add(kind:Kind,sourceId=source.id,group?:string){
-  const dock=api.current;
-  if(!dock||!available(kind,sourceId)||!room(dock))return;
-  // Tracks belong to a log, even on the screen of a table.
-  const own=kind==='tracks'?source.logs!.find(item=>item.id===source.id)??source.logs![0]:undefined;
-  openChart(addChart(kind,own?.id??sourceId,source.id),undefined,group);
- }
- function openChart(chart:ChartObject,at?:TabPlace,group?:string){
-  const dock=api.current;
-  if(!dock)return;
-  const open=dock.getPanel(chart.id);
-  if(open){open.api.setActive();return;}
-  if(!room(dock))return;
-  const active=dock.activePanel,target=at&&dock.groups.find(item=>item.id===at.group);
-  const position=!at?place(dock,group):target?{position:{referenceGroup:target.id,direction:'within' as const,index:Math.min(at.index,target.panels.length)}}:
-   at.right&&!narrow&&dock.panels.length?{position:{direction:'right' as const}}:place(dock);
-  dock.addPanel({id:chart.id,component:'analysis',title:chartName(chart,t),renderer:'always',...position});
-  if(at&&!at.active)active?.api.setActive();
- }
- function closeChart(id:string):TabPlace|undefined{
-  const dock=api.current,panel=dock?.getPanel(id);
-  if(!dock||!panel)return;
-  const {group}=panel,other=dock.groups.find(item=>item!==group);
-  const at={group:group.id,index:group.panels.indexOf(panel),right:!!other&&leftEdge(group)>leftEdge(other),active:dock.activePanel===panel};
-  panel.api.close();
-  return at;
- }
- function openData(){
-  const dock=api.current,kind=wellLogs?'tracks':'table';
-  if(!dock)return;
-  const own=charts.items.filter(chart=>chart.kind===kind&&chart.sourceId===source.id&&chart.screen===source.id);
-  const shown=own.find(chart=>chart.id===dock.activePanel?.id)??own.filter(chart=>dock.getPanel(chart.id)).at(-1)??own.at(-1);
-  if(shown)openChart(shown);else add(kind);
- }
- // Tabs of charts that left the session, for example with their dataset.
+ // Studio keeps the arrangement, and the docking library shows it. What the user drags comes back the same way.
+ const [ready,setReady]=useState(false);
+ const shown=useMemo(()=>narrow&&screen.layout?flatten(screen.layout):screen.layout,[narrow,screen.layout]);
+ const state=useRef({stored:screen.layout,narrow,visible});
+ state.current={stored:screen.layout,narrow,visible};
+ const later=useRef<number>(undefined),moving=useRef<string>(undefined);
+ // Both sides report changes late. An arrangement that came from the library is not sent back to it, and what was drawn is not taken for a change by the user.
+ const reported=useRef(new WeakSet<Layout>()).current,drawn=useRef(''),writing=useRef(false),drawnNarrow=useRef(narrow);
  useEffect(()=>{
-  for(const panel of [...api.current?.panels??[]])if(isChartTab(panel.id)&&!hasChart(panel.id))panel.api.close();
- },[charts,hasChart]);
+  const dock=api.current;
+  if(!ready||!dock||!shown||reported.has(screen.layout!)&&drawnNarrow.current===narrow)return;
+  drawnNarrow.current=narrow;
+  writing.current=true;
+  try{
+   writeLayout(dock,shown,id=>{
+    const chart=findChart(charts,id);
+    return chart?{component:'analysis',title:chartName(chart,t)}:{component:'subset',title:''};
+   });
+  }finally{writing.current=false;}
+  drawn.current=JSON.stringify(readLayout(dock));
+  const tab=moving.current;
+  moving.current=undefined;
+  // The menu closes and moving an element takes the focus from it, so the tab gets it afterwards.
+  if(tab)setTimeout(()=>layout.current?.querySelector<HTMLElement>(`[data-tab-menu="${tab}"]`)?.focus(),200);
+ },[ready,shown]);
+ function readBack(){
+  const dock=api.current,{stored,narrow,visible}=state.current;
+  if(writing.current||!dock||!stored||!visible||!dock.width)return;
+  const now=readLayout(dock),text=JSON.stringify(now);
+  if(text===drawn.current)return;
+  // A change that is not drawn yet comes first.
+  if(tabsOf(now).length!==tabsOf(stored).length)return;
+  const next=narrow?mergeNarrow(stored,now):now;
+  if(JSON.stringify(next)===JSON.stringify(stored))return;
+  const report=()=>{reported.add(next);drawn.current=text;setLayout(screen.id,next);};
+  clearTimeout(later.current);
+  // A divider that is being dragged reports every step.
+  if(next.active===stored.active&&sameAreas(next,stored)&&areasOf(next.tree).every((area,index)=>area.active===areasOf(stored.tree)[index].active))later.current=window.setTimeout(report,200);
+  else report();
+ }
+ useEffect(()=>()=>clearTimeout(later.current),[]);
+ const latestRead=useRef(readBack);
+ latestRead.current=readBack;
  function onReady(event:DockviewReadyEvent){
   const dock=api.current=event.api;
-  activeSubscription.current?.dispose();
-  const subscriptions=[
-   dock.onDidActivePanelChange(({panel})=>setActiveId(panel?.id)),
-   dock.onDidRemovePanel(panel=>chooseCore(panel.id,null)),
-   // Tab menus depend on the columns and on the number of tabs in them.
-   dock.onDidLayoutChange(()=>setColumns(dock.groups.map(group=>group.id+group.panels.length).join())),
-  ];
-  activeSubscription.current={dispose:()=>subscriptions.forEach(item=>item.dispose())};
-  const existing=charts.items.filter(chart=>chart.screen===source.id);
-  if(existing.length)existing.forEach(chart=>openChart(chart));
-  else if(source.table)add('crossplot');
-  else if(wellLogs)add('tracks');
+  subscriptions.current.forEach(item=>item.dispose());
+  const limit=(event:DockviewWillDropEvent|DockviewWillShowOverlayLocationEvent)=>{if(dock.groups.length>=MAX_AREAS&&addsArea(dock,event))event.preventDefault();};
+  subscriptions.current=[dock.onDidActivePanelChange(()=>latestRead.current()),dock.onDidLayoutChange(()=>latestRead.current()),dock.onWillShowOverlay(limit),dock.onWillDrop(limit)];
+  if(!screen.layout){
+   const {dataset}=screen;
+   if(dataset!==undefined&&isLog(dataset))add('tracks',dataset);
+   else if(dataset!==undefined&&sourceOf(dataset)?.table)add('crossplot',dataset);
+   else setLayout(screen.id,emptyLayout);
+  }
   setReady(true);
  }
- const menu={add,available,related:source.related,column,drafts};
- const panelData=useMemo(()=>({sources:source.sources,createSubset,cores,chooseCore}),[source.sources,createSubset,cores,chooseCore]);
- return <section className="dock-workspace" data-testid="dock-workspace" data-columns={columns}>
- <WorkspaceSelection enabled={!!source.table||!!source.scientific||!!wellLogs} rows={scopeRows} relation={source.relation} screen={source.id}>
- {message&&<Callout intent="warning">{t(message)}</Callout>}
+
+ // Rows of every dataset on the screen take part in its selection, compared ones and core on tracks too.
+ const tabs=chartsOn(screen);
+ const present=[...new Set(tabs.flatMap(id=>findChart(charts,id)?.sourceId??[]))];
+ const takingPart=JSON.stringify([...new Set([...present,...chartSeries(views,tabs).map(item=>item.sourceId),...tabs.flatMap(id=>cores[id]??[])])].sort());
+ const scopeRows=useMemo(()=>{
+  const ids=new Set<string>(JSON.parse(takingPart));
+  return sources.filter(item=>ids.has(item.id)).flatMap(item=>item.local?item.local.identity.rows:item.scientific?.samples.map(sampleIdentity)??[]);
+ },[takingPart,sources]);
+ const several=present.length>1;
+ const data=useMemo(()=>({screen,visible,sourceOf,sources,logs,several}),[screen,visible,sourceOf,sources,logs,several]);
+ const menu={add,available,narrow,follow:(tab:string)=>{moving.current=tab;}};
+ const panelData=useMemo(()=>({sources,createSubset}),[sources,createSubset]);
+ return <section className="dock-workspace" data-testid="dock-workspace">
+ <WorkspaceSelection rows={scopeRows} relation={relation&&present.includes(relation.left)&&present.includes(relation.right)?relation.index:undefined} screen={screen.id}>
+ {full===screen.id&&<Callout intent="warning">{t('Panel limit reached. Close a tab first.')}</Callout>}
  <div className="dock-workspace-grid" style={height===null?undefined:{'--dock-height':height+'px'} as CSSProperties}>
- <AxisLinks><ChartSettingsProvider>
- <DockSource.Provider value={source}><PanelDataContext.Provider value={panelData}>
+ <AxisLinks kept={kept}><ChartSettingsProvider>
+ <ScreenContext.Provider value={data}><PanelDataContext.Provider value={panelData}>
  <PanelMenuContext.Provider value={menu}>
- <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} rightHeaderActionsComponent={AddPanelMenu} watermarkComponent={AddPanelMenu} disableDnd onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
+ <div className="dock-layout" id={layoutId} ref={layout}><DockviewReact components={components} defaultTabComponent={PanelTab} rightHeaderActionsComponent={HeaderActions} watermarkComponent={EmptyScreen} disableDnd={narrow} onReady={onReady} theme={dark?themeDark:themeLight} defaultRenderer="always" disableFloatingGroups/></div>
  </PanelMenuContext.Provider>
- </PanelDataContext.Provider></DockSource.Provider>
+ </PanelDataContext.Provider></ScreenContext.Provider>
  </ChartSettingsProvider></AxisLinks>
  </div>
  <div className="dock-resize-handle" role="separator" aria-label={t("Resize workspace vertically")}

@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {openObject, sessionDock} from '../e2e/studio.mjs';
+import {openObject, sessionDock, submenuItem} from '../e2e/studio.mjs';
 
 test('published scalar and curve views use exact sample and release identities',async({page})=>{
   const releases=['v1','v2'].map(version=>({dataset_id:'identity-fixture',version,title:'Synthetic identity '+version,publisher:'Fixture',source_url:'https://example.org/source',license_id:'Test terms',license_url:'https://example.org/terms',attribution:'Synthetic fixture',published_at:'2026-12-20'}));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {changeChart,chartName,copyChart,createChart,dropCharts,findChart,noCharts,removeChart,restoreChart} from '../src/workspace/screens.ts';
+import {changeChart,changeScreen,chartName,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,keepOnScreens,noCharts,noScreens,removeChart,removeScreen,restoreChart,screenName,screensWith,settleScreens} from '../src/workspace/screens.ts';
 import {fieldCodec,forgetAxes,mapCodec,missingFields,readSettings,saveSettings,setCodec,tableCodecs} from '../src/workspace/chartSettings.ts';
 import {cleanOwn,noViews,ownOf,setOwn,detach,viewOf} from '../src/workspace/viewSets.ts';
 
@@ -38,8 +38,8 @@ test('undo returns the chart to its place',()=>{
   assert.equal(restoreChart(restored,chart,1),restored);
 });
 
-test('a removed dataset takes its charts, others go to their own screen',()=>{
-  assert.deepEqual(dropCharts(three(),'wells').items.map(({id,screen})=>[id,screen]),[['c2','core']]);
+test('a removed dataset takes its charts and leaves the others',()=>{
+  assert.deepEqual(dropCharts(three(),'wells').items.map(item=>item.id),['c2']);
   assert.deepEqual(dropCharts(three(),'core').items.map(item=>item.id),['c0','c1']);
 });
 
@@ -76,13 +76,38 @@ test('table settings follow the columns',()=>{
   assert.deepEqual(missingFields(new Map([['filters',filters],['sort',sort]]),['filters','sort'],after),['B']);
 });
 
-test('an own set moves with its chart',()=>{
-  const from={screen:'wells',panel:'c0'},to={screen:'core',panel:'c0'};
-  const views=detach(noViews,from,[]),own=ownOf(views,from);
-  const moved=setOwn(setOwn(views,to,own),from,undefined);
-  assert.deepEqual(viewOf(moved,to),viewOf(views,from));
-  assert.equal(ownOf(moved,from),undefined);
-  assert.equal(setOwn(moved,from,undefined),moved);
+test('an own set belongs to the chart on every screen',()=>{
+  const views=detach(noViews,{screen:'wells',panel:'c0'},[]);
+  assert.equal(ownOf(views,{screen:'core',panel:'c0'}).detached,true);
+  assert.equal(ownOf(setOwn(views,{screen:'core',panel:'c0'},undefined),{screen:'wells',panel:'c0'}),undefined);
+});
+
+const layout=(...tabs)=>({tree:{tabs,active:tabs.at(-1)},active:tabs.at(-1)});
+const shown=(screens,datasets={wells:'wells.csv'})=>screens.items.map(screen=>screenName(screen,text=>text==='Screen'?'Экран':text,id=>datasets[id]));
+
+test('a screen is called by its dataset, by its name or by a number',()=>{
+  let screens=createScreen(createScreen(createScreen(noScreens,{id:'a',dataset:'wells'}),{id:'b'}),{id:'c',name:'Керн'});
+  assert.deepEqual(shown(screens),['wells.csv','Экран 1','Керн']);
+  screens=createScreen(removeScreen(screens,'b'),{id:'d'},1);
+  assert.deepEqual(shown(screens),['wells.csv','Экран 2','Керн']);
+});
+
+test('an object opened alone becomes a screen when another one joins it',()=>{
+  const alone=createScreen(noScreens,{id:'a',alone:true,layout:layout('c0','subset-1')});
+  assert.equal(settleScreens(alone),alone);
+  const joined=settleScreens(changeScreen(alone,'a',{layout:layout('c0','c1')}));
+  assert.equal(joined.items[0].alone,undefined);
+  assert.deepEqual(shown(joined),['Экран 1']);
+});
+
+test('a removed dataset takes its screen only when nothing else is on it',()=>{
+  const screens=createScreen(createScreen(createScreen(noScreens,{id:'a',dataset:'wells',layout:layout('c0')}),{id:'b',dataset:'core',layout:layout('c0','c2')}),{id:'c',layout:layout('c0')});
+  const left=keepOnScreens(screens,tab=>tab!=='c0');
+  assert.deepEqual(dropDataset(left,'wells','wells.csv').items.map(item=>item.id),['b','c']);
+  const kept=dropDataset(left,'core','core.csv');
+  assert.deepEqual(shown(kept),['wells.csv','core.csv','Экран 1']);
+  assert.equal(findScreen(kept,'b').dataset,undefined);
+  assert.deepEqual(screensWith(screens,'c0').map(item=>item.id),['a','b','c']);
 });
 
 test('undo does not bring back a removed dataset or subset',()=>{

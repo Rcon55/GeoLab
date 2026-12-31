@@ -2,7 +2,9 @@ import {expect} from '@playwright/test';
 
 /** The object panel. Import is a link in it, everything else is an object of the tree. */
 export const panel = page => page.getByRole('complementary', {name: /^(Objects|Объекты)$/});
-export const object = (page, name) => panel(page).getByRole('treeitem', {name, exact: true});
+// The screen of a dataset has the same name and stands below it.
+export const object = (page, name) => panel(page).getByRole('treeitem', {name, exact: true}).first();
+export const screenObject = (page, name) => panel(page).locator('.object-screen').getByRole('treeitem', {name, exact: true});
 export const openedObject = page => panel(page).getByRole('treeitem', {selected: true});
 export const openImport = page => panel(page).getByRole('link', {name: /^(Import|Импорт)$/}).click();
 export const openObject = (page, name) => object(page, name).click();
@@ -19,8 +21,18 @@ export async function openSettings(scope) {
 }
 /** A menu item of an object in the tree. An open project with the same name comes first. */
 export async function objectAction(page, name, action) {
-  await panel(page).getByRole('button', {name: 'Actions: ' + name, exact: true}).last().click();
+  await panel(page).locator('.object-row:not(.object-screen)').getByRole('button', {name: 'Actions: ' + name, exact: true}).last().click();
   await page.getByRole('menuitem', {name: action, exact: true}).click();
+}
+/** Opens a submenu of the menu on the page and chooses an item in it. */
+export async function submenuItem(page, menu, name) {
+  // Under a menu that still moves the pointer would leave the item.
+  await page.waitForTimeout(200);
+  await page.getByRole('menuitem').filter({has: page.locator('.bp6-submenu-icon')}).filter({hasText: menu}).last().hover();
+  await expect(page.getByRole('menu')).toHaveCount(2);
+  // The submenu is placed while it opens.
+  await page.waitForTimeout(200);
+  await page.getByRole('menu').last().getByRole('menuitem', {name, exact: true}).click();
 }
 export const saveButton = page => page.getByRole('button', {name: 'Save project', exact: true});
 

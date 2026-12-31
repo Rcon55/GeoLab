@@ -6,7 +6,7 @@ import {quantities} from '../explorerData';
 import {countLabel,fillMessage,useLanguage} from '../i18n';
 import {logQuantities} from '../../../../src/geolab/well_logs';
 import {chartTitles} from '../workspace/screens';
-import {categorySection,objectTree,searchTree,subsetSection,visibleRows} from './nodes';
+import {categorySection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 import type {ChartKind} from '../workspace/screens';
 
@@ -27,17 +27,20 @@ export type Checkboxes={
 };
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
-  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'new-spectrum'|'copy-subset'|'copy-chart'|'undo-chart'|'forget-chart';id:string}
+  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen';id:string}
+  |{type:'undo'|'forget'|'new-screen'}
+  /** Puts a chart on a screen, or on a new one. */
+  |{type:'place-chart'|'take-chart';id:string;screen:string}
   |{type:'new-subset';sourceId:string}
   |{type:'relation';id:string;command:'edit'|'curves'|'remove'}
-  |{type:'rename-subset'|'rename-category'|'rename-chart';id:string;name:string}
+  |{type:'rename-subset'|'rename-category'|'rename-chart'|'rename-screen';id:string;name:string}
   |{type:'color-category';id:string;color:string};
 
 /** The objects of the session, as an ARIA tree with one tab stop. */
-export default function ObjectTree({state,current,open,command,checkboxes,linkable,linked,removed,closeProject,busy}:{
-  state:ObjectState;current:string|null;open:(action:ObjectAction)=>void;
+export default function ObjectTree({state,current,screen,open,command,checkboxes,linkable,linked,removed,closeProject,busy}:{
+  state:ObjectState;current:string|null;/** The screen in the work area. */screen?:string|null;open:(action:ObjectAction)=>void;
   command:(action:ObjectCommand)=>boolean;checkboxes:Checkboxes;
-  /** Two local tables can be linked. */linkable:boolean;/** Dataset that starts the relationship. */linked:string;/** Name of the chart that was just deleted. */removed?:string;closeProject:()=>void;busy:boolean;
+  /** Two local tables can be linked. */linkable:boolean;/** Dataset that starts the relationship. */linked:string;/** Name of the chart or screen that was just deleted. */removed?:string;closeProject:()=>void;busy:boolean;
 }){
   const {language,t}=useLanguage();
   const [query,setQuery]=useState('');
@@ -49,6 +52,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
   const [renaming,setRenaming]=useState<string>();
   const nodes=useMemo(()=>objectTree(state),[state]);
   const label=(node:ObjectNode)=>(node.translated?t(node.name):node.name)+(node.number?' '+node.number:'');
+  const places=nodes.find(node=>node.id===screenSection)!.children.filter(node=>node.action?.type==='screen');
   const found=useMemo(()=>searchTree(nodes,query,label),[nodes,query,t]);
   const isOpen=(node:ObjectNode)=>found.open.has(node.id)||(expanded[node.id]??node.kind==='section');
   const rows=visibleRows(found.nodes,isOpen);
@@ -72,10 +76,10 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
   }
   const removable=(node:ObjectNode)=>{
     const {action}=node;
-    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='spectrum'||action?.type==='image'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
+    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'||action?.type==='spectrum'||action?.type==='image'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
   };
   function removeNode(node:ObjectNode){
-    const action=removable(node);
+    const action=node.action?.type==='placed'?{type:'take-chart' as const,id:node.action.id,screen:node.action.screen}:removable(node);
     if(!action)return;
     lost.current=rows.findIndex(row=>row.node===node);
     if(!command(action))lost.current=null;
@@ -86,7 +90,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     const {checked,reason}=action.type==='subset'?checkboxes.subset(action.id,action.sourceId):checkboxes.category(action.id);
     return {action,checked,reason:checkboxes.reason??reason};
   }
-  const renamable=({action}:ObjectNode)=>action?.type==='subset'||action?.type==='category'||action?.type==='chart'?action:undefined;
+  const renamable=({action}:ObjectNode)=>action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'?action:undefined;
   function toggleCheck(node:ObjectNode){
     const state=check(node);
     if(state&&!state.reason)checkboxes.toggle(state.action);
@@ -109,7 +113,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     }else if(event.key===' '&&check(node))toggleCheck(node);
     else if(event.key==='Enter'||event.key===' ')activate(node);
     else if(event.key==='F2'&&renamable(node))setRenaming(node.id);
-    else if(event.key==='Delete'&&removable(node))removeNode(node);
+    else if(event.key==='Delete'&&(removable(node)||node.action?.type==='placed'))removeNode(node);
     else if(event.key.length===1){
       const now=Date.now();
       const prefix=(now-typed.current.at<700?typed.current.text:'')+event.key.toLocaleLowerCase();
@@ -142,6 +146,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
       const short=node.kind==='category'?count:state.datasets.length+state.publicDatasets.length>1?node.source??'':'';
       return {short,full:[node.source,node.kind==='category'&&count+' '+countLabel(language,'records',node.count??0),checkbox.reason&&t(checkbox.reason)].filter(Boolean).join(' · ')};
     }
+    if(node.kind==='screen'&&node.count!==undefined)return {short:count,full:t('Charts and tables')+': '+count};
     if(node.kind==='chart')return {short:state.datasets.length+state.publicDatasets.length+(state.logs?.length??0)>1?node.source??'':'',full:[t(chartTitles[node.chart!]),node.source].filter(Boolean).join(' · ')};
     if(node.kind==='spectrum')return {short:node.unit??'',full:[t('NMR spectrum'),fillMessage(t('{count} columns'),{count}),node.unit].filter(Boolean).join(' · ')};
     if(node.kind==='image')return {short:node.unit??'',full:[t('Borehole image'),node.unit].filter(Boolean).join(' · ')};
@@ -169,6 +174,16 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     if(action?.type==='chart')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
       <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
       <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-chart',id:action.id})}/>
+      <MenuItem icon="control" text={t('Put on a screen')}>
+        {places.filter(place=>!place.children.some(child=>child.action?.type==='placed'&&child.action.id===action.id)).map(place=>
+          <MenuItem key={place.id} text={label(place)} onClick={()=>command({type:'place-chart',id:action.id,screen:place.action?.type==='screen'?place.action.id:''})}/>)}
+        <MenuItem icon="plus" text={t('New screen')} onClick={()=>command({type:'place-chart',id:action.id,screen:''})}/></MenuItem>
+      <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
+    if(action?.type==='placed')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
+      <MenuItem icon="cross" text={t('Remove from the screen')} onClick={()=>removeNode(node)}/></>;
+    if(action?.type==='screen')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
+      <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
+      <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-screen',id:action.id})}/>
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
     if(action?.type==='spectrum')return <MenuItem icon="trash" text={t('Remove spectrum')} onClick={()=>removeNode(node)}/>;
     if(action?.type==='image')return <MenuItem icon="trash" text={t('Remove image')} onClick={()=>removeNode(node)}/>;
@@ -181,10 +196,10 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     <div role="tree" aria-label={t('Project objects')} className="object-tree">
       {rows.map(({node,level,position,size},index)=>{
         const text=caption(node),key='object-'+node.id,expandable=node.children.length>0,checkbox=check(node);
-        return <div role="none" key={node.id} className={'object-row object-'+node.kind+(current===node.id?' object-current':'')}>
+        return <div role="none" key={node.id} className={'object-row object-'+node.kind+(current===node.id?' object-current':'')+(screen===node.id?' object-front':'')}>
           <div role="treeitem" className="object-item" style={{paddingInlineStart:4+(level-1)*14}}
             aria-level={level} aria-posinset={position} aria-setsize={size} aria-expanded={expandable?isOpen(node):undefined}
-            aria-selected={current===node.id} aria-checked={checkbox?.checked} aria-labelledby={key+'-name'} aria-describedby={text.full?key+'-caption':undefined}
+            aria-selected={current===node.id} aria-current={screen===node.id||undefined} aria-checked={checkbox?.checked} aria-labelledby={key+'-name'} aria-describedby={text.full?key+'-caption':undefined}
             tabIndex={stop===node.id?0:-1} title={label(node)+(text.full?' · '+text.full:'')}
             ref={element=>{if(element)items.current.set(node.id,element);else items.current.delete(node.id);}}
             onFocus={()=>setFocused(node.id)} onKeyDown={event=>onKeyDown(event,index)} onClick={()=>activate(node)}>
@@ -200,7 +215,8 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
           </div>
           {renaming===node.id&&<Rename name={label(node)} label={t('New name')+': '+label(node)} close={keyboard=>{setRenaming(undefined);if(keyboard)focus(node.id);}}
             save={name=>{const action=renamable(node);return !!action&&command({type:`rename-${action.type}`,id:action.id,name});}}/>}
-          {(removable(node)||node.kind==='project')&&<Popover isOpen={menu===node.id} onInteraction={next=>setMenu(next?node.id:undefined)} placement="bottom-end"
+          {node.id===screenSection&&<Button minimal small icon="plus" className="object-add" tabIndex={stop===node.id?0:-1} aria-label={t('New screen')} title={t('New screen')} onClick={()=>command({type:'new-screen'})}/>}
+          {(removable(node)||node.kind==='project'||node.action?.type==='placed')&&<Popover isOpen={menu===node.id} onInteraction={next=>setMenu(next?node.id:undefined)} placement="bottom-end"
             content={<Menu aria-label={t('Actions')+': '+label(node)}>{menuItems(node)}</Menu>}>
             <Button minimal small icon="more" className="object-menu" tabIndex={stop===node.id?0:-1} aria-label={t('Actions')+': '+label(node)}/>
           </Popover>}
@@ -209,8 +225,8 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     </div>
     {!rows.length&&<p role="status" className="note">{t('Nothing found.')}</p>}
     <div role="status" className="object-undo" hidden={removed===undefined}>{removed!==undefined&&<><span>{t('Deleted')}: {removed}</span>
-      <Button small onClick={()=>command({type:'undo-chart',id:''})}>{t('Undo')}</Button>
-      <Button small minimal icon="cross" aria-label={t('Dismiss')} onClick={()=>command({type:'forget-chart',id:''})}/></>}</div>
+      <Button small onClick={()=>command({type:'undo'})}>{t('Undo')}</Button>
+      <Button small minimal icon="cross" aria-label={t('Dismiss')} onClick={()=>command({type:'forget'})}/></>}</div>
   </div>;
 }
 

@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {object, panel, openedObject, openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction} from './studio.mjs';
+import {object, panel, openedObject, openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction, submenuItem} from './studio.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -79,14 +79,15 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   const rca=dock.getByTestId('dock-panel-table').filter({visible:true});
   await expect(rca.getByRole('checkbox',{name:'Select source row 1',exact:true})).toBeChecked();
   await dock.getByRole('button',{name:'Add tab'}).click();
-  await page.getByRole('menuitem',{name:'Table · SCAL.csv',exact:true}).click();
+  await submenuItem(page,'SCAL.csv','Table');
   const related=dock.getByTestId('dock-panel-table').filter({visible:true});
   await expect(related.locator('tbody tr[data-selected="true"]')).toHaveCount(6);
   await expect(related.getByRole('checkbox',{name:'Select source row 7',exact:true})).not.toBeChecked();
   await related.getByRole('columnheader',{name:'pc',exact:true}).getByRole('button').click();
   await expect(related.locator('tbody tr[data-selected="true"]')).toHaveCount(6);
   await dock.getByRole('button',{name:'Add tab'}).click();
-  await page.getByRole('menuitem',{name:'Curve plot · SCAL.csv',exact:true}).click();
+  // The table of the same data is in front.
+  await page.getByRole('menuitem',{name:'Curve plot',exact:true}).click();
   const curve=dock.getByTestId('dock-panel-curve').filter({visible:true});
   await expect(curve.getByTestId('linked-curve-count')).toHaveText('2/2 linked curves · 6 visible linked steps');
   await curve.getByRole('button',{name:'Inspect source measurements'}).click();
@@ -122,7 +123,7 @@ test('RCA and SCAL stay independently sourced while sample selection reaches six
   await expect(curve.getByTestId('linked-curve-count')).toContainText('6 visible linked steps');
   await saveButton(page).click();
   const review=page.getByRole('dialog',{name:'Save project'});
-  await expect(review.getByRole('listitem')).toHaveText([/Charts and tables of this session/,/Relationships between tables/,/Other datasets/]);
+  await expect(review.getByRole('listitem')).toHaveText([/Screens, charts and tables of this session/,/Relationships between tables/,/Other datasets/]);
   await review.getByRole('button',{name:'Cancel'}).click();
   await expect(review).toBeHidden();
   await expect(curve).toBeVisible();
@@ -182,7 +183,7 @@ test('linked curve totals retain all 25 curves when only 24 can be visible',asyn
   await page.getByRole('menuitem',{name:'Table',exact:true}).click();
   await dock.getByRole('checkbox',{name:'Select source row 1',exact:true}).check();
   await dock.getByRole('button',{name:'Add tab'}).click();
-  await page.getByRole('menuitem',{name:'Curve plot · SCAL.csv',exact:true}).click();
+  await submenuItem(page,'SCAL.csv','Curve plot');
   const curve=dock.getByTestId('dock-panel-curve');
   await expect(curve.getByTestId('linked-curve-count')).toHaveText('24/25 linked curves · 72 visible linked steps');
   await objectAction(page,'RCA.csv','Remove relationship');
@@ -198,7 +199,7 @@ test('closed curves keep their settings, and a measurement that is gone is named
   await configure(page);
   const dock=sessionDock(page);
   await dock.getByRole('button',{name:'Add tab'}).click();
-  await page.getByRole('menuitem',{name:'Curve plot · SCAL.csv',exact:true}).click();
+  await submenuItem(page,'SCAL.csv','Curve plot');
   const curve=dock.getByTestId('dock-panel-curve').filter({visible:true});
   const settings=await openSettings(curve);
   await settings.getByRole('combobox',{name:/Y display unit/}).selectOption('kPa');
@@ -223,11 +224,12 @@ test('closed curves keep their settings, and a measurement that is gone is named
     await select.selectOption(await select.locator('option').filter({hasText:label}).first().getAttribute('value'));
   }
   await expect(curve.getByTestId('missing-fields')).toHaveCount(0);
-  // Without the relationship the chart stands on the screen of its own table.
+  // The chart does not need the relationship to stay on the screen.
   await objectAction(page,'RCA.csv','Remove relationship');
   await openObject(page,'Curve plot 1');
-  await expect(page.getByRole('heading',{name:'SCAL.csv'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'RCA.csv'})).toBeVisible();
   await expect(sessionDock(page).getByRole('tab',{name:/Curve plot 1/})).toBeVisible();
+  await expect(curve).toContainText('No compatible source data.');
 });
 
 test('XLSX sheet and header revisions preserve the original byte hash and zero',async({page})=>{

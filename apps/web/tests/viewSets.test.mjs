@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addedSeries,attach,checkSubset,setOwn,detach,dropCategory,dropSource,dropSubset,isDetached,nextColor,noViews,panelSeries,restoreOwn,seriesColors,toggleCategory,toggleSubset,viewOf} from '../src/workspace/viewSets.ts';
+import {addedSeries,attach,checkSubset,setOwn,detach,dropCategory,dropOwn,dropSource,dropSubset,isDetached,nextColor,noViews,panelSeries,restoreOwn,seriesColors,toggleCategory,toggleSubset,viewOf} from '../src/workspace/viewSets.ts';
 
 const screen={screen:'wells'},chart={screen:'wells',panel:'1'},other={screen:'wells',panel:'2'};
 const subsets=[{id:'a',sourceId:'wells'},{id:'b',sourceId:'wells'},{id:'c',sourceId:'core'}];
@@ -43,7 +43,8 @@ test('rows of another dataset belong to one chart',()=>{
   assert.deepEqual(addedSeries(attach(views,chart),chart),[]);
   assert.deepEqual(names(dropSubset(views,'c'),chart),['all']);
   assert.deepEqual(names(dropSource(views,'core',['c']),chart),['all']);
-  assert.deepEqual(dropSource(toggleSubset(views,screen,'a'),'wells',['a','b']),noViews);
+  assert.deepEqual(viewOf(dropSource(toggleSubset(views,screen,'a'),'wells',['a','b']),screen).subsets,[]);
+  assert.deepEqual(dropOwn(views,['1']),noViews);
 });
 
 test('a new category is shown and a removed one leaves nothing behind',()=>{

@@ -1,5 +1,7 @@
 import {copySettings} from './chartSettings.ts';
 import type {KeptSettings} from './chartSettings.ts';
+import {keepTabs,tabsOf} from './layout.ts';
+import type {Layout} from './layout.ts';
 
 export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks';
 export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks'};
@@ -8,7 +10,7 @@ export type ChartObject={
   id:string;kind:ChartKind;
   /** Belongs to the default name and is never given again. */number:number;
   /** Given by the user and shown as it is. Empty means the kind and the number, which follow the language. */name:string;
-  sourceId:string;/** Dataset whose screen shows the chart. */screen:string;
+  sourceId:string;/** Screen where the chart was in front last. It can be gone. */screen?:string;
   /** Changed in place, so a slider does not redraw the whole session. */settings:KeptSettings;
 };
 export type Charts={items:readonly ChartObject[];last:Readonly<Partial<Record<ChartKind,number>>>};
@@ -36,6 +38,49 @@ export function restoreChart(charts:Charts,chart:ChartObject,index:number):Chart
   items.splice(index,0,chart);
   return {...charts,items};
 }
-/** Forgets the charts of a removed dataset. Charts of other data leave its screen for their own one. */
-export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>chart.sourceId!==sourceId)
-  .map(chart=>chart.screen===sourceId?{...chart,screen:chart.sourceId}:chart)});
+export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>chart.sourceId!==sourceId)});
+
+/** Named tabs with their arrangement. One chart can stand on several screens. */
+export type Screen={
+  id:string;/** Belongs to the default name and is never given again. */number:number;
+  /** Empty means the name of the dataset, or the number, which follows the language. */name:string;
+  /** The screen that import made for this dataset. */dataset?:string;
+  /** One object opened across the whole work area. It is not in the tree until something is added to it. */alone?:boolean;
+  /** Absent until the screen is shown, and then it starts with the first chart of its dataset. */layout?:Layout;
+};
+export type Screens={items:readonly Screen[];last:number};
+/** Conditions of a subset stand beside charts but are not objects of the tree. */
+export const isChartTab=(tab:string)=>!tab.startsWith('subset-');
+export const chartsOn=(screen:Pick<Screen,'layout'>|undefined)=>tabsOf(screen?.layout).filter(isChartTab);
+export const noScreens:Screens={items:[],last:0};
+export const findScreen=(screens:Screens,id:string|undefined)=>screens.items.find(screen=>screen.id===id);
+export const screenName=({name,number,dataset}:Pick<Screen,'name'|'number'|'dataset'>,t:(text:string)=>string,datasetName:(id:string)=>string|undefined)=>
+  name||dataset!==undefined&&datasetName(dataset)||t('Screen')+' '+number;
+
+/** Only screens without another name use up a number. */
+export function createScreen({items,last}:Screens,screen:Omit<Screen,'number'|'name'>&{name?:string},index=items.length):Screens{
+  const number=screen.name||screen.dataset!==undefined||screen.alone?0:last+1;
+  const next=[...items];
+  next.splice(index,0,{name:'',...screen,number});
+  return {items:next,last:Math.max(last,number)};
+}
+export const changeScreen=(screens:Screens,id:string,patch:Partial<Pick<Screen,'name'|'layout'>>):Screens=>
+  ({...screens,items:screens.items.map(screen=>screen.id===id?{...screen,...patch}:screen)});
+/** An object opened alone becomes a named screen when another one joins it. */
+export function settleScreens(screens:Screens):Screens{
+  const waiting=screens.items.find(screen=>screen.alone&&chartsOn(screen).length>1);
+  if(!waiting)return screens;
+  const number=screens.last+1;
+  return {items:screens.items.map(screen=>screen===waiting?{...screen,alone:undefined,number}:screen),last:number};
+}
+export const removeScreen=(screens:Screens,id:string):Screens=>({...screens,items:screens.items.filter(screen=>screen.id!==id)});
+/** Screens where the tab stands. */
+export const screensWith=(screens:Screens,tab:string)=>screens.items.filter(screen=>tabsOf(screen.layout).includes(tab));
+/** Keeps only these tabs on every screen. */
+export const keepOnScreens=(screens:Screens,keep:(tab:string)=>boolean):Screens=>({...screens,items:screens.items.map(screen=>{
+  const layout=screen.layout&&keepTabs(screen.layout,keep);
+  return layout===screen.layout?screen:{...screen,layout};
+})});
+/** After its dataset is gone, a screen leaves too, unless it shows something else. Then it keeps the name it had. */
+export const dropDataset=(screens:Screens,dataset:string,name:string):Screens=>({...screens,items:screens.items.flatMap(screen=>
+  screen.dataset===dataset?tabsOf(screen.layout).length?[{...screen,name:screen.name||name,dataset:undefined}]:[]:screen.alone&&!tabsOf(screen.layout).length?[]:[screen])});

@@ -11,7 +11,7 @@ import {StudioShell} from './StudioShell';
 import {isRemoved,pageAt,pages,redirect,redirectedUrl} from './routes';
 import type {Page} from './routes';
 import ObjectTree from './objects/ObjectTree';
-import {chartNode,datasetNode,pageNode,projectNode,recordsNode} from './objects/nodes';
+import {chartNode,pageNode,projectNode,recordsNode,screenNode} from './objects/nodes';
 import type {ObjectAction,RecordSection} from './objects/nodes';
 import type {Checkboxes,ObjectCommand} from './objects/ObjectTree';
 import LocalImport from './LocalImport';
@@ -27,12 +27,14 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {chartName,findChart} from './workspace/screens';
+import {chartName,chartsOn,findChart,findScreen,screenName,screensWith} from './workspace/screens';
+import {emptyLayout,tabsOf} from './workspace/layout';
 import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
 import {useProject} from './project/useProject';
 import ProjectCommands from './project/ProjectCommands';
 import ProjectWorkspace from './project/ProjectWorkspace';
-import WorkspacePage from './workspace/WorkspacePage';
+import WorkspacePage,{scalarPair} from './workspace/WorkspacePage';
+import {canShow} from './workspace/DockWorkspace';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
 
@@ -60,7 +62,13 @@ function App() {
     if(active)navigate('/workspace');
   });
   const projectShown=!!project.active&&!sessionView;
-  const datasetId=chosenId||datasets[0]?.id||publicDatasets[0]?.id||logs[0]?.id||'';
+  const sourceName=(id:string)=>[...datasets,...publicDatasets,...logs].find(source=>source.id===id)?.name;
+  const screen=findScreen(session.screens,chosenId)??(chosenId?undefined:session.screens.items[0]);
+  const front=findChart(charts,screen?.layout?.active);
+  /** Datasets of the charts on the screen, with the core that tracks show. */
+  const present=[...new Set(chartsOn(screen).flatMap(id=>[findChart(charts,id)?.sourceId,session.cores[id]]).filter(id=>id!==undefined))];
+  // A project file holds one dataset: the one of the screen, or of the chart in front when the screen has no dataset of its own.
+  const datasetId=(screen?.dataset??front?.sourceId??present[0])||datasets[0]?.id||publicDatasets[0]?.id||logs[0]?.id||'';
 
   useEffect(()=>{
     const update=()=>{
@@ -91,43 +99,61 @@ function App() {
   }
   /** An open project stays available and is left only with consent. */
   const confirmLeaveProject=()=>!projectShown||window.confirm(t('Open the session workspace? You can return to the current project.'));
-  function showDataset(id:string){
+  function showScreen(id:string){
     setChosenId(id);setSessionView(true);navigate('/workspace');
   }
+  const showDataset=(id:string)=>showScreen(session.datasetScreen(id));
   function open(action:ObjectAction){
-    if(action.type==='dataset'||action.type==='spectrum'||action.type==='image'){
-      const id=action.type==='dataset'?action.id:action.logId;
-      if(openScreen(id))session.command(id,'openData');
-    }
-    else if(action.type==='chart')openChart(action.id);
-    else if(action.type==='records'){navigate('/workspace');setRecords(action);}
-    else if(action.type==='subset'){
-      const subset=subsets.find(item=>item.id===action.id);
-      // A related table is a part of the open screen.
-      if(subset&&(choosing&&sources.includes(action.sourceId)||openScreen(action.sourceId)))
-        session.command(choosing&&sources.includes(action.sourceId)?datasetId:action.sourceId,'openSubset',subset,action.sourceId);
-    }else if(action.type==='category'){if(choosing)session.command(datasetId,'select',[...assigned].flatMap(([row,id])=>id===action.id?[row]:[]));}
+    if(action.type==='records'){navigate('/workspace');setRecords(action);}
     else if(action.type==='project'){setSessionView(false);navigate('/workspace');}
-    else navigate(action.page);
+    else if(action.type==='page')navigate(action.page);
+    else if(action.type==='category'){if(choosing)session.command(screen!.id,'select',[...assigned].flatMap(([row,id])=>id===action.id?[row]:[]));}
+    // An open project stays available and is left only with consent.
+    else if(!confirmLeaveProject())return;
+    else if(action.type==='dataset')openData(action.id);
+    else if(action.type==='spectrum'||action.type==='image')openData(action.logId);
+    else if(action.type==='screen')showScreen(action.id);
+    else if(action.type==='placed'){showScreen(action.screen);session.openTab(action.screen,action.id);}
+    else if(action.type==='chart')openChart(action.id);
+    else openSubset(action.id,action.sourceId);
   }
-  /** False when the user prefers to stay in the project. */
+  /** Opens the charts of a dataset. False when the user prefers to stay in the project. */
   function openScreen(id:string){
     if(!confirmLeaveProject())return false;
     showDataset(id);
     return true;
   }
+  /** Conditions open where the data of the subset is on the screen. */
+  function openSubset(id:string|null,sourceId:string){
+    const subset=subsets.find(item=>item.id===id)??null,target=choosing&&present.includes(sourceId)?screen!.id:session.datasetScreen(sourceId);
+    showScreen(target);
+    session.command(target,'openSubset',subset,sourceId);
+  }
+  /** The screen in front comes first, then the one where the chart was seen last. */
   function openChart(id:string){
-    const chart=findChart(charts,id);
-    if(!chart)return;
-    // A chart of a related table stands on the screen of the other table while the relationship lasts.
-    const {kind,sourceId,screen}=chart,away=kind!=='tracks'&&sourceId!==screen&&!(relatedSources?.left===screen&&relatedSources.right===sourceId);
-    if(!openScreen(away?sourceId:screen))return;
-    if(away)session.moveChart(id,sourceId);
-    session.command(away?sourceId:screen,'openChart',chart);
+    const places=screensWith(session.screens,id).map(item=>item.id),last=findChart(charts,id)?.screen;
+    const target=screen&&places.includes(screen.id)?screen.id:last!==undefined&&places.includes(last)?last:places[0]??(findScreen(session.screens,last)?last:undefined);
+    // A chart without a screen takes the whole work area.
+    const shown=target??session.addScreen({alone:true});
+    showScreen(shown);session.openTab(shown,id);
+  }
+  /** Shows the table of a dataset, or the depth tracks of a log. */
+  function openData(id:string){
+    const log=logs.some(source=>source.id===id),kind=log?'tracks':'table';
+    const own=charts.items.filter(chart=>chart.kind===kind&&chart.sourceId===id),here=own.filter(chart=>chartsOn(screen).includes(chart.id));
+    const home=session.screens.items.find(item=>item.dataset===id)?.id;
+    const shown=here.find(chart=>chart.id===screen?.layout?.active)??here.at(-1)??own.filter(chart=>chart.screen===home).at(-1)??own.at(-1);
+    if(shown){openChart(shown.id);return;}
+    const data=publicDatasets.find(source=>source.id===id)?.data;
+    // Curves have no table of pairs, so such a dataset opens its screen.
+    if(data&&!canShow('table',{table:scalarPair(data)?.table??null,scientific:data})){showDataset(id);return;}
+    const target=home??session.addScreen({alone:true});
+    showScreen(target);
+    if(session.hasRoom(target))session.openTab(target,session.addChart(kind,id));
   }
   function removeSubset(id:string){
     const used=charts.items.filter(({id:panel,screen,sourceId,settings})=>
-      panelSeries(views,{screen,panel},(settings.get('link') as CoreLink|undefined)?.sourceId??sourceId,subsets).some(item=>item.subsetId===id)).length;
+      panelSeries(views,{screen:screen??'',panel},(settings.get('link') as CoreLink|undefined)?.sourceId??sourceId,subsets).some(item=>item.subsetId===id)).length;
     const name=subsets.find(item=>item.id===id)?.name??'';
     if(used&&!window.confirm(fillMessage(t('Charts and tables that use “{name}”: {count}. Delete the subset? Its series will be removed.'),{name,count:used})))return false;
     session.removeSubset(id);
@@ -145,17 +171,34 @@ function App() {
     if(action.type==='remove-category')return removeCategory(action.id);
     if(action.type==='remove-spectrum'){setLogs(previous=>previous.map(source=>({...source,spectra:source.spectra.filter(({id})=>id!==action.id)})));return true;}
     if(action.type==='remove-image'){setLogs(previous=>previous.map(source=>({...source,images:source.images.filter(({id})=>id!==action.id)})));return true;}
-    if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
+    if(action.type==='remove-screen')return removeScreen(action.id);
+    if(action.type==='take-chart')session.closeTab(action.screen,action.id);
+    else if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
     else if(action.type==='remove-chart')session.deleteChart(action.id);
-    else if(action.type==='undo-chart')session.undoDelete();
-    else if(action.type==='forget-chart')session.forgetRemoved();
+    else if(action.type==='undo'){const back=session.undoDelete();if(back&&!projectShown)showScreen(back);}
+    else if(action.type==='forget')session.forgetRemoved();
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
+    else if(action.type==='rename-screen')session.renameScreen(action.id,action.name);
     else if(action.type==='copy-chart'){
       const name=findChart(charts,action.id)?.name;
       const copy=confirmLeaveProject()&&session.duplicateChart(action.id,name?fillMessage(t('{name} (copy)'),{name}):'');
-      if(copy){showDataset(copy.screen);session.command(copy.screen,'openChart',copy);}
-    }else if(action.type==='new-subset'){if(openScreen(action.sourceId))session.command(action.sourceId,'openSubset',null,action.sourceId);}
-    else if(action.type==='relation'){if(openScreen(action.id))session.command(action.id,'relation',action.command);}
+      if(copy){
+        // The copy stands beside the original.
+        const places=screensWith(session.screens,action.id).map(item=>item.id),last=findChart(charts,action.id)?.screen;
+        const target=screen&&places.includes(screen.id)?screen.id:places[0]??(findScreen(session.screens,last)?last!:session.addScreen({alone:true}));
+        showScreen(target);session.openTab(target,copy,action.id);
+      }
+    }else if(action.type==='new-screen'){if(confirmLeaveProject())showScreen(session.addScreen({layout:emptyLayout}));}
+    else if(action.type==='copy-screen'){
+      const original=findScreen(session.screens,action.id);
+      const copy=original&&confirmLeaveProject()&&session.duplicateScreen(action.id,fillMessage(t('{name} (copy)'),{name:screenName(original,t,sourceName)}));
+      if(copy)showScreen(copy);
+    }else if(action.type==='place-chart'){
+      if(!confirmLeaveProject())return false;
+      const target=action.screen||session.addScreen({layout:emptyLayout});
+      showScreen(target);session.openTab(target,action.id);
+    }else if(action.type==='new-subset'){if(confirmLeaveProject())openSubset(null,action.sourceId);}
+    else if(action.type==='relation'){if(openScreen(action.id))session.command('relations','relation',action.command,action.id);}
     else if(action.type==='rename-subset'||action.type==='copy-subset'){
       const subset=subsets.find(item=>item.id===action.id);
       if(!subset)return false;
@@ -168,13 +211,21 @@ function App() {
     }
     return true;
   }
+  /** Charts and data stay, so only conditions that are not applied need consent. */
+  function removeScreen(id:string){
+    const {items}=session.screens,index=items.findIndex(item=>item.id===id);
+    if(tabsOf(items[index]?.layout).some(tab=>session.drafts.has(tab))&&!window.confirm(t('The changed conditions are not applied. Delete the screen?')))return false;
+    session.deleteScreen(id);
+    if(screen?.id===id)setChosenId((items[index+1]??items[index-1])?.id??'');
+    return true;
+  }
   function removeDataset(id:string){
     const built=charts.items.filter(chart=>chart.sourceId===id).length,limited=subsets.filter(subset=>subset.sourceId===id).length;
     const lost=[built&&t('charts and tables')+': '+built,limited&&t('subsets')+': '+limited,correctedSources.includes(id)&&t('corrections')].filter(Boolean);
-    const name=[...datasets,...publicDatasets,...logs].find(source=>source.id===id)?.name??'';
+    const name=sourceName(id)??'';
     if(lost.length&&!window.confirm(fillMessage(t('Remove “{name}”? It takes with it {lost}.'),{name,lost:lost.join(', ')})))return false;
     const local=datasets.find(dataset=>dataset.id===id),published=publicDatasets.find(dataset=>dataset.id===id);
-    session.removeSource(id,new Set(local?(local.identity??sourceIdentity(id,local.table)).rows:published?.data.samples.map(sampleIdentity)),
+    session.removeSource(id,name,new Set(local?(local.identity??sourceIdentity(id,local.table)).rows:published?.data.samples.map(sampleIdentity)),
       subsets.filter(subset=>subset.sourceId===id).map(subset=>subset.id));
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
@@ -202,8 +253,7 @@ function App() {
     if(!logs.some(source=>source.id===logId)){addLogs(imageWell(own));return;}
     if(!confirmLeaveProject())return;
     setLogs(previous=>previous.map(source=>source.id===logId?{...source,images:[...source.images,own]}:source));
-    showDataset(logId);
-    session.command(logId,'openData');
+    openData(logId);
   }
 
   const table=datasets.find(dataset=>dataset.id===datasetId),release=publicDatasets.find(dataset=>dataset.id===datasetId);
@@ -216,35 +266,35 @@ function App() {
     logs.some(source=>source.spectra.length)&&t('NMR spectra'),
     logs.some(source=>source.images.length)&&t('Borehole images'),
   ]:[
-    t('Charts and tables of this session. The project starts with a new crossplot.'),
+    t('Screens, charts and tables of this session. The project starts with a new crossplot.'),
     !!subsets.length&&t('Subsets'),
     !!categories.length&&t('Categories'),
     Object.values(views.own).some(own=>own.detached)&&t('Own sets of charts'),
     correctedSources.includes(datasetId)&&t('Corrections. The project contains original values.'),
-    relatedSource===datasetId&&!!datasetId&&t('Relationships between tables'),
+    !!datasetId&&(relatedSources?.left===datasetId||relatedSources?.right===datasetId)&&t('Relationships between tables'),
     others>0&&t('Other datasets of this session'),
     !!logs.length&&t('Well logs and their tracks'),
     logs.some(source=>source.spectra.length)&&t('NMR spectra'),
     logs.some(source=>source.images.length)&&t('Borehole images'),
   ];
   // `place` is the page. The tree marks the active chart in it.
-  const place=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:datasetNode(datasetId)
+  const place=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:screen&&!screen.alone?screenNode(screen.id):null
     :page&&page!=='/import'?pageNode(page):null;
-  const front=page==='/workspace'&&!records&&!projectShown?session.active[datasetId]?.panel:undefined;
-  const opened=front&&findChart(charts,front)?chartNode(front):place;
+  const working=page==='/workspace'&&!records&&!projectShown;
+  const opened=working&&front?chartNode(front.id):place;
   const source=project.active?.source,unsaved=project.unsaved;
-  const objects=useMemo(()=>({datasets,publicDatasets,logs,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items}),
-    [datasets,publicDatasets,logs,source,unsaved,subsets,categories,assigned,charts]);
+  const objects=useMemo(()=>({datasets,publicDatasets,logs,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items}),
+    [datasets,publicDatasets,logs,source,unsaved,subsets,categories,assigned,charts,session.screens]);
   const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
   const workspace=page==='/workspace'&&!recordSource;
   // Checkboxes belong to the active tab of the open screen.
-  const choosing=workspace&&!projectShown&&(!!table||!!release||logs.some(item=>item.id===datasetId));
-  const nameOf=(id:string|undefined)=>{const chart=findChart(charts,id);return chart&&chartName(chart,t);};
-  const tab=session.active[datasetId],target={screen:datasetId,panel:tab?.panel};
+  const choosing=workspace&&!projectShown&&!!screen;
+  const target={screen:screen?.id??'',panel:front?.id};
   const detached=isDetached(views,target),view=viewOf(views,target);
-  const sources=detached&&tab?[tab.sourceId]:tab?.sources??[datasetId];
+  // Rows of a track chart are the core on it.
+  const sources=detached&&front?[front.kind==='tracks'?session.cores[front.id]:front.sourceId]:present;
   const checkboxes:Checkboxes={
-    owner:!choosing?undefined:detached&&tab?{title:nameOf(tab.panel)}:{},
+    owner:!choosing?undefined:detached&&front?{title:chartName(front,t)}:{},
     reason:choosing?undefined:projectShown&&page==='/workspace'?'Checkboxes do not work for a project file yet.':'Open a dataset to use the checkboxes.',
     subset:(id,sourceId)=>{
       const checked=choosing&&view.subsets.includes(id);
@@ -260,17 +310,17 @@ function App() {
     commands={<ProjectCommands project={project} save={()=>project.save({table,release})} savable={!!project.active||!!table||!!release}
       unsavable={logs.some(item=>item.id===datasetId)?'A project file cannot hold well logs yet. Open a table to save it.':undefined}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
-    tree={<ObjectTree state={objects} current={opened} open={open} command={command} checkboxes={checkboxes}
-      linkable={datasets.length>1} linked={relatedSource} removed={session.removed&&chartName(session.removed.chart,t)} closeProject={project.close} busy={!!project.busy}/>}>
+    tree={<ObjectTree state={objects} current={opened} screen={working&&screen?screenNode(screen.id):null} open={open} command={command} checkboxes={checkboxes}
+      linkable={datasets.length>1} linked={relatedSource} removed={session.removed&&(session.removed.type==='chart'?chartName(session.removed.chart,t):screenName(session.removed.screen,t,sourceName))} closeProject={project.close} busy={!!project.busy}/>}>
     {spectrumLogs&&<SpectrumDialog source={spectrumLogs} close={()=>setSpectrumFor('')}
-      add={spectrum=>{setLogs(previous=>previous.map(source=>source.id===spectrumLogs.id?{...source,spectra:[...source.spectra,spectrum]}:source));session.command(spectrumLogs.id,'openData');setSpectrumFor('');}}/>}
+      add={spectrum=>{setLogs(previous=>previous.map(source=>source.id===spectrumLogs.id?{...source,spectra:[...source.spectra,spectrum]}:source));openData(spectrumLogs.id);setSpectrumFor('');}}/>}
     <div ref={content} className="work-area">
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose an object in the panel.")}</Callout>}
     {recordSource&&records&&<RecordBrowser key={place} source={recordSource} section={records.section}/>}
     <div className="module-page workspace-page" hidden={!workspace||!projectShown}><ProjectWorkspace project={project}/></div>
     <div className="module-page workspace-page" hidden={!workspace||projectShown}>
       <WorkspacePage logs={logs} datasets={datasets} publicDatasets={publicDatasets}
-        visible={workspace&&!projectShown} id={datasetId} onCorrectedSources={setCorrectedSources} onRelatedSources={setRelatedSources}
+        visible={workspace&&!projectShown} id={screen?.id??(chosenId||undefined)} onCorrectedSources={setCorrectedSources} onRelatedSources={setRelatedSources}
         openImport={()=>navigate('/import')} openProject={project.ready?()=>fileInput.current?.click():undefined}
         openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
     </div>
