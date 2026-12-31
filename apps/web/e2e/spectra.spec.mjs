@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {object, objectAction, openImport, openSettings, sessionDock} from './studio.mjs';
+import {object, objectAction, openSettings, reopenSession, sessionDock} from './studio.mjs';
 
 /** Synthetic cumulative columns: 2001 depths every 0.1 m, five bins. 1050–1060 m is missing, 1100 m is zero. */
 const bins = depth => {
@@ -155,15 +155,17 @@ test('a declined spectrum leaves ordinary curves and can be built later', async 
   await expect(heading(page, /^Track/)).toHaveCount(1);
 });
 
-test('a project says that spectra stay out of the file', async ({page}) => {
+test('a project returns the spectrum with its columns', async ({page}) => {
   test.slow();
   await openReview(page);
   await review(page).getByRole('button', {name: 'Check and build'}).click();
   await fill(page.getByRole('form', {name: 'NMR spectrum'}));
   await review(page).getByRole('button', {name: 'Add and open the logs'}).click();
-  await openImport(page);
-  await page.locator('#local-import input[type=file]').setInputFiles({name: 'core.csv', mimeType: 'text/csv', buffer: Buffer.from('Sample;A;B\nx;1;2\ny;2;3')});
-  await page.getByRole('button', {name: 'Confirm and build chart'}).click();
-  await page.getByRole('button', {name: 'Save project', exact: true}).click({timeout: 30000});
-  await expect(page.getByRole('dialog')).toContainText('NMR spectra');
+  await expect(plot(page)).toBeVisible();
+  const headings = () => tracks(page).locator('.track-headings').innerText(), before = await headings();
+  await reopenSession(page);
+  await expect(plot(page)).toBeVisible();
+  expect(await headings()).toBe(before);
+  await object(page, 'NMR well').press('ArrowRight');
+  await expect(object(page, 'PC')).toBeVisible();
 });

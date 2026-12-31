@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
-import {sessionDock, saveProject, createProject, closeProject} from './studio.mjs';
+import {sessionDock, saveProject, closeProject} from './studio.mjs';
+import {demo, openV1} from './v1.mjs';
 
 const importer = page => page.locator('#local-import');
 const localEntries = (page, name) => page.evaluate(async name => {
@@ -10,12 +11,9 @@ const localEntries = (page, name) => page.evaluate(async name => {
   return names;
 }, name);
 
-async function createFromSample(page) {
-  await page.goto('/import');
-  await importer(page).getByRole('button', {name: 'Try synthetic data'}).click();
-  await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  await createProject(page);
-  await expect(page.getByTestId('project-dock')).toBeVisible({timeout: 30000});
+async function openSample(page) {
+  await page.goto('/workspace');
+  await openV1(page, demo);
 }
 
 // Safari has no save dialog. Versions before 26 also have no createWritable.
@@ -31,7 +29,7 @@ for (const writable of [true, false]) {
       };
       if (!writable) delete FileSystemFileHandle.prototype.createWritable;
     }, writable);
-    await createFromSample(page);
+    await openSample(page);
     await expect(page.locator('.project-area')).not.toContainText('unavailable');
     await expect(page.getByTestId('project-dock').locator('.chart-status')).toContainText('9 valid pairs');
     const download = page.waitForEvent('download');
@@ -41,7 +39,7 @@ for (const writable of [true, false]) {
     await expect(page.locator('.project-area > [role=status]')).toHaveText('Project file is ready. Check your browser downloads.');
     const path = await file.path();
     expect((await readFile(path)).subarray(8, 12).toString()).toBe('DUCK');
-    expect(await localEntries(page, 'geolab-downloads')).toHaveLength(2);
+    expect(await localEntries(page, 'geolab-downloads')).toHaveLength(1);
 
     await closeProject(page);
     await expect(page.getByTestId('project-dock')).toBeHidden();
@@ -60,7 +58,7 @@ for (const writable of [true, false]) {
 
 test('failed download preparation keeps the project and removes the partial copy', async ({page}) => {
   await page.addInitScript(() => {window.showSaveFilePicker = undefined;});
-  await createFromSample(page);
+  await openSample(page);
   const before = await localEntries(page, 'geolab-downloads');
   await page.evaluate(() => {
     window.originalWrite = FileSystemWritableFileStream.prototype.write;
@@ -94,17 +92,14 @@ test('refused project storage is explained', async ({page}) => {
   await page.goto('/import');
   await importer(page).getByRole('button', {name: 'Try synthetic data'}).click();
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  await saveProject(page, {review: true});
+  await saveProject(page);
   await expect(page.locator('.project-area > [role=alert]')).toContainText('Open Studio in a regular window.');
   await expect(sessionDock(page)).toBeVisible();
 });
 
 test('a table without units explains how to plot it and draws the chart after mapping', async ({page}) => {
-  await page.goto('/import');
-  await importer(page).getByLabel('Local data file').setInputFiles({name: 'plain.csv', mimeType: 'text/csv',
-    buffer: Buffer.from('sample;phi;k\nA;12;3\nB;19;48\nC;25;310')});
-  await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  await createProject(page);
+  await page.goto('/workspace');
+  await openV1(page, {name: 'plain.csv', text: 'sample;phi;k\nA;12;3\nB;19;48\nC;25;310'});
   const area = page.locator('.workspace-page:visible');
   await area.getByRole('button', {name: 'Set quantities and units'}).click();
   const mappings = area.locator('.project-mappings');

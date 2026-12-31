@@ -1,4 +1,5 @@
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {settingsChanged} from './chartSettings';
 import type {ReactNode} from 'react';
 import {unitFactor} from '../../../../src/geolab/project_io/source';
 import type {Bounds,Scale} from '../visualization/scales';
@@ -24,7 +25,7 @@ const Context=createContext<Registry|null>(null);
 export function AxisLinks({children,kept}:{children:ReactNode;kept?:{axisLinks?:ReadonlyMap<string,string>}}){
   const [axes,setAxes]=useState<Axis[]>([]);
   const [links,setLinks]=useState<ReadonlyMap<string,string>>(()=>kept?.axisLinks??new Map());
-  useEffect(()=>{if(kept)kept.axisLinks=links;},[kept,links]);
+  useEffect(()=>{if(!kept)return;if(kept.axisLinks&&kept.axisLinks!==links)settingsChanged();kept.axisLinks=links;},[kept,links]);
   const register=useCallback((axis:Axis)=>{
     setAxes(previous=>[...previous.filter(item=>item.id!==axis.id),axis]);
     return ()=>{

@@ -27,10 +27,29 @@ async function until(label, check, timeout = 30000) {
     try {
       const value = await check();
       if (value) return value;
-    } catch (error) {last = error;}
+    } catch (error) {
+      if (error.message.includes('invalid session id')) throw new Error('Safari ended the session: ' + label, {cause: error});
+      last = error;
+    }
     await wait(200);
   }
   throw new Error('Timed out: ' + label, {cause: last});
+}
+
+/** Safari ends the session without a reason when its page process stops. macOS keeps a report of it. */
+async function crashReports() {
+  const folder = join(homedir(), 'Library/Logs/DiagnosticReports');
+  await wait(5000);
+  for (const name of await readdir(folder).catch(() => [])) {
+    if (!name.endsWith('.ips') || Date.now() - (await stat(join(folder, name))).mtimeMs > 600000) continue;
+    const text = await readFile(join(folder, name), 'utf8');
+    console.error('Crash report', name);
+    try {
+      const report = JSON.parse(text.slice(text.indexOf('\n')));
+      console.error(JSON.stringify({exception: report.exception, termination: report.termination, asi: report.asi}));
+      for (const frame of (report.threads?.find(thread => thread.triggered)?.frames ?? []).slice(0, 25)) console.error('  ', frame.symbol ?? frame.imageOffset);
+    } catch {console.error(text.slice(0, 3000));}
+  }
 }
 
 async function command(method, path, body) {
@@ -92,14 +111,6 @@ async function check(name) {
   await command('POST', session + '/element/' + Object.values(box)[0] + '/click');
 }
 
-async function projectReady() {
-  await until('open project', async () => {
-    const alert = await text('.project-area > [role=alert]');
-    if (alert) throw new Error(alert);
-    return run('return !!document.querySelector("[data-testid=project-dock]")');
-  });
-}
-
 async function downloaded(name) {
   const path = join(downloads, name);
   await until('download ' + name, async () => (await stat(path)).size > 0);
@@ -122,28 +133,28 @@ async function workflow() {
 
   await click('Try synthetic data', '#local-import');
   await click('Confirm and build chart', '#local-import');
-  // The first save creates the project and writes its file.
-  const saved = () => until('save status', async () => {
+  let stage = '';
+  const plotted = () => until('φ–k chart', async () => {
+    const next = await text('.project-area');
+    if (next !== stage) console.log(new Date().toISOString(), JSON.stringify(stage = next));
+    return (await text('[data-testid=dock-workspace] .chart-status')).includes('9 valid pairs');
+  });
+  await plotted();
+  const status = message => until('project status: ' + message, async () => {
     const alert = await text('.project-area > [role=alert]');
     if (alert) throw new Error(alert);
-    return (await text('.project-area > [role=status]')).includes('Project file is ready');
+    return (await text('.project-area > [role=status]')).startsWith(message);
   });
   await click('Save project');
-  await click('Choose a file and save');
-  await projectReady();
-  const plotted = () => until('φ–k chart', async () => (await text('[data-testid=project-dock] .chart-status')).includes('9 valid pairs'));
-  await plotted();
-  console.log('project created and plotted');
-
-  await saved();
+  await status('Project file is ready');
   const project = await readFile(await downloaded(names[0]));
   if (project.subarray(8, 12).toString() !== 'DUCK') throw new Error('The exported project is not a DuckDB file.');
   console.log('project exported', project.length);
 
-  await click('Actions: Synthetic core sample', '.object-project');
-  await click('Close project');
-  await until('closed project', () => run(`return !document.querySelector("[data-testid=project-dock]") &&
-    [...document.querySelectorAll('.project-toolbar button')].some(button => button.getAttribute('aria-label') === 'Open project' && !button.disabled)`));
+  // A new page keeps nothing of the session, so everything comes from the file.
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await until('open project button', () => run(`return [...document.querySelectorAll('.project-toolbar button')]
+    .some(button => button.getAttribute('aria-label') === 'Open project' && !button.disabled)`));
   const files = createServer((_, response) => response.writeHead(200, {'access-control-allow-origin': studio}).end(project));
   await new Promise(resolve => files.listen(filePort, '127.0.0.1', resolve));
   try {
@@ -154,15 +165,14 @@ async function workflow() {
       input.files = transfer.files;
       input.dispatchEvent(new Event('change', {bubbles: true}));
     });`, 'http://127.0.0.1:' + filePort);
-    await projectReady();
+    await plotted();
   } finally {files.closeAllConnections(); files.close();}
-  await plotted();
-  await click('Add tab', '[data-testid=project-dock]');
-  await click('Table');
-  await until('project rows', async () => (await text('[data-testid=project-panel-table]')).includes('9 / 9 rows'));
+  const openNode = name => run(`${treeitem}.click()`, name);
+  await openNode('Synthetic core sample');
+  await until('project rows', async () => (await text('[data-testid=dock-panel-table]')).includes('9 / 9 rows'));
   console.log('project reopened with the same chart and rows');
 
-  await click('Export table', '[data-testid=project-panel-table]');
+  await click('Export table', '[data-testid=dock-panel-table]');
   await click('Export table', '[role=dialog]');
   const csv = await readFile(await downloaded(names[1]), 'utf8');
   if (csv.trim().split('\n').length !== 10) throw new Error('Unexpected table export: ' + csv.slice(0, 200));
@@ -222,7 +232,6 @@ async function workflow() {
   console.log('two charts keep different sets, the category is off');
 
   // A closed chart stays in the tree and returns with its own set. A deleted one returns after undo.
-  const openNode = name => run(`${treeitem}.click()`, name);
   await click('Close Crossplot 2');
   await charts(['2 of 3 records']);
   await openNode('Crossplot 2');
@@ -317,6 +326,7 @@ try {
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
+  await crashReports();
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
     console.error(await text('.project-area').catch(String));

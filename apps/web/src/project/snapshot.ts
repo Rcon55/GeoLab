@@ -1,0 +1,262 @@
+import {fieldRef,localMeasurementRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
+import type {Cardinality} from '../../../../src/geolab/identity.ts';
+import type {History} from '../../../../src/geolab/corrections.ts';
+import type {ImageManifest} from '../../../../src/geolab/borehole_image.ts';
+import type {LogSpectrum} from '../../../../src/geolab/log_spectra.ts';
+import {readProjectIdentifier as identifier,readProjectInteger as integer,readProjectRecord as record,readProjectString as string,unitFactor} from '../../../../src/geolab/project_io/source.ts';
+import {projectV2,readSessionSource} from '../../../../src/geolab/project_io/session.ts';
+import type {SessionLog,SessionRelease,SessionSource,SessionTable} from '../../../../src/geolab/project_io/session.ts';
+import {operators,sourceIdentity,unitSystems} from '../explorerData.ts';
+import type {TableSource} from '../explorerData.ts';
+import type {PublicSource} from '../publicData.ts';
+import type {Subset} from '../subsets.ts';
+import {ImageParts} from '../logs/imageModel.ts';
+import type {LogSource} from '../logs/logSource.ts';
+import {readSettings,saveSettings} from '../workspace/chartSettings.ts';
+import type {SavedSettings} from '../workspace/chartSettings.ts';
+import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
+import type {AreaTree} from '../workspace/layout.ts';
+import {chartTitles,isChartTab,noCharts,noScreens} from '../workspace/screens.ts';
+import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
+import {noViews} from '../workspace/viewSets.ts';
+import type {OwnSet,SeriesChoice,ViewSet,ViewSets} from '../workspace/viewSets.ts';
+import type {Category,ScreenMemory} from '../workspace/dataSession.ts';
+import {mapLocalCurves,previewRelation} from '../workspace/relations.ts';
+import type {CurveMapping,IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
+import type {MappedCurves} from '../workspace/CurveMappingDialog.tsx';
+import type {WorkspaceUnits} from '../workspace/unitSystem.ts';
+
+/** Everything the object tree holds. A project file is this value written down. */
+export type SessionSnapshot={
+  datasets:TableSource[];publicDatasets:PublicSource[];logs:LogSource[];
+  /** Releases named by the project that could not be loaded. Their charts stay. */missing:SessionRelease[];
+  histories:Record<string,History>;relation?:WorkspaceRelation;mapped?:MappedCurves;units:WorkspaceUnits;
+  subsets:Subset[];categories:Category[];assigned:ReadonlyMap<string,string>;
+  charts:Charts;screens:Screens;views:ViewSets;cores:Readonly<Record<string,string>>;memory:ReadonlyMap<string,ScreenMemory>;
+  /** Screen in front. */active?:string;
+};
+export const emptySession:SessionSnapshot={datasets:[],publicDatasets:[],logs:[],missing:[],histories:{},units:'source',subsets:[],categories:[],
+  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map()};
+
+export type StoredObject={kind:string;id:string;body:string};
+export type StoredTable={ordinals:readonly string[];rows:string[][]};
+export type StoredPatch={source:string;revision:string;ordinal:string;field:number;original:string;previous:string;value:string;unit:string};
+export type StoredCurve={source:string;position:number;values:Float64Array};
+/** Records of a version 2 file, whatever reads or writes them. */
+export type SessionContent={
+  workspace:string;sources:SessionSource[];objects:StoredObject[];
+  tables:ReadonlyMap<string,StoredTable>;patches:StoredPatch[];curves:StoredCurve[];
+  /** Category and stable reference of a row or a sample. */assignments:[category:string,record:string][];
+};
+
+const {depthPosition}=projectV2;
+const ordinalOf=(ref:string)=>String(JSON.parse(ref)[3]);
+
+function describeTable({id,name,decimal,units,identity,table}:TableSource,history:History|undefined):SessionTable{
+  return {kind:'local',id,name,decimal,checksum:identity?.checksum??null,parsing:{...identity?.parsing},
+    columns:table.headers.map((name,index)=>{
+      const mapping=units?.[index],known=mapping&&unitFactor(mapping.quantity,mapping.unit)!==undefined;
+      return {name,quantity:known?mapping.quantity:null,unit:known?mapping.unit:null};
+    }),
+    history:history?.operations.length?{current:history.current,redo:[...history.redo],
+      operations:history.operations.map(({id,parent,author,reason,time,reset})=>({id,parent,author,reason,time,reset:!!reset}))}:null};
+}
+const describeLog=({id,name,fileName,checksum,logs,quantities,spectra}:LogSource):SessionLog=>({kind:'log',id,name,fileName,checksum,version:logs.version,well:logs.well,
+  depthName:logs.depthName,depthUnit:logs.depthUnit,depthKind:logs.depthKind,direction:logs.direction,
+  curves:logs.curves.map(({values:_,...curve})=>({...curve,quantity:quantities[curve.position]??null})),spectra:spectra.map(spectrum=>({...spectrum}))});
+
+/** What a file says about the objects, without measurements. Equal texts mean that nothing was changed. */
+export function describeObjects(session:SessionSnapshot):{workspace:string;objects:StoredObject[]}{
+  const {subsets,categories,charts,screens,views,cores,memory,relation,mapped}=session;
+  const objects:StoredObject[]=[],put=(kind:string,id:string,body:unknown)=>objects.push({kind,id,body:JSON.stringify(body)});
+  const shown=new Set(charts.items.map(chart=>chart.id)),known=new Set(subsets.map(subset=>subset.id)),colored=new Set(categories.map(category=>category.id));
+  const sources=new Set([...session.datasets,...session.publicDatasets,...session.logs,...session.missing].map(source=>source.id));
+  const set=({subsets,off}:ViewSet):ViewSet=>({subsets:subsets.filter(id=>known.has(id)),off:off.filter(id=>colored.has(id))});
+  for(const subset of subsets)put('subset',subset.id,subset);
+  for(const category of categories)put('category',category.id,category);
+  for(const {settings,...chart} of charts.items)put('chart',chart.id,{...chart,core:cores[chart.id]!==undefined&&sources.has(cores[chart.id])?cores[chart.id]:null,settings:saveSettings(settings)});
+  for(const [id,{detached,series,...own}] of Object.entries(views.own))if(shown.has(id))put('own-set',id,{...set(own),detached,series:series.filter(item=>sources.has(item.sourceId)&&(!item.subsetId||known.has(item.subsetId)))});
+  for(const {layout,...screen} of screens.items){
+    // Conditions of a subset that is only a draft are not an object yet.
+    const kept=layout&&keepTabs(layout,tab=>isChartTab(tab)?shown.has(tab):known.has(tab.slice('subset-'.length)));
+    if(screen.alone&&!tabsOf(kept).length)continue;
+    const {height,axisLinks}=memory.get(screen.id)??{};
+    put('screen',screen.id,{...screen,layout:kept??null,set:set(views.screens[screen.id]??{subsets:[],off:[]}),height:height??null,axisLinks:[...axisLinks??[]]});
+  }
+  if(relation&&[relation.leftId,relation.rightId].every(id=>session.datasets.some(table=>table.id===id))){
+    const {id,revision,cardinality}=relation.index.relation;
+    put('relation',id,{revision,cardinality,leftId:relation.leftId,rightId:relation.rightId,leftColumns:relation.leftColumns,rightColumns:relation.rightColumns,
+      curves:mapped?{mapping:mapped.mapping,revision:mapped.revision}:null});
+  }
+  for(const log of session.logs)for(const {id,name,fileName,parts} of log.images)put('image',id,{logId:log.id,name,fileName,manifest:parts.manifest});
+  return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last}),objects};
+}
+
+/** The same description without what only looking at the project changes. */
+export function describeChanges(session:SessionSnapshot){
+  const {objects}=describeObjects(session),parts=objects.map(({kind,id,body})=>{
+    const value=JSON.parse(body);
+    // Settings report their own changes, because they change in place.
+    if(kind==='chart'){const {settings:_settings,screen:_screen,...chart}=value;return [id,chart];}
+    if(kind!=='screen')return [id,value];
+    // An object opened outside the named screens is only looked at.
+    if(value.alone)return value.set.subsets.length+value.set.off.length?value.set:0;
+    // The docking library reports sizes with small differences.
+    const tidy=(tree:AreaTree):unknown=>'parts' in tree?[tree.direction,tree.parts.map(part=>[Math.round(part.size*100),tidy(part.tree)])]:tree.tabs;
+    return [id,{...value,height:0,axisLinks:0,layout:value.layout&&tidy(value.layout.tree)}];
+  });
+  return JSON.stringify([session.units,parts.filter(Boolean),// A release that is loaded later is still the same source.
+    describeSources(session).sort((a,b)=>a.id<b.id?-1:1)]);
+}
+const describeSources=({datasets,publicDatasets,logs,missing,histories}:SessionSnapshot)=>[...datasets.map(source=>describeTable(source,histories[source.id])),
+  ...publicDatasets.map(({id,name,release}):SessionRelease=>({kind:'public',id,name,datasetId:release.dataset_id,version:release.version})),...missing,
+  ...logs.map(describeLog)];
+
+export function writeSession(session:SessionSnapshot):SessionContent{
+  const {datasets,logs,histories,assigned}=session,colored=new Set(session.categories.map(category=>category.id));
+  return {...describeObjects(session),
+    sources:describeSources(session),
+    tables:new Map(datasets.map(({id,table,identity})=>[id,{ordinals:identity?.ordinals??table.rows.map((_,index)=>String(index+1)),rows:table.rows}])),
+    patches:datasets.flatMap(({id})=>(histories[id]?.operations??[]).flatMap(({revision,patches})=>patches.map(patch=>({source:id,revision,
+      ordinal:ordinalOf(patch.row),field:Number(ordinalOf(patch.field)),original:patch.originalValue,previous:patch.previousValue,value:patch.newValue,unit:patch.unit})))),
+    curves:logs.flatMap(({id,logs,images})=>[{source:id,position:depthPosition,values:logs.depthsM},...logs.curves.map(({position,values})=>({source:id,position,values})),
+      ...images.flatMap(({id,parts})=>[...parts.depths.map((values,position)=>({source:id,position,values})),...parts.bearing?[{source:id,position:depthPosition,values:parts.bearing}]:[]])]),
+    assignments:[...assigned].filter(([,category])=>colored.has(category)).map(([row,category])=>[category,row])};
+}
+
+/** Releases that a project names, so that they can be loaded before it opens. */
+export const releasesOf=(content:Pick<SessionContent,'sources'>)=>content.sources.filter(source=>source.kind==='public');
+
+const fail=():never=>{throw new Error('The project file is damaged.');};
+const array=(value:unknown):unknown[]=>Array.isArray(value)?value:fail();
+const strings=(value:unknown)=>array(value).map(item=>string(item));
+const flag=(value:unknown):boolean=>typeof value==='boolean'?value:fail();
+const optional=(value:unknown)=>value===undefined?undefined:identifier(value);
+const count=(value:unknown)=>integer(value,0,Number.MAX_SAFE_INTEGER);
+
+function readTable(source:SessionTable,stored:StoredTable|undefined,patches:readonly StoredPatch[]):{table:IdentifiedTable;history?:History}{
+  const {id,name,decimal,columns,checksum,parsing}=source;
+  if(!stored||stored.rows.some(row=>row.length>columns.length))return fail();
+  const table={headers:columns.map(column=>column.name),rows:stored.rows},origin=localSourceRef(id),{ordinals}=stored;
+  const identity={...sourceIdentity(id,{...table,rows:[]},checksum,parsing),ordinals,rows:ordinals.map(ordinal=>rowRef(origin,ordinal))};
+  const units=Object.fromEntries(columns.flatMap(({quantity,unit},index)=>quantity===null?[]:[[index,{quantity,unit:unit!}]]));
+  if(!source.history){if(patches.length)fail();return {table:{id,name,table,decimal,units,identity}};}
+  const known=new Set(ordinals),byRevision=new Map<string,StoredPatch[]>(source.history.operations.map(({id})=>[id,[]]));
+  for(const patch of patches){
+    if(!known.has(patch.ordinal)||patch.field<0||patch.field>=columns.length)fail();
+    (byRevision.get(patch.revision)??fail()).push(patch);
+  }
+  return {table:{id,name,table,decimal,units,identity},history:{current:source.history.current,redo:source.history.redo,
+    operations:source.history.operations.map(({id,parent,author,reason,time,reset})=>({version:1,id,source:origin,parent,revision:id,author,reason,time,...reset&&{reset},
+      patches:byRevision.get(id)!.map(({ordinal,field,original,previous,value,unit})=>{
+        const row=rowRef(origin,ordinal),column=fieldRef(origin,field);
+        return {row,field:column,measurementRef:localMeasurementRef(row,column),originalValue:original,previousValue:previous,newValue:value,unit,
+          valueStatus:value.trim()?'valid' as const:'missing' as const};
+      })}))}};
+}
+function readLog(source:SessionLog,curves:ReadonlyMap<string,Float64Array>):LogSource{
+  const {id,name,fileName,checksum,spectra,curves:described,kind:_,...log}=source,at=(position:number)=>curves.get(id+'\n'+position)??fail();
+  const depthsM=at(depthPosition),positions=new Set(described.map(curve=>curve.position));
+  return {id,name,fileName,checksum,images:[],quantities:Object.fromEntries(described.flatMap(({position,quantity})=>quantity===null?[]:[[position,quantity]])),
+    logs:{...log,depthsM,curves:described.map(({quantity:_,...curve})=>{
+      const values=at(curve.position);
+      if(values.length!==depthsM.length*curve.shape.reduce((size,part)=>size*part,1))fail();
+      return {...curve,values};
+    })},
+    spectra:spectra.map(value=>{
+      const spectrum=value as LogSpectrum;
+      if(!array(spectrum.positions).every(position=>positions.has(position as number))||spectrum.kind!=='cumulative'&&spectrum.kind!=='separate'||
+        spectrum.porosity!==null&&!positions.has(spectrum.porosity)||
+        spectrum.edgesMs!==null&&(array(spectrum.edgesMs).length!==spectrum.positions.length+1||spectrum.edgesMs.some(edge=>edge!==null&&typeof edge!=='number')))fail();
+      return {...spectrum,id:identifier(value.id),name:string(spectrum.name),unit:string(spectrum.unit)};
+    })};
+}
+function readSubset(value:Record<string,unknown>,known:ReadonlySet<string>):Subset{
+  const sourceId=string(value.sourceId);
+  if(!known.has(sourceId))fail();
+  return {id:identifier(value.id),sourceId,name:string(value.name),color:value.color===undefined?undefined:color(value.color),filters:array(value.filters).map(item=>{
+    const filter=record(item);
+    if(!Object.hasOwn(operators,string(filter.operator))||filter.domain!==undefined&&filter.domain!=='raw'&&filter.domain!=='normalized')fail();
+    return {...filter,id:identifier(filter.id),field:string(filter.field,65536),value:string(filter.value,65536),upper:string(filter.upper,65536),categories:array(filter.categories).map(item=>string(item,65536)),
+      lowerClosed:flag(filter.lowerClosed),upperClosed:flag(filter.upperClosed)} as Subset['filters'][number];
+  })};
+}
+const color=(value:unknown)=>/^#[0-9a-f]{6}$/i.test(string(value))?value as string:fail();
+
+/** Builds the whole session before any of it is shown. A broken reference is an error of the file. */
+export function readSession(content:SessionContent,releases:ReadonlyMap<string,PublicSource>):SessionSnapshot{
+  try{return restore(content,releases);}
+  catch(error){throw new Error('The project file is damaged.',{cause:error});}
+}
+function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource>):SessionSnapshot{
+  const sources=content.sources.map(readSessionSource),known=new Set(sources.map(source=>source.id));
+  if(known.size!==sources.length||[...content.tables.keys()].some(id=>!known.has(id))||content.patches.some(patch=>!known.has(patch.source)))fail();
+  const curves=new Map(content.curves.map(({source,position,values})=>[source+'\n'+position,values]));
+  const histories:Record<string,History>={},datasets:IdentifiedTable[]=[],logs:LogSource[]=[],publicDatasets:PublicSource[]=[],missing:SessionRelease[]=[];
+  for(const source of sources){
+    if(source.kind==='local'){
+      const {table,history}=readTable(source,content.tables.get(source.id),content.patches.filter(patch=>patch.source===source.id));
+      datasets.push(table);
+      if(history)histories[source.id]=history;
+    }else if(source.kind==='log')logs.push(readLog(source,curves));
+    else{
+      const release=releases.get(source.id);
+      if(release)publicDatasets.push(release);else missing.push(source);
+    }
+  }
+  const bodies=(kind:string)=>content.objects.filter(object=>object.kind===kind).map(({id,body})=>({...record(JSON.parse(body)),id} as Record<string,unknown>&{id:string}));
+  const ids=<T extends {id:string}>(items:T[])=>{const found=new Set(items.map(item=>identifier(item.id)));return found.size===items.length?found:fail();};
+  const subsets=bodies('subset').map(value=>readSubset(value,known)),knownSubsets=ids(subsets);
+  const categories=bodies('category').map(({id,name,color:value}):Category=>({id,name:string(name),color:color(value)})),knownCategories=ids(categories);
+  const within=(values:unknown,known:ReadonlySet<string>)=>{const items=strings(values);return items.every(item=>known.has(item))?items:fail();};
+  const set=(value:Record<string,unknown>):ViewSet=>({subsets:within(value.subsets,knownSubsets),off:within(value.off,knownCategories)});
+
+  const cores:Record<string,string>={},stored=bodies('chart'),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
+  const items=stored.map((value):ChartObject=>{
+    const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
+    if(!known.has(sourceId)||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
+    if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
+    return {id:value.id,kind:kind as ChartKind,number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},
+      settings:readSettings({version,values:record(values)} as SavedSettings)};
+  }),charts=ids(items);
+  const own=Object.fromEntries(bodies('own-set').map((value):[string,OwnSet]=>charts.has(value.id)?[value.id,{...set(value),detached:flag(value.detached),series:array(value.series).map((item):SeriesChoice=>{
+    const series=record(item),subsetId=string(series.subsetId),sourceId=string(series.sourceId);
+    if(!known.has(sourceId)||subsetId&&!knownSubsets.has(subsetId))fail();
+    return {id:string(series.id),sourceId,subsetId,...series.color!==undefined&&{color:color(series.color)},...series.x!==undefined&&{x:string(series.x,65536)},...series.y!==undefined&&{y:string(series.y,65536)}};
+  })}]:fail()));
+  const sets:Record<string,ViewSet>={},memory=new Map<string,ScreenMemory>();
+  const screens=storedScreens.map(({id,number,name,dataset,alone,layout,set:shown,height,axisLinks}):Screen=>{
+    if(dataset!==undefined&&!known.has(string(dataset)))fail();
+    sets[id]=set(record(shown));
+    memory.set(id,{height:height===null?null:integer(height,100,10000),axisLinks:new Map(array(axisLinks).map((link):[string,string]=>{const [from,to]=strings(link);return [from??fail(),to??fail()];}))});
+    return {id,number:count(number),name:string(name),...dataset!==undefined&&{dataset:dataset as string},...alone!==undefined&&{alone:flag(alone)},
+      ...layout!==null&&{layout:parseLayout(layout,tab=>isChartTab(tab)?charts.has(tab):knownSubsets.has(tab.slice('subset-'.length)))??fail()}};
+  });
+  for(const image of bodies('image')){
+    const log=logs.find(log=>log.id===image.logId)??fail(),manifest=record(image.manifest) as unknown as ImageManifest;
+    const depths=array(manifest.levels).map((_,level)=>curves.get(image.id+'\n'+level)??fail());
+    log.images=[...log.images,{id:image.id,name:string(image.name),fileName:string(image.fileName),parts:ImageParts.restore(manifest,depths,curves.get(image.id+'\n'+depthPosition)??null)}];
+  }
+  const assigned=new Map(content.assignments.map(([category,row])=>knownCategories.has(category)?[row,category]:fail()));
+  const {relation,mapped}=readRelation(bodies('relation'),datasets);
+  const workspace=record(JSON.parse(content.workspace)),units=string(workspace.units),last=record(workspace.charts);
+  if(units!=='source'&&!Object.hasOwn(unitSystems,units))fail();
+  const active=workspace.active===null?undefined:identifier(workspace.active);
+  if(active!==undefined&&!knownScreens.has(active))fail();
+  return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,
+    charts:{items,last:Object.fromEntries((Object.keys(chartTitles) as ChartKind[]).flatMap(kind=>last[kind]===undefined?[]:[[kind,count(last[kind])]]))},
+    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,active};
+}
+function readRelation([value,...more]:(Record<string,unknown>&{id:string})[],tables:readonly IdentifiedTable[]):Pick<SessionSnapshot,'relation'|'mapped'>{
+  if(!value)return {};
+  if(more.length)fail();
+  const left=tables.find(table=>table.id===value.leftId)??fail(),right=tables.find(table=>table.id===value.rightId)??fail();
+  const columns=(source:IdentifiedTable,value:unknown)=>array(value).map(column=>integer(column,0,source.table.headers.length-1));
+  const rightColumns=columns(right,value.rightColumns),definition={id:value.id,revision:integer(value.revision,1,Number.MAX_SAFE_INTEGER)-1};
+  // The next revision after the stored one less one is the stored one.
+  const relation=previewRelation(left,right,columns(left,value.leftColumns),rightColumns,string(value.cardinality) as Cardinality,{index:{relation:definition}} as WorkspaceRelation);
+  if(value.curves===null)return {relation};
+  const {mapping,revision}=record(value.curves);
+  const curves=record(mapping) as CurveMapping;
+  return {relation,mapped:{mapping:curves,revision:identifier(revision),...mapLocalCurves(right,rightColumns,curves)}};
+}

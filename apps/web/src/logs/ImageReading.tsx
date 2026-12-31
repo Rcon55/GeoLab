@@ -42,7 +42,7 @@ export function ImageProblems({image}:{image:ImageSource}){
     const [level,,index]=key.split('/'),depths=parts.depths[Number(level)],size=parts.manifest.partRows,first=Number(index)*size;
     return [depths[first],depths[Math.min(depths.length-1,first+size-1)]].map(depth=>depth.toLocaleString(language,{maximumFractionDigits:1})).join('–');
   });
-  return <div role="alert" className="image-problem">{image.name}: {gone?<>{t('The image file was moved or changed. Choose it again.')} <input type="file" accept=".geolab-image" aria-label={t('Choose the image file again')} onChange={async event=>{
+  return <div role="alert" className="image-problem">{image.name}: {gone?<>{t(parts.absent?'The project does not hold the image file. Choose it on this device.':'The image file was moved or changed. Choose it again.')} <input type="file" accept=".geolab-image" aria-label={t('Choose the image file again')} onChange={async event=>{
     const file=event.target.files?.[0];
     if(file)setRefused(!await parts.replace(file).catch(()=>false));
   }}/>{refused&&' '+t('This is another file.')}</>:fillMessage(t('A part of the file is damaged: {ranges} m.'),{ranges:[...new Set(ranges)].join(', ')})}</div>;

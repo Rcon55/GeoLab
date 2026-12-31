@@ -42,18 +42,47 @@ export async function saveProject(page, {review = false} = {}) {
   if (review) await page.getByRole('button', {name: 'Choose a file and save'}).click();
 }
 
-/** The first save creates the project. The native dialog is replaced by a file in private browser storage. */
-export async function createProject(page) {
-  await page.evaluate(() => {
-    if (!String(window.showSaveFilePicker).includes('[native code]')) return;
-    window.showSaveFilePicker = async () => (await navigator.storage.getDirectory())
-      .getFileHandle('created.geolab.duckdb', {create: true});
-  });
-  await saveProject(page, {review: true});
-  await expect(page.locator('.project-area > [role=status]')).toHaveText(/^(Project saved\.|Project file is ready\.)/, {timeout: 60000});
-}
-
 export async function closeProject(page) {
   await panel(page).locator('.object-project').getByRole('button', {name: /^(Actions|Действия): /}).click();
   await page.getByRole('menuitem', {name: 'Close project'}).click();
+}
+
+/** Saving goes to a file in private browser storage. Every new choice is one more file, as in the native dialog. */
+export async function replaceDialog(page) {
+  await page.evaluate(() => {
+    window.chosenFiles = [];
+    window.showSaveFilePicker = async ({suggestedName}) => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('chosen-' + window.chosenFiles.length, {create: true});
+      window.chosenFiles.push(suggestedName);
+      return root.getFileHandle(suggestedName, {create: true});
+    };
+  });
+}
+export const projectStatus = page => page.locator('.project-area > [role=status]');
+export const projectLine = page => page.locator('.project-name');
+/** Content of the file that was chosen last. */
+export async function chosenFile(page) {
+  const [name, data] = await page.evaluate(async () => {
+    const index = window.chosenFiles.length - 1, name = window.chosenFiles[index];
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('chosen-' + index);
+    const bytes = new Uint8Array(await (await (await directory.getFileHandle(name)).getFile()).arrayBuffer());
+    let text = '';
+    for (let start = 0; start < bytes.length; start += 32768) text += String.fromCharCode(...bytes.subarray(start, start + 32768));
+    return [name, btoa(text)];
+  });
+  return {name, mimeType: 'application/octet-stream', buffer: Buffer.from(data, 'base64')};
+}
+export async function saveSession(page) {
+  await saveButton(page).click({timeout: 30000});
+  await expect(projectStatus(page)).toHaveText('Project saved.', {timeout: 60000});
+}
+export const openFile = (page, file) => page.getByTestId('project-file-input').setInputFiles(file);
+/** Saves the session and opens the file in place of it. Everything on the page is then read from the file. */
+export async function reopenSession(page) {
+  await replaceDialog(page);
+  await saveSession(page);
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  await openFile(page, await chosenFile(page));
+  await expect(projectStatus(page)).toHaveText('', {timeout: 60000});
+  await expect(page.locator('.project-area > [role=alert]')).toHaveCount(0);
 }

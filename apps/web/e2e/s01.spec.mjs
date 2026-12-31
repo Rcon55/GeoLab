@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
-import {panel, openedObject, openImport, openObject, sessionDock, createProject} from './studio.mjs';
+import {panel, openedObject, openImport, openObject, sessionDock} from './studio.mjs';
+import {demo, openV1} from './v1.mjs';
 
 const importer = page => page.locator('#local-import');
 
@@ -47,7 +48,7 @@ test('session import can be cancelled or opened without closing a file project',
   const source=importer(page);
   await source.getByRole('button',{name:'Try synthetic data'}).click();
   await source.getByRole('button',{name:'Confirm and build chart'}).click();
-  await createProject(page);
+  await openV1(page,demo);
   const dock=page.getByTestId('project-dock');
   await expect(dock).toBeVisible();
   await dock.getByRole('button',{name:'Add tab'}).click();

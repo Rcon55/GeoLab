@@ -8,7 +8,9 @@ from .contract import (
     ProjectSource,
     PublicSource,
 )
-from .native import AnalyticalValue, Observation, ProjectReader, RawRow, open_project, write_project
+from .native import Observation, ProjectReader, open_project, write_project
+from .records import AnalyticalValue, RawRow
+from .session import ProjectObject, SessionReader
 
 __all__ = [
     "AnalyticalValue",
@@ -17,10 +19,12 @@ __all__ = [
     "LocalSource",
     "Observation",
     "ProjectFormatError",
+    "ProjectObject",
     "ProjectReader",
     "ProjectSource",
     "PublicSource",
     "RawRow",
+    "SessionReader",
     "open_project",
     "write_project",
 ]

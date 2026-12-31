@@ -10,7 +10,7 @@ const databaseName = 'project.duckdb';
 let runtime: Promise<{worker: string; module: string}> | undefined;
 let emptyProject: Promise<File> | undefined;
 
-export type ProjectStage = 'Starting local project engine…' | 'Preparing local storage…' | 'Reading project data…' | 'Validating project…' | 'Writing project data…' | 'Restoring workspace…';
+export type ProjectStage = 'Starting local project engine…' | 'Preparing local storage…' | 'Reading project data…' | 'Validating project…' | 'Writing project data…' | 'Restoring workspace…' | 'Loading published datasets…';
 export type ProjectProgress = (stage: ProjectStage) => void;
 
 async function measure<T>(stage: string, action: () => Promise<T>): Promise<T> {
@@ -139,7 +139,7 @@ export class ProjectStorage {
     }
   }
 
-  async export(destination: SaveTarget, signal?: AbortSignal, progress?: ProjectProgress) {
+  async export(destination: SaveTarget, signal?: AbortSignal, progress?: ProjectProgress, reopen = true) {
     progress?.('Writing project data…');
     await this.connection.query('CHECKPOINT');
     await this.running?.db.flushFiles();
@@ -149,7 +149,7 @@ export class ProjectStorage {
       const source = await handle.getFile();
       await measure('export', () => destination.open().then(writer => copyFile(source, writer, signal)));
     } finally {
-      await this.open(false, progress);
+      if (reopen) await this.open(false, progress);
     }
   }
 

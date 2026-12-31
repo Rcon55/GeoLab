@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import {openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction, submenuItem} from './studio.mjs';
+import {objectAction, openImport, openObject, openSettings, reopenSession, saveButton, sessionDock, submenuItem} from './studio.mjs';
+import {openV1} from './v1.mjs';
 
 test('table range, prepared revision, exact export and undo preserve original measurements', async ({
   page,
@@ -116,6 +117,12 @@ test('table range, prepared revision, exact export and undo preserve original me
   await expect(table.getByRole('button', { name: 'Отменить', exact: true })).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath('s03-dark-1280.png') });
   await page.getByLabel('Язык').selectOption('en');
+  // The project keeps the original value, the correction with its author, and what was undone.
+  await table.getByRole('button', { name: 'Undo', exact: true }).click();
+  await reopenSession(page);
+  await expect(table.locator('[data-cell="0:1"]')).toHaveText('1,50');
+  await table.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(table.locator('[data-cell="0:1"]')).toContainText('1,25');
   await openImport(page);
   page.once('dialog', (dialog) => dialog.dismiss());
   await page
@@ -127,19 +134,9 @@ test('table range, prepared revision, exact export and undo preserve original me
 });
 
 test('file-backed shared table filters and streams an exact full export', async ({ page }) => {
-  await page.goto('/import');
-  const source = page.locator('#local-import');
-  await source
-    .getByLabel('Local data file')
-    .setInputFiles({
-      name: 'disk.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from('sample;pressure\nA;1,5\nB;0\nC;0,1234567890123\nD;bad'),
-    });
-  await source.getByLabel('pressure quantity').selectOption('pressure_pa');
-  await source.getByLabel('pressure source unit').selectOption('bar');
-  await source.getByRole('button', { name: 'Confirm and build chart' }).click();
-  await createProject(page);
+  await page.goto('/workspace');
+  await openV1(page, { name: 'disk.csv', decimal: ',', text: 'sample;pressure\nA;1,5\nB;0\nC;0,1234567890123\nD;bad',
+    units: { pressure: ['pressure_pa', 'bar'] } });
   const dock = page.getByTestId('project-dock');
   await dock.getByRole('button', { name: 'Add tab' }).click();
   await page.getByRole('menuitem', { name: 'Table', exact: true }).click();

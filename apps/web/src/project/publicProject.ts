@@ -11,7 +11,8 @@ import {measurementIdentity} from '../scientificIdentity';
 
 const catalogFields = ['dataset_id', 'version', 'title', 'publisher', 'source_url', 'license_id', 'license_url', 'attribution', 'published_at'] as const;
 
-export async function resolveProjectRelease(ref: PublicProjectSource) {
+/** Finds exactly the named version in the published catalog. */
+export async function readPinnedRelease(ref: Pick<PublicProjectSource, 'datasetId' | 'version'>) {
   const params = new URLSearchParams({
     dataset_id: 'eq.' + ref.datasetId, version: 'eq.' + ref.version,
     select: catalogFields.join(','), limit: '2',
@@ -22,8 +23,9 @@ export async function resolveProjectRelease(ref: PublicProjectSource) {
       rows[0].dataset_id !== ref.datasetId || rows[0].version !== ref.version) {
     throw new Error('The pinned public release is unavailable.');
   }
-  return loadPublicDataset(rows[0] as PublishedDataset);
+  return rows[0] as PublishedDataset;
 }
+export const resolveProjectRelease = async (ref: PublicProjectSource) => loadPublicDataset(await readPinnedRelease(ref));
 
 export async function projectReleaseView(release: PublicSource, options?: {signal?:AbortSignal;progress?:ProjectProgress}) {
   const fields: Field[] = [{name: 'Original value', reportedUnit: null, mapping: null},

@@ -8,6 +8,11 @@ export type SavedSettings={version:1;values:Record<string,unknown>};
 /** Turns a value of a component into JSON and back. */
 export type Codec<T>={write:(value:T)=>unknown;read:(stored:unknown)=>T};
 
+const listeners=new Set<()=>void>();
+/** Settings change in place, so the project learns here that it has something to save. */
+export function onSettingsChange(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};}
+export const settingsChanged=()=>{for(const listener of listeners)listener();};
+
 export const saveSettings=(kept:KeptSettings):SavedSettings=>({version:1,values:JSON.parse(JSON.stringify(Object.fromEntries(kept)))});
 export function readSettings({version,values}:SavedSettings):KeptSettings{
   if(version!==1)throw new Error('Unsupported version of chart settings.');

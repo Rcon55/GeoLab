@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {describeChanges,emptySession,readSession,releasesOf,writeSession} from '../src/project/snapshot.ts';
+import {effectivePatches,redo} from '../../../src/geolab/corrections.ts';
+import {tabsOf} from '../src/workspace/layout.ts';
+import {ImageParts} from '../src/logs/imageModel.ts';
+
+const stored=JSON.parse(readFileSync(new URL('../../../tests/fixtures/local_project_v2.json',import.meta.url),'utf8'));
+/** Records of the shared fixture, as the database adapter returns them. */
+function fixture(change=()=>{}){
+  const file=structuredClone(stored);
+  change(file);
+  const tables=new Map(file.sources.filter(source=>source.kind==='local').map(({id})=>[id,{ordinals:[],rows:[]}]));
+  for(const [source,ordinal,cells] of file.rows){tables.get(source).ordinals.push(String(ordinal));tables.get(source).rows.push(cells);}
+  return {workspace:JSON.stringify(file.workspace),sources:file.sources,objects:file.objects.map(({kind,id,body})=>({kind,id,body:JSON.stringify(body)})),tables,
+    patches:file.patches.map(([source,revision,ordinal,field,original,previous,value,unit])=>({source,revision,ordinal:String(ordinal),field,original,previous,value,unit})),
+    curves:file.curves.map(([source,position,values])=>({source,position,values:Float64Array.from(values,value=>value??NaN)})),assignments:file.assignments};
+}
+const body=(file,kind,id)=>file.objects.find(object=>object.kind===kind&&(!id||object.id===id)).body;
+const open=change=>readSession(fixture(change),new Map());
+
+test('a session survives the file',()=>{
+  const content=fixture(),written=writeSession(readSession(content,new Map()));
+  const known=content.objects.filter(object=>object.kind!=='model');
+  assert.deepEqual({...written,objects:0,workspace:JSON.parse(written.workspace)},{...content,objects:0,workspace:JSON.parse(content.workspace)});
+  assert.deepEqual(written.objects.map(({body,...object})=>({...object,body:JSON.parse(body)})),known.map(({body,...object})=>({...object,body:JSON.parse(body)})));
+});
+
+test('data and objects come back with their identities',()=>{
+  const session=open(),core=session.datasets.find(source=>source.id==='core');
+  assert.equal(core.table.rows[2][1],'');
+  assert.equal(core.table.rows[1][1],'0');
+  assert.deepEqual(effectivePatches(session.histories.core).size,1);
+  assert.equal(effectivePatches(redo(session.histories.core)).size,2);
+  assert.equal(session.relation.index.relation.revision,1);
+  assert.equal(session.mapped.data.experiments.length,2);
+  assert.deepEqual([...session.logs[0].logs.curves[0].values],[12,NaN,0]);
+  assert.equal(session.logs[0].quantities[1],'porosity_fraction');
+  assert.deepEqual(tabsOf(session.screens.items[0].layout),['chart-1','subset-good','chart-3','chart-4']);
+  assert.equal(session.views.own['chart-1'].detached,true);
+  assert.equal(session.cores['chart-4'],'core');
+  assert.equal(session.memory.get('screen-1').axisLinks.get('chart-1:x'),'depth');
+  assert.equal(session.active,'screen-1');
+  assert.deepEqual(session.missing.map(source=>source.version),['1.0']);
+});
+
+test('a release is taken by its exact version and may be absent',()=>{
+  const content=fixture(),[{id}]=releasesOf(content);
+  const release={id,name:'Open core · 1.0',release:{dataset_id:'open-core',version:'1.0'},data:{samples:[],experiments:[],results:[],conditions:[],fluids:[]}};
+  const session=readSession(content,new Map([[id,release]]));
+  assert.deepEqual(session.missing,[]);
+  assert.equal(session.publicDatasets[0],release);
+  assert.deepEqual(writeSession(session).sources.find(source=>source.id===id),content.sources.find(source=>source.id===id));
+  // Loading it later is not a change of the project.
+  assert.equal(describeChanges(session),describeChanges(open()));
+});
+
+test('broken references are errors of the file',()=>{
+  const broken={
+    'chart without a source':file=>{body(file,'chart').sourceId='gone';},
+    'chart of an unknown kind':file=>{body(file,'chart').kind='map';},
+    'core of tracks':file=>{body(file,'chart','chart-4').core='gone';},
+    'tab without a chart':file=>{body(file,'screen').layout.tree.parts[0].tree.tabs[0]='chart-9';},
+    'one tab twice':file=>{body(file,'screen').layout.tree.parts[0].tree.tabs[1]='chart-3';},
+    'subset of another source':file=>{body(file,'subset').sourceId='gone';},
+    'checkbox of a deleted category':file=>{body(file,'screen').set.off=['gone'];},
+    'own set without a chart':file=>{file.objects.find(object=>object.kind==='own-set').id='chart-9';},
+    'relation of a deleted table':file=>{body(file,'relation').rightId='gone';},
+    'row of a deleted category':file=>{file.assignments[0][0]='gone';},
+    'correction of a row that is not there':file=>{file.patches[0][2]=99;},
+    'curve without samples':file=>{file.curves=file.curves.filter(([,position])=>position!==1);},
+    'curve of another length':file=>{file.curves[1][2].pop();},
+    'spectrum of a deleted curve':file=>{file.sources.find(source=>source.kind==='log').spectra[0].positions[0]=77;},
+    'two objects with one identity':file=>{file.objects.push(file.objects.find(object=>object.kind==='chart'));},
+    'unknown settings version':file=>{body(file,'chart').settings.version=2;},
+    'unknown front screen':file=>{file.workspace.active='screen-9';},
+  };
+  for(const [name,change] of Object.entries(broken))assert.throws(()=>open(change),{message:'The project file is damaged.'},name);
+});
+
+test('a field that is gone stays named in the settings of its chart',()=>{
+  const session=open(file=>{body(file,'chart').settings.values.axisNames=[{field:'gone',name:'Vsh'}];});
+  assert.deepEqual(session.charts.items[0].settings.get('axisNames'),[{field:'gone',name:'Vsh'}]);
+});
+
+test('an image comes back without its file',()=>{
+  const manifest={levels:[{variants:['static']}],unit:'',points:2},parts=ImageParts.restore(manifest,[Float64Array.of(1,2,3)],Float64Array.of(10,NaN,30));
+  const session=open();
+  session.logs[0].images=[{id:'image:1',name:'FMI',fileName:'fmi.geolab-image',parts}];
+  const [image]=readSession(writeSession(session),new Map()).logs[0].images;
+  assert.equal(image.parts.absent,true);
+  assert.deepEqual(image.parts.manifest,manifest);
+  assert.deepEqual([...image.parts.depths[0]],[1,2,3]);
+  assert.deepEqual([...image.parts.bearing],[10,NaN,30]);
+});
+
+test('looking at the project is not a change, editing it is',()=>{
+  const session=open(),before=describeChanges(session),screens=session.screens;
+  const [first,...rest]=screens.items;
+  const looked={...session,active:'screen-2',screens:{...screens,items:[{...first,layout:{...first.layout,active:'chart-3'}},...rest,{id:'screen-3',number:0,name:'',alone:true,layout:{tree:{tabs:['chart-2'],active:'chart-2'}}}]},
+    charts:{...session.charts,items:session.charts.items.map(chart=>({...chart,screen:'screen-2'}))}};
+  assert.equal(describeChanges(looked),before);
+  assert.notEqual(describeChanges({...session,units:'si'}),before);
+  assert.notEqual(describeChanges({...session,histories:{core:redo(session.histories.core)}}),before);
+  assert.notEqual(describeChanges({...session,screens:{...screens,items:[{...first,name:'Новый'},...rest]}}),before);
+  assert.notEqual(describeChanges({...session,views:{...session.views,own:{}}}),before);
+});
+
+test('objects of a removed subset, category or draft are not written',()=>{
+  const session=open(),written=writeSession({...session,subsets:[],categories:[]});
+  assert.deepEqual(written.assignments,[]);
+  assert.doesNotThrow(()=>readSession(written,new Map()));
+  assert.doesNotThrow(()=>readSession(writeSession(emptySession),new Map()));
+});

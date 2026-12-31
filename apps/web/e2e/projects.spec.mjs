@@ -5,7 +5,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {chromium, expect, test} from '@playwright/test';
-import {object, openImport, openObject, saveProject, createProject, closeProject, openSettings} from './studio.mjs';
+import {object, openImport, saveProject, closeProject, openSettings} from './studio.mjs';
+import {openV1} from './v1.mjs';
 
 const nativeTestDriver = fileURLToPath(new URL('./project_interchange.py', import.meta.url));
 const nativePython = process.env.GEOLAB_PROJECT_PYTHON;
@@ -102,14 +103,8 @@ test('exchanges project files between Studio and the native Core adapter', async
 });
 
 test('creates, maps, exports and restores a local project', async ({page, browser},testInfo) => {
-  await page.goto('/import');
-  const importer = page.locator('#local-import');
-  await importer.getByLabel('Local data file').setInputFiles({
-    name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from('Sample;Pressure [bar]\nA;1,5\nB;0\nC;\nD;invalid'),
-  });
-  await importer.getByRole('button', {name: 'Add table only', exact: true}).click();
-  await openObject(page, 'synthetic.csv');
-  await createProject(page);
+  await projectPage(page);
+  await openV1(page, {name: 'synthetic.csv', decimal: ',', text: 'Sample;Pressure [bar]\nA;1,5\nB;0\nC;\nD;invalid'});
   const dock = page.getByTestId('project-dock');
   await expect(dock).toBeVisible();
   await page.getByText('Analytical field mappings', {exact: true}).click();

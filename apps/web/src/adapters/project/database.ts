@@ -3,6 +3,7 @@ import schemaShapes from '../../../../../src/geolab/project_io/v1-shapes.sql?raw
 import convertField from '../../../../../src/geolab/project_io/v1-typed-field.sql?raw';
 import {observationFields, projectV1, readMapping, readSource, unitFactor} from '../../../../../src/geolab/project_io/source.ts';
 import type {FieldMapping, LocalProjectSource, ObservationMapping, ProjectSource} from '../../../../../src/geolab/project_io/source.ts';
+import {projectV2} from '../../../../../src/geolab/project_io/session.ts';
 import {ProjectStorage} from './storage';
 import type {ProjectProgress} from './storage';
 
@@ -17,15 +18,25 @@ export class BrowserProjectFile {
     public workspacePayload: string,
   ) {}
 
-  static async open(file: File, options?: {
-    signal?: AbortSignal;
-    validate?: (metadata: Metadata) => void;
-    progress?: ProjectProgress;
-  }) {
+  /** Copies a file to browser storage and opens it for reading. The caller reads the version that it found. */
+  static async stage(file: File, options?: {signal?: AbortSignal; progress?: ProjectProgress}) {
     const storage = await ProjectStorage.stage(file, options?.signal, options?.progress);
     try {
       await storage.open(true, options?.progress);
       options?.progress?.('Validating project…');
+      return {storage, version: await BrowserProjectFile.version(storage)};
+    } catch (error) {
+      await storage.dispose();
+      throw error;
+    }
+  }
+
+  static async openStaged(storage: ProjectStorage, options?: {
+    signal?: AbortSignal;
+    validate?: (metadata: Metadata) => void;
+    progress?: ProjectProgress;
+  }) {
+    try {
       const project = await BrowserProjectFile.read(storage);
       options?.validate?.(project);
       options?.signal?.throwIfAborted();
@@ -37,15 +48,25 @@ export class BrowserProjectFile {
     }
   }
 
-  private static async read(storage: ProjectStorage) {
-    const connection = storage.connection;
-    const shapes = new Map((await connection.query(schemaShapes)).toArray().map(row => [row.table_name, row.shape]));
+  private static async shapes({connection}: ProjectStorage) {
+    return new Map<string, string>((await connection.query(schemaShapes)).toArray().map(row => [row.table_name, row.shape]));
+  }
+
+  private static async version(storage: ProjectStorage): Promise<number> {
+    const shapes = await BrowserProjectFile.shapes(storage);
     if (shapes.get('studio_project') !== projectV1.tables.studio_project) {
       throw new Error('This file is not a GeoLab Studio project.');
     }
-    const headers = (await connection.query('SELECT format, version FROM studio_project LIMIT 2')).toArray();
+    const headers = (await storage.connection.query('SELECT format, version FROM studio_project LIMIT 2')).toArray();
     if (headers.length !== 1 || headers[0].format !== projectV1.format) throw new Error('This file is not a GeoLab Studio project.');
-    if (headers[0].version !== projectV1.version) throw new Error('Unsupported Studio project version: ' + headers[0].version);
+    const {version} = headers[0];
+    if (version !== projectV1.version && version !== projectV2.version) throw new Error('Unsupported Studio project version: ' + version);
+    return version;
+  }
+
+  private static async read(storage: ProjectStorage) {
+    const connection = storage.connection;
+    const shapes = await BrowserProjectFile.shapes(storage);
     if (Object.entries(projectV1.tables).some(([table, shape]) => shapes.get(table) !== shape)) {
       throw new Error('Invalid Studio project schema.');
     }

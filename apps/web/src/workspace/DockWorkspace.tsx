@@ -1,4 +1,4 @@
-import {useTranslation} from "../i18n";
+import {fillMessage,useTranslation} from "../i18n";
 import {createContext,useContext,useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
 import {AxisLinks} from './AxisLinks';
@@ -21,7 +21,7 @@ import TablePanel from './TablePanel';
 import {CategoriesOffContext,SelectionActions,WorkspaceSelection,useWorkspaceSelection,useScientificSelection} from './WorkspaceSelection';
 import MissingFields from '../visualization/MissingFields';
 import {useKept} from '../visualization/useKept';
-import {forgetAxes,missingFields,saveSettings} from './chartSettings';
+import {forgetAxes,missingFields,saveSettings,settingsChanged} from './chartSettings';
 import type {FieldName,KeptSettings} from './chartSettings';
 import {chartName,chartsOn,findChart,isChartTab} from './screens';
 import type {ChartKind as Kind,ChartObject,Screen} from './screens';
@@ -104,7 +104,7 @@ function CrossplotPanel({kept,missing,onlySeries,view,onAxes,pairControls,table,
  const [axes,setAxes]=useState(suggested);
  // Units declared later complete the choice. A chart on screen keeps its own axes.
  if(!axes&&suggested)setAxes(suggested);
- if(!axes)return <><MissingFields names={missing}/><AxisChoice missing={missing.length>0} headers={table.headers} columns={columns} choose={(x,y)=>setAxes({x,y,logY:false})}/></>;
+ if(!axes)return <><MissingFields names={missing}/><AxisChoice missing={missing.length>0} headers={table.headers} columns={columns} choose={(x,y)=>{setAxes({x,y,logY:false});settingsChanged();}}/></>;
  return <Crossplot kept={kept} onlySeries={onlySeries} initialLogX={view?.logX} onAxes={onAxes} pairControls={pairControls} input={input} settingsTarget={settingsTarget} table={table} decimal={decimal} initialX={axes.x} initialY={axes.y} initialLogY={axes.logY} anchors={selection.anchors} selected={selection.selected} setSelected={selection.setSelected} rowCategories={selection.categoriesByRow} onTogglePoint={selection.toggleRow} onInspect={onInspect} exportSource={exportSource} axisSource={axisSource}/>;
 }
 const firstField=(source?:AnalysisSource)=>source&&subsetScope(source)?.schema.fields[0].ref||'';
@@ -146,7 +146,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
  const [origins,setOrigins]=useState<OriginRecord[]>();
  const {pair,paired,chosen,choose}=usePublishedPair(baseSource,kind==='crossplot'||kind==='table',kept);
  const pairedSource=baseSource&&paired?{...baseSource,...paired}:baseSource;
- const session=useSession();
+ const session=useSession(),absent=session.missing.find(item=>item.id===sourceId);
  const {createSubset}=useContext(PanelDataContext)!;
  const target=useMemo(()=>({screen:screen.id,panel:api.id}),[screen.id,api.id]);
  const choices=usePanelSeries(target,sourceId);
@@ -265,7 +265,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
   exportSource={source.local&&!source.references?{source:source.local.identity.source,revision:source.revision??'original',fields:source.local.identity.fields,rowRefs:source.rowIds,
    origins:(row,fields)=>localOrigins(source.original??source.local!,row,fields)}:undefined}/>:kind==='histogram'&&(columns||source?.table)?<HistogramPanel kept={kept} settingsTarget={settingsTarget} {...columns?{table:columns.table,decimal:'.',columns:columns.schema.fields,fields:columns.schema.fields.map(field=>field.ref),
    rowIds:columns.records.map(record=>record.ref!),repeated:index=>columns.repeated.get(columns.schema.fields[index].ref)?.size??0,initialColumn:initialGroup(columns.schema.fields)}:
-   {table:source!.table!,decimal:source!.decimal,columns:source!.table!.headers.map((_,index)=>source!.local?.units?.[index]??{}),fields:source!.local?.identity.fields??source!.table!.headers,rowIds:source!.rowIds,initialColumn:numericColumns(source!.table!,source!.decimal)[0]}}/>:kind==='table'&&source?.table?<TablePanel kept={kept} key={pair&&pair.x.key+pair.y.key} saveFilters={saveFilters} table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel kept={kept} rows={members?.ids} source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:!((kind==='crossplot'||kind==='table')&&pair)&&<Callout intent="warning">{t("No compatible source data.")}</Callout>}
+   {table:source!.table!,decimal:source!.decimal,columns:source!.table!.headers.map((_,index)=>source!.local?.units?.[index]??{}),fields:source!.local?.identity.fields??source!.table!.headers,rowIds:source!.rowIds,initialColumn:numericColumns(source!.table!,source!.decimal)[0]}}/>:kind==='table'&&source?.table?<TablePanel kept={kept} key={pair&&pair.x.key+pair.y.key} saveFilters={saveFilters} table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel kept={kept} rows={members?.ids} source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:!((kind==='crossplot'||kind==='table')&&pair)&&(absent?<Callout intent="warning">{fillMessage(t('The published dataset “{name}” is not loaded. The chart and its settings stay in the project.'),{name:absent.name})}</Callout>:<Callout intent="warning">{t("No compatible source data.")}</Callout>)}
  {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
  </div>
  {kind!=='table'&&<ChartSettingsBlock id={api.id}/>}
@@ -296,7 +296,7 @@ function SubsetPanel({api}:IDockviewPanelProps){
 function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
  const t=useTranslation();
  const {screen,sources,logs,several}=useScreen();
- const {subsets,views,updateChart,charts,cores,chooseCore}=useSession();
+ const {subsets,views,updateChart,charts,cores,chooseCore,missing}=useSession();
  const label=chartName(chart,t);
  const settingsTarget=useChartSettingsHost(api.id,label,true);
  const source=logs.find(item=>item.id===chart.sourceId);
@@ -317,7 +317,7 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
   </div>
   {members?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
   {coreId&&<SelectionActions/>}
-  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={logs} cores={sources} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
+  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={logs} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
    :<Callout intent="warning">{t('No compatible source data.')}</Callout>}
  </div><ChartSettingsBlock id={api.id}/></div></section></CategoriesOffContext.Provider>;
 }
@@ -431,7 +431,7 @@ export default function DockWorkspace({screen,visible,sourceOf,sources,logs,rela
  const layout=useRef<HTMLDivElement>(null);
  const drag=useRef<{pointer:number;y:number;height:number}|null>(null);
  const [height,setHeight]=useState<number|null>(kept.height??null);
- useEffect(()=>{kept.height=height;},[kept,height]);
+ useEffect(()=>{if(kept.height!==undefined&&kept.height!==height)settingsChanged();kept.height=height;},[kept,height]);
  const currentHeight=()=>layout.current?.offsetHeight??minHeight;
  const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
  useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);

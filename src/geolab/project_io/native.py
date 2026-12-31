@@ -1,15 +1,12 @@
 """DuckDB adapter for local files and notebook-sized batches."""
 
 import json
-import os
-import shutil
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from importlib import import_module
 from itertools import islice
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from geolab.identity import (
     field_ref,
@@ -20,22 +17,11 @@ from geolab.identity import (
 )
 
 from .contract import V1, ProjectFormatError, ProjectSource, project_sql, read_source, unit_factor
+from .records import AnalyticalValue, RawRow, batch_size, copy_project, staged_output
+from .session import V2, SessionReader
 
-_FILE_CHUNK_BYTES = 8 * 1024 * 1024
 _INSERT_ROWS = 1024
 _MAX_BIGINT = 2**63 - 1
-
-
-class RawRow(NamedTuple):
-    ordinal: int
-    cells: list[str]
-
-
-class AnalyticalValue(NamedTuple):
-    ordinal: int
-    field: int
-    value: float | None
-    status: Literal["valid", "missing", "invalid"]
 
 
 class Observation(NamedTuple):
@@ -70,46 +56,29 @@ def _connect(path: Path, *, read_only: bool):
     return duckdb.connect(str(path), read_only=read_only, config=config)
 
 
-@contextmanager
-def _staged_output(path: str | Path, *, overwrite: bool) -> Iterator[Path]:
-    target = Path(path).absolute()
-    if not overwrite and (target.exists() or target.is_symlink()):
-        raise FileExistsError(target)
-    with TemporaryDirectory(prefix=".geolab-project-", dir=target.parent) as directory:
-        stage = Path(directory) / "project.duckdb"
-        yield stage
-        if overwrite:
-            os.replace(stage, target)
-        else:
-            # Link to the finished file without replacing a concurrently created destination.
-            os.link(stage, target)
+def _shapes(db) -> dict[str, str]:
+    return dict(db.execute(project_sql("v1-shapes.sql")).fetchall())
 
 
-def _batch_size(size: int) -> int:
-    if type(size) is not int or not 1 <= size <= 65_536:
-        raise ValueError("Project batch size must be between 1 and 65536.")
-    return size
+def _version(db) -> int:
+    if _shapes(db).get("studio_project") != V1["tables"]["studio_project"]:
+        raise ProjectFormatError("This file is not a GeoLab project.")
+    header = db.execute(
+        "SELECT CASE WHEN length(format) <= 64 THEN format END, version FROM studio_project LIMIT 2"
+    ).fetchall()
+    if len(header) != 1 or header[0][0] != V1["format"]:
+        raise ProjectFormatError("This file is not a GeoLab project.")
+    return header[0][1]
 
 
 class ProjectReader:
-    """Read-only project handle. Obtain it with open_project()."""
+    """Read-only handle of a version 1 project. Obtain it with open_project()."""
 
     def __init__(self, path: Path, db):
         self._path = path
         self._db = db
-        shapes = dict(db.execute(project_sql("v1-shapes.sql")).fetchall())
-        if shapes.get("studio_project") != V1["tables"]["studio_project"]:
-            raise ProjectFormatError("This file is not a GeoLab project.")
-        header = db.execute(
-            "SELECT CASE WHEN length(format) <= 64 THEN format END, version "
-            "FROM studio_project LIMIT 2"
-        ).fetchall()
-        if len(header) != 1 or header[0][0] != V1["format"]:
-            raise ProjectFormatError("This file is not a GeoLab project.")
-        self.version = header[0][1]
-        if self.version != V1["version"]:
-            raise ProjectFormatError(f"Unsupported project version: {self.version}")
-        if shapes != V1["tables"]:
+        self.version = V1["version"]
+        if _shapes(db) != V1["tables"]:
             raise ProjectFormatError("Invalid GeoLab project schema.")
         size = V1["maxMetadataChars"]
         metadata = db.execute(
@@ -136,11 +105,13 @@ class ProjectReader:
         return row_ref(self.source_revision, ordinal)
 
     def measurement_reference(self, ordinal: int, field: int) -> str:
-        return local_measurement_ref(self.row_reference(ordinal), field_ref(self.source_revision, field))
+        return local_measurement_ref(
+            self.row_reference(ordinal), field_ref(self.source_revision, field)
+        )
 
     def row_batches(self, size: int = 4096) -> Iterator[list[RawRow]]:
         """Return original rows in source ordinal order."""
-        size = _batch_size(size)
+        size = batch_size(size)
         last = 0
         while rows := self._db.execute(
             "SELECT ordinal, cells FROM studio_rows WHERE ordinal > ? ORDER BY ordinal LIMIT ?",
@@ -151,7 +122,7 @@ class ProjectReader:
 
     def value_batches(self, size: int = 4096) -> Iterator[list[AnalyticalValue]]:
         """Return typed values and their conversion statuses in source order."""
-        size = _batch_size(size)
+        size = batch_size(size)
         ordinal, field = 0, -1
         while rows := self._db.execute(
             "SELECT ordinal, field, value, status FROM studio_values "
@@ -163,7 +134,7 @@ class ProjectReader:
 
     def observation_batches(self, size: int = 4096) -> Iterator[list[Observation]]:
         """Return observation identity and context in source order."""
-        size = _batch_size(size)
+        size = batch_size(size)
         last = 0
         while rows := self._db.execute(
             "SELECT ordinal, experiment, series, method, branch, step, conditions, replicate "
@@ -175,18 +146,15 @@ class ProjectReader:
 
     def export_copy(self, destination: str | Path, *, overwrite: bool = False) -> None:
         """Export this checkpointed file, preserving opaque module settings."""
-        if Path(destination).resolve() == self._path:
-            raise ValueError("Choose a different destination from the open project.")
-        with _staged_output(destination, overwrite=overwrite) as stage:
-            with self._path.open("rb") as source, stage.open("xb") as target:
-                shutil.copyfileobj(source, target, length=_FILE_CHUNK_BYTES)
-            with open_project(stage):
-                pass
+        copy_project(self._path, destination, overwrite=overwrite)
 
 
 @contextmanager
-def open_project(path: str | Path) -> Iterator[ProjectReader]:
-    """Open a checkpointed project locally and release its database handle on exit."""
+def open_project(path: str | Path) -> Iterator[ProjectReader | SessionReader]:
+    """Open a checkpointed project locally and release its database handle on exit.
+
+    Version 1 holds one source and gives a ProjectReader, version 2 gives a SessionReader.
+    """
     path = Path(path).resolve(strict=True)
     if not path.is_file():
         raise ProjectFormatError("Choose a local project file.")
@@ -195,7 +163,13 @@ def open_project(path: str | Path) -> Iterator[ProjectReader]:
         raise ProjectFormatError("Checkpoint the original database before opening it as a project.")
     db = _connect(path, read_only=True)
     try:
-        yield ProjectReader(path, db)
+        version = _version(db)
+        if version == V1["version"]:
+            yield ProjectReader(path, db)
+        elif version == V2["version"]:
+            yield SessionReader(path, db)
+        else:
+            raise ProjectFormatError(f"Unsupported project version: {version}")
     finally:
         db.close()
 
@@ -273,7 +247,7 @@ def write_project(
     if len(metadata.encode("utf-16-le")) > 2 * V1["maxMetadataChars"]:
         raise ProjectFormatError("Project metadata is too large.")
     with (
-        _staged_output(destination, overwrite=overwrite) as stage,
+        staged_output(destination, overwrite=overwrite) as stage,
         _connect(stage, read_only=False) as db,
     ):
         db.execute(project_sql("v1.sql"))

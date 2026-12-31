@@ -1,5 +1,6 @@
 import {expect, test} from '@playwright/test';
-import {sessionDock, saveButton, saveProject, createProject} from './studio.mjs';
+import {sessionDock, saveButton, saveProject, replaceDialog, saveSession} from './studio.mjs';
+import {demo, openV1} from './v1.mjs';
 
 const importer = page => page.locator('#local-import');
 
@@ -28,10 +29,8 @@ test('project resource failure is explained and retried with session data intact
 });
 
 test('picker cancellation and project storage failure preserve the active project',async ({page})=>{
-  await page.goto('/import');
-  await importer(page).getByRole('button',{name:'Try synthetic data'}).click();
-  await importer(page).getByRole('button',{name:'Confirm and build chart'}).click();
-  await createProject(page);
+  await page.goto('/workspace');
+  await openV1(page,demo);
   const dock=page.getByTestId('project-dock');
   await expect(dock).toBeVisible();
   await page.evaluate(()=>{window.showSaveFilePicker=async()=>{throw new DOMException('cancel','AbortError');};});
@@ -79,17 +78,17 @@ test('picker cancellation and project storage failure preserve the active projec
   expect(measures.every(name=>!name.includes('synthetic'))).toBe(true);
 });
 
-test('worker startup failure permits another creation attempt',async ({page})=>{
+test('worker startup failure permits another save',async ({page})=>{
   await page.goto('/import');
   await importer(page).getByRole('button',{name:'Try synthetic data'}).click();
   await importer(page).getByRole('button',{name:'Confirm and build chart'}).click();
   await expect(saveButton(page)).toBeEnabled({timeout:30000});
-  await page.evaluate(()=>{window.originalWorker=window.Worker;window.Worker=class {constructor(){throw new Error('synthetic worker failure');}};
-    window.showSaveFilePicker=async()=>(await navigator.storage.getDirectory()).getFileHandle('retry.duckdb',{create:true});});
-  await saveProject(page,{review:true});
+  await page.evaluate(()=>{window.originalWorker=window.Worker;window.Worker=class {constructor(){throw new Error('synthetic worker failure');}};});
+  await replaceDialog(page);
+  await saveProject(page);
   await expect(page.locator('.project-area > [role=alert]')).toHaveText('Could not start the local project engine.');
   await expect(sessionDock(page)).toBeVisible();
   await page.evaluate(()=>{window.Worker=window.originalWorker;});
-  await saveProject(page,{review:true});
-  await expect(page.getByTestId('project-dock')).toBeVisible();
+  await saveSession(page);
+  await expect(sessionDock(page).locator('.chart-status')).toContainText('9 valid pairs');
 });

@@ -16,7 +16,7 @@ test('opens portable Core data with the browser adapter and no Studio schema par
       const root = await navigator.storage.getDirectory();
       const handle = await root.getFileHandle('portable.geolab.duckdb', {create:true});
       await project.storage.export((await import('/src/adapters/browserFiles.ts')).fileTarget(handle));
-      const reopened = await BrowserProjectFile.open(await handle.getFile());
+      const reopened = await BrowserProjectFile.openStaged((await BrowserProjectFile.stage(await handle.getFile())).storage);
       try {
         const raw = await reopened.query('SELECT ordinal, cells FROM studio_rows ORDER BY ordinal');
         const values = await reopened.query('SELECT ordinal, field, value, status FROM studio_values ORDER BY ordinal');
@@ -63,7 +63,7 @@ test('validates version and layout and cleans up aborted staging without replaci
       const remapped = (await project.query('SELECT value, status FROM studio_values ORDER BY ordinal')).toArray()
         .map(row => [row.value, row.status]);
       const valid = await bytes('valid.duckdb');
-      await project.query('UPDATE studio_project SET version = 2');
+      await project.query('UPDATE studio_project SET version = 3');
       const future = await bytes('future.duckdb');
       await project.query('UPDATE studio_project SET version = 1, workspace = ?', [
         JSON.stringify({...project.workspace, active:'project-missing'}),
@@ -88,7 +88,7 @@ test('validates version and layout and cleans up aborted staging without replaci
   await expect(heading).toBeVisible();
   const alert = page.locator('.project-area > [role=alert]');
   await open('future');
-  await expect(alert).toContainText('Unsupported Studio project version: 2');
+  await expect(alert).toContainText('Unsupported Studio project version: 3');
   await expect(heading).toBeVisible();
   await open('broken');
   await expect(alert).toContainText('Invalid project active tab.');
@@ -178,4 +178,22 @@ test('bounds crossplot results and can retry after DuckDB runs out of managed me
   expect(result.count).toBe(5000);
   expect(result.more).toBe(true);
   expect(result.first).toMatchObject({xId:'1', yId:'1', x:0, y:0});
+});
+
+test('a session file keeps cells that hold the separators of the stored text', async ({page}) => {
+  await page.goto('/workspace');
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
+  const output = await page.evaluate(async () => {
+    const {writeSessionFile, readSessionFile} = await import('/src/adapters/project/session.ts');
+    const rows = [['0', ''], ['a\x1fb', 'c'], ['d', 'e\x1ef'], ['x'.repeat(100000), '\n']];
+    const column = name => ({name, quantity:null, unit:null});
+    const storage = await writeSessionFile({workspace:'{}', objects:[], patches:[], curves:[{source:'s', position:1, values:new Float64Array([0, NaN, 2.5])}], assignments:[],
+      sources:[{kind:'local', id:'s', name:'s', decimal:'.', columns:[column('a'), column('b')], checksum:null, parsing:{}, history:null}],
+      tables:new Map([['s', {ordinals:['1', '2', '3', '9007199254740993'], rows}]])}, {});
+    try {
+      const read = await readSessionFile(storage), table = read.tables.get('s');
+      return {same:JSON.stringify(table.rows) === JSON.stringify(rows), ordinals:table.ordinals, curve:Array.from(read.curves[0].values, String)};
+    } finally {await storage.dispose();}
+  });
+  expect(output).toEqual({same:true, ordinals:['1', '2', '3', '9007199254740993'], curve:['0', 'NaN', '2.5']});
 });

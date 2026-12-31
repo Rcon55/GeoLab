@@ -13,3 +13,7 @@
 .project-data-table td{max-width:38ch;overflow-wrap:anywhere}
 .project-point-ids{overflow:auto;max-height:12rem}
 .project-mappings{margin-block:8px}
+.project-name{display:flex;align-items:center;gap:6px;min-width:0}
+.project-name>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:13px}
+.project-releases ul{margin:4px 0;padding-left:16px;overflow-wrap:anywhere}
+.project-releases p{margin:0 0 4px}

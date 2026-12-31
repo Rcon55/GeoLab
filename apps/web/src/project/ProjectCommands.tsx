@@ -1,19 +1,23 @@
 import {useId, useState} from 'react';
 import type {MouseEvent, RefObject} from 'react';
-import {Button, Callout, Dialog, DialogBody, DialogFooter, Icon} from '@blueprintjs/core';
+import {Button, Callout, Dialog, DialogBody, DialogFooter, Icon, Menu, MenuDivider, MenuItem, Popover} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
 import type {ProjectState} from './useProject';
 import './project.css';
 
 /** Import, open and save, with the progress and errors of the project. Available next to every object. */
-export default function ProjectCommands({project, save, savable, unsavable, omitted, importing, openImport, fileInput: input}: {
+export default function ProjectCommands({project, save, savable, name, unsaved, session, omitted, importing, openImport, fileInput: input}: {
   project: ProjectState;
-  save: () => void;
+  /** `as` asks for another file. */
+  save: (as?: boolean) => void;
   /** A project or a dataset is there to be written. */
   savable: boolean;
-  /** Why the open object cannot be written, when it has a reason of its own. */
-  unsavable?: string;
-  /** Session state that the file will not contain. An empty list needs no confirmation. */
+  /** Absent until the first save. */
+  name?: string;
+  unsaved: boolean;
+  /** False for the previous window of a version 1 file. */
+  session: boolean;
+  /** State that the file will not contain. An empty list needs no confirmation. */
   omitted: readonly string[];
   importing: boolean;
   openImport: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -21,13 +25,14 @@ export default function ProjectCommands({project, save, savable, unsavable, omit
 }) {
   const t = useTranslation();
   const reasonId = useId();
-  const [reviewing, setReviewing] = useState(false);
-  const {pending, busy, stage, message, error, runtime, storageAvailable, ready} = project;
+  const [reviewing, setReviewing] = useState<{as: boolean}>();
+  const {pending, busy, stage, message, error, runtime, storageAvailable, ready, waiting} = project;
+  const saveOrReview = (as: boolean) => omitted.length ? setReviewing({as}) : save(as);
   const unavailable = !storageAvailable ? 'Browser project storage is unavailable.'
     : runtime === 'error' ? 'Could not load the local project engine.'
     : runtime !== 'ready' ? 'Loading local project engine resources…'
     : busy || undefined;
-  const saveReason = unavailable ?? (savable ? undefined : unsavable ?? 'Import data or open a project to save it.');
+  const saveReason = unavailable ?? (savable ? undefined : 'Import data or open a project to save it.');
   const loading = runtime === 'loading' && !busy;
 
   return <div className="project-area">
@@ -37,7 +42,7 @@ export default function ProjectCommands({project, save, savable, unsavable, omit
       <Button icon="folder-open" disabled={!ready} aria-label={t('Open project')} title={t(unavailable ?? 'Open project')}
         onClick={() => input.current?.click()}><span>{t('Open')}</span></Button>
       <Button icon="floppy-disk" disabled={!ready || !savable} aria-label={t('Save project')} title={t(saveReason ?? 'Save project')}
-        aria-describedby={saveReason && reasonId} onClick={() => omitted.length ? setReviewing(true) : save()}><span>{t('Save')}</span></Button>
+        aria-describedby={saveReason && reasonId} onClick={() => saveOrReview(false)}><span>{t('Save')}</span></Button>
       <span hidden id={reasonId}>{saveReason && t(saveReason)}</span>
       <input ref={input} hidden type="file" accept=".duckdb" data-testid="project-file-input" onChange={event => {
         const file = event.currentTarget.files?.[0];
@@ -45,6 +50,15 @@ export default function ProjectCommands({project, save, savable, unsavable, omit
         if (file && ready) project.open(file);
       }}/>
     </div>
+    {(savable || name) && <div className="project-name">
+      <span title={name ?? t('New project')}>{name ?? t('New project')}</span>
+      {unsaved && <small className="object-unsaved">{t('Not saved')}</small>}
+      <Popover placement="bottom-end" content={<Menu aria-label={t('Project actions')}>
+        {session && <MenuItem icon="floppy-disk" text={t('Save as…')} disabled={!ready || !savable} onClick={() => saveOrReview(true)}/>}
+        {session && <MenuDivider/>}
+        <MenuItem icon="document" text={t('New project')} disabled={!!busy} onClick={project.createNew}/>
+      </Menu>}><Button minimal small icon="more" aria-label={t('Project actions')} title={t('Project actions')}/></Popover>
+    </div>}
     {!storageAvailable && <Callout compact intent="warning">{t('Browser project storage is unavailable.')} {t('Session analysis remains available.')}</Callout>}
     {runtime === 'error' && <Callout compact role="alert" intent="danger">
       {t('Could not load the local project engine.')} <Button small onClick={project.loadEngine}>{t('Retry')}</Button>
@@ -57,15 +71,25 @@ export default function ProjectCommands({project, save, savable, unsavable, omit
       {t('This project references a public release.')} {pending.source.datasetId} · {pending.source.version}{' '}
       <Button small disabled={!!busy} onClick={() => project.loadPinned(pending)}>{t('Load pinned release')}</Button>
     </Callout>}
-    <Dialog isOpen={reviewing} onClose={() => setReviewing(false)} title={t('Save project')} icon="floppy-disk">
+    {waiting && <Callout compact intent="primary" className="project-releases" title={waiting.name}>
+      <p>{t('The project uses published datasets. Nothing is downloaded until you ask.')}</p>
+      <ul>{waiting.releases.map(({id, datasetId, version}) => <li key={id}>{datasetId} · {version}
+        {waiting.failed.has(id) && <span role="alert"> — {t(waiting.failed.get(id) || 'The pinned public release is unavailable.')}</span>}</li>)}</ul>
+      <div className="project-toolbar">
+        <Button small intent="primary" disabled={!!busy} onClick={project.loadReleases}>{t(waiting.failed.size ? 'Try again' : 'Load and open')}</Button>
+        <Button small disabled={!!busy} onClick={project.openWithout}>{t('Open without them')}</Button>
+        <Button small minimal disabled={!!busy} onClick={project.dismiss}>{t('Cancel')}</Button>
+      </div>
+      <p className="note">{t('Charts of a dataset that is not loaded stay in the project.')}</p>
+    </Callout>}
+    <Dialog isOpen={!!reviewing} onClose={() => setReviewing(undefined)} title={t('Save project')} icon="floppy-disk">
       <DialogBody>
         <p>{t('The project file will not contain:')}</p>
         <ul>{omitted.map(item => <li key={item}>{item}</li>)}</ul>
-        <p className="note">{t('This stays in the current browser session.')}</p>
       </DialogBody>
       <DialogFooter actions={<>
-        <Button onClick={() => setReviewing(false)}>{t('Cancel')}</Button>
-        <Button intent="primary" onClick={() => {setReviewing(false); save();}}>{t('Choose a file and save')}</Button>
+        <Button onClick={() => setReviewing(undefined)}>{t('Cancel')}</Button>
+        <Button intent="primary" onClick={() => {setReviewing(undefined); save(reviewing?.as);}}>{t('Choose a file and save')}</Button>
       </>}/>
     </Dialog>
   </div>;
