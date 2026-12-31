@@ -5,7 +5,7 @@ import {previewRelation} from '../src/workspace/relations.ts';
 import {sourceIdentity} from '../src/explorerData.ts';
 import {curveAxes} from '../src/curveModel.ts';
 import {sourceGroups} from '../src/subsets.ts';
-import {defaultSettings,keepResult,prepareModel,roleOptions,suggestRoles} from '../src/models/leverettModel.ts';
+import {defaultSettings,keepResult,prepareModel,risesWithPressure,roleOptions,suggestRoles} from '../src/models/leverettModel.ts';
 import {chartSettings,leverettCharts,modelTable} from '../src/models/modelTables.ts';
 import {readModel,readResult} from '../src/models/modelFile.ts';
 import {baseSource,chartsOf,createChart,dropCharts,isModel,modelSourceId,noCharts,readModelSource,setOwner} from '../src/workspace/screens.ts';
@@ -99,9 +99,20 @@ test('a published release gives its groups, and a repeated property has no value
   assert.equal(new Set(input.steps.sample).size,2);
   assert.deepEqual(input.steps.porosity,[.2,.2,.2,null,null,null]);
   assert.deepEqual([input.branch,new Set(rows.refs).size],['drainage',2]);
+  // A repeated cycle is not mixed with the first one.
+  const again={...data,source:{...data.source,scientific:{...scientific,results:results.map(item=>item.sample_id==='b'&&item.cycle_index?{...item,cycle_index:2}:item)}}};
+  const twice=prepared({},again);
+  assert.match(twice.problem,/^Choose one branch/);
+  assert.deepEqual(twice.rows.branches,['drainage#1','drainage#2']);
+  assert.equal(prepared({branch:'drainage#2'},again).input.branch,'drainage#2');
 });
 
 const stored=()=>{const ready=prepared();return keepResult({...ready,fingerprint:'fixture'},fixture.result);};
+test('a wrong phase shows itself by the direction of the curves',()=>{
+  const result=stored();
+  assert.equal(risesWithPressure(result),false);
+  assert.equal(risesWithPressure({...result,result:{...result.result,saturation:result.result.saturation.map(value=>1-value)}}),true);
+});
 test('tables of a result keep calculated values, lines and source rows',()=>{
   const result=stored(),core=whole(),{table:drawn,lines}=modelTable('chart-m','J',"steps",result,t);
   assert.equal(drawn.table.rows.length,fixture.result.J.length);

@@ -124,13 +124,16 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
     const labels=new Map(scientific.samples.map(row=>[sampleIdentity(row),String(row.original_sample_label??row.sample_id)])),names=new Map<string,string>();
     // Two samples can have one label.
     for(const [id,label] of labels)names.set(id,[...names.values()].includes(label)?label+' · '+(names.size+1):label);
-    for(const curve of buildCurves(scientific,roles.pressure,roles.saturation).curves){
+    const {curves}=buildCurves(scientific,roles.pressure,roles.saturation),cycles=new Map<string,Set<string>>();
+    for(const {branch,cycle} of curves)cycles.set(branch,(cycles.get(branch)??new Set()).add(cycle));
+    for(const curve of curves){
       const id=sampleIdentity({dataset_id:curve.datasetId||null,version:curve.version||null,sample_id:curve.sampleId});
       if(members&&!members.has(id))continue;
       for(const {x,y,reason} of curve.points){
         if(reason)continue;
         refs.push(id);
-        steps.sample.push(names.get(id)??curve.sampleId);steps.branch.push(curve.branch==='unknown'?null:curve.branch);
+        steps.sample.push(names.get(id)??curve.sampleId);// A repeated cycle starts from trapped fluid, so it is a separate choice.
+        steps.branch.push(curve.branch==='unknown'?null:curve.branch+(cycles.get(curve.branch)!.size>1?'#'+curve.cycle:''));
         steps.pressure.push(Number(x!.value));steps.saturation.push(Number(y!.value));
         steps.porosity.push(porosity.get(id)??null);steps.permeability.push(permeability.get(id)??null);
       }
@@ -141,8 +144,8 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
 
 const typed=(value:string)=>value.trim()?numberCell(value.replace(',','.'),'.'):null;
 export type Prepared={input?:LeverettInput;/** What stands in the way of the calculation. */problem?:string;fingerprint?:string;rows:ModelRows};
-export function prepareModel(data:ModelSource|undefined,settings:LeverettSettings,members?:ReadonlySet<string>):Prepared{
-  const rows=data?readRows(data,settings,members):{steps:noSteps(),refs:[],branches:[]};
+export function prepareModel(data:ModelSource|undefined,settings:LeverettSettings,members?:ReadonlySet<string>,read=()=>data?readRows(data,settings,members):{steps:noSteps(),refs:[],branches:[]}):Prepared{
+  const rows=read();
   const problem=(message:string):Prepared=>({rows,problem:message});
   if(!data)return problem('The data of the model are not loaded.');
   const {roles:chosen,forms}=settings,known=(role:Role)=>roleOptions(data,role).some(option=>option.key===chosen[role]);
@@ -179,3 +182,15 @@ export type ModelResult={fingerprint:string;result:LeverettResult;/** Row or sam
 export const keepResult=(prepared:Prepared,result:LeverettResult):ModelResult=>({fingerprint:prepared.fingerprint!,refs:result.rows.map(row=>prepared.rows.refs[row]),
   // Page shows how many steps are left out and why. Their list can be longer than the result.
   result:{...result,excludedSteps:[]}});
+/** Saturation of the wetting phase falls when pressure grows. The opposite means that the phase is chosen wrong. */
+export function risesWithPressure({result}:ModelResult){
+  let step=0,rises=0,falls=0;
+  for(const {steps} of result.samples){
+    const rows=Array.from({length:steps},(_,index)=>step+index);
+    step+=steps;
+    const low=rows.reduce((best,row)=>result.J[row]<result.J[best]?row:best),high=rows.reduce((best,row)=>result.J[row]>result.J[best]?row:best);
+    const change=result.saturation[high]-result.saturation[low];
+    if(change>0)rises++;else if(change<0)falls++;
+  }
+  return rises>falls;
+}

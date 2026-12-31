@@ -8,8 +8,8 @@ import {localOrigins} from '../workspace/OriginDialog';
 import type {SessionTables} from '../workspace/sessionTables';
 import type {PanelSource} from '../workspace/DockWorkspace';
 import {viewOf} from '../workspace/viewSets';
-import {defaultSettings,prepareModel} from './leverettModel';
-import type {LeverettSettings,ModelResult,ModelSource,Prepared} from './leverettModel';
+import {defaultSettings,prepareModel,readRows} from './leverettModel';
+import type {LeverettSettings,ModelResult,ModelRows,ModelSource,Prepared} from './leverettModel';
 import {modelTable} from './modelTables';
 import type {ModelPart} from './modelTables';
 
@@ -24,6 +24,8 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
   const {charts,subsets,views,results}=session,{analysisSources,activeRelation}=tables;
   // An input is built again only when something it is made of has changed.
   const cache=useRef(new Map<string,{parts:unknown[];state:ModelState}>());
+  // Reading a large release takes longer than typing a number, so rows are kept while only conditions change.
+  const read=useRef(new Map<string,{parts:unknown[];rows:ModelRows;checked?:CheckedRows}>());
   return useMemo(()=>{
     const drawn=new Map<string,PanelSource|undefined>();
     function dataOf(sourceId:string):ModelSource|undefined{
@@ -41,7 +43,14 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
       const known=cache.current.get(id);
       if(known&&known.parts.length===parts.length&&known.parts.every((part,index)=>part===parts[index]))return known.state;
       const settings=chart.model??defaultSettings;
-      const checked=checkedRows(source,chosen),prepared=prepareModel(data,settings,checked?.ids);
+      const inputs=[settings.roles,...parts.slice(1,5),...chosen.map(subset=>subset.filters)];
+      let kept=read.current.get(id);
+      if(!kept||kept.parts.length!==inputs.length||kept.parts.some((part,index)=>part!==inputs[index])){
+        const checked=checkedRows(source,chosen);
+        kept={parts:inputs,checked,rows:data?readRows(data,settings,checked?.ids):{steps:{sample:[],pressure:[],saturation:[],porosity:[],permeability:[],branch:[]},refs:[],branches:[]}};
+        read.current.set(id,kept);
+      }
+      const {checked,rows}=kept,prepared=prepareModel(data,settings,checked?.ids,()=>rows);
       // A copy of a model, or a model that is as it was before, needs no new calculation.
       const own=results.get(id),same=own?.fingerprint===prepared.fingerprint?own:prepared.fingerprint&&[...results.values()].find(item=>item.fingerprint===prepared.fingerprint);
       const stored=same||own,state={data,settings,prepared,checked,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};

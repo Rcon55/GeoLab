@@ -8,7 +8,7 @@ import {useSession} from '../workspace/dataSession';
 import {chartName,findChart,modelSourceId} from '../workspace/screens';
 import ModelHelp from './ModelHelp';
 import LeverettTheory from './LeverettTheory';
-import {fluidSystems,keepResult,leverettForms,roleOptions,suggestRoles} from './leverettModel';
+import {fluidSystems,keepResult,leverettForms,risesWithPressure,roleOptions,suggestRoles} from './leverettModel';
 import type {FluidSystem,LeverettSettings,Phase,Role} from './leverettModel';
 import {chartSettings,formStyles,formTitles,leverettCharts} from './modelTables';
 import type {ModelChart} from './modelTables';
@@ -68,6 +68,11 @@ export default function ModelPanel({id,visible,screen}:{id:string;/** The screen
     <span className="model-field-label"><label htmlFor={id+key}>{label}</label><ModelHelp label={label}>{help}</ModelHelp></span>{control(id+key)}</div>;
   const input=(key:'tension'|'angle'|'lower',label:string,help:string,write:(value:string)=>void,disabled=false)=>field(key,label,help,id=>
     <input id={id} inputMode="decimal" autoComplete="off" value={settings[key]} disabled={disabled} onChange={event=>write(event.target.value)}/>);
+  const branchName=(value:string)=>{
+    if(data?.source.local)return value;
+    const [branch,cycle]=value.split('#');
+    return cycle===undefined?t(branch):fillMessage(t('{branch}, cycle {cycle}'),{branch:t(branch),cycle});
+  };
   const branches=prepared!.rows.branches,mixed=branches.length+Number(prepared!.rows.steps.branch.includes(null))>1;
   const missingUnits=data?.source.local&&(['porosity','permeability','pressure','saturation'] as const).some(role=>!roleOptions(data,role).length);
   const result=stored?.result,used=result?.J.length??0;
@@ -81,7 +86,7 @@ export default function ModelPanel({id,visible,screen}:{id:string;/** The screen
     <div className="model-block" role="group" aria-label={t('Data')}><h4>1. {t('Data')}</h4>
       <div className="model-fields"><label>{t('Table')}<select value={chart.sourceId} onChange={event=>{const next=dataOf(event.target.value);if(next)session.updateChart(id,{sourceId:next.source.id,model:{...settings,roles:suggestRoles(next),branch:''}});}}>{sources.map(source=><option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
         {(['sample','porosity','permeability','pressure','saturation','branch'] as const).map(choice)}
-        {mixed&&field('branch',t('Use the branch'),t('Drainage and imbibition give different saturations at one pressure, so a model takes only one of them.'),id=><select id={id} value={settings.branch} onChange={event=>change({branch:event.target.value})}><option value="">{t('Choose')}</option>{branches.map(branch=><option key={branch} value={branch}>{branch}</option>)}</select>)}</div>
+        {mixed&&field('branch',t('Use the branch'),t('Drainage and imbibition give different saturations at one pressure, so a model takes only one of them.'),id=><select id={id} value={settings.branch} onChange={event=>change({branch:event.target.value})}><option value="">{t('Choose')}</option>{branches.map(branch=><option key={branch} value={branch}>{branchName(branch)}</option>)}</select>)}</div>
       {missingUnits&&<p className="note">{t('A column can be chosen after its quantity and unit are declared.')} <a href="/import">{t('Quantities and units')}</a></p>}
       {checked&&<p className="note" role="status">{fillMessage(t('Checked subsets: {matched} of {total} rows'),{matched:checked.ids.size.toLocaleString(language),total:checked.total.toLocaleString(language)})}</p>}
       {checked?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
@@ -114,6 +119,7 @@ export default function ModelPanel({id,visible,screen}:{id:string;/** The screen
       <div role="status">{running?<p className="model-running"><Spinner size={16}/>{t('Calculating. The first time Python is downloaded, which takes several seconds.')} <Button small onClick={()=>pending.current?.abort()}>{t('Cancel')}</Button></p>:
         prepared!.problem?<Callout compact intent="primary">{t(prepared!.problem)}</Callout>:
         blocked&&outcome?<Callout compact intent="warning">{outcome.status==='refused'?t(outcome.message):t(outcome.status==='failed'?'The calculation did not start. Check the network connection: Python is downloaded for the first calculation.':'The calculation is cancelled.')} <Button small onClick={()=>setOutcome(undefined)}>{t('Calculate')}</Button></Callout>:null}</div>
+      {stored&&risesWithPressure(stored)&&<Callout compact intent="warning">{t('Saturation of the wetting phase grows with pressure in most samples. Check which phase the saturation in the data belongs to.')}</Callout>}
       {result&&<><p className="note">{fillMessage(t('Error of the fit in percentage points of saturation. Common steps: {common} of {steps}.'),{common:result.commonSteps,steps:used})}</p>
         <div className="table-scroll"><table className="model-result"><thead><tr><th>{t('Form')}</th><th>{t('Parameters')}</th><th>RMSE</th><th>MAE</th><th>{t('Bias')}</th><th>{t('Outside the model')}</th></tr></thead><tbody>
           {result.forms.map(({form,parameters,flags,errors,outside})=><tr key={form}><th scope="row">{t(formTitles[form])}</th><td>

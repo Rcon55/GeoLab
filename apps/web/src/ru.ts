@@ -1,4 +1,6 @@
 const russian: Readonly<Record<string, string>> = {
+  "{branch}, cycle {cycle}": "{branch}, цикл {cycle}",
+  "Saturation of the wetting phase grows with pressure in most samples. Check which phase the saturation in the data belongs to.": "Насыщенность смачивающей фазы у большинства образцов растёт с давлением. Проверьте, к какой фазе относится насыщенность в данных.",
   "Drainage and imbibition give different saturations at one pressure, so a model takes only one of them.": "При дренировании и пропитке насыщенность при одном давлении разная, поэтому модель берёт только одно направление.",
   "Fills the tension, the angle and the phase with usual laboratory values. Check them against your report: they depend on the fluids and the temperature.": "Заполняет натяжение, угол и фазу обычными лабораторными значениями. Сверьте их со своим отчётом: они зависят от флюидов и температуры.",
   "The curve is built for the wetting phase. When the data hold the saturation of mercury or oil, it is subtracted from 100%.": "Кривая строится для смачивающей фазы. Если в данных насыщенность ртутью или нефтью, она вычитается из 100%.",
