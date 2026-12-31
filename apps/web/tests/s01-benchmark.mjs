@@ -1,6 +1,7 @@
 // Run against a built Studio preview: node --experimental-strip-types tests/s01-benchmark.mjs
 import {chromium,expect} from '@playwright/test';
-import {matchingRecords} from '../src/explorerData.ts';
+import {sourceIdentity} from '../src/explorerData.ts';
+import {subsetMembers,subsetScope} from '../src/subsets.ts';
 import {scatterPoints,selectedRowIds,selectRows} from '../src/visualization/model.ts';
 
 const url=process.env.GEOLAB_BENCHMARK_URL??'http://127.0.0.1:4173';
@@ -13,6 +14,8 @@ function fixture(size){
 // This path can exercise 100k rows without relaxing Studio's file-import limit.
 for(const size of [9,10000,100000]){
   const raw=fixture(size);
+  const identity=sourceIdentity('benchmark',raw);
+  const scope=subsetScope({local:{id:'benchmark',name:'benchmark',decimal:'.',table:raw,identity}});
   const filter=[],select=[],load=[];
   let heap=process.memoryUsage().heapUsed;
   for(let index=0;index<samples;index++){
@@ -20,7 +23,7 @@ for(const size of [9,10000,100000]){
     const points=scatterPoints(raw,1,2,'.',false,false);
     load.push(performance.now()-start);
     start=performance.now();
-    matchingRecords(raw,'.',[{id:'f',column:1,operator:'gte',value:String(index%2+1),upper:'',categories:[],lowerClosed:true,upperClosed:true}]);
+    subsetMembers(scope,[{id:'f',field:identity.fields[1],operator:'gte',value:String(index%2+1),upper:'',categories:[],lowerClosed:true,upperClosed:true}]);
     filter.push(performance.now()-start);
     start=performance.now();
     selectRows(raw,selectedRowIds(points,[index%size]));

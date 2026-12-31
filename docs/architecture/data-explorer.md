@@ -1,6 +1,8 @@
-# Local Data Explorer — first slice
+# Импорт и анализ локальных данных
 
-The current import screen is described in [Экран импорта](#экран-импорта). The slices below record how it developed.
+Текущее устройство описано в разделах [Экран импорта](#экран-импорта) и [Выборки и сравнение](#выборки-и-сравнение-в-рабочей-области). Записи First, Second и Third slice ниже сохраняют историю разработки, упомянутая в них страница Data Explorer удалена.
+
+## First slice
 
 Local UTF-8 CSV/TSV with explicit separator and decimal convention. Limit 5 MiB, 50,000 data rows, 200 columns, one million cells. Blank physical lines skipped; ragged records, invalid quotes and duplicate/blank headers rejected. Empty strings count as missing; no automatic unit inference or interpretation of text sentinels. Preview first 20 rows, full numeric count/min/mean/max and crossplot of finite paired values; optional positive-only log axes; initial SVG implementation has been superseded by the ECharts adapter, which renders all valid pairs within current file limits.
 
@@ -24,17 +26,9 @@ Third slice: ECharts charts with zoom, PNG export, axis options and local brush.
 
 Подготовка числовой выборки открывается из действий добавленного набора.
 
-## Selection workspace
-
-Use Import to preview a local table and add it to available data. The registry is shared across modules for the active browser session. Data Explorer lists imported tables and authorized scientific releases. Release records are loaded on demand with the existing bounded read-only query. Public source catalog entries describe datasets and may lack readable measurements.
-
-A selection combines conditions with AND. A category condition matches any selected value. Numeric limits use the source decimal convention and units with explicit inclusion of range boundaries. Blank and whitespace-only cells are considered empty. Chart brushing applies to the current filtered result and resets when conditions change.
-
-Declare local quantities and original units in Import. Mapped values are represented internally in canonical units. Choose shared axis quantities and compatible columns in Explorer. SI, Metric oilfield and US oilfield provide display defaults for axes and mapped source tables. A crossplot axis override also applies to the linked projected values and histograms. Changing display units leaves filter membership and source values intact. Release axes use the selected scalar measurement groups and their declared units. Only unambiguous pairs within a release produce points. The overlay table retains its source and record identities. All files and selection state are kept in memory for the active session.
-
 ## Выборки и сравнение в рабочей области
 
-Рабочая область выполняет те же задачи, что и страница `/explorer`. Страница остаётся до отдельного изменения, которое её удалит.
+Рабочая область — единственное место анализа наборов. Страница «Анализ данных» удалена, адреса `/explorer` и `/#explorer` открывают `/workspace`.
 
 Выборка (`apps/web/src/subsets.ts`) хранит условия, а не строки. Поле локальной таблицы адресуется по `FieldRef`. Поле опубликованного набора или выпуска базы задаёт признак образца (`sample:`) или группу измерений (`group:`). Поэтому состав не зависит от осей графика и пересчитывается после исправления ячейки. У опубликованных данных строкой считается образец. Если у него несколько значений одной группы, условие по ней не выполняется. Число таких образцов показано отдельно, значения не усредняются.
 

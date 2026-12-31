@@ -12,7 +12,7 @@ GeoLab is a scientific engineering workspace, not a marketing site or a reportin
 | Import / Data Manager | Local file parsing, explicit mapping/units, validation; separately authorized server intake | /import; /manager for authorized intake |
 | Database | Browse releases, samples, experiments and measurements | /database |
 | Sources | Research sources, DOI, publisher, rights, provenance and reviewed catalog | /datasets |
-| Workspace | Dockable graphs and tables; saved layouts are planned | /workspace; /explorer remains the Data Explorer |
+| Workspace | Dockable graphs and tables; saved layouts are planned | /workspace; /explorer redirects here |
 | Modeling | Capillary lab and future petrophysical models | /capillary |
 | Quality | Validation issues and quality views; separate page when warranted | future |
 
@@ -61,4 +61,4 @@ Existing Data Explorer PR must be reconciled before applying shell changes. No d
 
 ## Shell implementation notes
 
-The shell retains the existing lightweight routing adapter. `/import` is the local intake and preview entry point. Validated local tables and public datasets can be selected in `/explorer` and `/workspace`. Workspace uses Dockview for charts and tables. Explorer selections carry independent filters and can be overlaid with explicit unit mapping. `/manager` is the restricted server intake route. Theme and navigation preferences contain no measurement data. Scientific chart canvases retain a light scientific plotting palette in both interface themes. Detached windows follow the surrounding UI theme.
+The shell retains the existing lightweight routing adapter. `/import` is the local intake and preview entry point. Validated local tables and public datasets can be selected in `/workspace`. Workspace uses Dockview for charts and tables. Named subsets carry independent filters and can be overlaid with explicit unit mapping. The former `/explorer` and `/#explorer` addresses open `/workspace`. `/manager` is the restricted server intake route. Theme and navigation preferences contain no measurement data. Scientific chart canvases retain a light scientific plotting palette in both interface themes. Detached windows follow the surrounding UI theme.

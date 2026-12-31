@@ -83,22 +83,6 @@ test('query builder loads scalar groups and renders real chart components from p
  await expect(db.getByText('1 valid pairs; 0 excluded; 1 plotted.')).toBeVisible();
 
  const nav=page.getByRole('navigation',{name:'Modules'});
- await nav.getByRole('link',{name:'Data Explorer'}).click();
- const explorer=page.locator('#explorer');
- await expect(explorer.getByLabel('Available dataset')).toContainText('Pairing fixture · 1');
- await explorer.getByRole('button',{name:'Add selection'}).click();
- await explorer.getByRole('button',{name:'Load release',exact:true}).click();
- const gx=explorer.getByLabel('X measurement group'),gy=explorer.getByLabel('Y measurement group');
- await gx.selectOption({index:2});
- await gy.selectOption({index:1});
- await expect(explorer.getByText('2 of 2 records match')).toBeVisible();
- await expect(explorer.getByText('1 valid pairs; 1 excluded; 1 plotted.')).toBeVisible();
- await explorer.getByRole('button',{name:'Add filter'}).click();
- await explorer.getByLabel('Filter field').selectOption({label:'sample_id'});
- await explorer.getByLabel('Operator').selectOption('exact');
- await explorer.getByLabel('Text',{exact:true}).fill('a');
- await expect(explorer.getByText('1 of 2 records match')).toBeVisible();
-
  await nav.getByRole('link',{name:'Import',exact:true}).click();
  const importer=page.locator('#local-import');
  await importer.getByLabel('Local data file').setInputFiles({name:'local.csv',mimeType:'text/csv',buffer:Buffer.from('phi;k\n20;10')});
@@ -107,15 +91,6 @@ test('query builder loads scalar groups and renders real chart components from p
  await importer.getByLabel('k quantity',{exact:true}).selectOption('absolute_permeability_m2');
  await importer.getByLabel('k source unit',{exact:true}).selectOption('mD');
  await importer.getByRole('button',{name:'Add table only'}).click();
- await importer.getByRole('button',{name:'Explore local.csv'}).click();
- await explorer.getByLabel('X quantity').selectOption('porosity_fraction');
- await explorer.getByLabel('Y quantity').selectOption('absolute_permeability_m2');
- const local=explorer.getByRole('region',{name:'local.csv'});
- await local.getByLabel('X source column').selectOption({label:'phi'});
- await local.getByLabel('Y source column').selectOption({label:'k'});
- await expect(explorer.getByText('2 series',{exact:true})).toBeVisible();
-
- // The same release and the same comparison in the workspace.
  await nav.getByRole('link',{name:'Workspace',exact:true}).click();
  const datasets=page.getByLabel('Workspace dataset'),dock=page.locator('.module-page:visible').getByTestId('dock-workspace');
  await datasets.selectOption({label:'Pairing fixture · 1 (Database)'});
@@ -144,9 +119,6 @@ test('query builder loads scalar groups and renders real chart components from p
  await nav.getByRole('link',{name:'Workspace',exact:true}).click();
  await expect(datasets.locator('option')).not.toContainText([/Pairing fixture/]);
  await expect(page.getByText('Plug a only')).toHaveCount(0);
- await nav.getByRole('link',{name:'Data Explorer'}).click();
- await expect(explorer.getByRole('heading',{name:'Pairing fixture · 1'})).toHaveCount(0);
- await expect(explorer.getByLabel('Available dataset').locator('option')).toHaveText(['local.csv (Local)']);
 
  // A response that arrives after sign-out is discarded.
  await nav.getByRole('link',{name:'Database Browser'}).click();

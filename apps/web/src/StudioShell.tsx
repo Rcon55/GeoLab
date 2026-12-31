@@ -9,18 +9,19 @@ export const pages = [
   {path:'/database',title:'Database Browser',description:'Browse scientific releases, samples, experiments and results.',icon:'database',group:'Data'},
   {path:'/datasets',title:'Open Data',description:'Discover research sources and check provenance.',icon:'book',group:'Data'},
   {path:'/manager',title:'Data Manager',description:'Restricted research intake and original files.',icon:'folder-open',group:'Data'},
-  {path:'/explorer',title:'Data Explorer',description:'Inspect data, build scientific charts and linked selections.',icon:'chart',group:'Analysis'},
-  {path:'/workspace',title:'Workspace',description:'Arrange independent charts and tables in dockable panels.',icon:'layout',group:'Analysis'},
+  {path:'/workspace',title:'Workspace',description:'Filter and compare datasets in charts and tables.',icon:'layout',group:'Analysis'},
   {path:'/capillary',title:'Capillary Lab',description:'Experimental pressure–saturation curves and hydrostatic pressure.',icon:'lab-test',group:'Modeling'},
 ] as const satisfies readonly {path:string;title:string;description:string;icon:IconName;group:string}[];
 export type Page=typeof pages[number]['path'];
+const pathname=()=>location.pathname.replace(/\/$/,'')||'/';
+/** Current address of a page that was moved or had a hash address. */
+export function redirectedPage():Page|undefined{
+  const moved:Record<string,Page>={'/explorer':'/workspace'};
+  const hashes:Record<string,Page>={'#explorer':'/workspace','#data':'/datasets','#lab':'/capillary'};
+  return moved[pathname()]??(pathname()==='/'?hashes[location.hash]:undefined);
+}
 export function currentPage():Page|null{
-  if(location.pathname==='/'){
-    const legacy:Record<string,Page>={'#explorer':'/explorer','#data':'/datasets','#lab':'/capillary'};
-    if(legacy[location.hash])return legacy[location.hash];
-  }
-  const path=location.pathname.replace(/\/$/,'')||'/';
-  return pages.find(p=>p.path===path)?.path??null;
+  return redirectedPage()??pages.find(p=>p.path===pathname())?.path??null;
 }
 type Theme='light'|'dark';
 function readPreference(key:string,fallback:string){try{return localStorage.getItem(key)??fallback;}catch{return fallback;}}

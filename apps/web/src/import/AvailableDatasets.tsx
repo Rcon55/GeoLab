@@ -7,13 +7,13 @@ import type {PublicSource} from '../publicData';
 
 export default function AvailableDatasets({datasets,publicDatasets,draftId,updateUnits,remove,openAnalysis}:{
   datasets:TableSource[];publicDatasets:PublicSource[];draftId?:string;
-  updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>void;openAnalysis:(id:string,name:string)=>void;
+  updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>void;openAnalysis:(id:string)=>void;
 }){
   const {t,language}=useLanguage();
   const [subset,setSubset]=useState('');
   if(!datasets.length&&!publicDatasets.length)return null;
   const actions=(id:string,name:string)=><>
-    <button type="button" className="secondary" onClick={()=>openAnalysis(id,name)}>{t('Explore ')}{name}</button>
+    <button type="button" className="secondary" onClick={()=>openAnalysis(id)}>{t('Explore ')}{name}</button>
     <button type="button" className="secondary" aria-label={t('Remove ')+name} onClick={()=>remove(id)}>{t('Remove')}</button>
   </>;
   return <div className="explorer-block"><h3>{t('Available datasets')}</h3>
