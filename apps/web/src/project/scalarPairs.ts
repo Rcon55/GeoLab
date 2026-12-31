@@ -4,7 +4,7 @@ import type {QueryInput} from '../scientificQuery.ts';
 import type {Field, PanelSettings} from './contract';
 
 /** Comparable single-value measurements: one property, method, protocol and set of conditions. */
-export type ScalarGroup = {id: string; field: number; property: string; label: string; samples: number;
+export type ScalarGroup = {id: string; /** The same group in a session chart. */ key: string; field: number; property: string; label: string; samples: number;
   measurements: ReadonlyMap<string, readonly string[]>};
 export type ScalarMeasurement = [ordinal: string, sample: string, group: string];
 
@@ -23,7 +23,10 @@ async function groupId(key: string) {
 export class ScalarPairs {
   private readonly shared = new Map<string, number>();
 
-  private constructor(readonly groups: readonly ScalarGroup[], private readonly columns: readonly Field[]) {}
+  readonly groups: readonly ScalarGroup[];
+  private readonly columns: readonly Field[];
+
+  private constructor(groups: readonly ScalarGroup[], columns: readonly Field[]) {this.groups = groups; this.columns = columns;}
 
   /** `fieldOf` and the ordinals follow the position of each result in the release. */
   static async create(data: QueryInput, fieldOf: readonly number[], columns: readonly Field[]) {
@@ -38,7 +41,7 @@ export class ScalarPairs {
         if (known) known.push(ordinal);
         else measurements.set(sample, [ordinal]);
       }
-      return {id: await groupId(group.key), field: fieldOf[positions.get(group.rows[0])!], property: group.property,
+      return {id: await groupId(group.key), key: group.key, field: fieldOf[positions.get(group.rows[0])!], property: group.property,
         label: repeated.has(group.label) && group.context ? group.label + ' · ' + group.context : group.label,
         samples: measurements.size, measurements};
     }));

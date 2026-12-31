@@ -49,8 +49,9 @@ test('validates version and layout and cleans up aborted staging without replaci
     const root = await navigator.storage.getDirectory();
     const project = await StudioProject.createFromRows({
       kind:'local', id:'synthetic-errors', name:'Synthetic storage checks', decimal:',', observations:false,
-      columns:[{name:'Pressure', reportedUnit:'bar', mapping:canonicalMapping('pressure_pa', 'bar')}],
-    }, [['1,5'], ['0'], [''], ['bad']]);
+      // A unit without a quantity keeps the project in the previous window.
+      columns:[{name:'Pressure', reportedUnit:'bar', mapping:canonicalMapping('pressure_pa', 'bar')}, {name:'Note', reportedUnit:'text', mapping:null}],
+    }, [['1,5', ''], ['0', ''], ['', ''], ['bad', '']]);
     const bytes = async name => {
       const handle = await root.getFileHandle(name, {create:true});
       await project.storage.export((await import('/src/adapters/browserFiles.ts')).fileTarget(handle));

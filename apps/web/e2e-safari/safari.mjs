@@ -151,21 +151,24 @@ async function workflow() {
   if (project.subarray(8, 12).toString() !== 'DUCK') throw new Error('The exported project is not a DuckDB file.');
   console.log('project exported', project.length);
 
-  // A new page keeps nothing of the session, so everything comes from the file.
-  await command('POST', session + '/url', {url: studio + '/import'});
-  await until('open project button', () => run(`return [...document.querySelectorAll('.project-toolbar button')]
-    .some(button => button.getAttribute('aria-label') === 'Open project' && !button.disabled)`));
   const files = createServer((_, response) => response.writeHead(200, {'access-control-allow-origin': studio}).end(project));
   await new Promise(resolve => files.listen(filePort, '127.0.0.1', resolve));
   try {
-    await run(`fetch(arguments[0]).then(response => response.arrayBuffer()).then(bytes => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([bytes], 'project.geolab.duckdb'));
-      const input = document.querySelector('[data-testid=project-file-input]');
-      input.files = transfer.files;
-      input.dispatchEvent(new Event('change', {bubbles: true}));
-    });`, 'http://127.0.0.1:' + filePort);
-    await plotted();
+    // A new page keeps nothing of the session, so everything comes from the file.
+    for (let round = 1; round <= 2; round++) {
+      console.log('round', round);
+      await command('POST', session + '/url', {url: studio + '/import'});
+      await until('open project button', () => run(`return [...document.querySelectorAll('.project-toolbar button')]
+        .some(button => button.getAttribute('aria-label') === 'Open project' && !button.disabled)`));
+      await run(`fetch(arguments[0]).then(response => response.arrayBuffer()).then(bytes => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([bytes], 'project.geolab.duckdb'));
+        const input = document.querySelector('[data-testid=project-file-input]');
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+      });`, 'http://127.0.0.1:' + filePort);
+      await plotted();
+    }
   } finally {files.closeAllConnections(); files.close();}
   const openNode = name => run(`${treeitem}.click()`, name);
   await openNode('Synthetic core sample');
@@ -282,6 +285,15 @@ async function workflow() {
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
   console.log('two datasets on one screen');
+
+  // Leaving the page without saving keeps a copy of the work in browser storage.
+  await wait(3500);
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await click('Restore', '.project-recovery');
+  await charts(['4 of 4 records']);
+  if (await run(`return !${treeitem}`, 'Crossplot 2')) throw new Error('The restored tree misses a chart.');
+  if (!(await text('.object-panel')).includes('Not saved')) throw new Error('The restored work is not marked as unsaved.');
+  console.log('unsaved work restored after leaving the page');
 
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});

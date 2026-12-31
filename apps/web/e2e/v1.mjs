@@ -22,7 +22,7 @@ async function connect() {
  * Studio no longer writes version 1 from a table, but opens files that people already have.
  * `text` is a table with semicolons. `units` gives the quantity and unit of a column.
  */
-export async function v1File({name = 'core.csv', text, units = {}, decimal = '.', release}) {
+export async function v1File({name = 'core.csv', text, units = {}, decimal = '.', release, previous = false, more = [], copies = 0}) {
   const rows = text?.trim().split('\n').map(line => line.split(';')), headers = rows?.shift();
   const unitsOf = quantity => quantities.quantities[quantity];
   const source = release ? {kind: 'public', datasetId: release[0], version: release[1]} : {kind: 'local', id: 'v1-' + name, name, decimal, observations: false,
@@ -34,7 +34,10 @@ export async function v1File({name = 'core.csv', text, units = {}, decimal = '.'
   const known = at('porosity_fraction') >= 0 && at('absolute_permeability_m2') >= 0;
   const settings = {x: known ? at('porosity_fraction') : 0, y: known ? at('absolute_permeability_m2') : 1, field: 0, min: '', max: '', bins: 20,
     experiment: '', xSeries: '', ySeries: '', xMethod: '', yMethod: '', replicates: 'unique', page: 0};
-  const workspace = {panels: [{id: 'project-first', kind: 'crossplot', settings}], active: 'project-first', height: null};
+  // Screens have no counterpart for a unit without a quantity, or for a histogram of a release.
+  if (previous && !release) source.columns.find(column => !column.mapping).reportedUnit = 'text';
+  const panels = [{id: 'project-first', kind: 'crossplot', settings}, ...more.map(([kind, change], index) => ({id: 'project-more-' + index, kind, settings: {...settings, ...change}})), ...previous && release ? [{id: 'project-second', kind: 'histogram', settings}] : []];
+  const workspace = {panels, active: 'project-first', height: null};
   engine ??= connect();
   const {database, connection} = await engine, path = `js_buffer://v1-${++files}.duckdb`;
   const run = (sql, ...values) => {const statement = connection.prepare(sql); try {statement.query(...values);} finally {statement.close();}};
@@ -43,6 +46,7 @@ export async function v1File({name = 'core.csv', text, units = {}, decimal = '.'
   connection.query(core('v1.sql'));
   run('INSERT INTO studio_project VALUES (?, ?, ?, ?)', contract.format, contract.version, JSON.stringify(source), JSON.stringify(workspace));
   for (const [index, cells] of rows?.entries() ?? []) run(`INSERT INTO studio_rows VALUES (?, [${cells.map(() => '?').join()}])`, index + 1, ...cells);
+  if (copies) connection.query(`INSERT INTO studio_rows SELECT 1000 + i, (SELECT cells FROM studio_rows LIMIT 1) FROM range(${copies}) copies(i)`);
   for (const [index, {mapping}] of source.columns?.entries() ?? []) {
     if (mapping) run(core('v1-typed-field.sql'), index + 1, decimal, unitsOf(mapping.quantity)[mapping.inputUnit] / unitsOf(mapping.quantity)[mapping.analysisUnit], index);
   }
@@ -59,7 +63,7 @@ export const demo = {name: 'Synthetic core sample', decimal: ',', text: readFile
 /** Opens a version 1 project in the previous window. */
 export async function openV1(page, table) {
   await expect(page.getByRole('button', {name: /^(Open project|Открыть проект)$/})).toBeEnabled({timeout: 30000});
-  await page.getByTestId('project-file-input').setInputFiles(await v1File(table));
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({...table, previous: true}));
   await expect(page.getByTestId('project-dock')).toBeVisible({timeout: 30000});
   await page.evaluate(() => {
     if (!String(window.showSaveFilePicker).includes('[native code]')) return;

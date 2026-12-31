@@ -153,7 +153,7 @@ test('a project opens from any object and a broken file leaves the open object i
   // The collapsed panel opens to show the error.
   await expect(page.locator('.project-area > [role=alert]')).toBeVisible();
   await expect(openedObject(page)).toHaveAccessibleName('Capillary Lab');
-  await page.getByTestId('project-file-input').setInputFiles(await v1File({text: 'a;b\n1;2\n3;4'}));
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({text: 'a;b\n1;2\n3;4', previous: true}));
   await expect(page.getByTestId('project-dock')).toBeVisible({timeout: 30000});
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(openedObject(page)).toHaveAccessibleDescription('Project');

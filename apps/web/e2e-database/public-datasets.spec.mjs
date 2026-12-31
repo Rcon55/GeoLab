@@ -306,7 +306,7 @@ test('a public project plots porosity and permeability without typing series or 
   await expect(sessionY.locator('option:checked')).toContainText('helium_expansion');
   await expect(status).toContainText('2 valid pairs');
 
-  await page.getByTestId('project-file-input').setInputFiles(await v1File({release:['fixture', 'phi-k']}));
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({release:['fixture', 'phi-k'], previous:true}));
   await page.getByRole('button', {name:'Load pinned release'}).click();
 
   // Samples a, b and c pair once. Sample e repeats porosity, d has no permeability.
@@ -367,4 +367,12 @@ test('a public project plots porosity and permeability without typing series or 
   await page.getByRole('button', {name:'Load pinned release'}).click();
   await expect(pairs).toContainText('2 / 2', {timeout:30000});
   await expect(y.locator('option:checked')).toContainText('klinkenberg_extrapolation');
+
+  // Without the histogram the same project opens on a screen with the same pair.
+  await page.getByTestId('project-file-input').setInputFiles(await v1File({release:['fixture', 'phi-k']}));
+  await page.getByRole('button', {name:'Load pinned release'}).click();
+  await expect(page.getByTestId('project-dock')).toBeHidden({timeout:30000});
+  await expect(status).toContainText('3 valid pairs');
+  await expect(sessionY.locator('option:checked')).toContainText('gas_steady_state');
+  await expect(object(page, 'Synthetic core release · phi-k')).toBeVisible();
 });
