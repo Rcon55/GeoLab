@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Preview} from './ExplorerCharts';
 import {useTranslation} from './i18n';
-import type {RecordSection} from './objects/objectTree';
+import type {RecordSection} from './objects/nodes';
 import type {PublicSource} from './publicData';
 
 const pageSize=20;

@@ -82,6 +82,7 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await expect(page.getByRole('menuitem',{name:'Crossplot'})).toBeDisabled();
  await page.keyboard.press('Escape');
+ await expect(page.getByRole('menuitem',{name:'Crossplot'})).toHaveCount(0);
  await expect(workspace.getByTestId('dock-panel-curve')).toBeVisible();
  await expect(workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await expect.poll(()=>workspace.getByRole('img',{name:/Curve plot of/}).locator('canvas').first().evaluate(canvas=>{

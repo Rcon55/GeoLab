@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {objectTree, searchTree, visibleRows} from '../src/objects/objectTree.ts';
+import {objectTree, searchTree, visibleRows} from '../src/objects/nodes.ts';
 import {isRemoved, pageAt, redirect, redirectedUrl} from '../src/routes.ts';
 
 const table = (id, name, headers, units) => ({id, name, decimal: ',', units, table: {headers, rows: [headers.map(() => '1')]}});

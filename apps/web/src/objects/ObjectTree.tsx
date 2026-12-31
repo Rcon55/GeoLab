@@ -4,8 +4,8 @@ import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
 import {useLanguage} from '../i18n';
-import {objectTree,searchTree,visibleRows} from './objectTree';
-import type {ObjectAction,ObjectNode,ObjectState} from './objectTree';
+import {objectTree,searchTree,visibleRows} from './nodes';
+import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
   project:'projects',local:'th',public:'globe-network',records:'th-list',screen:'control',model:'function',
