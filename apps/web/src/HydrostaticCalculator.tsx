@@ -29,8 +29,8 @@ export default function HydrostaticCalculator() {
     setBusy(false);
   }
 
-  return <details className="panel" id="lab">
-    <summary>{t('Hydrostatic pressure')}</summary>
+  return <section className="panel" id="lab" aria-labelledby="hydrostatic-heading">
+    <h2 id="hydrostatic-heading">{t('Hydrostatic pressure')}</h2>
     <p>{t('First browser-Python experiment. Constant fluid densities, static equilibrium, height above free-water level. This calculates pressure, not saturation.')}</p>
     <form aria-busy={busy} onSubmit={event => {event.preventDefault(); void calculate();}}>
       <label>{t('Height (m)')}<input required type="number" min="0" step="any" value={height} disabled={busy}
@@ -48,5 +48,5 @@ export default function HydrostaticCalculator() {
       </output>}
     </div>
     <p className="note">{t('Pyodide loads from a CDN on first calculation. Inputs are processed locally in the browser. No backend or dataset upload.')}</p>
-  </details>;
+  </section>;
 }

@@ -83,25 +83,28 @@ async function workflow() {
 
   await click('Try synthetic data', '#local-import');
   await click('Confirm and build chart', '#local-import');
-  await click('Create project from dataset');
+  // The first save creates the project and writes its file.
+  const saved = () => until('save status', async () => {
+    const alert = await text('.project-area > [role=alert]');
+    if (alert) throw new Error(alert);
+    return (await text('.project-area > [role=status]')).includes('Project file is ready');
+  });
+  await click('Save project');
+  await click('Choose a file and save');
   await projectReady();
   const plotted = () => until('φ–k chart', async () => (await text('[data-testid=project-dock] .chart-status')).includes('9 valid pairs'));
   await plotted();
   console.log('project created and plotted');
 
-  await click('Export project');
-  await until('export status', async () => {
-    const alert = await text('.project-area > [role=alert]');
-    if (alert) throw new Error(alert);
-    return (await text('.project-area > [role=status]')).includes('Project file is ready');
-  });
+  await saved();
   const project = await readFile(await downloaded(names[0]));
   if (project.subarray(8, 12).toString() !== 'DUCK') throw new Error('The exported project is not a DuckDB file.');
   console.log('project exported', project.length);
 
+  await click('Actions: Synthetic core sample', '.object-project');
   await click('Close project');
   await until('closed project', () => run(`return !document.querySelector("[data-testid=project-dock]") &&
-    [...document.querySelectorAll('.project-toolbar button')].some(button => button.innerText.trim() === 'Open project' && !button.disabled)`));
+    [...document.querySelectorAll('.project-toolbar button')].some(button => button.getAttribute('aria-label') === 'Open project' && !button.disabled)`));
   const files = createServer((_, response) => response.writeHead(200, {'access-control-allow-origin': studio}).end(project));
   await new Promise(resolve => files.listen(filePort, '127.0.0.1', resolve));
   try {

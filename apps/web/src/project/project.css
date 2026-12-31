@@ -1,6 +1,10 @@
-.project-toolbar{align-items:center;margin-block:8px}
+.project-area{display:flex;flex-direction:column;gap:6px;font-size:12px}
+.project-toolbar{display:flex;gap:4px}
+.project-toolbar>.bp6-button{flex:1;min-width:0;flex-direction:column;gap:2px;padding:5px 2px;font-size:12px;font-weight:500}
+.project-toolbar>.bp6-button>*{margin:0}
+.project-area .bp6-callout{font-size:12px}
+.project-area>.bp6-button{align-self:flex-start}
 .project-area [role=status]:empty{display:none}
-.project-area [role=status]{margin-block:6px}
 .project-analysis{height:100%;overflow:auto;padding:10px;color:var(--studio-text);background:var(--studio-panel)}
 .project-analysis .explorer-controls,.project-mappings .explorer-controls{align-items:end;gap:8px}
 .project-analysis .explorer-controls input,.project-mappings select{max-width:13rem}

@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {openObject, sessionDock} from './studio.mjs';
 
 /** Opens one local table in the workspace with its chart settings visible. Porosity and permeability are declared. */
 async function openChart(page,name,text,y='k',unit='mD'){
@@ -11,8 +12,8 @@ async function openChart(page,name,text,y='k',unit='mD'){
     await preview.getByLabel(header+' source unit',{exact:true}).selectOption(source);
   }
   await importer.getByRole('button',{name:'Add table only',exact:true}).click();
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace',exact:true}).click();
-  const dock=page.getByTestId('dock-workspace');
+  await openObject(page,name);
+  const dock=sessionDock(page);
   await dock.getByRole('complementary',{name:'Chart settings'}).getByRole('button',{name:'Restore chart settings'}).click();
   return dock;
 }

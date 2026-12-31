@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
+import {panel, openedObject, openImport, openObject, sessionDock, createProject} from './studio.mjs';
 
-const navigation = page => page.getByRole('navigation', {name:'Modules'});
 const importer = page => page.locator('#local-import');
 
 test('preview confirms its exact source once and retains mapping on return', async ({page}) => {
@@ -19,28 +19,26 @@ test('preview confirms its exact source once and retains mapping on return', asy
   // Dispatch both events before React can render the registered state.
   await open.evaluate(button=>{button.click();button.click();});
   await expect(page).toHaveURL(/\/workspace$/);
-  const dataset = page.getByLabel('Workspace dataset');
-  const firstId = await dataset.inputValue();
-  await expect(dataset.locator('option')).toHaveCount(1);
-  await expect(page.getByTestId('dock-workspace').locator('.chart-status')).toContainText('9 valid pairs; 0 excluded; 9 plotted.');
-  await expect(page.getByRole('heading',{name:'Workspace',exact:true})).toBeFocused();
+  const datasets = panel(page).locator('.object-local');
+  await expect(datasets).toHaveCount(1);
+  await expect(sessionDock(page).locator('.chart-status')).toContainText('9 valid pairs; 0 excluded; 9 plotted.');
+  await expect(page.getByRole('heading',{name:'Synthetic core sample',exact:true})).toBeFocused();
   await page.screenshot({path:test.info().outputPath('workspace-light-1440.png')});
   await page.goBack();
   await expect(source.getByLabel('porosity_pct source unit')).toHaveValue('%');
   await expect(source.getByRole('button',{name:'Add table only'})).toBeDisabled();
   await page.getByLabel('Language').selectOption('ru');
   await source.getByRole('button',{name:'Подтвердить и построить график'}).click();
-  await expect(page.getByLabel('Набор рабочей области')).toHaveValue(firstId);
-  await expect(page.getByLabel('Набор рабочей области').locator('option:checked')).toContainText('Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
+  await expect(datasets).toHaveCount(1);
   await page.getByLabel('Язык').selectOption('en');
-  await navigation(page).getByRole('link',{name:'Import',exact:true}).click();
+  await openImport(page);
   await source.getByRole('button',{name:'Try synthetic data'}).click();
   await open.click();
-  await expect(dataset.locator('option')).toHaveCount(2);
-  await expect(dataset.locator('option:checked')).toContainText('Synthetic core sample (2)');
-  expect(await dataset.inputValue()).not.toBe(firstId);
-  await dataset.selectOption(firstId);
-  await expect(dataset.locator('option:checked')).toContainText('Synthetic core sample (Local)');
+  await expect(datasets).toHaveCount(2);
+  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample (2)');
+  await openObject(page, 'Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
 });
 
 test('session import can be cancelled or opened without closing a file project',async ({page})=>{
@@ -49,7 +47,7 @@ test('session import can be cancelled or opened without closing a file project',
   const source=importer(page);
   await source.getByRole('button',{name:'Try synthetic data'}).click();
   await source.getByRole('button',{name:'Confirm and build chart'}).click();
-  await page.getByRole('button',{name:'Create project from dataset'}).click({timeout:30000});
+  await createProject(page);
   const dock=page.getByTestId('project-dock');
   await expect(dock).toBeVisible();
   await dock.getByRole('button',{name:'Add tab'}).click();
@@ -62,7 +60,7 @@ test('session import can be cancelled or opened without closing a file project',
   await expect(table.getByLabel('Minimum')).toHaveValue('0.19');
   await expect(table.locator('tbody tr')).toHaveCount(6);
   await page.getByRole('button',{name:'Switch to dark theme'}).click();
-  await navigation(page).getByRole('link',{name:'Import',exact:true}).click();
+  await openImport(page);
   await source.getByRole('button',{name:'Try synthetic data'}).click();
   page.once('dialog',dialog=>dialog.dismiss());
   await source.getByRole('button',{name:'Confirm and build chart'}).click();
@@ -71,8 +69,8 @@ test('session import can be cancelled or opened without closing a file project',
   page.once('dialog',dialog=>dialog.accept());
   await source.getByRole('button',{name:'Confirm and build chart'}).click();
   await expect(dock).toBeHidden();
-  await expect(page.getByLabel('Workspace dataset').locator('option')).toHaveCount(2);
-  await page.getByRole('button',{name:'Return to current project'}).click();
+  await expect(panel(page).locator('.object-local')).toHaveCount(2);
+  await panel(page).locator('.object-project').getByRole('treeitem').click();
   await expect(table.getByLabel('Minimum')).toHaveValue('0.19');
   await expect(table.locator('tbody tr')).toHaveCount(6);
   await expect(dock).toBeVisible();

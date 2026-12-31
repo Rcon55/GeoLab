@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test';
+import {openObject} from './studio.mjs';
 
 test.use({locale:'en-US', viewport:{width:1440, height:900}});
 
@@ -8,8 +9,9 @@ const lab = page => page.locator('#lab');
 const calculate = page => lab(page).getByRole('button', {name:'Calculate in Python'});
 
 async function openCalculator(page) {
-  await page.goto('/capillary');
-  await lab(page).getByText('Hydrostatic pressure', {exact:true}).click();
+  await page.goto('/hydrostatic');
+  // The project engine loads from Studio itself. The checks below count only what the calculation requests.
+  await expect(page.getByRole('button', {name:'Open project'})).toBeEnabled({timeout:30000});
 }
 
 test('shared Python hydrostatic model executes locally in Chromium and reuses the warm runtime', async ({page, baseURL}) => {
@@ -68,10 +70,9 @@ test('shared Python hydrostatic model executes locally in Chromium and reuses th
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('button', {name:'Switch to dark theme'}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  const navigation = page.getByRole('navigation', {name:'Modules'});
-  await navigation.getByRole('link', {name:'Overview'}).click();
+  await openObject(page, 'Capillary Lab');
   await expect(output).toBeHidden();
-  await navigation.getByRole('link', {name:'Capillary Lab'}).click();
+  await openObject(page, 'Hydrostatic pressure');
   await expect(height).toHaveValue('100');
   await expect(output).toBeVisible();
   const restoredStart = requests.length;

@@ -1,9 +1,9 @@
 import {expect,test} from '@playwright/test';
+import {openImport, openObject, sessionDock} from './studio.mjs';
 
-const nav=page=>page.getByRole('navigation',{name:'Modules'});
 /** Adds a table with declared quantities. `columns` maps a header to its quantity and unit. */
 async function addTable(page,name,text,columns){
-  if(!page.url().endsWith('/import'))await (page.url()==='about:blank'?page.goto('/import'):nav(page).getByRole('link',{name:'Import',exact:true}).click());
+  if(!page.url().endsWith('/import'))await (page.url()==='about:blank'?page.goto('/import'):await openImport(page));
   const importer=page.locator('#local-import');
   await importer.getByLabel('Local data file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(text)});
   const preview=importer.getByTestId('active-import-preview');
@@ -13,13 +13,12 @@ async function addTable(page,name,text,columns){
   }
   await importer.getByRole('button',{name:'Add table only',exact:true}).click();
 }
-async function openWorkspace(page,name){
-  await nav(page).getByRole('link',{name:'Workspace',exact:true}).click();
-  if(name)await page.getByLabel('Workspace dataset').selectOption({label:name+' (Local)'});
-  return page.getByTestId('dock-workspace');
+async function openWorkspace(page,name='percent.csv'){
+  await openObject(page,name);
+  return sessionDock(page);
 }
 async function addTab(page,kind){
-  await page.getByTestId('dock-workspace').getByRole('button',{name:'Add tab'}).click();
+  await sessionDock(page).getByRole('button',{name:'Add tab'}).click();
   await page.getByRole('menuitem',{name:kind,exact:true}).click();
 }
 const percent='phi;depth;well\n20;2400;A\n25;2500;A\n30;2500;B',units={phi:['porosity_fraction','%'],depth:['depth_m','m']};
@@ -81,7 +80,7 @@ test('subsets filter one source and a comparison overlays mixed units across imp
     await expect(chart.getByRole('img',{name:'Crossplot of Porosity [%] and Depth [m]'})).toBeVisible();
   }
   await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
-  await nav(page).getByRole('link',{name:'Open Data'}).click();
+  await openObject(page, 'Capillary Lab');
   await page.goBack();
   await expect(chart.getByText('3 series',{exact:true})).toBeVisible();
   await page.getByRole('combobox',{name:'Language'}).selectOption('ru');

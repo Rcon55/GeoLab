@@ -1,14 +1,15 @@
 import { test, expect } from '@playwright/test';
+import {panel, object, openedObject, openImport, openObject, sessionDock} from './studio.mjs';
 import { readFile } from 'node:fs/promises';
 
-async function openImport(page) {
+async function startImport(page) {
   await page.goto('/import');
   return page.locator('#local-import');
 }
 async function openAnalysis(page, importer) {
   await importer.getByRole('button', {name:'Add table only',exact:true}).click();
   await importer.getByRole('button', {name:/^Explore /}).last().click();
-  return page.getByTestId('dock-workspace');
+  return sessionDock(page);
 }
 
 test('local file, explicit units and safe subset download', async ({ page, baseURL }) => {
@@ -22,7 +23,7 @@ test('local file, explicit units and safe subset download', async ({ page, baseU
       await route.continue();
     }
   });
-  const importer = await openImport(page);
+  const importer = await startImport(page);
   await importer.getByLabel('Local data file').setInputFiles({
     name: 'private-test.csv', mimeType: 'text/csv',
     buffer: Buffer.from('well;phi;k;secret\nWell-X;25;100;secret-a\nWell-X;30;50;secret-b\nWell-Y;;10;secret-c'),
@@ -33,7 +34,7 @@ test('local file, explicit units and safe subset download', async ({ page, baseU
   const workspace = await openAnalysis(page, importer);
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(workspace.getByLabel('Local data file')).toHaveCount(0);
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Import',exact:true}).click();
+  await openImport(page);
   await importer.getByRole('button', {name:/Prepare a numeric subset/}).click();
   await importer.getByLabel('Optional sample grouping').selectOption('0');
   const porosity = importer.getByTestId('mapping-porosity_fraction');
@@ -58,59 +59,77 @@ test('local file, explicit units and safe subset download', async ({ page, baseU
   expect(csv).not.toMatch(/Well-X|Well-Y|secret|private-test/);
   expect(outbound).toEqual([]);
   await importer.getByRole('button', {name:'Remove private-test.csv',exact:true}).click();
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace'}).click();
-  await expect(page.locator('.module-page:visible')).not.toContainText('private-test.csv');
+  await expect(object(page,'private-test.csv')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId('dock-workspace')).toHaveCount(0);
 });
 
-test('module routes, legacy links and local workspace preservation',async({page})=>{
+test('objects, legacy links and local workspace preservation',async({page})=>{
   await page.goto('/');
-  await expect(page.getByRole('heading',{name:'GeoLab Studio'})).toBeVisible();
-  const nav=page.getByRole('navigation',{name:'Modules'});
-  await nav.getByRole('link',{name:'Workspace'}).click();
   await expect(page).toHaveURL(/\/workspace$/);
-  await nav.getByRole('link',{name:'Import',exact:true}).click();
+  await expect(page.getByTestId('workspace-empty')).toBeVisible();
+  await openImport(page);
   await page.getByRole('button',{name:'Try synthetic data'}).click();
   const workspace=await openAnalysis(page,page.locator('#local-import'));
-  await expect(page.getByLabel('Workspace dataset').locator('option:checked')).toHaveText('Synthetic core sample (Local)');
+  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
   await expect(workspace).toBeVisible();
-  await nav.getByRole('link',{name:'Open Data'}).click();
-  await expect(page).toHaveURL(/\/datasets$/);
-  await expect(page.getByRole('heading',{name:'Research data catalog'})).toBeVisible();
+  await openObject(page,'Capillary Lab');
+  await expect(page).toHaveURL(/\/capillary$/);
   await expect(workspace).toBeHidden();
   await page.goBack();
-  await expect(page.getByLabel('Workspace dataset').locator('option:checked')).toHaveText('Synthetic core sample (Local)');
+  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
   await expect(workspace).toBeVisible();
-  // Old bookmarks open the workspace, keep their query and add no history entry.
-  await expect(nav.getByRole('link',{name:'Data Explorer'})).toHaveCount(0);
-  await page.goto('/datasets');
-  for(const address of ['/explorer?lang=ru','/?lang=ru#explorer']){
+  // Old bookmarks open the new place, keep their query and add no history entry.
+  await page.goto('/hydrostatic');
+  for(const [address,target] of [
+    ['/?lang=ru','/workspace?lang=ru'],['/explorer?lang=ru','/workspace?lang=ru'],['/?lang=ru#explorer','/workspace?lang=ru'],
+    ['/database?lang=ru','/import?lang=ru'],['/manager','/import'],
+    ['/datasets?lang=ru','/import?lang=ru#sources'],['/?lang=ru#data','/import?lang=ru#sources'],['/#lab','/capillary'],
+  ]){
     await page.goto(address);
-    await expect(page).toHaveURL(/\/workspace\?lang=ru$/);
-    await expect(nav.getByRole('link',{name:'Workspace'})).toHaveClass(/bp6-active/);
+    await expect(page).toHaveURL(url=>url.pathname+url.search+url.hash===target);
     await page.goBack();
-    await expect(page).toHaveURL(/\/datasets$/);
+    await expect(page).toHaveURL(/\/hydrostatic$/);
   }
-  await page.goto('/#lab');
-  await expect(page).toHaveURL(/\/capillary$/);
-  await expect(page.getByRole('heading',{name:'Capillary Lab',exact:true})).toBeVisible();
-  await page.goto('/datasets');
-  await expect(page.getByRole('heading',{name:'Research data catalog'})).toBeVisible();
+  await page.goto('/unknown');
+  await expect(page.getByText('Page not found')).toBeVisible();
 });
 
-test('Data Manager is separate and fails closed without configuration',async({page})=>{await page.goto('/manager');await expect(page.getByRole('heading',{name:'Data Manager'})).toBeVisible();await expect(page.locator('#manager').getByRole('status')).toContainText('not configured');await expect(page.getByRole('button',{name:'Upload original'})).toHaveCount(0);});
+test('removed pages explain where the data went and open the source catalog in Import',async({page})=>{
+  const outbound=[];
+  page.on('request',request=>{if(/auth|geolab_admins|geolab_browser/.test(request.url()))outbound.push(request.url());});
+  for(const address of ['/database','/manager']){
+    await page.goto(address);
+    await expect(page.getByText('This page was removed')).toBeVisible();
+    await expect(page.locator('input[type=password]')).toHaveCount(0);
+  }
+  await openObject(page,'Capillary Lab');
+  await openImport(page);
+  await expect(page.getByText('This page was removed')).toHaveCount(0);
+  await page.goto('/import#sources');
+  const catalog=page.locator('#sources');
+  await expect(catalog.getByRole('heading',{name:'Research data catalog'})).toBeInViewport();
+  const all=await catalog.getByRole('article').count();
+  await catalog.getByLabel('Search sources').fill('mesaverde');
+  await expect.poll(()=>catalog.getByRole('article').count()).toBeLessThan(all);
+  await catalog.getByLabel('Search sources').fill('no such source');
+  await expect(catalog.getByText('No matching sources.')).toBeVisible();
+  await catalog.getByLabel('Search sources').fill('');
+  await catalog.getByLabel('Record license confirmed').check();
+  await expect.poll(()=>catalog.getByRole('article').count()).toBeLessThan(all);
+  expect(outbound).toEqual([]);
+});
 
-test('Database Browser is separate and requires configured access',async({page})=>{await page.goto('/database');await expect(page.getByRole('heading',{name:'Database Browser'})).toBeVisible();await expect(page.locator('#database').getByRole('status')).toContainText('not configured');await expect(page.locator('#database table')).toHaveCount(0);});
-
-test('Studio shell, theme, compact navigation and local import handoff',async({page})=>{
+test('Studio shell, theme, compact panel and local import handoff',async({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/import');
-  const nav=page.getByRole('navigation',{name:'Modules'});
   await expect(page.getByRole('heading',{name:'Import local data'})).toBeVisible();
-  await page.getByRole('button',{name:'Collapse navigation'}).focus();
+  await page.getByRole('button',{name:'Collapse object panel'}).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button',{name:'Expand navigation'})).toBeVisible();
-  await expect(nav.getByRole('link',{name:'Workspace'})).toBeVisible();
-  await page.getByRole('button',{name:'Expand navigation'}).click();
+  await expect(page.getByRole('button',{name:'Expand object panel'})).toBeFocused();
+  await expect(page.getByRole('tree')).toBeHidden();
+  await expect(panel(page).getByRole('link',{name:'Import',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Expand object panel'}).click();
   await page.getByRole('button',{name:'Switch to dark theme'}).click();
   await expect(page.locator('body')).toHaveClass(/bp6-dark/);
   await page.reload();
@@ -118,18 +137,23 @@ test('Studio shell, theme, compact navigation and local import handoff',async({p
   await page.getByRole('button',{name:'Try synthetic data'}).click();
   await openAnalysis(page,page.locator('#local-import'));
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(page.getByLabel('Workspace dataset').locator('option:checked')).toHaveText('Synthetic core sample (Local)');
-  await nav.getByRole('link',{name:'Open Data'}).click();
-  await page.goBack();
-  await expect(page.getByLabel('Workspace dataset').locator('option:checked')).toHaveText('Synthetic core sample (Local)');
+  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
   await page.screenshot({path:'test-results/studio-dark.png',fullPage:false});
   await page.getByRole('button',{name:'Switch to light theme'}).click();
   await expect(page.locator('body')).not.toHaveClass(/bp6-dark/);
   await page.screenshot({path:'test-results/studio-light.png',fullPage:false});
+  // On a narrow screen the panel covers the work area and closes when an object opens.
   await page.setViewportSize({width:390,height:844});
-  await expect(nav.getByRole('link',{name:'Workspace'})).toBeVisible();
-  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect(page.getByRole('tree')).toBeHidden();
+  await page.getByRole('button',{name:'Expand object panel'}).click();
   await page.screenshot({path:'test-results/studio-mobile.png',fullPage:false});
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tree')).toBeHidden();
+  await page.getByRole('button',{name:'Expand object panel'}).click();
+  await openObject(page,'Capillary Lab');
+  await expect(page.getByRole('tree')).toBeHidden();
+  await expect(page.getByRole('heading',{name:'Capillary Lab'})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('dock workspace adds independent panels, tabs, closes and retains local source',async({page})=>{
@@ -137,8 +161,8 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.goto('/import');
  await page.getByRole('button',{name:'Try synthetic data'}).click();
  await page.getByRole('button',{name:'Add table only',exact:true}).click();
- await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace',exact:true}).click();
- const workspace=page.getByTestId('dock-workspace');
+ await openObject(page,'Synthetic core sample');
+ const workspace=sessionDock(page);
  await expect(workspace.getByTestId('dock-panel-crossplot')).toBeVisible();
  await expect(workspace.getByTestId('dock-panel-table')).toHaveCount(0);
  await expect(workspace.getByRole('img',{name:/Crossplot of/}).locator('canvas').first()).toBeVisible();
@@ -243,7 +267,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(crossplots).toHaveCount(1);
  await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
- await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Open Data'}).click();
+ await openObject(page, 'Capillary Lab');
  await page.goBack();
  await expect(workspace.getByRole('tab').getByText('Histogram 2',{exact:true}).filter({visible:true})).toHaveCount(1);
  await workspace.getByRole('button',{name:'Add tab'}).click();
@@ -256,9 +280,10 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await workspace.getByRole('button',{name:'Close Histogram 2',exact:true}).click();
  await workspace.getByRole('button',{name:'Close Crossplot 1',exact:true}).click();
  await expect(inspector.getByText('Add a chart to configure it here.')).toBeVisible();
- await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Import',exact:true}).click();
+ await openImport(page);
  await page.getByRole('button',{name:'Remove Synthetic core sample',exact:true}).click();
- await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace',exact:true}).click();
+ await page.goBack();
+ await expect(page.getByText('The selected workspace dataset is unavailable.')).toBeVisible();
  await expect(workspace).toHaveCount(0);
 });
 
@@ -272,8 +297,8 @@ test('language changes the interface in place and survives reload', async ({page
     buffer:Buffer.from('original_phi;original_k\n10;20\n30;40'),
   });
   await page.getByRole('button',{name:'Только добавить таблицу',exact:true}).click();
-  await page.getByRole('navigation',{name:'Модули'}).getByRole('link',{name:'Рабочая область',exact:true}).click();
-  const workspace=page.getByTestId('dock-workspace');
+  await openObject(page,'core-source.csv');
+  const workspace=sessionDock(page);
   await workspace.getByLabel('Ось X').selectOption({label:'original_phi'});
   await workspace.getByLabel('Ось Y').selectOption({label:'original_k'});
   await workspace.getByRole('button',{name:'Построить график'}).click();
@@ -292,22 +317,22 @@ test('language changes the interface in place and survives reload', async ({page
   const englishInspector=workspace.getByRole('complementary',{name:'Chart settings'});
   await expect(englishInspector.getByLabel('Histogram X scale')).toHaveValue('log');
   await expect(englishInspector.getByLabel('Show cumulative percent')).toBeChecked();
-  await expect(page.getByLabel('Workspace dataset')).toContainText('core-source.csv (Local)');
+  await expect(page.getByRole('heading',{name:'core-source.csv',exact:true})).toBeVisible();
   await page.getByLabel('Language').selectOption('ru');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang','ru');
-  await expect(page.getByRole('heading',{name:'Рабочая область',exact:true})).toBeVisible();
+  await expect(page.getByText('Пока ничего не открыто')).toBeVisible();
 });
 
 test.describe('Russian browser preference',()=>{
   test.use({locale:'ru-RU'});
   test('defaults to Russian and respects an explicit English choice',async({page})=>{
     await page.goto('/');
-    await expect(page.getByRole('navigation',{name:'Модули'})).toBeVisible();
+    await expect(page.getByRole('complementary',{name:'Объекты'})).toBeVisible();
     await page.getByLabel('Язык').selectOption('en');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang','en');
-    await expect(page.getByRole('navigation',{name:'Modules'})).toBeVisible();
+    await expect(page.getByRole('complementary',{name:'Objects'})).toBeVisible();
   });
 });
 
@@ -322,8 +347,8 @@ test('workspace table sorts and filters before pagination and manages visible co
   buffer:Buffer.from(['sample;score;group',...rows,'missing;;beta'].join('\n')),
  });
  await page.getByRole('button',{name:'Add table only',exact:true}).click();
- await page.getByRole('link',{name:'Workspace',exact:true}).click();
- const workspace = page.getByTestId('dock-workspace');
+ await openObject(page,'table-demo.csv');
+ const workspace = sessionDock(page);
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Table',exact:true}).click();
  const panel = workspace.getByTestId('dock-panel-table').filter({visible:true});
@@ -380,8 +405,8 @@ test('workspace links brushed points and sorted table rows, and shares category 
   buffer:Buffer.from('sample;x;y;z\nfirst;1;1;10\nmiddle;5;5;4\nlast;9;9;7'),
  });
  await page.getByRole('button',{name:'Add table only',exact:true}).click();
- await page.getByRole('link',{name:'Workspace',exact:true}).click();
- const workspace=page.getByTestId('dock-workspace');
+ await openObject(page,'linked.csv');
+ const workspace=sessionDock(page);
  const plot=workspace.getByTestId('dock-panel-crossplot').filter({visible:true});
  await plot.getByLabel('X axis').selectOption({label:'x'});
  await plot.getByLabel('Y axis').selectOption({label:'y'});
