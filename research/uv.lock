@@ -34,7 +34,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -241,13 +241,16 @@ project-io = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", marker = "extra == 'project-io'", specifier = "==1.4.4" },
+    { name = "openpyxl", marker = "extra == 'harvey'", specifier = ">=3.1,<4" },
+    { name = "pypdf", marker = "extra == 'harvey'", specifier = ">=6,<8" },
+    { name = "xlrd", marker = "extra == 'harvey'", specifier = ">=2.0.2,<3" },
     { name = "xlrd", marker = "extra == 'mesaverde-xls'", specifier = ">=2.0.2,<3" },
 ]
-provides-extras = ["mesaverde-xls", "project-io"]
+provides-extras = ["mesaverde-xls", "harvey", "project-io"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "geolab-core", extras = ["project-io"] },
+    { name = "geolab-core", extras = ["harvey", "project-io"] },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "ruff", specifier = ">=0.9,<1" },
 ]

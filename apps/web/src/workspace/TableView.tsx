@@ -101,7 +101,7 @@ export default function TableView({
     [exporting, setExporting] = useState(false);
   const controller = useRef<AbortController | null>(null),
     anchor = useRef<number | null>(null),
-    drag = useRef(false),
+    drag = useRef<Point | undefined>(undefined),
     grid = useRef<HTMLTableElement>(null);
   const completed = useRef<{ signature: string; adapter: Props['read'] } | undefined>(undefined);
   const requestSequence = useRef(0);
@@ -329,12 +329,14 @@ export default function TableView({
     select: selectRow,
     inspect: (row, fields) =>
       inspect?.(row.ref, fields ?? schema.fields.map((_, i) => i), row.ordinal),
-    press: (r, c, extend) => {
-      drag.current = true;
+    press: (r, c, extend, at) => {
+      drag.current = at;
       focusCell(r, c, extend);
     },
-    enter: (r, c) => {
-      if (drag.current) setRange((old) => (old ? { ...old, endRow: r, endColumn: c } : old));
+    enter: (r, c, at) => {
+      // A layout shift can move another cell under a still pointer; only a real move extends.
+      if (drag.current && (drag.current.x !== at.x || drag.current.y !== at.y))
+        setRange((old) => (old ? { ...old, endRow: r, endColumn: c } : old));
     },
   };
   const correctionTargets = chosen();
@@ -700,10 +702,10 @@ export default function TableView({
           <table
             ref={grid}
             onPointerUp={() => {
-              drag.current = false;
+              drag.current = undefined;
             }}
             onPointerLeave={() => {
-              drag.current = false;
+              drag.current = undefined;
             }}
             onKeyDown={(e) => {
               if ((e.target as HTMLElement).tagName !== 'TD') return;
@@ -978,12 +980,14 @@ export default function TableView({
 
 type TableRowData = TableResult['rows'][number];
 type Bounds = { r0: number; r1: number; c0: number; c1: number };
+type Point = { x: number; y: number };
+
 type RowActions = {
   toggle: (row: TableRowData) => void;
   select: (index: number, extend: boolean, add: boolean) => void;
   inspect: (row: TableRowData, fields?: number[]) => void;
-  press: (row: number, column: number, extend: boolean) => void;
-  enter: (row: number, column: number) => void;
+  press: (row: number, column: number, extend: boolean, at: Point) => void;
+  enter: (row: number, column: number, at: Point) => void;
 };
 const TableRow = memo(function TableRow({
   row,
@@ -1063,9 +1067,10 @@ const TableRow = memo(function TableRow({
             tabIndex={0}
             title={`${cell.raw} ${cell.unit ?? ''} · ${cell.value ?? ''} ${cell.analysisUnit ?? ''} · ${t(cell.status)}`}
             onPointerDown={(e) => {
-              if (e.button === 0) actions.current.press(index, c, e.shiftKey);
+              if (e.button === 0)
+                actions.current.press(index, c, e.shiftKey, { x: e.clientX, y: e.clientY });
             }}
-            onPointerEnter={() => actions.current.enter(index, c)}
+            onPointerEnter={(e) => actions.current.enter(index, c, { x: e.clientX, y: e.clientY })}
             onDoubleClick={() => actions.current.inspect(row, [i])}
           >
             {display(cell) || '—'}

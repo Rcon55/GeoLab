@@ -17,10 +17,11 @@ import {memorySchema,memoryRecords} from './tableAdapter';
 import type {CorrectionControls} from './TableView';
 import type {AnalysisSource} from '../subsets';
 import {useSession} from './dataSession';
+import type {LogSource} from '../logs/logSource';
 import {WorkspaceUnitsContext} from './unitSystem';
 import type {WorkspaceUnits} from './unitSystem';
 
-type OpenSource={id:string;name:string;local?:IdentifiedTable;public?:PublicSource};
+type OpenSource={id:string;name:string;local?:IdentifiedTable;public?:PublicSource;logs?:LogSource};
 
 /** Everything the open datasets share: tables with corrections, the relationship between them, and units. */
 function useSessionTables(datasets:TableSource[],publicDatasets:PublicSource[],onCorrectedSources:(ids:string[])=>void){
@@ -55,8 +56,8 @@ function useSessionTables(datasets:TableSource[],publicDatasets:PublicSource[],o
   return {tables,histories,prepared,relation,setRelation,mapped,setMapped,units,setUnits,materialize,protectedColumns,hasPatches,correctionControls,analysisSources};
 }
 
-function SourceWorkspace({selected,session,visible}:{
-  selected:OpenSource;session:ReturnType<typeof useSessionTables>;visible:boolean;
+function SourceWorkspace({selected,logs,session,visible}:{
+  selected:OpenSource;logs:LogSource[];session:ReturnType<typeof useSessionTables>;visible:boolean;
 }){
   const {t,language}=useLanguage();
   const {tables,histories,prepared,relation,setRelation,mapped,setMapped,units,setUnits,materialize,protectedColumns,hasPatches,correctionControls,analysisSources}=session;
@@ -101,23 +102,25 @@ function SourceWorkspace({selected,session,visible}:{
       <span className={'dataset-origin'+(selected.public?' public':'')}>{t(selected.public?'Public':'Local')}</span>
       {selected.public&&<span className="note">{selected.public.release.license_id}{t(' · Scientific review pending')}</span>}
       {activeRelation&&related&&<Tag minimal icon="link" data-testid="active-relation" title={t('Relationships stay in this session. A project file contains one selected source.')}>{related.name} · {activeRelation.index.relation.cardinality} · {t('Session only')}</Tag>}
-      <label>{t('Unit system')}<select value={units} onChange={event=>setUnits(event.target.value as WorkspaceUnits)}>
+      {!selected.logs&&<label>{t('Unit system')}<select value={units} onChange={event=>setUnits(event.target.value as WorkspaceUnits)}>
         <option value="source">{t('As in the source')}</option>
         {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{t(preset.label)}</option>)}
-      </select></label>
+      </select></label>}
+      {selected.logs&&<span className="note">{selected.logs.fileName}</span>}
     </div>
     {relationError&&<Callout intent="warning" role="alert">{t(relationError)}</Callout>}
     {relation&&selected.id===relation.leftId&&!activeRelation&&<Callout intent="warning">{t('Related source revision is unavailable. Recheck the relationship.')}</Callout>}
     {editing&&selected.local&&<RelationEditor left={selected.local} tables={tables} prior={activeRelation} onClose={()=>setEditing(false)} onConfirm={value=>{if(hasPatches(value.leftId,[...value.index.relation.leftFields])||hasPatches(value.rightId,[...value.index.relation.rightFields])){setRelationError('Correction conflicts with protected source fields.');setEditing(false);return;}setRelationError('');setRelation(value);setMapped(undefined);setEditing(false);}}/>}
     {mapping&&related&&activeRelation&&<CurveMappingDialog source={related} sampleColumns={activeRelation.rightColumns} prior={mapped} onClose={()=>setMapping(false)} onConfirm={value=>{const roles=Object.entries(value.mapping).filter(([key,v])=>typeof v==='number'&&!['pressure','saturation'].includes(key)).map(([,v])=>related.identity.fields[Number(v)]).filter(Boolean);const changedUnits=mapped&&(mapped.mapping.pressure!==value.mapping.pressure||mapped.mapping.saturation!==value.mapping.saturation||mapped.mapping.pressureUnit!==value.mapping.pressureUnit||mapped.mapping.saturationUnit!==value.mapping.saturationUnit||mapped.mapping.phase!==value.mapping.phase);if(hasPatches(related.id,roles)||changedUnits&&hasPatches(related.id,[related.identity.fields[mapped!.mapping.pressure],related.identity.fields[mapped!.mapping.saturation]])){setRelationError('Correction conflicts with protected source fields.');setMapping(false);return;}setRelationError('');setMapped(value);setMapping(false);}}/>}
     {mapped&&activeRelation&&mapped.invalid>0&&<Callout intent="warning">{mapped.invalid} {countLabel(language,'invalidExperimentalRows',mapped.invalid)}</Callout>}
-    <WorkspaceUnitsContext.Provider value={units}><DockWorkspace sources={analysisSources} id={selected.id} name={selected.name} table={selectedPrepared?.table??scalar?.table??null} decimal={selected.local?.decimal??'.'}
+    <WorkspaceUnitsContext.Provider value={units}><DockWorkspace logs={logs} sources={analysisSources} id={selected.id} name={selected.name} table={selectedPrepared?.table??scalar?.table??null} decimal={selected.local?.decimal??'.'}
       rowIds={selected.local?.identity.rows??scalar?.references.map(reference=>reference.sample)} local={selectedPrepared} original={selected.local} revision={selectedRevision} versions={selected.local?['original',...(histories[selected.local.id]?.operations.map(o=>o.revision)??[])]:undefined} resolveRevision={selected.local?(revision=>({local:pinnedSource(selected.local!,revision)})):undefined} corrections={selected.local?correctionControls(selected.local,protectedColumns(selected.local)):undefined} references={scalar?.references} scientific={scientific}
       relation={activeRelation?.index} related={related&&{id:related.id,name:related.name,table:relatedPrepared?.table??related.table,decimal:related.decimal,rowIds:related.identity.rows,local:relatedPrepared,original:mappedSource??related,revision:relatedRevision,versions:['original',...(histories[related.id]?.operations.map(o=>o.revision)??[])],resolveRevision:revision=>{const local=pinnedSource(mappedSource??related,revision);return {local,scientific:mapped&&activeRelation?mapLocalCurves(local,activeRelation.rightColumns,mapped.mapping).data:undefined};},corrections:correctionControls(mappedSource??related,protectedColumns(related)),scientific:relatedScientific,curveRevision:mapped?.revision}}/></WorkspaceUnitsContext.Provider>
   </div>;
 }
 
-export default function WorkspacePage({datasets,publicDatasets,visible,id,onCorrectedSources,onRelatedSource,openImport,openProject,openSample}:{
+export default function WorkspacePage({logs,datasets,publicDatasets,visible,id,onCorrectedSources,onRelatedSource,openImport,openProject,openSample}:{
+  logs:LogSource[];
   datasets:TableSource[];
   publicDatasets:PublicSource[];
   visible:boolean;
@@ -133,7 +136,8 @@ export default function WorkspacePage({datasets,publicDatasets,visible,id,onCorr
   const {tables,relation}=session;
   useEffect(()=>onRelatedSource(relation?.leftId??''),[relation,onRelatedSource]);
   const sources:OpenSource[]=[...tables.map(source=>({id:source.id,name:source.name,local:source})),
-    ...publicDatasets.map(source=>({id:source.id,name:source.name,public:source}))];
+    ...publicDatasets.map(source=>({id:source.id,name:source.name,public:source})),
+    ...logs.map(source=>({id:source.id,name:source.name,logs:source}))];
   // Opened datasets stay mounted, so their charts are unchanged after a visit to another object.
   const [opened,setOpened]=useState<string[]>([]);
   const available=sources.some(source=>source.id===id);
@@ -141,7 +145,7 @@ export default function WorkspacePage({datasets,publicDatasets,visible,id,onCorr
   return <>
     {opened.map(openedId=>{
       const source=sources.find(source=>source.id===openedId);
-      return source&&<SourceWorkspace key={openedId} selected={source} session={session} visible={visible&&openedId===id}/>;
+      return source&&<SourceWorkspace key={openedId} selected={source} logs={logs} session={session} visible={visible&&openedId===id}/>;
     })}
     {!available&&<div className="workspace-empty" data-testid="workspace-empty">
       {id&&<p role="alert">{t('The selected workspace dataset is unavailable.')}</p>}

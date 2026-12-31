@@ -22,6 +22,8 @@ import RecordBrowser from './RecordBrowser';
 import type {PublicSource} from './publicData';
 import {sourceIdentity} from './explorerData';
 import {sampleIdentity} from './scientificIdentity';
+import {uniqueName} from './logs/logSource';
+import type {LogSource} from './logs/logSource';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
 import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
 import {useProject} from './project/useProject';
@@ -40,6 +42,7 @@ function App() {
   const [publicDatasets,setPublicDatasets]=useState<PublicSource[]>([]);
   const session=useDataSession();
   const {subsets,categories,assigned,views}=session;
+  const [logs,setLogs]=useState<LogSource[]>([]);
   const [chosenId,setChosenId]=useState('');
   const [sessionView,setSessionView]=useState(false);
   const [correctedSources,setCorrectedSources]=useState<string[]>([]);
@@ -52,7 +55,7 @@ function App() {
     if(active)navigate('/workspace');
   });
   const projectShown=!!project.active&&!sessionView;
-  const datasetId=chosenId||datasets[0]?.id||publicDatasets[0]?.id||'';
+  const datasetId=chosenId||datasets[0]?.id||publicDatasets[0]?.id||logs[0]?.id||'';
 
   useEffect(()=>{
     const update=()=>{
@@ -143,6 +146,7 @@ function App() {
       subsets.filter(subset=>subset.sourceId===id).map(subset=>subset.id));
     setDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
     setPublicDatasets(previous=>previous.filter(dataset=>dataset.id!==id));
+    setLogs(previous=>previous.filter(source=>source.id!==id));
     setRecords(previous=>previous?.id===id?null:previous);
     return true;
   }
@@ -153,11 +157,19 @@ function App() {
     return true;
   }
 
+  function addLogs(source:Omit<LogSource,'id'|'name'>){
+    if(!confirmLeaveProject())return;
+    const id='log:'+crypto.randomUUID();
+    setLogs(previous=>[...previous,{...source,id,name:uniqueName(source.logs.well||source.fileName,previous.map(item=>item.name))}]);
+    showDataset(id);
+  }
+
   const table=datasets.find(dataset=>dataset.id===datasetId),release=publicDatasets.find(dataset=>dataset.id===datasetId);
   const others=datasets.length+publicDatasets.length-1;
   const omitted=project.active?[
     project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),
     project.omitted.table&&t('Additional table settings'),
+    !!logs.length&&t('Well logs and their tracks'),
   ]:[
     t('Charts and tables of this session. The project starts with a new crossplot.'),
     !!subsets.length&&t('Subsets'),
@@ -166,16 +178,17 @@ function App() {
     correctedSources.includes(datasetId)&&t('Corrections. The project contains original values.'),
     relatedSource===datasetId&&!!datasetId&&t('Relationships between tables'),
     others>0&&t('Other datasets of this session'),
+    !!logs.length&&t('Well logs and their tracks'),
   ];
   const opened=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:datasetNode(datasetId)
     :page&&page!=='/import'?pageNode(page):null;
   const source=project.active?.source,unsaved=project.unsaved;
-  const objects=useMemo(()=>({datasets,publicDatasets,project:source&&{source,unsaved},subsets,categories,assigned}),
-    [datasets,publicDatasets,source,unsaved,subsets,categories,assigned]);
+  const objects=useMemo(()=>({datasets,publicDatasets,logs,project:source&&{source,unsaved},subsets,categories,assigned}),
+    [datasets,publicDatasets,logs,source,unsaved,subsets,categories,assigned]);
   const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
   const workspace=page==='/workspace'&&!recordSource;
   // Checkboxes belong to the active tab of the open screen.
-  const choosing=workspace&&!projectShown&&(!!table||!!release);
+  const choosing=workspace&&!projectShown&&(!!table||!!release||logs.some(item=>item.id===datasetId));
   const tab=session.active[datasetId],target={screen:datasetId,panel:tab?.panel};
   const detached=isDetached(views,target),view=viewOf(views,target);
   const sources=detached&&tab?[tab.sourceId]:tab?.sources??[datasetId];
@@ -194,6 +207,7 @@ function App() {
 
   return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+opened} attention={project.error||project.pending}
     commands={<ProjectCommands project={project} save={()=>project.save({table,release})} savable={!!project.active||!!table||!!release}
+      unsavable={logs.some(item=>item.id===datasetId)?'A project file cannot hold well logs yet. Open a table to save it.':undefined}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
     tree={<ObjectTree state={objects} current={opened} open={open} command={command} checkboxes={checkboxes}
       linkable={datasets.length>1} linked={relatedSource} closeProject={project.close} busy={!!project.busy}/>}>
@@ -202,7 +216,7 @@ function App() {
     {recordSource&&records&&<RecordBrowser key={opened} source={recordSource} section={records.section}/>}
     <div className="module-page workspace-page" hidden={!workspace||!projectShown}><ProjectWorkspace project={project}/></div>
     <div className="module-page workspace-page" hidden={!workspace||projectShown}>
-      <WorkspacePage datasets={datasets} publicDatasets={publicDatasets}
+      <WorkspacePage logs={logs} datasets={datasets} publicDatasets={publicDatasets}
         visible={workspace&&!projectShown} id={datasetId} onCorrectedSources={setCorrectedSources} onRelatedSource={setRelatedSource}
         openImport={()=>navigate('/import')} openProject={project.ready?()=>fileInput.current?.click():undefined}
         openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
@@ -211,7 +225,7 @@ function App() {
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
-      <LocalImport datasets={datasets} publicDatasets={publicDatasets} samples={samples}
+      <LocalImport logs={logs} addLogs={addLogs} datasets={datasets} publicDatasets={publicDatasets} samples={samples}
         confirmImport={confirmImport}
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
         remove={removeDataset} openAnalysis={id=>open({type:'dataset',id})}/>

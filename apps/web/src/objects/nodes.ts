@@ -1,5 +1,6 @@
 import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
+import type {LogSource} from '../logs/logSource';
 import type {QueryInput} from '../scientificQuery';
 import type {LocalProjectSource} from '../../../../src/geolab/project_io/source';
 import type {Page} from '../routes';
@@ -16,7 +17,7 @@ export type ObjectAction=
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
-  kind:'section'|'project'|'local'|'public'|'records'|'field'|'screen'|'model'|'subset'|'category';
+  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'screen'|'model'|'subset'|'category';
   name:string;
   /** The name is interface text and has a translation. Names of datasets and fields are shown as they are. */
   translated?:boolean;
@@ -26,7 +27,7 @@ export type ObjectNode={
   children:ObjectNode[];action?:ObjectAction;
 };
 export type ObjectState={
-  datasets:readonly TableSource[];publicDatasets:readonly PublicSource[];
+  datasets:readonly TableSource[];publicDatasets:readonly PublicSource[];logs?:readonly LogSource[];
   project?:{source:LocalProjectSource;unsaved:boolean};
   subsets?:readonly {id:string;sourceId:string;name:string;color?:string}[];
   categories?:readonly {id:string;name:string;color:string}[];
@@ -47,7 +48,7 @@ function field(owner:string,index:number,name:string,mapping?:{quantity:string;u
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,project,subsets=[],categories=[],assigned}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -57,6 +58,8 @@ export function objectTree({datasets,publicDatasets,project,subsets=[],categorie
   for(const {id,name,data:records} of publicDatasets)data.push({id:datasetNode(id),kind:'public',name,count:records.results.length,
     action:{type:'dataset',id},children:recordSections.map(section=>({id:recordsNode(id,section),kind:'records',name:section,translated:true,
       count:records[section].length,children:[],action:{type:'records',id,section}}))});
+  for(const {id,name,logs:{curves},quantities} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
+    children:curves.map(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))});
   const sources=[...datasets,...publicDatasets],rows=new Map<string,number>();
   for(const id of assigned?.values()??[])rows.set(id,(rows.get(id)??0)+1);
   // Both sections appear with their first object.

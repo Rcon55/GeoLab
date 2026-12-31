@@ -209,6 +209,27 @@ async function workflow() {
   await until('gray category', async () => await checked('Reservoir') === 'false');
   await charts(['2 of 3 records', '1 of 3 records']);
   console.log('two charts keep different sets, the category is off');
+  // A LAS file is read in a worker and drawn as depth tracks.
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'well.las'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`,
+  ['~V', 'VERS. 2.0 :', 'WRAP. NO :', '~W', 'NULL. -999.25 :', 'WELL. Synthetic :', '~C', 'DEPT.M :', 'GR.GAPI :', 'RT.OHMM :', '~A',
+    ...Array.from({length: 2000}, (_, index) => `${1000 + index / 10} ${60 + index % 50} ${index % 9 ? 10 : -999.25}`)].join('\n'));
+  await click('Add and open the logs', '#local-import');
+  const canvas = await until('depth tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
+    return canvas?.width > 0 && {width: canvas.width, height: canvas.height, ratio: devicePixelRatio, window: [innerWidth, innerHeight]};`));
+  console.log('track canvas', canvas);
+  if (canvas.height > canvas.window[1] * canvas.ratio) throw new Error('The tracks outgrow the window.');
+  // Safari on the CI machine paints nothing, text included, so this run checks readings and not pixels.
+  await run(`document.querySelector('[data-testid=dock-panel-tracks] .track-plot').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));`);
+  // The cursor starts in the middle of 1000–1199.9 m and moves by 1 % of the interval: the reading at 1101.9 m is 79.
+  await until('cursor reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('79 @ 1,101.9'));
+  if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
+  console.log('LAS file imported and read at the cursor');
 }
 
 try {

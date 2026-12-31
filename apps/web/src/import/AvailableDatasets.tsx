@@ -4,14 +4,15 @@ import {Sanitizer} from '../ExplorerCharts';
 import ImportUnits from '../ImportUnits';
 import type {TableSource,UnitMappings} from '../explorerData';
 import type {PublicSource} from '../publicData';
+import type {LogSource} from '../logs/logSource';
 
-export default function AvailableDatasets({datasets,publicDatasets,draftId,updateUnits,remove,openAnalysis}:{
-  datasets:TableSource[];publicDatasets:PublicSource[];draftId?:string;
+export default function AvailableDatasets({logs,datasets,publicDatasets,draftId,updateUnits,remove,openAnalysis}:{
+  logs:LogSource[];datasets:TableSource[];publicDatasets:PublicSource[];draftId?:string;
   updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>void;openAnalysis:(id:string)=>void;
 }){
   const {t,language}=useLanguage();
   const [subset,setSubset]=useState('');
-  if(!datasets.length&&!publicDatasets.length)return null;
+  if(!datasets.length&&!publicDatasets.length&&!logs.length)return null;
   const actions=(id:string,name:string)=><>
     <button type="button" className="secondary" onClick={()=>openAnalysis(id)}>{t('Explore ')}{name}</button>
     <button type="button" className="secondary" aria-label={t('Remove ')+name} onClick={()=>remove(id)}>{t('Remove')}</button>
@@ -20,6 +21,10 @@ export default function AvailableDatasets({datasets,publicDatasets,draftId,updat
     {publicDatasets.map(({id,name,data})=><div className="explorer-controls" key={id}>
       <strong>{name}</strong><span className="dataset-origin public">{t('Public')}</span>
       <span>{data.results.length} {countLabel(language,'results',data.results.length)}</span>{actions(id,name)}
+    </div>)}
+    {logs.map(({id,name,fileName,logs:{curves}})=><div className="explorer-controls" key={id}>
+      <strong>{name}</strong><span className="dataset-origin">{t('Well logs')}</span>
+      <span>{fileName} · {t('Curves')}: {curves.length}</span>{actions(id,name)}
     </div>)}
     {datasets.map(({id,name,table,decimal,units})=><div key={id}>
       <div className="explorer-controls">

@@ -4,11 +4,12 @@ import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
 import {countLabel,useLanguage} from '../i18n';
+import {logQuantities} from '../../../../src/geolab/well_logs';
 import {categorySection,objectTree,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
-  project:'projects',local:'th',public:'globe-network',records:'th-list',screen:'control',model:'function',
+  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',screen:'control',model:'function',
 };
 
 type Checkable=Extract<ObjectAction,{type:'subset'|'category'}>;
@@ -123,6 +124,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
       const quantity=t(quantities.find(item=>item.key===node.quantity)?.label??'');
       return {short:node.unit??'',full:node.quantity?[quantity,node.unit].filter(Boolean).join(', '):t('No unit declared')};
     }
+    if(node.kind==='curve')return {short:node.unit??'',full:[node.quantity&&t(logQuantities[node.quantity].label),node.unit].filter(Boolean).join(', ')||t('No unit declared')};
     if(node.kind==='project'){const text=t(node.unsaved?'Not saved':'Project');return {short:text,full:node.unsaved?t('Project')+' · '+text:text};}
     const count=node.count?.toLocaleString(language)??'';
     if(node.kind==='local'||node.kind==='public')return {short:count,full:t(node.kind==='local'?'Local':'Public')+' · '+count};
@@ -136,6 +138,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
       const short=node.kind==='category'?count:state.datasets.length+state.publicDatasets.length>1?node.source??'':'';
       return {short,full:[node.source,node.kind==='category'&&count+' '+countLabel(language,'records',node.count??0),checkbox.reason&&t(checkbox.reason)].filter(Boolean).join(' · ')};
     }
+    if(node.kind==='log')return {short:count,full:t('Well logs')+' · '+count};
     if(node.kind==='section'&&!node.children.length)return {short:t('Empty'),full:t('Empty')};
     return {short:count,full:count};
   }

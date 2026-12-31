@@ -1,0 +1,120 @@
+import {useEffect,useRef} from 'react';
+import type {ReactNode} from 'react';
+import {init,use} from 'echarts/core';
+import type {EChartsType} from 'echarts/core';
+import {LineChart,ScatterChart} from 'echarts/charts';
+import {GridComponent} from 'echarts/components';
+import {CanvasRenderer} from 'echarts/renderers';
+import type {EChartsOption} from 'echarts';
+import {limitInterval,zoomInterval} from './trackModel';
+import type {Interval,LinePoint} from './trackModel';
+
+use([LineChart,ScatterChart,GridComponent,CanvasRenderer]);
+export const depthAxisWidth=64;
+const top=8,bottom=8,gap=6;
+export type TrackLine={color:string;line:LinePoint[]};
+export type TrackPoints={points:{ref:string;depth:number;x:number;color:string}[]};
+export type TrackDrawing={id:string;lines:TrackLine[];points:TrackPoints[];log:number};
+
+/** Draws prepared lines over one depth axis. Zoom, movement and the cursor are reported to the owner. */
+export default function TrackChart({language,tracks,interval,full,cursor,setInterval,setCursor,selected,onPoint,onHeight,label,children}:{
+  language:string;tracks:TrackDrawing[];interval:Interval;full:Interval;cursor:number|null;selected?:ReadonlySet<string>;label:string;
+  setInterval:(interval:Interval)=>void;setCursor:(depth:number|null)=>void;onPoint:(ref:string)=>void;onHeight:(pixels:number)=>void;children?:ReactNode;
+}){
+  const host=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
+  const size=useRef({width:0,height:0});
+  const drag=useRef<{y:number;id:number}|null>(null),band=useRef<HTMLDivElement>(null);
+  const latest=useRef({interval,full,setInterval,setCursor,onPoint,onHeight});
+  latest.current={interval,full,setInterval,setCursor,onPoint,onHeight};
+  const plotHeight=()=>Math.max(1,size.current.height-top-bottom);
+  const depthAt=(y:number)=>interval.from+(Math.min(plotHeight(),Math.max(0,y-top))/plotHeight())*(interval.to-interval.from);
+  const localY=(clientY:number)=>clientY-area.current!.getBoundingClientRect().top;
+
+  const draw=()=>{
+    const instance=chart.current,{width}=size.current;
+    if(!instance||!width)return;
+    const dark=document.documentElement.dataset.theme==='dark',line=dark?'#475463':'#cdd5de',text=dark?'#bec9d5':'#536476';
+    const trackWidth=(width-depthAxisWidth)/Math.max(1,tracks.length);
+    const option:EChartsOption={
+      animation:false,
+      grid:tracks.map((_,index)=>({left:depthAxisWidth+index*trackWidth,width:Math.max(1,trackWidth-gap),top,bottom})),
+      xAxis:tracks.map((track,index)=>({gridIndex:index,type:'value',min:0,max:1,interval:track.log?1/track.log:.25,axisLabel:{show:false},axisTick:{show:false},
+        axisLine:{show:true,onZero:false,lineStyle:{color:line}},splitLine:{show:true,lineStyle:{color:line,opacity:.6}}})),
+      yAxis:tracks.map((_,index)=>({gridIndex:index,type:'value',inverse:true,min:interval.from,max:interval.to,
+        axisLabel:{show:index===0,formatter:(value:number)=>value.toLocaleString(language),color:text,showMinLabel:false,showMaxLabel:false},axisTick:{show:index===0},axisLine:{show:true,onZero:false,lineStyle:{color:line}},
+        splitLine:{show:true,lineStyle:{color:line,opacity:.6}}})),
+      series:tracks.flatMap((track,index)=>[
+        ...track.lines.map(({color,line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:1.2,color}})),
+        ...track.points.map(({points})=>({type:'scatter' as const,xAxisIndex:index,yAxisIndex:index,symbolSize:9,clip:true,cursor:'pointer',
+          data:points.map(({ref,depth,x,color})=>({value:[x,depth],name:ref,itemStyle:{color,borderColor:selected?.has(ref)?(dark?'#fff':'#111'):(dark?'#2a333e':'#fff'),
+            borderWidth:selected?.has(ref)?2.5:1,opacity:selected?.size&&!selected.has(ref)?.35:1}}))})),
+      ]),
+    };
+    instance.setOption(option,{notMerge:true});
+  };
+  const redraw=useRef(draw);redraw.current=draw;
+  useEffect(draw,[language,tracks,interval,selected]);
+  useEffect(()=>{
+    const element=host.current!,outer=area.current!;
+    const instance=init(element,undefined,{renderer:'canvas'});
+    chart.current=instance;
+    instance.on('click',event=>{if(event.seriesType==='scatter'&&event.name)latest.current.onPoint(event.name);});
+    const observer=new ResizeObserver(([entry])=>{
+      const {width,height}=entry.contentRect;
+      // A hidden panel keeps its last size.
+      if(!width||!height)return;
+      size.current={width,height};instance.resize();
+      latest.current.onHeight(Math.max(1,Math.round(height-top-bottom)));redraw.current();
+    });
+    observer.observe(element);
+    const theme=new MutationObserver(()=>redraw.current());
+    theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    // React listens to the wheel passively, so the page could not be kept still.
+    const wheel=(event:WheelEvent)=>{
+      const {interval,full,setInterval}=latest.current,length=interval.to-interval.from;
+      const share=Math.min(1,Math.max(0,(event.clientY-outer.getBoundingClientRect().top-top)/Math.max(1,size.current.height-top-bottom)));
+      const next=event.ctrlKey||event.metaKey?zoomInterval(interval,Math.exp(Math.sign(event.deltaY)*.2),interval.from+share*length,full)
+        :limitInterval({from:interval.from+Math.sign(event.deltaY)*length*.1,to:interval.to+Math.sign(event.deltaY)*length*.1},full);
+      if(next.from===interval.from&&next.to===interval.to&&!event.ctrlKey&&!event.metaKey)return;
+      event.preventDefault();setInterval(next);
+    };
+    outer.addEventListener('wheel',wheel,{passive:false});
+    return ()=>{outer.removeEventListener('wheel',wheel);observer.disconnect();theme.disconnect();instance.dispose();chart.current=null;};
+  },[]);
+  const endDrag=(y:number)=>{
+    const start=drag.current;
+    drag.current=null;
+    if(band.current)band.current.hidden=true;
+    if(start&&Math.abs(y-start.y)>5){const ends=[depthAt(start.y),depthAt(y)].sort((a,b)=>a-b);setInterval(limitInterval({from:ends[0],to:ends[1]},full));}
+  };
+  const cursorTop=cursor!==null&&cursor>=interval.from&&cursor<=interval.to?(cursor-interval.from)/(interval.to-interval.from):null;
+  return <div ref={area} className="track-plot" tabIndex={0} role="application" aria-label={label}
+    onPointerDown={event=>{if(event.button===0)drag.current={y:localY(event.clientY),id:event.pointerId};}}
+    onPointerMove={event=>{
+      const y=localY(event.clientY),start=drag.current;
+      setCursor(depthAt(y));
+      if(start&&band.current&&Math.abs(y-start.y)>5){
+        if(!event.currentTarget.hasPointerCapture(start.id))event.currentTarget.setPointerCapture(start.id);
+        band.current.hidden=false;band.current.style.top=Math.min(y,start.y)+'px';band.current.style.height=Math.abs(y-start.y)+'px';
+      }
+    }} onPointerUp={event=>endDrag(localY(event.clientY))} onPointerCancel={()=>{drag.current=null;if(band.current)band.current.hidden=true;}}
+    onKeyDown={event=>{
+      if(event.ctrlKey||event.metaKey||event.altKey)return;
+      const length=interval.to-interval.from,at=cursor??(interval.from+interval.to)/2,step=length/100;
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+        const next=Math.min(full.to,Math.max(full.from,at+(event.key==='ArrowDown'?step:-step)));
+        setCursor(next);
+        if(next<interval.from||next>interval.to)setInterval(limitInterval({from:next-length/2,to:next+length/2},full));
+      }else if(event.key==='PageDown'||event.key==='PageUp'){const move=event.key==='PageDown'?length*.8:-length*.8;setInterval(limitInterval({from:interval.from+move,to:interval.to+move},full));}
+      else if(event.key==='+'||event.key==='=')setInterval(zoomInterval(interval,.5,at,full));
+      else if(event.key==='-')setInterval(zoomInterval(interval,2,at,full));
+      else if(event.key==='Home')setInterval(full);
+      else return;
+      event.preventDefault();
+    }}>
+    <div ref={host} className="track-canvas"/>
+    <div ref={band} className="track-band" hidden/>
+    {cursorTop!==null&&<div className="track-cursor" style={{top:`calc(${top}px + (100% - ${top+bottom}px) * ${cursorTop})`}}/>}
+    {children}
+  </div>;
+}

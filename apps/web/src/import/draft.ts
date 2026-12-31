@@ -45,7 +45,7 @@ export function sheetDraft(name:string,sheets:Sheet[],checksum:string,sheet=0,he
 export const readIssue=(error:unknown):Issue=>({text:error instanceof Error?error.message:String(error)});
 
 export function checkFile(file:{name:string;size:number}){
-  if(!/\.(csv|tsv|xlsx)$/i.test(file.name))throw new Error('This file format is not supported. Choose a CSV, TSV or XLSX file.');
+  if(!/\.(csv|tsv|xlsx)$/i.test(file.name))throw new Error('This file format is not supported. Choose a CSV, TSV, XLSX or LAS file.');
   if(file.size>MAX_BYTES)throw new Error('The file is larger than 5 MiB. Split it or keep only the columns you need.');
 }
 

@@ -133,5 +133,34 @@
     "filesReviewed": false,
     "redistributionApproved": false,
     "downloaded": false
+  },
+  {
+    "id": "gswa-harvey",
+    "title": "GSWA Harvey 1, DMP Harvey 3 and 4: core analysis and well logs",
+    "publisher": "Department of Mines, Petroleum and Exploration, Western Australia",
+    "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/WellDetails?id=W003619",
+    "doi": null,
+    "license": null,
+    "licenseEvidence": null,
+    "review": "pending",
+    "origin": "mixed",
+    "measurements": [
+      "porosity",
+      "permeability",
+      "grain_density",
+      "capillary_pressure",
+      "relative_permeability",
+      "XRD",
+      "well_logs",
+      "NMR",
+      "borehole_image",
+      "core_photographs"
+    ],
+    "notes": "The archive home page states CC BY 4.0, while its disclaimer describes a non-commercial licence without onward transfer. Written clarification is required before any redistribution. Local build steps: docs/science/harvey-import.md.",
+    "priority": 1,
+    "reviewedOn": "2026-12-31",
+    "filesReviewed": false,
+    "redistributionApproved": false,
+    "downloaded": false
   }
 ]

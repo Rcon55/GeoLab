@@ -25,7 +25,8 @@ import {WorkspaceUnitsContext,displayFactor,headerInUnit} from './unitSystem';
 
 export type AnalysisSources=readonly AnalysisSource[];
 /** Datasets that a chart can compare, and the way to describe a new subset. */
-export const PanelDataContext=createContext<{sources:AnalysisSources;createSubset:(sourceId:string,filters?:SubsetFilter[],panel?:string)=>void}|null>(null);
+export const PanelDataContext=createContext<{sources:AnalysisSources;createSubset:(sourceId:string,filters?:SubsetFilter[],panel?:string)=>void;
+  /** Core dataset of each track tab. */cores:Readonly<Record<string,string>>;chooseCore:(panel:string,sourceId:string|null)=>void}|null>(null);
 /** Column of a chart, or the key of a measurement group, on each axis. */
 export type AxisKeys={x:string;y:string;logX:boolean;logY:boolean};
 

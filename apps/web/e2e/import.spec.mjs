@@ -89,8 +89,8 @@ test('dropped files replace the draft only when they can be read', async ({page}
   await open(page, csv('first.csv', 'a;b\n1;2'));
   const source = importer(page);
   await source.getByRole('button', {name: 'Add table only'}).click();
-  await drop(page, 'well.las', '~Version');
-  await expect(source.getByRole('alert')).toContainText('CSV, TSV or XLSX');
+  await drop(page, 'well.pdf', '%PDF');
+  await expect(source.getByRole('alert')).toContainText('CSV, TSV, XLSX or LAS');
   await expect(source.getByRole('button', {name: 'Explore first.csv'})).toBeEnabled();
   await expect(source.getByRole('heading', {name: 'Check the columns'})).toBeVisible();
   await drop(page, 'second.csv', 'phi_pct,k_md\n18.2,0\n12,3');
