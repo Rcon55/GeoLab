@@ -11,7 +11,7 @@ export type SeriesStyle = {
 };
 
 export type SeriesStyles = ReadonlyMap<string, SeriesStyle>;
-export type NamedSeries = {id: string; name: string; colorLabel?: string};
+export type NamedSeries = {id: string; name: string; colorLabel?: string; color?: string};
 
 export function seriesDisplayNames(series: NamedSeries[], styles: SeriesStyles): string[] {
   const names = series.map(s => {

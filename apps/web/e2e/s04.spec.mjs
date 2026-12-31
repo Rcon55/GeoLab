@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test';
-import {sessionDock} from './studio.mjs';
+import {sessionDock, openSettings} from './studio.mjs';
 
-test('S04 keyboard selection, color, marginal controls and a pinned inspector survive layout and locale changes',async({page},info)=>{
+test('S04 keyboard selection, color, marginal controls and chart settings survive layout and locale changes',async({page},info)=>{
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/import');
   const source=page.locator('#local-import');
@@ -14,7 +14,7 @@ test('S04 keyboard selection, color, marginal controls and a pinned inspector su
   await plot.getByLabel('Y axis').selectOption({label:'y'});
   await plot.getByRole('button',{name:'Build chart'}).click();
   const inspector=dock.getByRole('complementary',{name:'Chart settings'});
-  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+  await openSettings(page);
   const tab=name=>inspector.getByRole('tab',{name,exact:true}).click();
   const drag=inspector.getByRole('separator',{name:'Resize chart settings'});
   const origin=Number(await drag.getAttribute('aria-valuenow'));
@@ -107,17 +107,14 @@ test('S04 keyboard selection, color, marginal controls and a pinned inspector su
   await tab('Links');
   await expect(inspector.getByLabel(/Link axis/).first()).toBeDisabled();
   await tab('All');
-  await inspector.getByRole('button',{name:'Follow active chart'}).click();
-  await inspector.getByRole('button',{name:'Pin chart settings'}).click();
-  const chart=inspector.getByLabel('Chart to configure');
   await dock.getByRole('button',{name:'Add tab'}).click();
   await page.getByRole('menuitem',{name:'Crossplot',exact:true}).click();
-  await expect(chart.locator('option:checked')).toHaveText('Crossplot 1');
-  await inspector.getByRole('button',{name:'Follow active chart'}).click();
-  await expect(chart.locator('option:checked')).toHaveText('Crossplot 2');
+  // Each chart keeps its own settings, open or closed.
+  await expect(inspector).toHaveCount(0);
   await plot.getByLabel('X axis').selectOption({label:'x'});
   await plot.getByLabel('Y axis').selectOption({label:'y'});
   await plot.getByRole('button',{name:'Build chart'}).click();
+  await openSettings(dock);
   await expect(inspector.getByLabel('Numeric color field').filter({visible:true})).toHaveValue('-1');
   await dock.getByRole('tab',{name:/Crossplot 1/}).click();
   await expect(inspector.getByLabel('Numeric color field').filter({visible:true})).toHaveValue('2');

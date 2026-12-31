@@ -12,21 +12,14 @@
 .dock-panel .table-scroll{max-height:none}
 @container (max-width:790px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-column:1/-1;grid-row:1}.dock-panel .chart-side{grid-row:2}.dock-panel .chart-workspace-wide{grid-template-columns:minmax(0,1fr)!important}}
 @container (max-width:420px){.dock-panel .chart-workspace,.dock-panel .curve-editor .chart-workspace{grid-template-columns:minmax(0,1fr)}.dock-panel .chart-side{grid-row:auto}.dock-panel .chart-plot,.dock-panel .chart-detached-placeholder{grid-row:auto;grid-column:auto}.dock-panel .scale-grid{grid-template-columns:minmax(0,1fr)}}
-.dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,var(--inspector-width,270px));grid-template-rows:minmax(0,1fr);gap:8px;flex:1;min-height:var(--dock-height,440px);contain:size}
+.dock-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:8px;flex:1;min-height:var(--dock-height,440px);contain:size}
 /* The size comes from the window or the resize handle. Long chart settings scroll inside. */
-.dock-workspace-grid.dock-inspector-collapsed{grid-template-columns:minmax(0,1fr) 38px}
-.dock-inspector{display:flex;flex-direction:column;min-width:0;min-height:0;height:var(--dock-height,auto);border:1px solid var(--studio-border);background:var(--studio-panel);border-radius:4px}
-.dock-inspector-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px;border-bottom:1px solid var(--studio-border);background:var(--studio-subtle)}
-.dock-inspector-content{overflow:auto;min-height:0;padding:8px}
-.dock-inspector-select{margin-bottom:8px}
-.dock-inspector-select select{width:100%}
 .dock-chart-settings{display:grid;gap:8px;min-width:0}
 .dock-chart-settings .scale-grid{grid-template-columns:minmax(0,1fr)}
 .dock-chart-settings .scale-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:840px){
- .dock-workspace-grid,.dock-workspace-grid.dock-inspector-collapsed{grid-template:auto/minmax(0,1fr);contain:none}
+ .dock-workspace-grid{grid-template:auto/minmax(0,1fr);contain:none}
  .dock-layout{height:var(--dock-height,max(440px,65vh))}
- .dock-inspector{grid-row:1;height:auto;max-height:50vh}
 }
 
 .dock-tab{display:flex;align-items:center;gap:4px;white-space:nowrap}
@@ -54,13 +47,7 @@
 .workspace-table th button{width:100%;padding:0;text-align:left;background:none;color:inherit;border:0;border-radius:2px;font:inherit}
 .workspace-table th button:hover{text-decoration:underline}
 
-.workspace-selection,.workspace-subsets{margin-block:8px;padding:6px 8px;border:1px solid var(--studio-border);border-radius:4px;background:var(--studio-subtle)}
-.workspace-selection summary,.workspace-subsets summary{cursor:pointer}
-.workspace-selection summary .note,.workspace-subsets summary .note{margin-inline-start:6px}
-.workspace-category-actions{margin-top:6px}
-.workspace-category-actions input[type=color]{width:32px;height:28px;padding:2px}
-.workspace-category-list{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px;padding:0;list-style:none}
-.workspace-category-color{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;vertical-align:middle}
+.workspace-category-color,.category-color{display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;vertical-align:middle}
 .workspace-table tr[data-selected=true]>td{background:color-mix(in srgb,var(--studio-link) 17%,var(--studio-panel))}
 .workspace-table .workspace-row-selection{white-space:nowrap}
 .workspace-row-actions{display:flex;align-items:center;gap:6px}
@@ -88,12 +75,7 @@
 .workspace-table .table-scroll{max-height:420px}
 .workspace-table td[data-cell]{cursor:cell;user-select:none}
 
-.dock-inspector{position:relative}
-.dock-inspector-resize{position:absolute;inset:0 auto 0 -5px;width:9px;cursor:col-resize;touch-action:none;z-index:1}
-.dock-inspector-resize:focus-visible{outline:2px solid var(--studio-link)}
 
-.dock-inspector-tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:6px}
-.dock-inspector-tabs [aria-selected="true"]{box-shadow:inset 0 -2px var(--studio-link)}
 [data-inspector-tab="Data"] [data-inspector-section]:not([data-inspector-section="Data"]),
 [data-inspector-tab="Axes"] [data-inspector-section]:not([data-inspector-section="Axes"]),
 [data-inspector-tab="Layers"] [data-inspector-section]:not([data-inspector-section="Layers"]),
@@ -107,8 +89,6 @@
 .pair-browser button[aria-pressed=true] {outline:2px solid var(--studio-accent,#147768)}
 .chart-plot:has(.pair-browser[open]) {overflow:auto}
 
-.dock-inspector-tabs [aria-selected=true] {background:var(--studio-subtle);box-shadow:inset 0 -2px currentColor}
-.dock-inspector-content fieldset {margin:6px 0;min-width:0;padding:6px}
 .project-analysis .crossplot-editor {flex:1;min-height:245px;display:flex;flex-direction:column}
 .project-analysis .chart-workspace {flex:1;min-height:220px}
 .project-analysis .chart-plot {min-width:0;min-height:220px;overflow:auto}
@@ -118,12 +98,6 @@
 .project-analysis .chart-plot output {font:inherit;font-size:13px;font-variant-numeric:tabular-nums}
 .dock-chart-settings .chart-toolbar {flex-wrap:wrap}
 .dock-chart-settings .chart-toolbar button {white-space:normal;height:auto;max-width:100%;overflow-wrap:anywhere}
-.dock-inspector-tabs button {font-size:12px}
-.dock-inspector-heading > strong {font-size:13px}
-.dock-inspector-heading > button {font-size:12px}
-.dock-inspector-heading > button:last-child {margin-inline-start:auto}
-.dock-inspector-heading {flex-wrap:wrap}
-.dock-inspector :focus-visible,.chart-popout :focus-visible {outline:2px solid var(--studio-accent,#137cbd);outline-offset:2px}
 
 .axis-drag {display:inline-flex;align-items:center;gap:4px;cursor:grab;user-select:none}
 .axis-drag::before {content:'⠿';opacity:.75}
@@ -131,19 +105,53 @@
 
 .workspace-source {display:flex;flex-wrap:wrap;gap:6px 14px;margin-block:4px}
 .workspace-source label:first-child {flex:0 1 460px;min-width:0}
-.panel-data {margin-bottom:6px}
-.panel-data .dock-controls {align-items:center;gap:6px 14px}
-.panel-data select {width:auto;max-width:min(260px,50vw)}
-.panel-series,.subset-list {list-style:none;margin:6px 0;padding:0;font-size:12px}
+.panel-series {list-style:none;margin:6px 0;padding:0;font-size:12px}
 .panel-series {display:flex;flex-wrap:wrap;gap:4px 6px}
-.panel-series li,.subset-list li {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:3px 0;border-bottom:1px solid var(--studio-border);overflow-wrap:anywhere}
+.panel-series li {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:3px 0;border-bottom:1px solid var(--studio-border);overflow-wrap:anywhere}
 .panel-series li {gap:2px 8px;padding:1px 8px;min-height:26px;border:1px solid var(--studio-border);border-radius:4px}
 .panel-series label {display:flex;align-items:center;gap:5px}
-.panel-data .note,.workspace-subsets .note {margin:0}
 .panel-series .note {max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .subset-editor {display:block;margin-block:8px;padding:8px;border:1px solid var(--studio-border);border-radius:4px;background:var(--studio-panel)}
 .subset-editor > .dock-controls {align-items:center;margin-block:6px}
-.workspace-subsets input[type=checkbox] {width:auto}
 .dock-panel-content > .dock-controls {align-items:center}
 .dock-panel-content > .dock-controls .note {margin:0}
-.workspace-subsets fieldset {margin:0}
+
+.dock-panel-frame {position:relative;flex:1;display:flex;min-width:0;min-height:0}
+.panel-data {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:6px}
+.panel-data .note {margin:0}
+.panel-data button,.selection-actions button {font-size:12px}
+.panel-data select {width:auto;max-width:220px;padding:3px 6px;font-size:12px}
+.panel-data-spacer {flex:1}
+/* The line is always there, so the chart keeps its size when rows are selected. */
+.selection-actions {display:flex;align-items:center;gap:6px;height:32px;margin-bottom:6px;overflow-x:auto;white-space:nowrap;font-size:12px}
+.selection-actions .note {margin:0}
+.selection-actions>* {flex:none}
+.category-menu {min-width:220px}
+.category-menu form {display:grid;gap:6px;padding:10px}
+.category-menu form label {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.category-menu input[type=color],.object-menu-color input {width:36px;height:26px;padding:2px}
+.category-menu p {margin:0;font-size:12px}
+
+.chart-settings {position:relative;flex:none;display:flex;flex-direction:column;width:min(var(--settings-width),70%);min-height:0;border-left:1px solid var(--studio-border);background:var(--studio-panel)}
+.chart-settings[hidden] {display:none}
+.chart-settings-heading {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-bottom:1px solid var(--studio-border);background:var(--studio-subtle);font-size:13px}
+.chart-settings-content {flex:1;overflow:auto;min-height:0;padding:8px}
+.chart-settings-content fieldset {margin:6px 0;min-width:0;padding:6px}
+.chart-settings-tabs {display:flex;flex-wrap:wrap;gap:2px;padding:4px 6px 0}
+.chart-settings-tabs button {font-size:12px}
+.chart-settings-tabs [aria-selected=true] {background:var(--studio-subtle);box-shadow:inset 0 -2px currentColor}
+.chart-settings-resize {position:absolute;inset:0 auto 0 -5px;width:9px;cursor:col-resize;touch-action:none;z-index:1}
+.chart-settings-resize:focus-visible {outline:2px solid var(--studio-link)}
+.chart-settings :focus-visible,.chart-popout :focus-visible {outline:2px solid var(--studio-accent,#137cbd);outline-offset:2px}
+@container (max-width:640px) {.chart-settings {position:absolute;inset:0 0 0 auto;z-index:4;width:min(var(--settings-width),92%);box-shadow:-4px 0 12px rgb(0 0 0/.18)}}
+
+.dock-tab-actions {display:inline-flex}
+/* The menu of a tab in the background would take the click that opens the tab. */
+.dv-inactive-tab .dock-tab-actions .bp6-popover-target {visibility:hidden}
+.subset-editor {display:block}
+.subset-editor > .dock-controls {align-items:center;margin-block:6px}
+.subset-editor input[type=checkbox] {width:auto}
+.subset-editor fieldset {margin:0}
+.project-panel-frame {display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size}
+.project-panel-frame>.panel-data {margin:4px 8px 0}
+.project-panel-chart {flex:1;min-width:0;min-height:0;overflow:auto}

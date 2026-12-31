@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {createProject, object, openedObject, openImport, openObject, saveButton, sessionDock} from './studio.mjs';
+import {createProject, object, objectAction, openedObject, openImport, openObject, openSettings, saveButton, sessionDock} from './studio.mjs';
 
 /** Synthetic well: 4001 depths every 0.1 m from 1000 to 1400 m. */
 const rows = Array.from({length: 4001}, (_, i) => {
@@ -125,29 +125,29 @@ test('tracks keep peaks, read samples and move by mouse, keys and fields', async
 
 test('track settings change unit, scale and contents', async ({page}) => {
   await openWell(page);
-  const dock = sessionDock(page), restore = dock.getByRole('button', {name: 'Restore chart settings'});
-  if (await restore.count()) await restore.click();
-  const settings = dock.getByRole('complementary', {name: 'Chart settings'}), panel = tracks(page);
+  const panel = tracks(page), settings = await openSettings(panel);
+  // The settings inside the tab repeat the names of the tracks.
+  const heading = name => panel.locator('.track-headings').getByRole('group', {name});
   await settings.getByLabel('Unit: RHOB').selectOption('kg/m³');
   await expect(settings.getByLabel('Left edge: RHOB')).toHaveValue('1950');
-  await expect(panel.getByRole('group', {name: 'Track 3'})).toContainText('kg/m³');
+  await expect(heading('Track 3')).toContainText('kg/m³');
   await settings.getByLabel('Left edge: RT').fill('0');
   await expect(settings.getByRole('alert')).toHaveText('A logarithmic scale needs two different positive numbers.');
   await settings.getByLabel('Left edge: RT').fill('1');
   await expect(settings.getByRole('alert')).toHaveCount(0);
   await settings.getByRole('button', {name: 'Add track'}).click();
-  await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('Empty track');
+  await expect(heading('Track 4')).toContainText('Empty track');
   await settings.getByLabel('Add to track 4').selectOption({label: 'FLAG [weird]'});
-  await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('FLAG');
+  await expect(heading('Track 4')).toContainText('FLAG');
   await settings.getByRole('button', {name: 'Remove track'}).first().click();
-  await expect(panel.getByRole('group', {name: /^Track/})).toHaveCount(3);
+  await expect(heading(/^Track/)).toHaveCount(3);
 
   // Language and theme keep the interval and the tracks.
   await panel.getByLabel('From, m').fill('1100');
   await panel.getByRole('button', {name: 'Show interval'}).click();
   await page.getByLabel('Language').selectOption('ru');
   await expect(panel.getByLabel('От, м')).toHaveValue('1100');
-  await expect(panel.getByRole('group', {name: 'Трек 3'})).toContainText('FLAG');
+  await expect(heading('Трек 3')).toContainText('FLAG');
   await expect(panel).not.toContainText('Drag to');
 });
 
@@ -174,10 +174,29 @@ test('core joins only after confirmation and shares its selection with a crosspl
   const scale = await panel.getByRole('group', {name: 'Track 4'}).locator('.track-scale-text span').allTextContents();
   const [left, right] = [Number(scale[0]), Number(scale[2])];
   await page.mouse.click(box.x + 64 + 3 * width + (width - 6) * (18 - left) / (right - left), box.y + 8 + (box.height - 16) * .5);
-  await expect(dock.getByText('1 selected rows')).toBeVisible();
+  await expect(panel.getByText('1 selected rows')).toBeVisible();
   await page.screenshot({path: info.outputPath('selected.png')});
   await dock.getByRole('tab', {name: /Crossplot 1/}).click();
   await expect(dock.getByTestId('dock-panel-crossplot').getByTestId('linked-plot-count')).toContainText('1 selected points visible');
+
+  // A checked subset narrows core points on this screen. The screen of the well has its own checkboxes.
+  await objectAction(page, 'core.csv', 'New subset');
+  const editor = dock.getByRole('form', {name: 'New subset'});
+  await editor.getByLabel('Subset name').fill('Good rock');
+  await editor.getByLabel('Filter field').selectOption({label: 'Porosity [%]'});
+  await editor.getByLabel('Operator').selectOption('gte');
+  await editor.getByLabel('Number', {exact: true}).fill('15');
+  await editor.getByRole('button', {name: 'Create subset'}).click();
+  await dock.getByRole('tab', {name: /Depth tracks/}).click();
+  await expect(object(page, 'Good rock')).toBeChecked();
+  await expect(panel).toContainText('Core: Good rock');
+  await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('2 core points');
+  await openObject(page, 'Synthetic 1');
+  await expect(object(page, 'Good rock')).not.toBeChecked();
+  await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('3 core points');
+  await object(page, 'Good rock').press(' ');
+  await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('2 core points');
+  await page.screenshot({path: info.outputPath('subset.png')});
 });
 
 test('a project says that well logs stay out of the file', async ({page}) => {

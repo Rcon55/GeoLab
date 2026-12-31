@@ -11,33 +11,44 @@ export type ObjectAction=
   |{type:'dataset';id:string}
   |{type:'records';id:string;section:RecordSection}
   |{type:'project'}
+  |{type:'subset';id:string;sourceId:string}
+  |{type:'category';id:string}
   |{type:'page';page:Page};
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
-  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'screen'|'model';
+  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'screen'|'model'|'subset'|'category';
   name:string;
   /** The name is interface text and has a translation. Names of datasets and fields are shown as they are. */
   translated?:boolean;
+  /** Mark of a subset or category on charts. */
+  color?:string;/** Dataset of a subset. */source?:string;
   count?:number;quantity?:string;unit?:string;unsaved?:boolean;
   children:ObjectNode[];action?:ObjectAction;
 };
 export type ObjectState={
   datasets:readonly TableSource[];publicDatasets:readonly PublicSource[];logs?:readonly LogSource[];
   project?:{source:LocalProjectSource;unsaved:boolean};
+  subsets?:readonly {id:string;sourceId:string;name:string;color?:string}[];
+  categories?:readonly {id:string;name:string;color:string}[];
+  /** Category of every classified row. */
+  assigned?:ReadonlyMap<string,string>;
 };
 
 export const datasetNode=(id:string)=>'dataset:'+id;
 export const recordsNode=(id:string,section:RecordSection)=>'records:'+section+':'+id;
 export const pageNode=(page:Page)=>'page:'+page;
 export const projectNode='project';
+export const subsetNode=(id:string)=>'subset:'+id;
+export const categoryNode=(id:string)=>'category:'+id;
+export const subsetSection='section:subsets',categorySection='section:categories';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
   return {id:'field:'+index+':'+owner,kind:'field',name,children:[],...mapping};
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,logs=[],project}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -49,8 +60,16 @@ export function objectTree({datasets,publicDatasets,logs=[],project}:ObjectState
       count:records[section].length,children:[],action:{type:'records',id,section}}))});
   for(const {id,name,logs:{curves},quantities} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
     children:curves.map(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))});
+  const sources=[...datasets,...publicDatasets],rows=new Map<string,number>();
+  for(const id of assigned?.values()??[])rows.set(id,(rows.get(id)??0)+1);
+  // Both sections appear with their first object.
+  const chosen:ObjectNode[]=[];
+  if(subsets.length)chosen.push({id:subsetSection,kind:'section',name:'Subsets',translated:true,children:subsets.map(({id,sourceId,name,color})=>
+    ({id:subsetNode(id),kind:'subset',name,color,source:sources.find(source=>source.id===sourceId)?.name,children:[],action:{type:'subset',id,sourceId}}))});
+  if(categories.length)chosen.push({id:categorySection,kind:'section',name:'Categories',translated:true,children:categories.map(({id,name,color})=>
+    ({id:categoryNode(id),kind:'category',name,color,count:rows.get(id)??0,children:[],action:{type:'category',id}}))});
   return [
-    {id:'section:data',kind:'section',name:'Data',translated:true,children:data},
+    {id:'section:data',kind:'section',name:'Data',translated:true,children:data},...chosen,
     {id:'section:screens',kind:'section',name:'Screens',translated:true,children:[
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
     {id:'section:models',kind:'section',name:'Models',translated:true,children:[

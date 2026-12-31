@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import {openImport, openObject, sessionDock, saveButton, createProject} from './studio.mjs';
+import {openImport, openObject, sessionDock, saveButton, createProject, openSettings, objectAction} from './studio.mjs';
 
 test('table range, prepared revision, exact export and undo preserve original measurements', async ({
   page,
@@ -248,7 +248,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await load(fixture.scal, 'SCAL.csv');
   await source.getByRole('button', { name: 'Add table only' }).click();
   await openObject(page, 'RCA.csv');
-  await page.getByRole('button', { name: 'Link tables', exact: true }).click();
+  await objectAction(page, 'RCA.csv', 'Link tables');
   const relation = page.getByRole('dialog');
   await relation.getByLabel('Related table').selectOption({ label: 'SCAL.csv' });
   await relation.getByLabel('Left key field 1').selectOption('0');
@@ -280,7 +280,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await expect(rca.locator('[data-cell="0:3"]')).toHaveText('80');
   await dock.getByRole('tab', { name: 'Table 3', exact: true }).click();
   await expect(scal.locator('tbody tr[data-selected=true]')).toHaveCount(6);
-  await page.getByRole('button',{name:'Map experimental curves'}).click();
+  await objectAction(page, 'RCA.csv', 'Map experimental curves');
   const mapping=page.getByRole('dialog',{name:'Map experimental curves'});
   for(const [label,index] of [['Experiment field',2],['Branch field',3],['Cycle field',4],['Step ID field',5],['Acquisition index field',6],['Replicate field',7],['Conditions field',8],['Capillary pressure field',9],['Saturation field',10]])await mapping.getByLabel(label,{exact:true}).selectOption(String(index));
   await mapping.getByLabel('Pressure source unit').selectOption('kPa');
@@ -319,9 +319,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await chart.getByLabel('X axis').selectOption({label:'phi'});
   await chart.getByLabel('Y axis').selectOption({label:'k'});
   await chart.getByRole('button',{name:'Build chart'}).click();
-  await inspector.getByRole('button',{name:'Restore chart settings'}).click();
-  await inspector.getByRole('button',{name:'Follow active chart'}).click();
-  await inspector.getByRole('button',{name:'Pin chart settings'}).click();
+  await openSettings(page);
   await chart.getByLabel('Y axis',{exact:true}).selectOption('3');
   await chart.getByRole('checkbox',{name:/Log₁₀ Y/}).check();
   await expect(chart.locator('.chart-status')).toContainText('4 valid pairs; 1 excluded');
@@ -332,7 +330,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await expect(page.locator('.bp6-portal :focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(origin).toBeHidden();
-  await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+  await inspector.getByRole('button',{name:'Close chart settings'}).click();
   await page.evaluate(()=>{
     window.s04RcaExport='';
     window.showSaveFilePicker=async()=>({createWritable:async()=>({

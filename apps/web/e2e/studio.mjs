@@ -8,6 +8,18 @@ export const openImport = page => panel(page).getByRole('link', {name: /^(Import
 export const openObject = (page, name) => object(page, name).click();
 /** Datasets opened earlier stay mounted, so the visible workspace is the one to check. */
 export const sessionDock = page => page.getByTestId('dock-workspace').filter({visible: true});
+/** Settings belong to one chart and open inside its tab. */
+export const settingsButton = scope => scope.getByRole('button', {name: 'Chart settings', exact: true});
+export const chartSettings = scope => scope.getByRole('complementary', {name: 'Chart settings'});
+export async function openSettings(scope) {
+  await settingsButton(scope).click();
+  return chartSettings(scope);
+}
+/** A menu item of an object in the tree. An open project with the same name comes first. */
+export async function objectAction(page, name, action) {
+  await panel(page).getByRole('button', {name: 'Actions: ' + name, exact: true}).last().click();
+  await page.getByRole('menuitem', {name: action, exact: true}).click();
+}
 export const saveButton = page => page.getByRole('button', {name: 'Save project', exact: true});
 
 /** Saves and, when Studio lists what the file leaves out, agrees to it. */

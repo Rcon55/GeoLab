@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {chromium, expect, test} from '@playwright/test';
-import {object, openImport, openObject, saveProject, createProject, closeProject} from './studio.mjs';
+import {object, openImport, openObject, saveProject, createProject, closeProject, openSettings} from './studio.mjs';
 
 const nativeTestDriver = fileURLToPath(new URL('./project_interchange.py', import.meta.url));
 const nativePython = process.env.GEOLAB_PROJECT_PYTHON;
@@ -179,11 +179,11 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     await scatter.getByLabel('Y field').selectOption('1');
     await scatter.getByRole('button',{name:'Apply settings'}).click();
     const inspector=restoredDock.getByRole('complementary',{name:'Chart settings'});
-    await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+    await openSettings(fresh);
     await inspector.getByRole('tab',{name:'Axes'}).click();
     const resize=inspector.getByRole('separator',{name:'Resize chart settings'});
     await resize.press('ArrowLeft');
-    await expect(resize).toHaveAttribute('aria-valuenow','290');
+    await expect(resize).toHaveAttribute('aria-valuenow','300');
     await inspector.getByRole('checkbox',{name:'X histogram'}).check();
     await expect.poll(async()=>{
       const alerts=await scatter.getByRole('alert').allTextContents();
@@ -206,7 +206,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
     await inspector.getByRole('tab',{name:'Axes'}).click();
     await inspector.getByRole('button',{name:'Auto both'}).click();
     await inspector.getByLabel('Y · Display unit').selectOption('Pa');
-    await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+    await inspector.getByRole('button',{name:'Close chart settings'}).click();
     await scatter.getByText('Measurement pairs',{exact:false}).click();
     await expect(scatter.locator('[data-pair="1:1"]')).toHaveCount(1);
     await scatter.locator('[data-pair="1:1"]').getByRole('button').press('Enter');
@@ -235,7 +235,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
       expect.objectContaining({type:'pair',x:150000,y:150000,rawX:'1,5',rawY:'1,5'}),
       expect.objectContaining({type:'pair',x:0,y:0,rawX:'0',rawY:'0'}),
     ]));
-    await inspector.getByRole('button',{name:'Restore chart settings'}).click();
+    await openSettings(fresh);
     await scatter.getByRole('checkbox',{name:'Log X',exact:true}).check();
     await fresh.evaluate(()=>{window.pairExport='';});
     await scatter.getByRole('button',{name:'Export crossplot pairs'}).click();
@@ -246,7 +246,7 @@ test('creates, maps, exports and restores a local project', async ({page, browse
       expect.objectContaining({type:'pair',rawX:'1,5',rawY:'1,5'}),
     ]);
     await scatter.getByRole('checkbox',{name:'Log X',exact:true}).uncheck();
-    await inspector.getByRole('button',{name:'Minimize chart settings'}).click();
+    await inspector.getByRole('button',{name:'Close chart settings'}).click();
     await fresh.evaluate(()=>{
       window.pairExport='previous file';
       window.pairAbort=false;

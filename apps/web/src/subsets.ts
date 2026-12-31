@@ -8,14 +8,14 @@ import type {Group,QueryInput} from './scientificQuery';
 import {sampleIdentity} from './scientificIdentity.ts';
 import type {IdentifiedTable} from './workspace/relations';
 
-/** One dataset of the session: a local table, or the records of a published dataset or a database release. */
+/** One dataset of the session: a local table, or the records of a published dataset. */
 export type AnalysisSource={
-  id:string;name:string;kind:'local'|'public'|'release';
+  id:string;name:string;kind:'local'|'public';
   local?:IdentifiedTable;original?:IdentifiedTable;scientific?:QueryInput;
 };
 /** Conditions name a source field, a sample attribute or a measurement group, never a column of one chart. */
 export type SubsetFilter=TableFilter&{id:string};
-export type Subset={id:string;sourceId:string;name:string;filters:SubsetFilter[]};
+export type Subset={id:string;sourceId:string;name:string;filters:SubsetFilter[];/** Assigned once, when the subset is created. */color?:string};
 export type SubsetScope={
   schema:TableSchema;table:Table;records:RawRecord[];
   /** Records with several values of a measurement group. They never satisfy a condition on that group. */
@@ -76,8 +76,16 @@ export function subsetScope(source:Pick<AnalysisSource,'local'|'scientific'>):Su
   return scope;
 }
 
-/** Applies all conditions. Throws when one of them is incomplete or invalid. */
+const memberCache=new WeakMap<SubsetScope,WeakMap<readonly SubsetFilter[],SubsetMembers>>();
+/** Applies all conditions. Throws when one of them is incomplete or invalid. The same conditions are applied once. */
 export function subsetMembers(scope:SubsetScope,filters:readonly SubsetFilter[]):SubsetMembers{
+  let known=memberCache.get(scope);
+  if(!known)memberCache.set(scope,known=new WeakMap());
+  let members=known.get(filters);
+  if(!members)known.set(filters,members=findMembers(scope,filters));
+  return members;
+}
+function findMembers(scope:SubsetScope,filters:readonly SubsetFilter[]):SubsetMembers{
   const {schema,records,repeated}=scope;
   const matched=tableRecords(schema,records,createQuery(schema,[...filters]));
   const measured=[...new Set(filters.map(filter=>filter.field))].filter(field=>repeated.has(field));
@@ -94,6 +102,21 @@ export function subsetMembers(scope:SubsetScope,filters:readonly SubsetFilter[])
   }
   return {ids,total:records.length,matched:ids.size,missing,repeated:several};
 }
+
+export type CheckedRows={ids:ReadonlySet<string>;total:number;/** Subsets whose conditions cannot be applied. They add no rows. */errors:{name:string;message:string}[]};
+/** Rows of all checked subsets, each row once. Nothing checked means every row. */
+export function checkedRows(source:Pick<AnalysisSource,'local'|'scientific'>|undefined,subsets:readonly Subset[]):CheckedRows|undefined{
+  const scope=source&&subsets.length?subsetScope(source):undefined;
+  if(!scope)return undefined;
+  const found:ReadonlySet<string>[]=[],errors:CheckedRows['errors']=[];
+  for(const {name,filters} of subsets){
+    try{found.push(subsetMembers(scope,filters).ids);}
+    catch(error){errors.push({name,message:error instanceof Error?error.message:String(error)});}
+  }
+  return {ids:found.length===1?found[0]:new Set(found.flatMap(ids=>[...ids])),total:scope.records.length,errors};
+}
+/** Number of rows in a dataset that subsets choose from. */
+export const sourceRows=(source:Pick<AnalysisSource,'local'|'scientific'>|undefined)=>source?.local?.table.rows.length??source?.scientific?.samples.length??0;
 
 export const toSubsetFilters=(scope:SubsetScope,filters:readonly Filter[]):SubsetFilter[]=>
   filters.map(({column,...filter})=>({...filter,field:scope.schema.fields[column]?.ref??''}));

@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {openObject,sessionDock} from '../e2e/studio.mjs';
+import {openObject,sessionDock, openSettings} from '../e2e/studio.mjs';
 
 test('curve plot pairs experimental steps, renders and switches display units',async({page})=>{
  const base={dataset_id:'curve-fixture',version:'1'};
@@ -21,11 +21,11 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await page.getByRole('button',{name:'Add public dataset'}).click();
  await expect(page.getByRole('button',{name:'Added to available data'})).toBeDisabled();
  await openObject(page,'Curve fixture · 1');
- // The settings of a curve panel are in the inspector of the same workspace.
+ // The settings of a curve panel open inside its tab.
  const workspace=sessionDock(page),curve=workspace;
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Curve plot'}).click();
- await workspace.getByRole('button',{name:'Restore chart settings'}).click();
+ await openSettings(page);
  await expect(curve.getByRole('img',{name:/Curve plot of/}).locator('canvas').first()).toBeVisible();
  await expect(curve.getByText('1 curves · 3 plotted pairs · 0 excluded by axis scale')).toBeVisible();
  await curve.getByText('Data quality',{exact:true}).click();
@@ -96,12 +96,11 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  await page.getByRole('menuitem',{name:'Curve plot'}).click();
  await expect(workspace.getByTestId('dock-panel-curve')).toHaveCount(2);
  const inspector=workspace.getByRole('complementary',{name:'Chart settings'});
- const chart=inspector.getByLabel('Chart to configure');
  const unit=inspector.getByRole('combobox',{name:/Y display unit/});
- await chart.selectOption({label:'Curve plot 2'});
+ await openSettings(workspace);
  await unit.selectOption('Pa');
- await chart.selectOption({label:'Curve plot 1'});
+ await workspace.getByRole('tab',{name:/Curve plot 1/}).click();
  await expect(unit).toHaveValue('kPa');
- await chart.selectOption({label:'Curve plot 2'});
+ await workspace.getByRole('tab',{name:/Curve plot 2/}).click();
  await expect(unit).toHaveValue('Pa');
 });
