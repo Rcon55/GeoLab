@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import {openObject, sessionDock} from '../e2e/studio.mjs';
 
 test('published scalar and curve views use exact sample and release identities',async({page})=>{
   const releases=['v1','v2'].map(version=>({dataset_id:'identity-fixture',version,title:'Synthetic identity '+version,publisher:'Fixture',source_url:'https://example.org/source',license_id:'Test terms',license_url:'https://example.org/terms',attribution:'Synthetic fixture',published_at:'2026-12-20'}));
@@ -31,9 +32,8 @@ test('published scalar and curve views use exact sample and release identities',
   await page.goto('/import');
   await page.getByRole('button',{name:'Load published catalog'}).click();
   for(const version of ['v1','v2'])await page.getByRole('article').filter({hasText:'Synthetic identity '+version}).getByRole('button',{name:'Add public dataset'}).click();
-  await page.getByRole('navigation',{name:'Modules'}).getByRole('link',{name:'Workspace'}).click();
-  await page.getByLabel('Workspace dataset').selectOption({label:'Synthetic identity v1 · v1 (Public)'});
-  const dock=page.getByTestId('dock-workspace');
+  await openObject(page,'Synthetic identity v1 · v1');
+  const dock=sessionDock(page);
   await dock.getByRole('button',{name:'Add tab'}).click();
   await page.getByRole('menuitem',{name:'Table',exact:true}).click();
   await dock.getByRole('checkbox',{name:'Select source row 1',exact:true}).check();
@@ -42,8 +42,11 @@ test('published scalar and curve views use exact sample and release identities',
   const curve=dock.getByTestId('dock-panel-curve');
   await expect(curve.getByTestId('linked-curve-count')).toContainText('3 visible linked steps');
   await expect(curve.getByTestId('linked-curve-count')).toContainText('1/1 linked curve');
-  await page.getByLabel('Workspace dataset').selectOption({label:'Synthetic identity v2 · v2 (Public)'});
+  await openObject(page,'Synthetic identity v2 · v2');
   await dock.getByRole('button',{name:'Add tab'}).click();
   await page.getByRole('menuitem',{name:'Curve plot',exact:true}).click();
   await expect(curve.getByTestId('linked-curve-count')).toContainText('0/0 linked curves');
+  // The first release keeps its tabs and selection.
+  await openObject(page,'Synthetic identity v1 · v1');
+  await expect(curve.getByTestId('linked-curve-count')).toContainText('1/1 linked curve');
 });

@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
+import {sessionDock, saveProject, createProject, closeProject} from './studio.mjs';
 
 const importer = page => page.locator('#local-import');
 const localEntries = (page, name) => page.evaluate(async name => {
@@ -9,11 +10,11 @@ const localEntries = (page, name) => page.evaluate(async name => {
   return names;
 }, name);
 
-async function createProject(page) {
+async function createFromSample(page) {
   await page.goto('/import');
   await importer(page).getByRole('button', {name: 'Try synthetic data'}).click();
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
+  await createProject(page);
   await expect(page.getByTestId('project-dock')).toBeVisible({timeout: 30000});
 }
 
@@ -30,19 +31,19 @@ for (const writable of [true, false]) {
       };
       if (!writable) delete FileSystemFileHandle.prototype.createWritable;
     }, writable);
-    await createProject(page);
+    await createFromSample(page);
     await expect(page.locator('.project-area')).not.toContainText('unavailable');
     await expect(page.getByTestId('project-dock').locator('.chart-status')).toContainText('9 valid pairs');
     const download = page.waitForEvent('download');
-    await page.getByRole('button', {name: 'Export project'}).click();
+    await saveProject(page);
     const file = await download;
     expect(file.suggestedFilename()).toBe('project.geolab.duckdb');
     await expect(page.locator('.project-area > [role=status]')).toHaveText('Project file is ready. Check your browser downloads.');
     const path = await file.path();
     expect((await readFile(path)).subarray(8, 12).toString()).toBe('DUCK');
-    expect(await localEntries(page, 'geolab-downloads')).toHaveLength(1);
+    expect(await localEntries(page, 'geolab-downloads')).toHaveLength(2);
 
-    await page.getByRole('button', {name: 'Close project'}).click();
+    await closeProject(page);
     await expect(page.getByTestId('project-dock')).toBeHidden();
     await expect(page.getByRole('button', {name: 'Open project'})).toBeEnabled();
     await page.getByTestId('project-file-input').setInputFiles(path);
@@ -59,18 +60,19 @@ for (const writable of [true, false]) {
 
 test('failed download preparation keeps the project and removes the partial copy', async ({page}) => {
   await page.addInitScript(() => {window.showSaveFilePicker = undefined;});
-  await createProject(page);
+  await createFromSample(page);
+  const before = await localEntries(page, 'geolab-downloads');
   await page.evaluate(() => {
     window.originalWrite = FileSystemWritableFileStream.prototype.write;
     FileSystemWritableFileStream.prototype.write = async () => {throw new DOMException('quota', 'QuotaExceededError');};
   });
-  await page.getByRole('button', {name: 'Export project'}).click();
+  await saveProject(page);
   await expect(page.locator('.project-area > [role=alert]')).toContainText('not enough browser storage');
   await expect(page.getByTestId('project-dock')).toBeVisible();
-  expect(await localEntries(page, 'geolab-downloads')).toEqual([]);
+  expect(await localEntries(page, 'geolab-downloads')).toEqual(before);
   await page.evaluate(() => {FileSystemWritableFileStream.prototype.write = window.originalWrite;});
   const download = page.waitForEvent('download');
-  await page.getByRole('button', {name: 'Export project'}).click();
+  await saveProject(page);
   await download;
 });
 
@@ -86,14 +88,15 @@ test('expired local download copies are removed and recent ones are kept', async
 
 test('refused project storage is explained', async ({page}) => {
   await page.addInitScript(() => {
+    window.showSaveFilePicker = undefined;
     navigator.storage.getDirectory = async () => {throw new DOMException('transient', 'UnknownError');};
   });
   await page.goto('/import');
   await importer(page).getByRole('button', {name: 'Try synthetic data'}).click();
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
+  await saveProject(page, {review: true});
   await expect(page.locator('.project-area > [role=alert]')).toContainText('Open Studio in a regular window.');
-  await expect(page.getByTestId('dock-workspace')).toBeVisible();
+  await expect(sessionDock(page)).toBeVisible();
 });
 
 test('a table without units explains how to plot it and draws the chart after mapping', async ({page}) => {
@@ -101,8 +104,8 @@ test('a table without units explains how to plot it and draws the chart after ma
   await importer(page).getByLabel('Local data file').setInputFiles({name: 'plain.csv', mimeType: 'text/csv',
     buffer: Buffer.from('sample;phi;k\nA;12;3\nB;19;48\nC;25;310')});
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
-  const area = page.locator('.project-area');
+  await createProject(page);
+  const area = page.locator('.workspace-page:visible');
   await area.getByRole('button', {name: 'Set quantities and units'}).click();
   const mappings = area.locator('.project-mappings');
   for (const [field, quantity, unit] of [['1', 'porosity_fraction', '%'], ['2', 'absolute_permeability_m2', 'mD']]) {

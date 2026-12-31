@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {DragEvent} from 'react';
 import readExcelFile from 'read-excel-file/browser';
 import demo from '../../../datasets/synthetic/explorer.csv?raw';
@@ -28,7 +28,9 @@ async function readDraft(file:File):Promise<Draft>{
   return sheetDraft(file.name,sheets,checksum);
 }
 
-export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,lockedIds=[]}:{
+export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,samples=0,lockedIds=[]}:{
+  /** Each increase opens the synthetic table for review. */
+  samples?:number;
   lockedIds?:string[];datasets:TableSource[];publicDatasets:PublicSource[];
   confirmImport:(dataset:TableSource,destination:'registry'|'workspace')=>boolean;
   updateUnits:(id:string,units:UnitMappings)=>void;remove:(id:string)=>boolean;openAnalysis:(id:string)=>void;
@@ -58,6 +60,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     const bytes=new TextEncoder().encode(demo);
     return textDraft('Synthetic core sample',bytes,await sha256(bytes));
   });
+  useEffect(()=>{if(samples)openDemo();},[samples]);
   const drag={
     onDragOver:(event:DragEvent)=>{if(event.dataTransfer.types.includes('Files')){event.preventDefault();setDragging(true);}},
     onDragLeave:(event:DragEvent)=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragging(false);},

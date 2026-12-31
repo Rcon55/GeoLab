@@ -6,17 +6,30 @@ Status: BlueprintJS selected by maintainer, 2026-12-12. This document describes 
 
 GeoLab is a scientific engineering workspace, not a marketing site or a reporting-only dashboard. Desktop-first interaction is the priority. Keep the public overview/documentation separate from daily work.
 
-| Module | Responsibility | Existing route to preserve or redirect |
-| --- | --- | --- |
-| Home | Recent datasets, workspaces, entry points | / |
-| Import / Data Manager | Local file parsing, explicit mapping/units, validation; separately authorized server intake | /import; /manager for authorized intake |
-| Database | Browse releases, samples, experiments and measurements | /database |
-| Sources | Research sources, DOI, publisher, rights, provenance and reviewed catalog | /datasets |
-| Workspace | Dockable graphs and tables; saved layouts are planned | /workspace; /explorer redirects here |
-| Modeling | Capillary lab and future petrophysical models | /capillary |
-| Quality | Validation issues and quality views; separate page when warranted | future |
+Слева находится панель объектов, вся область правее неё — рабочая. Отдельного меню страниц нет: пользователь открывает содержимое из дерева. Описание изменения: `openspec/changes/introduce-object-panel`.
 
-Navigation: collapsible left sidebar, compact header/context actions, central work area and optional inspector. Do not add empty future modules just for appearance. Route changes must retain deep links and document migration.
+| Элемент | Назначение | Адрес |
+| --- | --- | --- |
+| Панель объектов | Импорт, открытие и сохранение проекта, дерево и поиск, язык, тема, предупреждение о статусе прототипа | на каждой странице |
+| Рабочая область | Графики и таблицы выбранного набора или проекта | `/workspace` |
+| Импорт | Разбор локального файла, столбцы и единицы, опубликованные наборы, каталог источников | `/import`, `/import#sources` |
+| Капиллярная лаборатория | Готовый экран с капиллярными кривыми | `/capillary` |
+| Гидростатическое давление | Расчёт через Core, первый узел раздела «Модели» | `/hydrostatic` |
+
+Прежние адреса работают через `replaceState`, параметры запроса сохраняются:
+
+| Прежний адрес | Куда ведёт |
+| --- | --- |
+| `/`, `/explorer`, `/#explorer` | `/workspace` |
+| `/database`, `/manager` | `/import` с пояснением, что страница убрана |
+| `/datasets`, `/#data` | `/import#sources` |
+| `/#lab` | `/capillary` |
+
+Studio больше не запрашивает вход и не читает закрытую базу. Данные в базу загружаются вне Studio. Для администраторов возможно отдельное приложение, его объём не определён.
+
+Дерево не хранит состояние. Функция `objectTree` из `src/objects/nodes.ts` строит узлы из наборов сеанса, открытого проекта и текущего адреса. Идентификаторы узлов не зависят от языка. Состояние и команды проекта принадлежат `src/project/useProject.ts`.
+
+Общих инспекторов в рабочей области в целевом виде нет. Сейчас над графиками ещё стоят блоки «Категории выделений» и «Выборки», а настройки графика открываются справа. Следующий этап переносит выборки и категории в дерево с галочками, а настройки — внутрь самого графика.
 
 ## Local projects
 
@@ -61,4 +74,4 @@ Existing Data Explorer PR must be reconciled before applying shell changes. No d
 
 ## Shell implementation notes
 
-The shell retains the existing lightweight routing adapter. `/import` is the local intake and preview entry point. Validated local tables and public datasets can be selected in `/workspace`. Workspace uses Dockview for charts and tables. Named subsets carry independent filters and can be overlaid with explicit unit mapping. The former `/explorer` and `/#explorer` addresses open `/workspace`. `/manager` is the restricted server intake route. Theme and navigation preferences contain no measurement data. Scientific chart canvases retain a light scientific plotting palette in both interface themes. Detached windows follow the surrounding UI theme.
+Studio keeps the lightweight routing adapter in `src/routes.ts`. Pages stay mounted while hidden, and each dataset visited in `/workspace` keeps its own mounted charts, so moving through the tree preserves chart settings. Named subsets carry independent filters and can be overlaid with explicit unit mapping. The object tree uses its own markup, because the Blueprint `Tree` component provides no ARIA tree roles or keyboard navigation. Theme, panel width and collapsed state are stored locally and contain no measurement data. Scientific chart canvases retain a light plotting palette in both interface themes. Detached windows follow the surrounding UI theme.

@@ -17,6 +17,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/hydrostatic",
+      "destination": "/index.html"
+    },
+    {
       "source": "/manager",
       "destination": "/index.html"
     },

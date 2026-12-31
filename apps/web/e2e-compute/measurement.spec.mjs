@@ -7,8 +7,7 @@ async function inFreshContext(browser, baseURL, measure) {
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.enable');
     await cdp.send('Network.setCacheDisabled', {cacheDisabled:true});
-    await page.goto('/capillary');
-    await page.locator('#lab summary').click();
+    await page.goto('/hydrostatic');
     return await measure(page);
   } finally {
     await context.close();

@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {expect, test} from '@playwright/test';
+import {object, openedObject, openImport, openObject, sessionDock, saveProject, createProject, closeProject} from './studio.mjs';
 
 const core = new URL('fixtures/core-24.csv', import.meta.url).pathname;
 const importer = page => page.locator('#local-import');
@@ -60,21 +61,21 @@ test('keyboard review counts the points that the workspace and the project draw'
   await expect(source.locator('.import-target')).toContainText('н/д');
   await confirm.focus();
   await page.keyboard.press('Enter');
-  const session = page.getByTestId('dock-workspace');
+  const session = sessionDock(page);
   await expect(session.locator('.chart-status')).toContainText('22 valid pairs; 2 excluded; 22 plotted.');
   await expect(session.getByRole('img', {name: /^Crossplot of Porosity .*Кпр/})).toBeVisible();
   await session.getByText(/^Excluded pairs \(2\)/).click();
   await expect(session.getByText(/Missing values — 1, Invalid values — 1/)).toBeVisible();
 
   await page.addScriptTag({content: 'window.showSaveFilePicker=undefined'});
-  await page.getByRole('button', {name: 'Create project from dataset'}).click({timeout: 30000});
+  await createProject(page);
   const dock = page.getByTestId('project-dock');
   await expect(dock.locator('.chart-status')).toContainText('22 valid pairs');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', {name: 'Export project'}).click();
+  await saveProject(page);
   const path = await (await download).path();
   expect((await readFile(path)).subarray(8, 12).toString()).toBe('DUCK');
-  await page.getByRole('button', {name: 'Close project'}).click();
+  await closeProject(page);
   await expect(dock).toBeHidden();
   // Closing stays busy until the project storage is removed.
   await expect(page.getByRole('button', {name: 'Open project'})).toBeEnabled();
@@ -105,7 +106,7 @@ test('a value outside the unit is a warning and zero permeability needs a linear
   await expect(source.getByRole('note')).toContainText('Outside the physical range: 1');
   await expect(source.locator('.import-outcome')).toContainText('Points on the chart: 1 of 3');
   await source.getByRole('button', {name: 'Confirm and build chart'}).click();
-  const dock = page.getByTestId('dock-workspace');
+  const dock = sessionDock(page);
   await expect(dock.locator('.chart-status')).toContainText('1 valid pairs; 2 excluded');
   await dock.getByRole('checkbox', {name: /Log₁₀ Y/}).uncheck();
   await expect(dock.locator('.chart-status')).toContainText('2 valid pairs; 1 excluded');
@@ -154,7 +155,7 @@ test('a table without quantities offers axes and stays available as a table', as
   await open(page, csv('plain.csv', 'name;u;v\nA;1;2\nB;3;4'));
   await expect(importer(page).locator('.import-outcome')).toContainText('No chart axes yet');
   await importer(page).getByRole('button', {name: 'Confirm and build chart'}).click();
-  const dock = page.getByTestId('dock-workspace');
+  const dock = sessionDock(page);
   await expect(dock.getByText('Choose the chart axes')).toBeVisible();
   // Dockview keeps its own empty live region.
   await expect(dock.getByRole('alert').filter({hasText: /\S/})).toHaveCount(0);
@@ -198,18 +199,24 @@ test('analysis of a dataset asks before leaving an open project and offers the w
     await source.getByRole('button', {name: 'Add table only', exact: true}).click();
   }
   await source.getByRole('button', {name: 'Explore first.csv'}).click();
-  await expect(page.getByRole('button', {name: 'Create project from dataset'})).toBeEnabled({timeout: 30000});
-  await page.getByRole('button', {name: 'Create project from dataset'}).click();
-  await expect(page.getByLabel('Workspace dataset')).toBeHidden({timeout: 30000});
+  await createProject(page);
+  await expect(page.getByTestId('project-dock')).toBeVisible();
 
-  await page.getByRole('navigation', {name: 'Modules'}).getByRole('link', {name: 'Import', exact: true}).click();
+  await openImport(page);
   page.once('dialog', dialog => void dialog.dismiss());
   await source.getByRole('button', {name: 'Explore second.csv'}).click();
   await expect(page).toHaveURL(/\/import$/);
   page.once('dialog', dialog => void dialog.accept());
   await source.getByRole('button', {name: 'Explore second.csv'}).click();
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(page.getByLabel('Workspace dataset').locator('option:checked')).toHaveText('second.csv (Local)');
-  await page.getByRole('button', {name: 'Return to current project'}).click();
-  await expect(page.getByLabel('Workspace dataset')).toBeHidden();
+  await expect(openedObject(page)).toHaveAccessibleName('second.csv');
+  await expect(page.getByTestId('project-dock')).toBeHidden();
+  // The tree asks the same question.
+  const project = object(page, 'first.csv').first();
+  await project.click();
+  await expect(page.getByTestId('project-dock')).toBeVisible();
+  page.once('dialog', dialog => void dialog.dismiss());
+  await openObject(page, 'second.csv');
+  await expect(page.getByTestId('project-dock')).toBeVisible();
+  await expect(openedObject(page)).toHaveAccessibleDescription('Project');
 });

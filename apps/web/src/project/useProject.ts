@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Button, Callout} from '@blueprintjs/core';
 import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
 import {useTranslation} from '../i18n';
@@ -12,17 +11,20 @@ import {projectReleaseView, resolveProjectRelease} from './publicProject';
 import {chooseSaveTarget, removeExpiredDownloads} from '../adapters/browserFiles';
 import {prepareProjectRuntime} from '../adapters/project/storage';
 import type {ProjectStage} from '../adapters/project/storage';
-import ProjectDock from './ProjectDock';
-import ProjectMappings from './ProjectMappings';
-import './project.css';
 
-type ActiveProject = {
+export type ActiveProject = {
   file: StudioProject;
   data: StudioProject;
   source: LocalProjectSource;
   workspace: ProjectWorkspace;
   initial?: {panel: ProjectPanel; source: LocalProjectSource; result: PanelResult};
+  /** Content of the last written or opened file. Absent until the first save succeeds. */
+  saved?: string;
 };
+
+/** What a file stores. The active tab is left out: switching tabs is not a change worth saving. */
+const content = ({source, workspace}: Pick<ActiveProject, 'source' | 'workspace'>) =>
+  JSON.stringify([source.columns, source.observationMapping ?? null, workspace.panels, workspace.height]);
 
 function readError(error: unknown) {
   if (error instanceof DOMException) {
@@ -34,12 +36,12 @@ function readError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-export default function ProjectActions({enabled, table, release, activation,confirmCreate}: {
-  enabled: boolean; table?: TableSource; release?: PublicSource; activation: (active: boolean) => void;confirmCreate?:()=>boolean;
-}) {
+/** The dataset a new project is made from: a local table or a published release. */
+export type ProjectInput = {table?: TableSource; release?: PublicSource};
+
+/** Holds the open file project and its commands. Lives above the pages, so any of them can use it. */
+export function useProject(activation: (active: boolean) => void) {
   const t = useTranslation();
-  const input = useRef<HTMLInputElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
   const operation = useRef<AbortController | null>(null);
   const [runtime, setRuntime] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [sessionTables,setSessionTables]=useState<Record<string,boolean>>({});
@@ -61,9 +63,8 @@ export default function ProjectActions({enabled, table, release, activation,conf
     void prepareProjectRuntime().then(() => setRuntime('ready'), () => setRuntime('error')).finally(()=>{preparing.current=false;});
   }
 
-  useEffect(() => {if (enabled && runtime === 'idle') loadEngine();}, [enabled, runtime]);
+  useEffect(loadEngine, []);
   useEffect(() => {if (storageAvailable) void removeExpiredDownloads().catch(() => {});}, [storageAvailable]);
-  useEffect(() => {if (active) heading.current?.focus();}, [active?.file]);
 
   const file = active?.file;
   const change = useCallback((update: (value: ProjectWorkspace) => ProjectWorkspace) => setActive(value =>
@@ -82,16 +83,19 @@ export default function ProjectActions({enabled, table, release, activation,conf
     setStage(next);
   }
 
-  async function commit(file: StudioProject, data = file) {
+  async function commit(file: StudioProject, data = file, stored = true): Promise<ActiveProject> {
     reportStage('Restoring workspace…');
     if (data.source.kind !== 'local') throw new Error('A project source could not be initialized.');
     const workspace = readWorkspace(file.workspace, data.source);
     const selected = workspace.panels.find(panel => panel.id === workspace.active);
     const initial = selected ? {panel:selected, source:data.source, result:await queryPanel(data, data.source, selected)} : undefined;
     operation.current?.signal.throwIfAborted();
-    setActive({file, data, source: data.source, workspace, initial});
+    const next: ActiveProject = {file, data, source: data.source, workspace, initial};
+    if (stored) next.saved = content(next);
+    setActive(next);
     activation(true);
     if (active) await releaseStorage(active);
+    return next;
   }
 
   async function perform(label: string, action: (signal: AbortSignal) => Promise<void>) {
@@ -119,8 +123,10 @@ export default function ProjectActions({enabled, table, release, activation,conf
 
   const hasSessionSettings=!!active?.workspace.panels.some(panel=>sessionTables[panel.id]);
   useEffect(()=>{if(!hasSessionSettings)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[hasSessionSettings]);
+  const confirmDiscard = () => !hasSessionSettings || window.confirm(t('Additional table settings will be discarded. Continue?'));
+
   function open(file: File) {
-    if(hasSessionSettings&&!window.confirm(t('Additional table settings will be discarded. Continue?')))return;
+    if(!confirmDiscard())return;
     void perform('Opening project…', async signal => {
       if (pending) {
         setPending(undefined);
@@ -138,21 +144,18 @@ export default function ProjectActions({enabled, table, release, activation,conf
     });
   }
 
-  function create() {
-    if(confirmCreate&&!confirmCreate())return;
-    void perform('Creating project…', async signal => {
-      const ref = release && {kind:'public' as const, datasetId:release.release.dataset_id, version:release.release.version};
-      const candidate = await StudioProject.create(table, ref, {signal,progress:reportStage});
-      let data = candidate;
-      try {
-        if (!table && release) data = await projectReleaseView(release,{signal,progress:reportStage});
-        await commit(candidate, data);
-      } catch (error) {
-        if (candidate !== data) await data.storage.dispose();
-        await candidate.storage.dispose();
-        throw error;
-      }
-    });
+  async function create({table, release}: ProjectInput, signal: AbortSignal) {
+    const ref = release && {kind:'public' as const, datasetId:release.release.dataset_id, version:release.release.version};
+    const candidate = await StudioProject.create(table, ref, {signal,progress:reportStage});
+    let data = candidate;
+    try {
+      if (!table && release) data = await projectReleaseView(release,{signal,progress:reportStage});
+      return await commit(candidate, data, false);
+    } catch (error) {
+      if (candidate !== data) await data.storage.dispose();
+      await candidate.storage.dispose();
+      throw error;
+    }
   }
 
   function loadPinned(file: StudioProject) {
@@ -173,65 +176,50 @@ export default function ProjectActions({enabled, table, release, activation,conf
     });
   }
 
-  function exportProject(value: ActiveProject) {
-    const crossplotDirty=value.workspace.panels.some(panel=>panel.kind==='crossplot'&&sessionTables[panel.id]);
-    const tableDirty=value.workspace.panels.some(panel=>panel.kind==='table'&&sessionTables[panel.id]);
-    if(crossplotDirty&&!window.confirm(t('The v1 file keeps crossplot fields and pairing. Scales, selection controls and distributions are session-only. Continue?')))return;
-    if(tableDirty&&!window.confirm(t('The v1 file stores the original range and page. Additional table settings are session-only. Continue?')))return;
-    void perform('Exporting project…', async signal => {
+  /** Writes the open project. Without one, creates it from the dataset once the user has chosen a file. */
+  function save(input: ProjectInput) {
+    void perform('Saving project…', async signal => {
+      // Browsers show the save dialog only right after a click, so it comes before the longer work.
       const destination = await chooseSaveTarget('project.geolab.duckdb', 'application/octet-stream',
         [{description: t('GeoLab project file'), accept: {'application/octet-stream': ['.duckdb']}}]);
       signal.throwIfAborted();
+      const project = active ?? await create(input, signal);
       reportStage('Writing project data…');
-      await value.file.save(value.workspace);
-      await value.file.storage.export(destination, signal, reportStage);
-      setMessage(destination.kind === 'file' ? 'Project exported.' : 'Project file is ready. Check your browser downloads.');
+      await project.file.save(project.workspace);
+      await project.file.storage.export(destination, signal, reportStage);
+      setActive(value => value?.file === project.file ? {...value, saved: content(project)} : value);
+      setMessage(destination.kind === 'file' ? 'Project saved.' : 'Project file is ready. Check your browser downloads.');
     });
   }
 
-  return <div className="project-area">
-    <div className="dock-controls project-toolbar">
-      <Button icon="folder-open" disabled={runtime !== 'ready' || !storageAvailable || !!busy} onClick={() => input.current?.click()}>
-        {t('Open project')}
-      </Button>
-      <input ref={input} hidden type="file" accept=".duckdb" data-testid="project-file-input" onChange={event => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        if (file && runtime === 'ready' && storageAvailable) open(file);
-      }}/>
-      {!active && (table || release) && <Button disabled={runtime !== 'ready' || !storageAvailable || !!busy} onClick={create}>
-        {t('Create project from dataset')}
-      </Button>}
-      {active && <>
-        <Button icon="export" disabled={!!busy} onClick={() => exportProject(active)}>{t('Export project')}</Button>
-        <Button disabled={!!busy} onClick={() => {if(hasSessionSettings&&!window.confirm(t('Additional table settings will be discarded. Continue?')))return;void perform('Closing project…', async () => {
-          setActive(undefined);
-          activation(false);
-          await releaseStorage(active);
-        });}}>{t('Close project')}</Button>
-      </>}
-      {busy && <Button onClick={() => operation.current?.abort()}>{t('Cancel')}</Button>}
-    </div>
-    {!storageAvailable&&<Callout intent="warning">{t('Browser project storage is unavailable.')} {t('Session analysis remains available.')}</Callout>}
-    {runtime === 'error' && <Callout role="alert" intent="danger">
-      {t('Could not load the local project engine.')} <Button onClick={loadEngine}>{t('Retry')}</Button>
-    </Callout>}
-    {error && <Callout role="alert" intent="danger">{t(error)}</Callout>}
-    <div role="status">{busy ? [t(busy),stage&&t(stage)].filter(Boolean).join(' · ') : t(message || (runtime==='loading'?'Loading local project engine resources…':runtime==='ready'?'Local project engine resources ready.':''))}</div>
-    {pending?.source.kind === 'public' && <Callout intent="primary">
-      {t('This project references a public release.')} {pending.source.datasetId} · {pending.source.version}
-      <Button disabled={!!busy} onClick={() => loadPinned(pending)}>{t('Load pinned release')}</Button>
-    </Callout>}
-    {active && <>
-      <h3 ref={heading} tabIndex={-1}>{active.source.name}</h3>
-      {active.file.source.kind === 'local' && <ProjectMappings key={active.source.id} source={active.source} disabled={!!busy}
-        apply={mapping => void perform('Updating analytical fields…', async () => {
-          await mapping(active.file);
-          const source = active.file.source;
-          if (source.kind === 'local') setActive(value => value && {...value, source, workspace: withMappedAxes(value.workspace, source)});
-        })}/>}
-      <ProjectDock key={active.file.storage.key} project={active.data} source={active.source}
-        workspace={active.workspace} change={change} suspended={!!busy} initial={active.initial} onSessionSettings={onSessionSettings}/>
-    </>}
-  </div>;
+  const sessionOnly = (kind: ProjectPanel['kind']) => !!active?.workspace.panels.some(panel => panel.kind === kind && sessionTables[panel.id]);
+
+  function close() {
+    if (!active || !confirmDiscard()) return;
+    void perform('Closing project…', async () => {
+      setActive(undefined);
+      activation(false);
+      await releaseStorage(active);
+    });
+  }
+
+  function applyMapping(mapping: (project: StudioProject) => Promise<void>) {
+    if (!active) return;
+    void perform('Updating analytical fields…', async () => {
+      await mapping(active.file);
+      const source = active.file.source;
+      if (source.kind === 'local') setActive(value => value && {...value, source, workspace: withMappedAxes(value.workspace, source)});
+    });
+  }
+
+  return {
+    active, pending, busy, stage, message, error, runtime, storageAvailable,
+    ready: runtime === 'ready' && storageAvailable && !busy,
+    unsaved: !!active && active.saved !== content(active),
+    /** Panel settings of the open project that its file does not keep. */
+    omitted: {crossplot: sessionOnly('crossplot'), table: sessionOnly('table')},
+    loadEngine, open, loadPinned, save, close, applyMapping, change, onSessionSettings,
+    cancel: () => operation.current?.abort(),
+  };
 }
+export type ProjectState = ReturnType<typeof useProject>;

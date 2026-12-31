@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {openImport, openObject, sessionDock, saveButton, createProject} from './studio.mjs';
 
 test('table range, prepared revision, exact export and undo preserve original measurements', async ({
   page,
@@ -24,7 +25,7 @@ test('table range, prepared revision, exact export and undo preserve original me
     await source.getByLabel(field + ' source unit').selectOption(unit);
   }
   await source.getByRole('button', { name: 'Confirm and build chart' }).click();
-  const dock = page.getByTestId('dock-workspace');
+  const dock = sessionDock(page);
   await dock.getByRole('button', { name: 'Add tab' }).click();
   await page.getByRole('menuitem', { name: 'Table', exact: true }).click();
   const table = dock.getByTestId('dock-panel-table').filter({ visible: true });
@@ -115,19 +116,13 @@ test('table range, prepared revision, exact export and undo preserve original me
   await expect(table.getByRole('button', { name: 'Отменить', exact: true })).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath('s03-dark-1280.png') });
   await page.getByLabel('Язык').selectOption('en');
-  await page
-    .getByRole('navigation', { name: 'Modules' })
-    .getByRole('link', { name: 'Import', exact: true })
-    .click();
+  await openImport(page);
   page.once('dialog', (dialog) => dialog.dismiss());
   await page
     .locator('#local-import')
     .getByRole('button', { name: 'Remove s03.csv', exact: true })
     .click();
-  await page
-    .getByRole('navigation', { name: 'Modules' })
-    .getByRole('link', { name: 'Workspace', exact: true })
-    .click();
+  await openObject(page, 's03.csv');
   await expect(table.locator('[data-cell="0:1"]')).toContainText('1,25');
 });
 
@@ -144,7 +139,7 @@ test('file-backed shared table filters and streams an exact full export', async 
   await source.getByLabel('pressure quantity').selectOption('pressure_pa');
   await source.getByLabel('pressure source unit').selectOption('bar');
   await source.getByRole('button', { name: 'Confirm and build chart' }).click();
-  await page.getByRole('button', { name: 'Create project from dataset' }).click({ timeout: 30000 });
+  await createProject(page);
   const dock = page.getByTestId('project-dock');
   await dock.getByRole('button', { name: 'Add tab' }).click();
   await page.getByRole('menuitem', { name: 'Table', exact: true }).click();
@@ -176,8 +171,10 @@ test('file-backed shared table filters and streams an exact full export', async 
   expect(text.split('\n').filter(Boolean)).toHaveLength(5);
   expect(text).toContain('0,1234567890123');
   expect(text).toContain('invalid');
-  page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Export project' }).click();
+  await saveButton(page).click();
+  const review = page.getByRole('dialog', { name: 'Save project' });
+  await expect(review).toContainText('Additional table settings');
+  await review.getByRole('button', { name: 'Cancel' }).click();
   await expect(table.getByText('1 / 4 rows')).toBeVisible();
   await page.evaluate(() => {
     window.__exportAborted = false;
@@ -232,8 +229,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/import');
-  const source = page.locator('#local-import'),
-    nav = page.getByRole('navigation', { name: 'Modules' });
+  const source = page.locator('#local-import');
   const load = async (data, name) =>
     source
       .getByLabel('Local data file')
@@ -248,10 +244,10 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await source.getByLabel('k quantity').selectOption('absolute_permeability_m2');
   await source.getByLabel('k source unit').selectOption('mD');
   await source.getByRole('button', { name: 'Confirm and build chart' }).click();
-  await nav.getByRole('link', { name: 'Import', exact: true }).click();
+  await openImport(page);
   await load(fixture.scal, 'SCAL.csv');
   await source.getByRole('button', { name: 'Add table only' }).click();
-  await nav.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await openObject(page, 'RCA.csv');
   await page.getByRole('button', { name: 'Link tables', exact: true }).click();
   const relation = page.getByRole('dialog');
   await relation.getByLabel('Related table').selectOption({ label: 'SCAL.csv' });
@@ -262,7 +258,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await relation.getByLabel('Right key field 2').selectOption('1');
   await relation.getByRole('button', { name: 'Preview relationship' }).click();
   await relation.getByRole('button', { name: 'Confirm relationship' }).click();
-  const dock = page.getByTestId('dock-workspace');
+  const dock = sessionDock(page);
   await dock.getByRole('button', { name: 'Add tab' }).click();
   await page.getByRole('menuitem', { name: 'Table', exact: true }).click();
   const rca = dock.getByTestId('dock-panel-table').filter({ visible: true });

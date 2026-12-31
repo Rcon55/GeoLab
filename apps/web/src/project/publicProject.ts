@@ -1,4 +1,4 @@
-import {request} from '../adminApi';
+import {request} from '../publicApi';
 import {displayUnit, unitFactor} from '../explorerData';
 import {loadPublicDataset} from '../publicData';
 import type {PublicSource} from '../publicData';
