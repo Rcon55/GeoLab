@@ -151,6 +151,7 @@ async function workflow() {
 
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
+  await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));
   await run(`const transfer = new DataTransfer();
     transfer.items.add(new File([arguments[0]], 'well.las'));
     const input = document.querySelector('#local-import input[type=file]');
