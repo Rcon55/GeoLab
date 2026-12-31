@@ -27,3 +27,4 @@
 .model-theory dd{margin:4px 0 10px}
 .model-theory dd p{margin:4px 0}
 .model-formula{display:block;padding:8px 12px;font-size:18px;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:4px;overflow-x:auto}
+.model-waits{margin-bottom:16px}

@@ -2,7 +2,7 @@ import {LanguageProvider,fillMessage,useTranslation} from "./i18n";
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {MouseEvent,RefObject} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Callout} from '@blueprintjs/core';
+import {Button,Callout} from '@blueprintjs/core';
 import '@blueprintjs/core/lib/css/blueprint.css';
 import '@blueprintjs/icons/lib/css/blueprint-icons.css';
 import './style.css';
@@ -59,6 +59,8 @@ function App(){
 function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** The work was never saved to a file. */restored:boolean;project:ProjectState;host:RefObject<SessionHost|null>}) {
   const t=useTranslation();
   const [page,setPage]=useState<Page|null>(()=>pageAt(location));
+  /** A model was asked for before there were data for it. */
+  const [modelWaits,setModelWaits]=useState(false);
   const [fromRemoved,setFromRemoved]=useState(()=>isRemoved(location));
   const [records,setRecords]=useState<{id:string;section:RecordSection}|null>(null);
   const [datasets,setDatasets]=useState(initial.datasets);
@@ -142,6 +144,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   function open(action:ObjectAction){
     if(action.type==='records'){navigate('/workspace');setRecords(action);}
     else if(action.type==='project'){setSessionView(false);navigate('/workspace');}
+    else if(action.type==='new-model')addModel();
     else if(action.type==='page')navigate(action.page);
     else if(action.type==='category'){if(choosing)session.command(screen!.id,'select',[...assigned].flatMap(([row,id])=>id===action.id?[row]:[]));}
     // An open project stays available and is left only with consent.
@@ -214,7 +217,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
       const built=chartsOf(charts,action.id).length;
       if(built&&!window.confirm(fillMessage(t('Charts and tables of the model: {count}. Delete the model together with them?'),{count:built})))return false;
       session.deleteChart(action.id);
-    }else if(action.type==='new-model')return addModel();
+    }
     else if(action.type==='undo'){const back=session.undoDelete();if(back&&!projectShown)showScreen(back);}
     else if(action.type==='forget')session.forgetRemoved();
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
@@ -254,12 +257,13 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   /** A new model takes the data in front and keeps a set of its own. */
   function addModel(){
     const sources=[...datasets,...publicDatasets].map(source=>source.id),base=[baseSource(charts,front?.sourceId),...present,...sources].find(id=>id!==undefined&&sources.includes(id));
-    if(base===undefined||!confirmLeaveProject())return false;
+    if(base===undefined){setModelWaits(true);navigate('/import');return;}
+    if(!confirmLeaveProject())return;
+    setModelWaits(false);
     const data=models.dataOf(base);
     const target=session.addScreen({alone:true}),id=session.addChart('leverett',base,{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
     session.setViews(previous=>detach(previous,{screen:target,panel:id}));
     showScreen(target);session.openTab(target,id);
-    return true;
   }
   /** Charts and data stay, so only conditions that are not applied need consent. */
   function removeScreen(id:string){
@@ -363,6 +367,9 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
+      {modelWaits&&<Callout intent="primary" className="model-waits" title={t('The J-function needs data')}>
+        <p>{t('Import a table with the sample name, porosity, permeability, capillary pressure and saturation, and set their units. Or add a published dataset with capillary curves below.')}</p>
+        <Button small intent="primary" disabled={!datasets.length&&!publicDatasets.length} onClick={addModel}>{t('Create the model')}</Button> <Button small onClick={()=>setModelWaits(false)}>{t('Close')}</Button></Callout>}
       <LocalImport logs={logs} addLogs={addLogs} addImage={addImage} datasets={datasets} publicDatasets={publicDatasets} samples={samples}
         confirmImport={confirmImport}
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}

@@ -21,7 +21,8 @@ export type ObjectAction=
   |{type:'screen';id:string}
   /** A chart in the list of a screen. */
   |{type:'placed';id:string;screen:string}
-  |{type:'page';page:Page};
+  |{type:'page';page:Page}
+  |{type:'new-model'};
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
@@ -54,7 +55,6 @@ export const categoryNode=(id:string)=>'category:'+id;
 export const chartNode=(id:string)=>'chart:'+id;
 export const screenNode=(id:string)=>'screen:'+id;
 export const placedNode=(screen:string,id:string)=>'placed:'+id+':'+screen;
-export const modelSection='section:models';
 export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
@@ -100,7 +100,9 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
     {id:screenSection,kind:'section',name:'Screens',translated:true,children:[...own,
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
     ...drawn.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:chartNodes(drawn)}]:[],
-    {id:modelSection,kind:'section',name:'Models',translated:true,children:[...chartNodes(models),
+    {id:'section:models',kind:'section',name:'Models',translated:true,children:[...chartNodes(models),
+      // Always in sight, so that the model can be found before there are data.
+      {id:'new:leverett',kind:'model',name:'New model: J-function',translated:true,children:[],action:{type:'new-model'}},
       {id:pageNode('/hydrostatic'),kind:'model',name:'Hydrostatic pressure',translated:true,children:[],action:{type:'page',page:'/hydrostatic'}}]},
   ];
 }

@@ -27,7 +27,7 @@ async function start(page){
 const model=page=>sessionDock(page).getByTestId('dock-panel-model').filter({visible:true});
 const rows=page=>model(page).locator('.model-result > tbody > tr');
 async function create(page,name){
-  await panel(page).getByRole('button',{name:'New model: J-function'}).click();
+  await object(page,'New model: J-function').click();
   await expect(model(page).getByRole('heading',{name,exact:true})).toBeVisible();
 }
 async function calculate(page){
@@ -46,6 +46,23 @@ const painted=(scope,color)=>canvas(scope).evaluate((canvas,color)=>{
   for(let i=0;i<data.length;i+=4)if(data[i+3]>200&&wanted.every((value,channel)=>Math.abs(data[i+channel]-value)<3))count++;
   return count;
 },color);
+
+test('the J-function is in the tree before there are data, and names what it needs',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('/workspace');
+  await object(page,'New model: J-function').focus();
+  await object(page,'New model: J-function').press('Enter');
+  const notice=page.locator('.model-waits');
+  await expect(notice).toContainText('capillary pressure and saturation');
+  await expect(notice.getByRole('button',{name:'Create the model'})).toBeDisabled();
+  await page.locator('#local-import').getByRole('button',{name:'Try synthetic data'}).click();
+  await page.locator('#local-import').getByRole('button',{name:'Confirm and build chart',exact:true}).click();
+  await openImport(page);
+  await notice.getByRole('button',{name:'Create the model'}).click();
+  await expect(model(page).getByRole('heading',{name:'J-function 1',exact:true})).toBeVisible();
+  await openImport(page);
+  await expect(notice).toHaveCount(0);
+});
 
 test('a model names what is missing, calculates and explains itself',async({page})=>{
   const problems=[];page.on('pageerror',error=>problems.push(error.message));

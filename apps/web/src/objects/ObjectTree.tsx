@@ -6,7 +6,7 @@ import {quantities} from '../explorerData';
 import {countLabel,fillMessage,useLanguage} from '../i18n';
 import {logQuantities} from '../../../../src/geolab/well_logs';
 import {chartTitles} from '../workspace/screens';
-import {categorySection,modelSection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
+import {categorySection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 import type {ChartKind} from '../workspace/screens';
 
@@ -28,7 +28,7 @@ export type Checkboxes={
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
   |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen';id:string}
-  |{type:'undo'|'forget'|'new-screen'|'new-model'}
+  |{type:'undo'|'forget'|'new-screen'}
   /** Puts a chart on a screen, or on a new one. */
   |{type:'place-chart'|'take-chart';id:string;screen:string}
   |{type:'new-subset';sourceId:string}
@@ -43,7 +43,6 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
   /** Two local tables can be linked. */linkable:boolean;/** Dataset that starts the relationship. */linked:string;/** Name of the chart or screen that was just deleted. */removed?:string;closeProject:()=>void;busy:boolean;
 }){
   const {language,t}=useLanguage();
-  const modelable=state.datasets.length+state.publicDatasets.length>0;
   const [query,setQuery]=useState('');
   const [expanded,setExpanded]=useState<Record<string,boolean>>({});
   const [focused,setFocused]=useState<string>();
@@ -218,7 +217,6 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
           {renaming===node.id&&<Rename name={label(node)} label={t('New name')+': '+label(node)} close={keyboard=>{setRenaming(undefined);if(keyboard)focus(node.id);}}
             save={name=>{const action=renamable(node);return !!action&&command({type:`rename-${action.type}`,id:action.id,name});}}/>}
           {node.id===screenSection&&<Button minimal small icon="plus" className="object-add" tabIndex={stop===node.id?0:-1} aria-label={t('New screen')} title={t('New screen')} onClick={()=>command({type:'new-screen'})}/>}
-          {node.id===modelSection&&<Button minimal small icon="plus" className="object-add" tabIndex={stop===node.id?0:-1} disabled={!modelable} aria-label={t('New model: J-function')} title={t(modelable?'New model: J-function':'Import a table or a published dataset first.')} onClick={()=>command({type:'new-model'})}/>}
           {(removable(node)||node.kind==='project'||node.action?.type==='placed')&&<Popover isOpen={menu===node.id} onInteraction={next=>setMenu(next?node.id:undefined)} placement="bottom-end"
             content={<Menu aria-label={t('Actions')+': '+label(node)}>{menuItems(node)}</Menu>}>
             <Button minimal small icon="more" className="object-menu" tabIndex={stop===node.id?0:-1} aria-label={t('Actions')+': '+label(node)}/>

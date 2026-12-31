@@ -12,7 +12,7 @@ const find = (nodes, id) => nodes.flatMap(node => [node, ...node.children]).find
 
 test('an empty session keeps the tools and has no objects in Data', () => {
   const tree = objectTree({datasets: [], publicDatasets: []});
-  assert.deepEqual(tree.map(node => [node.name, node.children.length]), [['Data', 0], ['Screens', 1], ['Models', 1]]);
+  assert.deepEqual(tree.map(node => [node.name, node.children.length]), [['Data', 0], ['Screens', 1], ['Models', 2]]);
 });
 
 test('local tables list their fields and never guess a unit', () => {

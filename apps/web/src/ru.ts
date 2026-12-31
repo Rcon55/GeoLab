@@ -1,4 +1,7 @@
 const russian: Readonly<Record<string, string>> = {
+  "The J-function needs data": "Для J-функции нужны данные",
+  "Import a table with the sample name, porosity, permeability, capillary pressure and saturation, and set their units. Or add a published dataset with capillary curves below.": "Импортируйте таблицу с именем образца, пористостью, проницаемостью, капиллярным давлением и насыщенностью и укажите единицы. Или добавьте ниже опубликованный набор с капиллярными кривыми.",
+  "Create the model": "Создать модель",
   "{branch}, cycle {cycle}": "{branch}, цикл {cycle}",
   "Saturation of the wetting phase grows with pressure in most samples. Check which phase the saturation in the data belongs to.": "Насыщенность смачивающей фазы у большинства образцов растёт с давлением. Проверьте, к какой фазе относится насыщенность в данных.",
   "Drainage and imbibition give different saturations at one pressure, so a model takes only one of them.": "При дренировании и пропитке насыщенность при одном давлении разная, поэтому модель берёт только одно направление.",
@@ -52,7 +55,6 @@ const russian: Readonly<Record<string, string>> = {
   "Form of the curve": "Форма кривой",
   "Four forms of the common curve": "Четыре формы общей кривой",
   "Help: {name}": "Справка: {name}",
-  "Import a table or a published dataset first.": "Сначала импортируйте таблицу или опубликованный набор.",
   "Interfacial tension between the two fluids of the test. Usual values: 480 for mercury and air, 72 for air and water, 15–50 for oil and water. J is inversely proportional to it.": "Межфазное натяжение между двумя флюидами опыта. Обычные значения: 480 для ртути и воздуха, 72 для воздуха и воды, 15–50 для нефти и воды. J обратно пропорциональна натяжению.",
   "J and saturation": "J и насыщенность",
   "J-function": "J-функция",
