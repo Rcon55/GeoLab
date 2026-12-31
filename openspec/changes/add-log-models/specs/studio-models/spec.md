@@ -18,6 +18,16 @@ The catalog SHALL offer shale volume from gamma ray, porosity from density, poro
 - **WHEN** the page of the saturation model is open
 - **THEN** the page names the missing curve and leads to its declaration
 
+### Requirement: Offer undeclared gamma ray curves with a mark
+
+The shale volume model SHALL offer a curve in gAPI without a declared quantity with a mark. Choosing it on the page declares it for this model.
+
+#### Scenario: A gamma ray curve without a quantity
+
+- **GIVEN** a file whose curve in gAPI has no declared quantity
+- **WHEN** the page of the shale volume model is open
+- **THEN** the curve is offered as not declared and is not chosen for the user
+
 ### Requirement: Use the result of one model in another
 
 A model SHALL take shale volume or porosity from another model of the same file or from a curve of the file. The page SHALL name the source. When the input model changes, dependent models SHALL be marked as outdated and calculated after it. Deleting an input model SHALL need consent that names the dependent models. A depth without a value in the input MUST have no value in the result, with a reason.

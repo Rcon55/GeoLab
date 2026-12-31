@@ -1,13 +1,8 @@
-import {createElement} from 'react';
-import type {ReactNode} from 'react';
 import {Button,Dialog,DialogBody,DialogFooter} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
+import {Formula,frac,i,n,o,root,row,sub,sup} from './formula';
 
-// Formulas are MathML, which Chromium and Safari draw without a library.
-const tag=(name:string)=>(...children:ReactNode[])=>createElement(name,null,...children);
-const row=tag('mrow'),sub=tag('msub'),sup=tag('msup'),frac=tag('mfrac'),root=tag('msqrt'),i=tag('mi'),n=tag('mn'),o=tag('mo');
 const Pc=sub(i('P'),i('c')),Se=sub(i('S'),i('e')),Je=sub(i('J'),i('e')),Sw=sub(i('S'),i('w')),Swr=sub(i('S'),i('wr'));
-const Formula=({label,children}:{label:string;children:ReactNode})=>createElement('math',{'aria-label':label,displaystyle:'true',className:'model-formula'},children);
 
 /** Numbers of the example are the reference sample of tests/fixtures/leverett_cases.json. */
 export default function LeverettTheory({close}:{close:()=>void}){

@@ -326,6 +326,32 @@ async function workflow() {
   await click('Check the prediction', page);
   await until('prediction for new core', () => run(`return document.querySelectorAll(arguments[0] + ' .model-prediction > tbody > tr').length === 3`, page), 60000);
   console.log('model calculated, drawn and checked on left out samples');
+
+  // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
+  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', '~A',
+    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)}`)].join('\n');
+  await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
+  await until('import page again', () => run(`return !!document.querySelector('#local-import input[type=file]')?.closest('#local-import').offsetWidth`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'well.las'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, las);
+  await click('Add and open the logs', '[data-testid=las-import]');
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('shale volume in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Shale volume"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const shale = '.dock-panel[aria-label="Shale volume 1"]';
+  await click('Use as the lines', shale);
+  await until('confirmed lines', () => run(`const box = [...document.querySelectorAll(arguments[0] + ' .check')].find(node => node.innerText.includes('The lines fit'))?.querySelector('input');
+    box?.click();
+    return !!box;`, shale));
+  await until('shale volume', () => run(`return document.querySelectorAll(arguments[0] + ' .model-shale tbody td').length === 3`, shale), 60000);
+  await click('Depth plot', shale);
+  await until('depth plot of the model', async () => (await text('.dock-panel[aria-label="Depth plot · Shale volume 1"]')).includes('Calculated by the model: Shale volume 1'));
+  console.log('shale volume calculated and drawn');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

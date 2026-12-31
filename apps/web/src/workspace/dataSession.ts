@@ -9,7 +9,7 @@ import type {ChartKind,ChartObject,Charts,Screen,Screens} from './screens';
 import {addBeside,addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from './layout';
 import type {Layout} from './layout';
 import type {SessionSnapshot} from '../project/snapshot';
-import type {ModelResult} from '../models/leverettModel';
+import type {StoredResult} from '../models/useModels';
 import type {KeptSettings} from './chartSettings';
 import {settingsChanged} from './chartSettings';
 
@@ -56,7 +56,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   const [removed,setRemoved]=useState<Removed>();
   /** Finished calculations of models. A result of a deleted model waits for undo. */
   const [results,setResults]=useState(initial.results);
-  const saveResult=useCallback((model:string,result:ModelResult)=>{setResults(previous=>new Map(previous).set(model,result));settingsChanged();},[]);
+  const saveResult=useCallback((model:string,result:StoredResult)=>{setResults(previous=>new Map(previous).set(model,result));settingsChanged();},[]);
   /** Published datasets that the project names and this session has not loaded. */
   const [missing,setMissing]=useState(initial.missing);
   const memory=useRef(new Map(initial.memory)).current;
@@ -115,7 +115,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     waiting.current=run(listeners.current.get(screen)??{})?undefined:{screen,run};
   },[]);
 
-  const addChart=useCallback((kind:ChartKind,sourceId:string,start:{name?:string;settings?:KeptSettings;model?:ChartObject['model']}={})=>{
+  const addChart=useCallback((kind:ChartKind,sourceId:string,start:Partial<Pick<ChartObject,'name'|'settings'|'model'|'shale'>>={})=>{
     const id='chart-'+crypto.randomUUID();
     changeCharts(createChart(latestCharts.current,{id,kind,sourceId,...start}));
     return id;

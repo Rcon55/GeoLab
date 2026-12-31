@@ -12,6 +12,7 @@ import {fieldCodec} from '../workspace/chartSettings';
 import type {KeptSettings} from '../workspace/chartSettings';
 import {AxisRange} from './ScalePanel';
 import type {Bounds, Scale} from './scales';
+import type {ValueLine} from '../models/shaleModel';
 
 type Props = {
   /** Settings of the chart object with the identities of its columns. */
@@ -22,10 +23,12 @@ type Props = {
   initialColumn?: number;
   settingsTarget?: HTMLElement;
   showStatistics?: boolean;
+  /** Constants of a model, by column. */
+  lines?: readonly ValueLine[];
   onColumn?: (column: number) => void;
 };
 
-export default function HistogramEditor({kept, fields, table, decimal, initialColumn = 0, settingsTarget, showStatistics, onColumn}: Props) {
+export default function HistogramEditor({kept, fields, table, decimal, initialColumn = 0, settingsTarget, showStatistics, lines, onColumn}: Props) {
   const t = useTranslation();
   const [column, setColumn] = useState(initialColumn);
   const [bins, setBins] = useKept(kept,'bins',20);
@@ -54,6 +57,7 @@ export default function HistogramEditor({kept, fields, table, decimal, initialCo
     setBounds(null);
   }
   const statistics = useMemo(() => showStatistics ? distribution(table, column, decimal, bins) : null, [table, column, decimal, bins, showStatistics]);
+  const shownLines = useMemo(() => lines?.filter(line => line.column === column), [lines, column]);
   const title = table.headers[column];
   const columnLabel = t(settingsTarget ? 'Histogram column' : 'Distribution column');
   const columns = table.headers.map((header, index) => ({label: header, value: index}));
@@ -99,7 +103,7 @@ export default function HistogramEditor({kept, fields, table, decimal, initialCo
         </li>)}
       </ul>
       {result.series.some(series => series.count > 0) ?
-        <HistogramChart series={result.series} bounds={result.bounds} label={title} xScale={xScale} yScale={yScale} gap={gap} cumulative={cumulative}/> :
+        <HistogramChart series={result.series} bounds={result.bounds} label={title} xScale={xScale} yScale={yScale} gap={gap} cumulative={cumulative} lines={shownLines}/> :
         <p className="note">{t('No numeric values in the current groups and X range.')}</p>}
       {cumulative && <p className="note">{t('Cumulative percentages use the plotted values in each group.')}</p>}
       {!!statistics?.count && <div className="table-scroll"><table>

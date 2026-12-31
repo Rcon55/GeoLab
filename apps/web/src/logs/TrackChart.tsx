@@ -16,7 +16,7 @@ export const depthAxisWidth=64;
 const top=8,bottom=8,gap=6;
 export type TrackLine={color:string;line:LinePoint[]};
 export type TrackPoints={points:{ref:string;depth:number;x:number;color:string}[]};
-export type TrackDrawing={id:string;lines:TrackLine[];points:TrackPoints[];log:number;spectrum?:SpectrumDrawing;
+export type TrackDrawing={id:string;lines:TrackLine[];/** Dashed constants of a model. */marks?:{color:string;dash:readonly number[];line:[number,number][]}[];points:TrackPoints[];log:number;spectrum?:SpectrumDrawing;
   /** Colors of an image, one row for each pixel. */
   raster?:{data:Uint8ClampedArray<ArrayBuffer>;points:number;pixels:number}};
 
@@ -73,6 +73,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
         // An outline keeps a curve readable over any color of a spectrum.
         ...(track.spectrum?track.lines:[]).map(({line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:3.6,color:dark?'#1c232b':'#fff'}})),
         ...track.lines.map(({color,line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:1.2,color}})),
+        ...(track.marks??[]).map(({color,dash,line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,lineStyle:{width:1.8,color,type:[...dash]}})),
         ...track.points.map(({points})=>({type:'scatter' as const,xAxisIndex:index,yAxisIndex:index,symbolSize:9,clip:true,cursor:'pointer',
           data:points.map(({ref,depth,x,color})=>({value:[x,depth],name:ref,itemStyle:{color,borderColor:selected?.has(ref)?(dark?'#fff':'#111'):(dark?'#2a333e':'#fff'),
             borderWidth:selected?.has(ref)?2.5:1,opacity:selected?.size&&!selected.has(ref)?.35:1}}))})),

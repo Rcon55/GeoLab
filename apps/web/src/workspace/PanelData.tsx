@@ -20,6 +20,7 @@ import HistogramEditor from '../visualization/HistogramEditor';
 import {isPorosityPermeability} from '../visualization/firstChart';
 import type {Decimal,Table} from '../data';
 import {numberCell} from '../data';
+import type {ValueLine} from '../models/shaleModel';
 import {useWorkspaceSelection} from './WorkspaceSelection';
 import {localOrigins,observationOrigins} from './OriginDialog';
 import type {OriginRecord} from './OriginDialog';
@@ -190,9 +191,9 @@ function useAxisScales(axes:AxisKeys,setAxes:(axes:AxisKeys)=>void){
 
 type Column={quantity?:string;unit?:string};
 /** Histogram of the rows in a panel, or of the rows selected among them. */
-export function HistogramPanel({kept,table,decimal,columns,fields,rowIds,repeated,...editor}:{
+export function HistogramPanel({marks,kept,table,decimal,columns,fields,rowIds,repeated,...editor}:{
   kept:KeptSettings;/** Identities of the columns. */fields:readonly string[];table:Table;decimal:Decimal;columns:readonly Column[];rowIds:readonly string[];repeated?:(column:number)=>number;
-}&Pick<ComponentProps<typeof HistogramEditor>,'settingsTarget'|'initialColumn'>){
+}&Pick<ComponentProps<typeof HistogramEditor>,'settingsTarget'|'initialColumn'>&{/** Constants of a model, by column. */marks?:readonly ValueLine[]}){
   const {t,language}=useLanguage();
   const system=useContext(WorkspaceUnitsContext);
   const [linked,setLinked]=useKept(kept,'follow',false);
@@ -223,7 +224,7 @@ export function HistogramPanel({kept,table,decimal,columns,fields,rowIds,repeate
       {several>0&&<span className="note">{several} {countLabel(language,'repeatedSamples',several)}</span>}
     </div>
     <MissingFields names={missing}/>
-    <HistogramEditor {...editor} kept={kept} fields={fields} initialColumn={column} table={scope} decimal={decimal} showStatistics onColumn={setColumn}/>
+    <HistogramEditor {...editor} lines={marks} kept={kept} fields={fields} initialColumn={column} table={scope} decimal={decimal} showStatistics onColumn={setColumn}/>
   </>;
 }
 

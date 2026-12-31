@@ -19,6 +19,8 @@ export type Track={id:string;curves:CurveView[];core:CoreView[];
   /** An image takes the whole track. */
   image?:ImageView};
 export type Interval={from:number;to:number};
+/** A constant of a model over a curve, in the unit of the file. */
+export type TrackMark={logId:string;position:number;value:number;interval:Interval;color:string;dash:readonly number[]};
 export const maxTracks=8;
 export const trackColors=['#1f6fb2','#c2410c','#047857','#7c3aed','#a16207','#be185d'];
 

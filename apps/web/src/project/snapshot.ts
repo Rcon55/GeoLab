@@ -16,9 +16,9 @@ import {readSettings,saveSettings} from '../workspace/chartSettings.ts';
 import type {SavedSettings} from '../workspace/chartSettings.ts';
 import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
 import type {AreaTree} from '../workspace/layout.ts';
-import {readResult,readModel} from '../models/modelFile.ts';
-import type {ModelResult} from '../models/leverettModel.ts';
-import {chartTitles,isChartTab,isModel,noCharts,noScreens,readModelSource} from '../workspace/screens.ts';
+import {readResult,readModel,readShale,readShaleResult} from '../models/modelFile.ts';
+import type {StoredResult} from '../models/useModels.ts';
+import {chartTitles,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
 import {noViews} from '../workspace/viewSets.ts';
 import type {OwnSet,SeriesChoice,ViewSet,ViewSets} from '../workspace/viewSets.ts';
@@ -35,7 +35,7 @@ export type SessionSnapshot={
   histories:Record<string,History>;relation?:WorkspaceRelation;mapped?:MappedCurves;units:WorkspaceUnits;
   subsets:Subset[];categories:Category[];assigned:ReadonlyMap<string,string>;
   charts:Charts;screens:Screens;views:ViewSets;cores:Readonly<Record<string,string>>;memory:ReadonlyMap<string,ScreenMemory>;
-  /** Finished calculations of models. */results:ReadonlyMap<string,ModelResult>;
+  /** Finished calculations of models. */results:ReadonlyMap<string,StoredResult>;
   /** Screen in front. */active?:string;
 };
 export const emptySession:SessionSnapshot={datasets:[],publicDatasets:[],logs:[],missing:[],histories:{},units:'source',subsets:[],categories:[],
@@ -222,16 +222,20 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   const within=(values:unknown,known:ReadonlySet<string>)=>{const items=strings(values);return items.every(item=>known.has(item))?items:fail();};
   const set=(value:Record<string,unknown>):ViewSet=>({subsets:within(value.subsets,knownSubsets),off:within(value.off,knownCategories)});
 
-  const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>value.kind==='leverett').map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
+  const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>isModelKind(value.kind)).map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
   const items=stored.map((value):ChartObject=>{
     const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
     const derived=readModelSource(sourceId);
-    if(!(derived?models.has(derived.model)&&kind!=='leverett':known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
+    if(!(derived?models.has(derived.model)&&!isModelKind(kind):known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
     if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
-    return {id:value.id,kind:kind as ChartKind,number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},
+    return {id:value.id,kind:kind as ChartKind,number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},
       settings:readSettings({version,values:record(values)} as SavedSettings)};
   }),charts=ids(items);
-  const results=new Map(bodies('model-result').map((value):[string,ModelResult]=>[models.has(value.id)?value.id:fail(),readResult(value)]));
+  const results=new Map<string,StoredResult>();
+  for(const value of bodies('model-result')){
+    const model=models.get(value.id)??fail(),result=model.kind==='shale'?readShaleResult(value,logs.find(log=>log.id===model.sourceId)):readResult(value);
+    if(result)results.set(value.id,result);
+  }
   const own=Object.fromEntries(bodies('own-set').map((value):[string,OwnSet]=>charts.has(value.id)?[value.id,{...set(value),detached:flag(value.detached),series:array(value.series).map((item):SeriesChoice=>{
     const series=record(item),subsetId=string(series.subsetId),sourceId=string(series.sourceId);
     if(!known.has(sourceId)||subsetId&&!knownSubsets.has(subsetId))fail();
