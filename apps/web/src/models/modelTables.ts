@@ -40,13 +40,14 @@ export function modelTable(model:string,name:string,part:ModelPart,stored:ModelR
   const all=(fields:readonly string[])=>fields.map((_,index)=>index);
   const line=(form:LeverettForm,id:string,x:number,y:number,points:PlotLine['points']):PlotLine=>({id,name:t(formTitles[form]),...formStyles[form],x,y,points});
   if(part==='samples'){
+    const predicted=result.prediction?.forms.map(form=>({form:form.form,errors:new Map(form.errors.samples.map(item=>[item.sample,item.rmse]))}))??[];
     const errors=forms.map(form=>new Map(form.errors.samples.map(item=>[item.sample,item])));
     let step=0;
     const first=result.samples.map(sample=>{const ref=refs[step];step+=sample.steps;return ref;});
-    return {lines:[],table:table([...sampleFields,...forms.flatMap(({form})=>[t(formTitles[form])+': RMSE',t(formTitles[form])+': '+t('bias')])],
-      [...all(sampleFields),...forms.flatMap(({form})=>[0,1].map(offset=>sampleFields.length+leverettForms.indexOf(form)*2+offset))],
+    return {lines:[],table:table([...sampleFields,...forms.flatMap(({form})=>[t(formTitles[form])+': RMSE',t(formTitles[form])+': '+t('bias')]),...predicted.map(({form})=>t(formTitles[form])+': '+t('prediction RMSE'))],
+      [...all(sampleFields),...forms.flatMap(({form})=>[0,1].map(offset=>sampleFields.length+leverettForms.indexOf(form)*2+offset)),...predicted.map(({form})=>sampleFields.length+leverettForms.length*2+leverettForms.indexOf(form))],
       result.samples.map(({sample,steps,porosity,permeability})=>[sample,String(steps),text(porosity*100),text(permeability/MD),
-        ...errors.flatMap(found=>{const item=found.get(sample);return item?[(item.rmse*100).toFixed(2),(item.bias*100).toFixed(2)]:['',''];})]),first)};
+        ...errors.flatMap(found=>{const item=found.get(sample);return item?[(item.rmse*100).toFixed(2),(item.bias*100).toFixed(2)]:['',''];}),...predicted.map(form=>{const value=form.errors.get(sample);return value===undefined?'':(value*100).toFixed(2);})]),first)};
   }
   const samples=samplesOf(stored);
   if(part==='steps'){

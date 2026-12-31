@@ -1,4 +1,4 @@
-import type {ModelReply, ModelRequest} from './pythonModel.worker';
+import type {ModelProgress, ModelReply, ModelRequest} from './pythonModel.worker';
 
 export type ModelOutcome<Result> =
   | {status: 'success'; result: Result}
@@ -8,7 +8,7 @@ export type ModelOutcome<Result> =
 
 export type ModelWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
 
-type Task = {request: ModelRequest; done: (outcome: ModelOutcome<unknown>) => void};
+type Task = {request: ModelRequest; done: (outcome: ModelOutcome<unknown>) => void; progress?: (progress: ModelProgress) => void};
 
 // Calculations run one after another in one worker. Python cannot be interrupted, so cancelling a
 // running calculation stops the worker, and the next one starts in a new worker.
@@ -40,6 +40,7 @@ export function createModelCompute(create: () => ModelWorker) {
         worker.onerror = fail;
         worker.onmessage = ({data}: MessageEvent<ModelReply>) => {
           if ('failed' in data) return fail();
+          if ('progress' in data) return active?.progress?.(data.progress);
           const output = JSON.parse(data.output) as {result: unknown} | {message: string};
           finish('message' in output
             ? {status: 'invalid-input', message: output.message}
@@ -52,7 +53,7 @@ export function createModelCompute(create: () => ModelWorker) {
     }
   };
 
-  return <Result>(source: string, input: unknown, signal?: AbortSignal): Promise<ModelOutcome<Result>> =>
+  return <Result>(source: string, input: unknown, signal?: AbortSignal, progress?: Task['progress']): Promise<ModelOutcome<Result>> =>
     new Promise(resolve => {
       if (signal?.aborted) return resolve({status: 'cancelled'});
       const cancel = () => {
@@ -66,6 +67,7 @@ export function createModelCompute(create: () => ModelWorker) {
       };
       const task: Task = {
         request: {source, input: JSON.stringify(input)},
+        progress,
         done: outcome => {
           signal?.removeEventListener('abort', cancel);
           resolve(outcome as ModelOutcome<Result>);

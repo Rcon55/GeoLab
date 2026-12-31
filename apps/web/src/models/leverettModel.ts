@@ -10,7 +10,7 @@ import type {AnalysisSource} from '../subsets.ts';
 import type {IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
 
 export const leverettForms=['power','threshold','smooth','piecewise'] as const satisfies readonly LeverettForm[];
-export const roles=['sample','porosity','permeability','pressure','saturation','branch'] as const;
+export const roles=['sample','porosity','permeability','pressure','saturation','branch','well'] as const;
 export type Role=typeof roles[number];
 /** Laboratory values of a textbook. They only fill the fields. Source: docs/science/leverett-model.md. */
 export const fluidSystems={
@@ -34,7 +34,7 @@ export type LeverettSettings={
   /** Fit the lower saturation limit instead of the number. */fitLower:boolean;/** Percent. */lower:string;knots:number;
 };
 export const defaultSettings:LeverettSettings={
-  roles:{sample:'',porosity:'',permeability:'',pressure:'',saturation:'',branch:''},branch:'',
+  roles:{sample:'',porosity:'',permeability:'',pressure:'',saturation:'',branch:'',well:''},branch:'',
   system:'',tension:'',angle:'',angleThrough:'wetting',phase:'wetting',confirmed:false,forms:['power','threshold','smooth'],fitLower:false,lower:'0',knots:5,
 };
 
@@ -54,23 +54,27 @@ export function roleOptions({source,related}:ModelSource,role:Role):RoleOption[]
       const mapping=table.units?.[index];
       return quantityOf[role]&&!quantityOf[role].includes(mapping?.quantity??'')?[]:[{key:table.identity.fields[index],label:name+suffix,...mapping&&{unit:mapping.unit}}];
     });
-    return [...own(local),...related&&(role==='porosity'||role==='permeability')?own(related.table,' · '+related.table.name):[]];
+    return [...own(local),...related&&(role==='porosity'||role==='permeability'||role==='well')?own(related.table,' · '+related.table.name):[]];
   }
+  if(scientific&&role==='well')return scientific.samples.some(sample=>sample.well_id!=null&&sample.well_id!=='')?[{key:'well_id',label:'well_id'}]:[];
   if(!scientific||!property)return [];
   if(role==='pressure'||role==='saturation')return curveAxes(scientific).filter(axis=>axis.property===property&&axis.unit===(role==='pressure'?'Pa':'1')).map(({key,label,unit})=>({key,label,unit}));
   return sourceGroups(scientific).filter(group=>group.property===property&&group.unit===(role==='porosity'?'1':'m2')).map(({key,label,unit})=>({key,label,unit}));
 }
-const sampleName=/sample|plug|core|образ|керн/i;
+const sampleName=/sample|plug|core|образ|керн/i,wellName=/well|скв/i;
 /** Suggests what is clear from declared quantities. The page shows every choice. */
 export function suggestRoles(data:ModelSource):LeverettSettings['roles']{
   const choice=(role:Role)=>{const options=roleOptions(data,role);return options.length===1?options[0].key:'';};
   const local=data.source.local,names=local?roleOptions(data,'sample').filter(option=>sampleName.test(option.label)):[];
-  return {sample:names[0]?.key??'',porosity:choice('porosity'),permeability:choice('permeability'),pressure:choice('pressure'),saturation:choice('saturation'),branch:''};
+  const wells=roleOptions(data,'well').filter(option=>wellName.test(option.label));
+  return {sample:names[0]?.key??'',porosity:choice('porosity'),permeability:choice('permeability'),pressure:choice('pressure'),saturation:choice('saturation'),branch:'',well:wells[0]?.key??''};
 }
 
 type Steps={[Key in keyof LeverettInput['steps']]-?:NonNullable<LeverettInput['steps'][Key]>};
 export type ModelRows={steps:Steps;/** Row or sample that the selection uses, for every step. */refs:string[];branches:string[]};
-const noSteps=():Steps=>({sample:[],pressure:[],saturation:[],porosity:[],permeability:[],branch:[]});
+const noSteps=():Steps=>({sample:[],pressure:[],saturation:[],porosity:[],permeability:[],branch:[],well:[]});
+
+export const noRows=():ModelRows=>({steps:noSteps(),refs:[],branches:[]});
 
 /** Steps in SI units. Rows outside the checked subsets are left out before the calculation. */
 export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSettings,'roles'>,members?:ReadonlySet<string>):ModelRows{
@@ -88,6 +92,12 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
     };
     const sample=reader(local,roles.sample,false),branch=reader(local,roles.branch,false),pressure=reader(local,roles.pressure),saturation=reader(local,roles.saturation);
     const linked=related&&new Map(related.table.identity.rows.map((ref,index)=>[ref,related.table.table.rows[index]]));
+    const ownWell=reader(local,roles.well,false),otherWell=related&&reader(related.table,roles.well,false);
+    const well=(row:readonly string[],ref:RowRef)=>{
+      if(ownWell||!otherWell)return ownWell?.text(row)??null;
+      const names=new Set([...projectRelation(related.relation.index,[ref])].map(item=>{const row=linked!.get(item);return row?otherWell.text(row):null;}));
+      return names.size===1?[...names][0]:null;
+    };
     const property=(key:string)=>{
       const own=reader(local,key),other=related&&reader(related.table,key);
       if(own||!other)return (row:readonly string[])=>own?.number(row)??null;
@@ -106,7 +116,7 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
       const ref=local.identity.rows[index];
       if(members&&!members.has(ref))continue;
       refs.push(ref);
-      steps.sample.push(sample?.text(row)??null);steps.branch.push(branch?.text(row)??null);
+      steps.sample.push(sample?.text(row)??null);steps.branch.push(branch?.text(row)??null);steps.well.push(well(row,ref));
       steps.pressure.push(pressure?.number(row)??null);steps.saturation.push(saturation?.number(row)??null);
       steps.porosity.push(porosity(row,ref));steps.permeability.push(permeability(row,ref));
     }
@@ -121,6 +131,7 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
       return found;
     };
     const porosity=scalar(roles.porosity),permeability=scalar(roles.permeability);
+    const wells=new Map(scientific.samples.map(row=>[sampleIdentity(row),row.well_id==null||row.well_id===''?null:String(row.well_id)]));
     const labels=new Map(scientific.samples.map(row=>[sampleIdentity(row),String(row.original_sample_label??row.sample_id)])),names=new Map<string,string>();
     // Two samples can have one label.
     for(const [id,label] of labels)names.set(id,[...names.values()].includes(label)?label+' · '+(names.size+1):label);
@@ -134,6 +145,7 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
         refs.push(id);
         steps.sample.push(names.get(id)??curve.sampleId);// A repeated cycle starts from trapped fluid, so it is a separate choice.
         steps.branch.push(curve.branch==='unknown'?null:curve.branch+(cycles.get(curve.branch)!.size>1?'#'+curve.cycle:''));
+        steps.well.push(wells.get(id)??null);
         steps.pressure.push(Number(x!.value));steps.saturation.push(Number(y!.value));
         steps.porosity.push(porosity.get(id)??null);steps.permeability.push(permeability.get(id)??null);
       }
@@ -144,7 +156,7 @@ export function readRows({source,related}:ModelSource,{roles}:Pick<LeverettSetti
 
 const typed=(value:string)=>value.trim()?numberCell(value.replace(',','.'),'.'):null;
 export type Prepared={input?:LeverettInput;/** What stands in the way of the calculation. */problem?:string;fingerprint?:string;rows:ModelRows};
-export function prepareModel(data:ModelSource|undefined,settings:LeverettSettings,members?:ReadonlySet<string>,read=()=>data?readRows(data,settings,members):{steps:noSteps(),refs:[],branches:[]}):Prepared{
+export function prepareModel(data:ModelSource|undefined,settings:LeverettSettings,members?:ReadonlySet<string>,read=()=>data?readRows(data,settings,members):noRows()):Prepared{
   const rows=read();
   const problem=(message:string):Prepared=>({rows,problem:message});
   if(!data)return problem('The data of the model are not loaded.');
@@ -159,7 +171,7 @@ export function prepareModel(data:ModelSource|undefined,settings:LeverettSetting
   if(!settings.fitLower&&(lower===null||lower<0||lower>=100))return problem('The lower saturation limit must be from 0 to 100 percent, without 100.');
   if(!forms.length)return problem('Choose at least one form of the curve.');
   if(!settings.confirmed)return problem('Confirm that the conditions fit your experiment. The calculation starts after that.');
-  const {branch,...columns}=rows.steps;
+  const {branch,well,...own}=rows.steps,columns=chosen.well?{...own,well}:own;
   const input:LeverettInput={steps:rows.branches.length?{...columns,branch}:columns,...rows.branches.length>0&&{branch:rows.branches.includes(settings.branch)?settings.branch:rows.branches[0]},
     conditions:{tension:tension/1000,angle:angle!,angleThrough:settings.angleThrough},saturationPhase:settings.phase,
     forms:leverettForms.filter(form=>forms.includes(form)),lowerLimit:settings.fitLower?null:lower!/100,knots:settings.knots};
@@ -193,4 +205,15 @@ export function risesWithPressure({result}:ModelResult){
     if(change>0)rises++;else if(change<0)falls++;
   }
   return rises>falls;
+}
+
+export type WorstSample={sample:string;/** Mean of the squared errors of all forms, as a root. */error:number;errors:(number|null)[];refs:string[]};
+/** Samples that the fits without them predict worst. No form is preferred. */
+export function worstSamples({result,refs}:ModelResult,count=5):WorstSample[]{
+  const forms=result.prediction?.forms??[],found=forms.map(form=>new Map(form.errors.samples.map(item=>[item.sample,item.rmse])));
+  let step=0;
+  return result.samples.flatMap(({sample,steps})=>{
+    const own=refs.slice(step,step+=steps),errors=found.map(form=>form.get(sample)??null),known=errors.filter(value=>value!==null);
+    return known.length?[{sample,errors,refs:[...new Set(own)],error:Math.sqrt(known.reduce((sum,value)=>sum+value*value,0)/known.length)}]:[];
+  }).sort((a,b)=>b.error-a.error).slice(0,count);
 }

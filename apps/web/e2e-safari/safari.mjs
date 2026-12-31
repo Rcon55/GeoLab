@@ -316,10 +316,12 @@ async function workflow() {
   await until('confirmed conditions', () => run(`const box = [...document.querySelectorAll(arguments[0] + ' .check')].find(node => node.innerText.includes('The conditions fit'))?.querySelector('input');
     box?.click();
     return !!box;`, page));
-  await until('fitted forms', () => run(`return document.querySelectorAll(arguments[0] + ' .model-result > tbody > tr').length === 3`, page), 60000);
+  await until('fitted forms', () => run(`return document.querySelectorAll(arguments[0] + ' .model-fits > tbody > tr').length === 3`, page), 60000);
   await click('J and saturation', page);
   await until('chart of the model', async () => (await text('.dock-panel[aria-label="J and saturation · J-function 1"]')).includes('Calculated by the model: J-function 1 · 12 rows'));
-  console.log('model calculated and drawn');
+  await click('Check the prediction', page);
+  await until('prediction for new core', () => run(`return document.querySelectorAll(arguments[0] + ' .model-prediction > tbody > tr').length === 3`, page), 60000);
+  console.log('model calculated, drawn and checked on left out samples');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

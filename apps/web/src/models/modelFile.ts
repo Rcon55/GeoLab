@@ -14,7 +14,7 @@ const form=(value:unknown)=>leverettForms.find(item=>item===value)??fail();
 export function readModel(value:unknown):LeverettSettings{
   const item=record(value),chosen=record(item.roles),{system,knots}=item;
   if(system!==''&&!Object.hasOwn(fluidSystems,string(system))||!Number.isInteger(knots)||Number(knots)<3||Number(knots)>8)fail();
-  return {roles:Object.fromEntries(roles.map(role=>[role,string(chosen[role])])) as LeverettSettings['roles'],branch:string(item.branch),system:system as LeverettSettings['system'],
+  return {roles:Object.fromEntries(roles.map(role=>[role,role==='well'&&chosen[role]===undefined?'':string(chosen[role])])) as LeverettSettings['roles'],branch:string(item.branch),system:system as LeverettSettings['system'],
     tension:string(item.tension,100),angle:string(item.angle,100),angleThrough:phase(item.angleThrough),phase:phase(item.phase),confirmed:flag(item.confirmed),
     forms:[...new Set(list(item.forms).map(form))],fitLower:flag(item.fitLower),lower:string(item.lower,100),knots:knots as number};
 }
@@ -41,6 +41,21 @@ export function readResult(value:unknown):ModelResult{
     for(const point of list(fitted.line))numbers(point,2);
     numbers([errors.mae,errors.rmse,errors.bias],3,true);
     for(const sample of list(errors.samples)){const {sample:name,rmse,bias}=record(sample);string(name);numbers([rmse,bias],2);}
+  }
+  if(result.prediction!==undefined){
+    const {by,groups,commonSteps,refused,forms}=record(result.prediction),drawn=list(result.forms).map(item=>record(item).form);
+    if(by!=='sample'&&by!=='well'||list(forms).length!==drawn.length)fail();
+    numbers([groups,commonSteps],2);
+    for(const item of list(refused))string(record(item).group);
+    for(const [index,item] of list(forms).entries()){
+      const checked=record(item);
+      if(checked.form!==drawn[index])fail();
+      numbers(checked.predicted,count,true);numbers([checked.outside],1);
+      for(const errors of [record(checked.errors),record(checked.fitErrors)]){
+        numbers([errors.mae,errors.rmse,errors.bias],3,true);
+        for(const sample of list(errors.samples)){const {sample:name,rmse}=record(sample);string(name);numbers([rmse],1);}
+      }
+    }
   }
   return {fingerprint:string(fingerprint,100),refs:names,result:result as unknown as ModelResult['result']};
 }

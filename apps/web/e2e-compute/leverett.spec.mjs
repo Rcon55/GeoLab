@@ -32,6 +32,18 @@ test('the browser worker agrees with native Core, refuses, cancels and starts ag
   expect((await calculate(page, fixture.data)).status).toBe('success');
 });
 
+test('the prediction agrees with native Core and counts the repeated fits', async ({page}) => {
+  await page.goto('/');
+  const {reply, steps} = await page.evaluate(async input => {
+    const {calculateLeverett} = await import('/src/adapters/compute/leverett.ts');
+    const steps = [];
+    return {reply: await calculateLeverett(input, undefined, progress => steps.push(progress)), steps};
+  }, {...fixture.data, leaveOut: 'sample'});
+  expect(reply.status).toBe('success');
+  compare(reply.result.prediction, fixture.prediction, 'prediction');
+  expect(steps).toEqual([1, 2, 3, 4, 5].map(done => ({done, count: 5})));
+});
+
 test('a failed download of Python can be repeated', async ({page}) => {
   await page.context().route('**/pyodide.mjs', route => route.abort());
   await page.goto('/');

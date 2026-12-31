@@ -5,7 +5,7 @@ import {previewRelation} from '../src/workspace/relations.ts';
 import {sourceIdentity} from '../src/explorerData.ts';
 import {curveAxes} from '../src/curveModel.ts';
 import {sourceGroups} from '../src/subsets.ts';
-import {defaultSettings,keepResult,prepareModel,risesWithPressure,roleOptions,suggestRoles} from '../src/models/leverettModel.ts';
+import {defaultSettings,keepResult,prepareModel,risesWithPressure,roleOptions,suggestRoles,worstSamples} from '../src/models/leverettModel.ts';
 import {chartSettings,leverettCharts,modelTable} from '../src/models/modelTables.ts';
 import {readModel,readResult} from '../src/models/modelFile.ts';
 import {baseSource,chartsOf,createChart,dropCharts,isModel,modelSourceId,noCharts,readModelSource,setOwner} from '../src/workspace/screens.ts';
@@ -173,4 +173,46 @@ test('damaged settings and results are errors of the file',()=>{
   assert.throws(()=>readSession(lost,new Map()),/damaged/);
   assert.deepEqual(readModel(JSON.parse(JSON.stringify(model))),model);
   assert.deepEqual(readResult(JSON.parse(JSON.stringify(stored()))),stored());
+});
+
+const predicted=()=>({...stored(),result:{...fixture.result,prediction:fixture.prediction}});
+test('a well comes from the table, from related samples or from a release',()=>{
+  const names=[...new Set(steps.sample)],wellOf=sample=>names.indexOf(sample)<3?'W-1':'W-2',wells=steps.sample.map(wellOf);
+  assert.equal('well' in prepared().input.steps,false);
+  const own=table('core',['sample','Well','phi','k','pc','sw'],steps.sample.map((sample,index)=>[sample,wellOf(sample),...property(index),...curve(index)]));
+  assert.deepEqual(prepared({},{source:source(own)}).input.steps.well,wells);
+  const samples=table('samples',['sample','Скважина','phi','k'],names.map(name=>[name,wellOf(name),...property(steps.sample.indexOf(name))]));
+  const curves=table('curves',['sample','pc','sw'],steps.sample.map((sample,index)=>[sample,...curve(index)]));
+  assert.deepEqual(prepared({},{source:source(curves),related:{table:samples,relation:previewRelation(samples,curves,[0],[0],'1:N')}}).input.steps.well,wells);
+  const published={source:{id:'p',name:'P',scientific:{samples:[{well_id:null}],results:[],conditions:[],fluids:[],experiments:[]}}};
+  assert.deepEqual(roleOptions(published,'well'),[]);
+  published.source.scientific.samples[0].well_id='w';
+  assert.equal(suggestRoles(published).well,'well_id');
+});
+
+test('the worst samples lead to all their steps',()=>{
+  const checked=predicted(),worst=worstSamples(checked);
+  assert.deepEqual(worstSamples(stored()),[]);
+  assert.deepEqual(worstSamples(checked,2),worst.slice(0,2));
+  assert.deepEqual(worst.map(item=>item.error),worst.map(item=>item.error).sort((a,b)=>b-a));
+  for(const {sample,refs} of worst){
+    const own=checked.result.rows.filter(row=>steps.sample[row]===sample).map(row=>checked.refs[checked.result.rows.indexOf(row)]);
+    assert.deepEqual(refs,own);
+    assert.ok(own.length>1);
+  }
+  const {table:drawn}=modelTable('chart-m','J','samples',checked,t);
+  assert.equal(drawn.table.headers.filter(name=>name.endsWith('prediction RMSE')).length,checked.result.forms.length);
+  const plain=modelTable('chart-m','J','samples',stored(),t).table;
+  assert.deepEqual(drawn.identity.fields.slice(0,plain.identity.fields.length),plain.identity.fields);
+});
+
+test('the prediction is kept in the file, and models without it still open',()=>{
+  const checked=predicted(),copy=()=>JSON.parse(JSON.stringify(checked));
+  assert.deepEqual(readResult(copy()),checked);
+  const old=JSON.parse(JSON.stringify(model));delete old.roles.well;
+  assert.equal(readModel(old).roles.well,'');
+  for(const change of [body=>{body.by='field';},body=>{body.forms.pop();},body=>{body.forms[0].predicted.pop();},body=>{body.forms[0].form='other';},body=>{body.forms[1].errors.rmse='x';},body=>{body.refused=null;}]){
+    const damaged=copy();change(damaged.result.prediction);
+    assert.throws(()=>readResult(damaged));
+  }
 });
