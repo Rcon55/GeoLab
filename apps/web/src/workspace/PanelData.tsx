@@ -10,7 +10,7 @@ import type {AnalysisSource,Subset,SubsetFilter,SubsetMembers} from '../subsets'
 import {selectRows} from '../visualization/model';
 import {forgetAxes} from '../visualization/useKept';
 import type {KeptSettings} from '../visualization/useKept';
-import {MAX_SERIES,addedSeries,attach,detach,isDetached,nextColor,panelSeries,restoreOwn} from './viewSets';
+import {MAX_SERIES,addedSeries,attach,detach,isDetached,nextColor,restoreOwn,seriesOf,viewOf} from './viewSets';
 import type {SeriesChoice,ViewTarget} from './viewSets';
 import {useSession} from './dataSession';
 import Crossplot from '../visualization/Crossplot';
@@ -32,7 +32,9 @@ export type AxisKeys={x:string;y:string;logX:boolean;logY:boolean};
 /** Series that the checkboxes of the tree and the additions of this tab give. */
 export function usePanelSeries(target:ViewTarget,sourceId:string){
   const {subsets,views}=useSession();
-  return useMemo(()=>panelSeries(views,target,sourceId,subsets),[views,target,sourceId,subsets]);
+  const checked=viewOf(views,target).subsets,added=addedSeries(views,target);
+  // A category changes the set of the tab but not its series, and they must stay the same objects.
+  return useMemo(()=>seriesOf(checked,added,sourceId,subsets),[checked,added,sourceId,subsets]);
 }
 
 export function readMembers(source:Pick<AnalysisSource,'local'|'scientific'>|undefined,subset:Subset|undefined):{members?:SubsetMembers;error?:string}{

@@ -76,12 +76,13 @@ export const dropSource=(views:ViewSets,sourceId:string,subsetIds:readonly strin
   everywhere(closeScreen(views,sourceId),set=>({...set,subsets:set.subsets.filter(id=>!subsetIds.includes(id))}),item=>item.sourceId!==sourceId);
 
 /** Series of a panel: one for each checked subset of its dataset, or every row, then the rows added by hand. */
-export function panelSeries(views:ViewSets,target:ViewTarget,sourceId:string,subsets:readonly {id:string;sourceId:string}[]):SeriesChoice[]{
-  const {subsets:checked}=viewOf(views,target);
+export function seriesOf(checked:readonly string[],added:readonly SeriesChoice[],sourceId:string,subsets:readonly {id:string;sourceId:string}[]):SeriesChoice[]{
   const own=subsets.filter(subset=>subset.sourceId===sourceId&&checked.includes(subset.id)).map(({id})=>({id,sourceId,subsetId:id}));
-  const added=addedSeries(views,target);
   return own.length?[...own,...added]:[{id:'all',sourceId,subsetId:''},...added.filter(item=>item.sourceId!==sourceId||item.subsetId)];
 }
+
+export const panelSeries=(views:ViewSets,target:ViewTarget,sourceId:string,subsets:readonly {id:string;sourceId:string}[])=>
+  seriesOf(viewOf(views,target).subsets,addedSeries(views,target),sourceId,subsets);
 
 /** Colors of subsets. The first color of a chart is left for every row of the dataset. */
 export const seriesColors=['#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#2f855a','#a28a32','#d1495b','#1d6fa5','#7a5195',

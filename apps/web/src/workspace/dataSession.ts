@@ -5,7 +5,7 @@ import {dropCategory,dropSource,dropSubset,nextColor,noViews} from './viewSets';
 import type {ViewSets} from './viewSets';
 
 export type Category={id:string;name:string;color:string};
-export const categoryColors=['#c2410c','#7c3aed','#047857','#0369a1','#be185d','#a16207'];
+export const categoryColors=['#7c3aed','#be185d','#047857','#c2410c','#0369a1','#a16207'];
 /** The tab in front. A tab without a chart, such as subset conditions, has no panel. */
 export type ActiveTab={panel?:string;sourceId:string;title:string;number:number;/** Datasets whose rows this screen shows. */sources:readonly string[]};
 type ScreenCommands={

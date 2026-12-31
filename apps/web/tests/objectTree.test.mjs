@@ -58,6 +58,19 @@ test('search keeps parents of a match and leaves the original tree alone', () =>
   assert.equal(find(tree, 'dataset:t1').children.length, 2);
 });
 
+test('subsets and categories appear with their first object and keep equal names apart', () => {
+  const datasets = [table('t1', 'core.csv', ['phi'])];
+  const subsets = [{id: 's1', sourceId: 't1', name: 'Pay', color: '#111111'}, {id: 's2', sourceId: 'gone', name: 'Pay', color: '#222222'}];
+  const categories = [{id: 'c1', name: 'Tight', color: '#333333'}, {id: 'c2', name: 'Empty', color: '#444444'}];
+  const tree = objectTree({datasets, publicDatasets: [], subsets, categories, assigned: new Map([['a', 'c1'], ['b', 'c1']])});
+  assert.deepEqual(tree.map(label), ['Data', 'Subsets', 'Categories', 'Screens', 'Models']);
+  assert.deepEqual(tree[1].children.map(({id, color, source}) => [id, color, source]),
+    [['subset:s1', '#111111', 'core.csv'], ['subset:s2', '#222222', undefined]]);
+  assert.deepEqual(tree[1].children[0].action, {type: 'subset', id: 's1', sourceId: 't1'});
+  assert.deepEqual(tree[2].children.map(node => [node.name, node.count]), [['Tight', 2], ['Empty', 0]]);
+  assert.deepEqual(objectTree({datasets, publicDatasets: [], subsets}).map(label), ['Data', 'Subsets', 'Screens', 'Models']);
+});
+
 test('old addresses lead to their replacement and keep the query', () => {
   const at = (pathname, hash = '') => ({pathname, hash});
   assert.equal(redirect(at('/workspace')), undefined);
