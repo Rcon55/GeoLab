@@ -6,7 +6,6 @@ import {createServer} from 'node:http';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {inflateSync} from 'node:zlib';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const evidence = join(root, 'test-results');
@@ -52,28 +51,6 @@ async function click(name, scope = 'body') {
     button?.scrollIntoView({block: 'center'});
     return button;`, name, scope));
   await command('POST', session + '/element/' + Object.values(element)[0] + '/click');
-}
-
-/** Counts clearly blue pixels of an 8-bit PNG without interlacing. The first curve of a track is blue. */
-function bluePixels(png) {
-  const width = png.readUInt32BE(16), height = png.readUInt32BE(20), channels = {2: 3, 6: 4}[png[25]], parts = [];
-  if (png[24] !== 8 || !channels) throw new Error('Unexpected PNG format.');
-  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
-    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
-  }
-  const data = inflateSync(Buffer.concat(parts)), stride = width * channels;
-  let count = 0, above = new Uint8Array(stride);
-  for (let y = 0; y < height; y++) {
-    const start = y * (stride + 1), filter = data[start], row = new Uint8Array(data.subarray(start + 1, start + 1 + stride));
-    for (let x = 0; x < stride; x++) {
-      const a = x < channels ? 0 : row[x - channels], b = above[x], c = x < channels ? 0 : above[x - channels];
-      const [da, db, dc] = [Math.abs(b - c), Math.abs(a - c), Math.abs(a + b - 2 * c)];
-      row[x] += [0, a, b, (a + b) >> 1, da <= db && da <= dc ? a : db <= dc ? b : c][filter];
-    }
-    for (let x = 0; x < stride; x += channels) if (row[x + 2] - row[x] > 70) count++;
-    above = row;
-  }
-  return count;
 }
 
 async function projectReady() {
@@ -172,19 +149,6 @@ async function workflow() {
   await until('imported chart', async () => (await text('[data-testid=dock-workspace] .chart-status')).includes('2 valid pairs; 1 excluded'));
   console.log('Windows-1251 file imported and plotted');
 
-  await wait(1500);
-  const probe = async label => {
-    console.log(label, await run(`const found = [];
-      for (const canvas of [...document.querySelectorAll('canvas')]) {
-        let pixels; try {pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.filter(Boolean).length;} catch (error) {pixels = String(error);}
-        found.push([canvas.width, canvas.height, pixels]);
-      }
-      let fresh; try {const c = document.createElement('canvas').getContext('2d'); c.fillRect(0, 0, 9, 9); fresh = c.getImageData(0, 0, 9, 9).data[3];} catch (error) {fresh = String(error);}
-      return {found, fresh};`));
-    console.log('SHOT ' + label + ' ' + await command('GET', session + '/screenshot'));
-  };
-  await probe('crossplot');
-
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
   await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));
@@ -200,18 +164,12 @@ async function workflow() {
     return canvas?.width > 0 && {width: canvas.width, height: canvas.height, ratio: devicePixelRatio, window: [innerWidth, innerHeight]};`));
   console.log('track canvas', canvas);
   if (canvas.height > canvas.window[1] * canvas.ratio) throw new Error('The tracks outgrow the window.');
-  await wait(1500);
-  await probe('tracks');
-  // Safari on the CI machine refuses to read canvas pixels from a page, so the curve is looked for in a screenshot.
-  const plot = Object.values(await run('return document.querySelector("[data-testid=dock-panel-tracks] .track-canvas")'))[0];
-  await until('drawn curve', async () => {
-    const curve = bluePixels(Buffer.from(await command('GET', session + '/element/' + plot + '/screenshot'), 'base64'));
-    if (curve < 500) throw new Error('Blue pixels: ' + curve);
-    console.log('curve pixels', curve);
-    return true;
-  });
+  // Safari on the CI machine paints nothing, text included, so this run checks readings and not pixels.
+  await run(`document.querySelector('[data-testid=dock-panel-tracks] .track-plot').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));`);
+  // The cursor starts in the middle of 1000–1199.9 m and moves by 1 % of the interval: the reading at 1101.9 m is 79.
+  await until('cursor reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('79 @ 1,101.9'));
   if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
-  console.log('LAS file imported and drawn');
+  console.log('LAS file imported and read at the cursor');
 }
 
 try {
