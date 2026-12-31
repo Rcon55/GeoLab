@@ -11,10 +11,11 @@ dependencies = []
 
 [project.optional-dependencies]
 mesaverde-xls = ["xlrd>=2.0.2,<3"]
+harvey = ["openpyxl>=3.1,<4", "pypdf>=6,<8", "xlrd>=2.0.2,<3"]
 project-io = ["duckdb==1.4.4"]
 
 [dependency-groups]
-dev = ["geolab-core[project-io]", "pytest>=8,<10", "ruff>=0.9,<1"]
+dev = ["geolab-core[harvey,project-io]", "pytest>=8,<10", "ruff>=0.9,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/geolab"]
