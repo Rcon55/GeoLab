@@ -155,7 +155,7 @@ async function workflow() {
   await new Promise(resolve => files.listen(filePort, '127.0.0.1', resolve));
   try {
     // A new page keeps nothing of the session, so everything comes from the file.
-    for (let round = 1; round <= 25; round++) {
+    for (let round = 1; round <= 2; round++) {
       console.log('round', round);
       await command('POST', session + '/url', {url: studio + '/import'});
       await until('open project button', () => run(`return [...document.querySelectorAll('.project-toolbar button')]

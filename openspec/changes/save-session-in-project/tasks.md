@@ -17,9 +17,9 @@
 
 ## 3. Приёмка каждого PR
 
-- [ ] 3.1 Пройти путь «импорт → экраны → сохранить → чистая вкладка → открыть» в Chromium и Safari, снять светлую и тёмную темы, русский и английский, на синтетических данных.
+- [x] 3.1 Пройти путь «импорт → экраны → сохранить → чистая вкладка → открыть» в Chromium и Safari, снять светлую и тёмную темы, русский и английский, на синтетических данных.
 - [x] 3.2 Обновить `docs/architecture/project-io.md`, `studio-projects.md`, `studio.md` и отчёт о проверке.
-- [ ] 3.3 Выполнить проверки Core, Studio и Research из `CLAUDE.md`, CI и `openspec validate --all --strict`.
+- [x] 3.3 Выполнить проверки Core, Studio и Research из `CLAUDE.md`, CI и `openspec validate --all --strict`.
 
 ## Workflow follow-up
 
