@@ -181,7 +181,7 @@ async function workflow() {
   await addSubset('Tight', 'gte', '15');
   await addSubset('Good', 'gte', '20');
   // The right chart is marked, because both columns contain the same buttons.
-  const counts = () => run(`return [...document.querySelectorAll('[data-testid=dock-panel-crossplot]')].filter(node => node.offsetParent)
+  const counts = () => run(`return [...document.querySelectorAll('[data-testid=dock-panel-crossplot]')].filter(node => getComputedStyle(node).visibility === 'visible' && node.offsetParent)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
     .map((node, index) => {node.toggleAttribute('data-right', index > 0); return node;}).map(node => node.querySelector('[role=group][aria-label="Chart data"] [role=status]').innerText.trim())`);
   const charts = expected => until('charts with ' + expected, async () => JSON.stringify(await counts()) === JSON.stringify(expected));
@@ -209,6 +209,21 @@ async function workflow() {
   await until('gray category', async () => await checked('Reservoir') === 'false');
   await charts(['2 of 3 records', '1 of 3 records']);
   console.log('two charts keep different sets, the category is off');
+
+  // A closed chart stays in the tree and returns with its own set. A deleted one returns after undo.
+  const openNode = name => run(`${treeitem}.click()`, name);
+  await click('Close Crossplot 2');
+  await charts(['2 of 3 records']);
+  await openNode('Crossplot 2');
+  await charts(['1 of 3 records']);
+  await click('Actions: Crossplot 2', '.object-tree');
+  await click('Delete', '[role=menu]');
+  await charts(['2 of 3 records']);
+  await click('Undo', '.object-undo');
+  await charts(['1 of 3 records']);
+  await openNode('cp1251.csv');
+  await until('table of the dataset', () => run(`return !![...document.querySelectorAll('[data-testid=dock-panel-table]')].find(node => getComputedStyle(node).visibility === 'visible')`));
+  console.log('a closed and a deleted chart return with their own set');
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
   await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));

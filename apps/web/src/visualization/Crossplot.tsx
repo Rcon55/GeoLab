@@ -8,7 +8,10 @@ import type { Table, Decimal } from '../data';
 import { ScatterChart } from './charts';
 import type {RowCategory} from './model';
 import { groupPoints } from './model';
-import {useKept,type KeptSettings} from './useKept';
+import MissingFields from './MissingFields';
+import {useKept} from './useKept';
+import {fieldCodec,mapCodec,missingFields,setCodec} from '../workspace/chartSettings';
+import type {KeptSettings} from '../workspace/chartSettings';
 import {ChartStylePanel,defaultChartStyle,swapAxisStyle} from './ChartStylePanel';
 import ScalePanel from './ScalePanel';
 import {autoBounds,inBounds,marginalHistograms} from './scales';
@@ -40,12 +43,14 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
  const fieldScope=useId();
  // Column settings of one table mean nothing for the combined table of several series.
  const columnsKey=overlay?'series:':'table:';
+ const axisFields=input?.schema.fields??[],columnCodec=fieldCodec(axisFields);
+ const [lost]=useState(()=>missingFields(kept,[columnsKey+'colorField',columnsKey+'group'],axisFields));
   const [localX,setX]=useState(initialX),[localY,setY]=useState(initialY);
   const x=disk?.settings.x??localX,y=disk?.settings.y??localY;
-  const [series,setSeries]=useState(''),[method,setMethod]=useState('');
+  const [series,setSeries]=useKept(kept,columnsKey+'series',''),[method,setMethod]=useKept(kept,columnsKey+'method','');
   const [publicGroup,setPublicGroup]=useKept(kept,columnsKey+'publicGroup','');
   const [colorUnit,setColorUnit]=useKept(kept,columnsKey+'colorUnit','');
-  const [hidden,setHidden]=useKept<Set<string>>(kept,'hidden',()=>new Set());
+  const [hidden,setHidden]=useKept<Set<string>>(kept,'hidden',()=>new Set(),setCodec);
   const [hiddenLegend,setHiddenLegend]=useKept(kept,columnsKey+'hiddenLegend',false);
   const [yBins,setYBins]=useKept(kept,'yBins',20);
   const [binScaleX,setBinScaleX]=useKept<Scale|'axis'>(kept,'binScaleX','axis'),[binScaleY,setBinScaleY]=useKept<Scale|'axis'>(kept,'binScaleY','axis');
@@ -54,14 +59,14 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
 
   const [logX,setLogX]=useState(initialLogX),[log,setLog]=useState(initialLogY),[inverseX,setInverseX]=useKept(kept,'inverseX',false),[inverseY,setInverseY]=useKept(kept,'inverseY',false);
   const [size,setSize]=useKept(kept,'size',5),[opacity,setOpacity]=useKept(kept,'opacity',.65);
-  const [colorField,setColorField]=useKept(kept,columnsKey+'colorField',-1),[logColor,setLogColor]=useKept(kept,columnsKey+'logColor',false);
+  const [colorField,setColorField]=useKept(kept,columnsKey+'colorField',-1,columnCodec),[logColor,setLogColor]=useKept(kept,columnsKey+'logColor',false);
   const [density,setDensity]=useKept(kept,'density',false);
-  const [group,setGroup]=useKept(kept,columnsKey+'group',-1),[chartRevision,setChartRevision]=useState(0);
+  const [group,setGroup]=useKept(kept,columnsKey+'group',-1,columnCodec),[chartRevision,setChartRevision]=useState(0);
   const [panels,setPanels]=useKept(kept,'panels',true);
   const [xBounds,setXBounds]=useKept<Bounds|null>(kept,'xBounds',null),[yBounds,setYBounds]=useKept<Bounds|null>(kept,'yBounds',null),[histX,setHistX]=useKept(kept,'histX',!disk),[histY,setHistY]=useKept(kept,'histY',!disk);
   const [style,setStyle]=useKept(kept,'style',defaultChartStyle);
   const chartStyle=useMemo(()=>({...style,histSizeY:binSizeY}),[style,binSizeY]);
-  const [seriesStyles,setSeriesStyles]=useKept<SeriesStyles>(kept,'seriesStyles',()=>new Map());
+  const [seriesStyles,setSeriesStyles]=useKept<SeriesStyles>(kept,'seriesStyles',()=>new Map(),mapCodec());
   const detached=useDetachedWindow(t('GeoLab — Crossplot'));
   const [xUnit,setXUnit]=useKept(kept,'xUnit',''),[yUnit,setYUnit]=useKept(kept,'yUnit','');
   const xMeta=axisSource?.fields[x],yMeta=axisSource?.fields[y];
@@ -71,7 +76,7 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
   const xLabel=displayedAxisLabel(originalTable.headers[x]??'',xDisplay),yLabel=displayedAxisLabel(originalTable.headers[y]??'',yDisplay);
   const [priorBounds,setPriorBounds]=useState<{x:Bounds|null;y:Bounds|null}>();
   // Manual limits belong to the unit they were typed in.
-  const [priorSystem,setPriorSystem]=useState(system);
+  const [priorSystem,setPriorSystem]=useKept(kept,'unitSystem',system);
   if(priorSystem!==system){
     setPriorSystem(system);setPriorBounds(undefined);
     if(!xUnit)setXBounds(null);
@@ -100,7 +105,7 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
   },[data,!!disk,x,y,logX,log,xDisplay.unit,yDisplay.unit,xBounds,yBounds,style.bins,style.histSize,yBins,binScaleX,binScaleY,binSizeY,
      density,densityY,diagnosticPage,histX,histY,group,colorField,logColor,series,method]);
   // The default log scale belongs to porosity–permeability. It follows the columns until the user sets a scale.
-  const [scaleChosen,setScaleChosen]=useState(false),[scaledAxes,setScaledAxes]=useState({x,y});
+  const [scaleChosen,setScaleChosen]=useKept(kept,'scaleChosen',false),[scaledAxes,setScaledAxes]=useState({x,y});
   if(scaledAxes.x!==x||scaledAxes.y!==y){
     setScaledAxes({x,y});
     const {fields}=data.schema,next=isPorosityPermeability(fields[x]?.quantity,fields[y]?.quantity);
@@ -401,6 +406,7 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
     {disk&&settingsTarget&&!detached.target&&<div className="dock-controls"><button type="button" className="secondary" onClick={detached.detach}>{t("Open in separate window ↗")}</button></div>}
     {!settingsTarget&&toolbar(false)}
     {detached.error&&<p role="alert">{t(detached.error)}</p>}
+    <MissingFields names={lost}/>
     {settingsTarget&&axisRow()}
     {workspace(false)}
     {settingsTarget&&createPortal(<div className="dock-chart-settings"><div data-inspector-section="Appearance">{toolbar(false)}</div>{left(false)}<div data-inspector-section="Axes">{scales()}</div>{right()}<section data-inspector-section="Links">{linkX.control}{linkY.control}</section></div>,settingsTarget)}

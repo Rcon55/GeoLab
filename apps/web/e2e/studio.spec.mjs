@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import {panel, object, openedObject, openImport, openObject, sessionDock, openSettings} from './studio.mjs';
+import {exploreDataset, panel, object, openedObject, openImport, openObject, sessionDock, openSettings} from './studio.mjs';
 import { readFile } from 'node:fs/promises';
 
 async function startImport(page) {
@@ -58,6 +58,7 @@ test('local file, explicit units and safe subset download', async ({ page, baseU
   expect(csv).toContain('"sample-1","0.25"');
   expect(csv).not.toMatch(/Well-X|Well-Y|secret|private-test/);
   expect(outbound).toEqual([]);
+  page.once('dialog',dialog=>void dialog.accept());
   await importer.getByRole('button', {name:'Remove private-test.csv',exact:true}).click();
   await expect(object(page,'private-test.csv')).toHaveCount(0);
   await page.goBack();
@@ -71,13 +72,13 @@ test('objects, legacy links and local workspace preservation',async({page})=>{
   await openImport(page);
   await page.getByRole('button',{name:'Try synthetic data'}).click();
   const workspace=await openAnalysis(page,page.locator('#local-import'));
-  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Crossplot 1');
   await expect(workspace).toBeVisible();
   await openObject(page,'Capillary Lab');
   await expect(page).toHaveURL(/\/capillary$/);
   await expect(workspace).toBeHidden();
   await page.goBack();
-  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Crossplot 1');
   await expect(workspace).toBeVisible();
   // Old bookmarks open the new place, keep their query and add no history entry.
   await page.goto('/hydrostatic');
@@ -137,7 +138,7 @@ test('Studio shell, theme, compact panel and local import handoff',async({page})
   await page.getByRole('button',{name:'Try synthetic data'}).click();
   await openAnalysis(page,page.locator('#local-import'));
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Crossplot 1');
   await page.screenshot({path:'test-results/studio-dark.png',fullPage:false});
   await page.getByRole('button',{name:'Switch to light theme'}).click();
   await expect(page.locator('body')).not.toHaveClass(/bp6-dark/);
@@ -161,7 +162,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.goto('/import');
  await page.getByRole('button',{name:'Try synthetic data'}).click();
  await page.getByRole('button',{name:'Add table only',exact:true}).click();
- await openObject(page,'Synthetic core sample');
+ await exploreDataset(page,'Synthetic core sample');
  const workspace=sessionDock(page);
  await expect(workspace.getByTestId('dock-panel-crossplot')).toBeVisible();
  await expect(workspace.getByTestId('dock-panel-table')).toHaveCount(0);
@@ -223,7 +224,7 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
  await expect(inspector).toHaveCount(0);
- await workspace.getByRole('tab',{name:/Histogram 2/}).click();
+ await workspace.getByRole('tab',{name:/Histogram 1/}).click();
  await openSettings(workspace);
  await expect(inspector.getByRole('combobox',{name:/Histogram column/})).toBeVisible();
  await inspector.getByLabel('Histogram column',{exact:true}).selectOption('2');
@@ -257,16 +258,16 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await expect(histogram.getByText('B · B: 0 plotted · 3 outside X range')).toBeVisible();
  await inspector.getByRole('button',{name:'Auto X',exact:true}).click();
  await expect(histogram.getByText('B · B: 3 plotted')).toBeVisible();
- await workspace.getByRole('tab',{name:/Crossplot 3/}).click();
+ await workspace.getByRole('tab',{name:/Crossplot 2/}).click();
  await expect(yColumn).toHaveValue('3');
  await expect(inspector.getByRole('textbox',{name:'Series label'})).toHaveValue('Reference samples');
- await workspace.getByRole('button',{name:'Close Crossplot 3',exact:true}).click();
+ await workspace.getByRole('button',{name:'Close Crossplot 2',exact:true}).click();
  await expect(crossplots).toHaveCount(1);
  await workspace.getByRole('tab',{name:/Crossplot 1/}).click();
  await expect(yColumn).toHaveValue('2');
  await openObject(page, 'Capillary Lab');
  await page.goBack();
- await expect(workspace.getByRole('tab').getByText('Histogram 2',{exact:true}).filter({visible:true})).toHaveCount(1);
+ await expect(workspace.getByRole('tab').getByText('Histogram 1',{exact:true}).filter({visible:true})).toHaveCount(1);
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Table'}).click();
  await page.getByRole('button',{name:'Switch to dark theme'}).click();
@@ -274,10 +275,11 @@ test('dock workspace adds independent panels, tabs, closes and retains local sou
  await page.screenshot({path:'test-results/dock-workspace-dark.png',fullPage:false});
  await page.getByRole('button',{name:'Switch to light theme'}).click();
  await page.screenshot({path:'test-results/dock-workspace-light.png',fullPage:false});
- await workspace.getByRole('button',{name:'Close Histogram 2',exact:true}).click();
+ await workspace.getByRole('button',{name:'Close Histogram 1',exact:true}).click();
  await workspace.getByRole('button',{name:'Close Crossplot 1',exact:true}).click();
  await expect(inspector).toHaveCount(0);
  await openImport(page);
+ page.once('dialog',dialog=>void dialog.accept());
  await page.getByRole('button',{name:'Remove Synthetic core sample',exact:true}).click();
  await page.goBack();
  await expect(page.getByText('The selected workspace dataset is unavailable.')).toBeVisible();
@@ -294,7 +296,7 @@ test('language changes the interface in place and survives reload', async ({page
     buffer:Buffer.from('original_phi;original_k\n10;20\n30;40'),
   });
   await page.getByRole('button',{name:'Только добавить таблицу',exact:true}).click();
-  await openObject(page,'core-source.csv');
+  await exploreDataset(page,'core-source.csv');
   const workspace=sessionDock(page);
   await workspace.getByLabel('Ось X').selectOption({label:'original_phi'});
   await workspace.getByLabel('Ось Y').selectOption({label:'original_k'});
@@ -302,14 +304,14 @@ test('language changes the interface in place and survives reload', async ({page
   await expect(workspace.getByRole('img',{name:'Кросс-плот original_phi и original_k'})).toBeVisible();
   await workspace.getByRole('button',{name:'Добавить вкладку'}).click();
   await page.getByRole('menuitem',{name:'Гистограмма',exact:true}).click();
-  await expect(workspace.getByRole('tab').getByText('Гистограмма 2',{exact:true})).toBeVisible();
+  await expect(workspace.getByRole('tab').getByText('Гистограмма 1',{exact:true})).toBeVisible();
   const inspector=workspace.getByRole('complementary',{name:'Настройки графика'});
   await workspace.getByRole('button',{name:'Настройки графика',exact:true}).click();
   await inspector.getByLabel('Шкала X гистограммы').selectOption({label:'Логарифмическая'});
   await inspector.getByLabel('Показать накопленный процент').check();
   await expect(workspace.getByText('Накопленный процент рассчитывается по отображаемым значениям каждой группы.')).toBeVisible();
   await page.getByLabel('Язык').selectOption('en');
-  await expect(workspace.getByRole('tab').getByText('Histogram 2',{exact:true})).toBeVisible();
+  await expect(workspace.getByRole('tab').getByText('Histogram 1',{exact:true})).toBeVisible();
   const englishInspector=workspace.getByRole('complementary',{name:'Chart settings'});
   await expect(englishInspector.getByLabel('Histogram X scale')).toHaveValue('log');
   await expect(englishInspector.getByLabel('Show cumulative percent')).toBeChecked();
@@ -343,7 +345,7 @@ test('workspace table sorts and filters before pagination and manages visible co
   buffer:Buffer.from(['sample;score;group',...rows,'missing;;beta'].join('\n')),
  });
  await page.getByRole('button',{name:'Add table only',exact:true}).click();
- await openObject(page,'table-demo.csv');
+ await exploreDataset(page,'table-demo.csv');
  const workspace = sessionDock(page);
  await workspace.getByRole('button',{name:'Add tab'}).click();
  await page.getByRole('menuitem',{name:'Table',exact:true}).click();
@@ -383,7 +385,7 @@ test('workspace table sorts and filters before pagination and manages visible co
  await page.getByRole('menuitem',{name:'Table',exact:true}).click();
  await expect(columns).toHaveText(['sample','score','group']);
  await expect(panel.getByText('46 / 46 rows')).toBeVisible();
- await workspace.getByRole('tab',{name:/Table 2/}).click();
+ await workspace.getByRole('tab',{name:/Table 1/}).click();
  await expect(columns).toHaveText(['group',/^score/]);
  await expect(panel.getByText('26 / 46 rows')).toBeVisible();
  await panel.getByRole('button',{name:'Reset columns'}).click();
@@ -401,7 +403,7 @@ test('workspace links brushed points and sorted table rows, and shares category 
   buffer:Buffer.from('sample;x;y;z\nfirst;1;1;10\nmiddle;5;5;4\nlast;9;9;7'),
  });
  await page.getByRole('button',{name:'Add table only',exact:true}).click();
- await openObject(page,'linked.csv');
+ await exploreDataset(page,'linked.csv');
  const workspace=sessionDock(page);
  const plot=workspace.getByTestId('dock-panel-crossplot').filter({visible:true});
  await plot.getByLabel('X axis').selectOption({label:'x'});

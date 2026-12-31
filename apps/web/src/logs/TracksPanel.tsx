@@ -13,6 +13,8 @@ import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
 import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,limitInterval,nearestSample,trackPosition,zoomInterval} from './trackModel';
 import type {Interval,Track,TrackScale} from './trackModel';
+import {useKept} from '../visualization/useKept';
+import type {KeptSettings} from '../workspace/chartSettings';
 import './logs.css';
 
 const depthAxisLabels={unknown:'Depth',measured:'MD',vertical:'TVD'} as const;
@@ -51,8 +53,8 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({source,sources,cores,coreRows,preferredCore,onCore,settingsTarget,label}:{
-  source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
+export default function TracksPanel({kept,source,sources,cores,coreRows,preferredCore,onCore,settingsTarget,label}:{
+  kept:KeptSettings;source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
   /** Rows of the core dataset that checked subsets keep. */
   coreRows?:ReadonlySet<string>;
   /** The dataset of the workspace, offered first. */
@@ -61,15 +63,17 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
   onCore:(sourceId:string|null)=>void;settingsTarget:HTMLElement;label:string;
 }){
   const {t,language}=useLanguage();
-  const [stored,setTracks]=useState<Track[]>(()=>defaultTracks(source));
-  const [interval,setInterval]=useState<Interval>(()=>fullInterval([source]));
+  const [stored,setTracks]=useKept<Track[]>(kept,'tracks',()=>defaultTracks(source));
+  const [interval,setInterval]=useKept<Interval>(kept,'interval',()=>fullInterval([source]));
   const [cursor,setCursor]=useState<number|null>(null);
   const [height,setHeight]=useState(400);
-  const [storedLink,setLink]=useState<CoreLink>(),[linking,setLinking]=useState(false);
+  const [storedLink,setLink]=useKept<CoreLink|undefined>(kept,'link',undefined),[linking,setLinking]=useState(false);
   const selection=useScientificSelection();
   const usable=useMemo(()=>cores.filter(core=>coreFields(core)?.values.length),[cores]);
   // A dataset or a file can be removed while the panel is open.
   const core=usable.find(item=>item.id===storedLink?.sourceId),link=core&&storedLink;
+  // A reopened panel joins the selection of its core dataset again.
+  useEffect(()=>{if(core)onCore(core.id);},[]);
   useEffect(()=>{if(storedLink&&!core){setLink(undefined);onCore(null);}},[storedLink,core]);
   const fields=useMemo<CoreField[]>(()=>core?coreFields(core)!.values:[],[core]);
   const tracks=useMemo(()=>stored.map(track=>({...track,curves:track.curves.filter(curve=>sources.some(item=>item.id===curve.logId)),

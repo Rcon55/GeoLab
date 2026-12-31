@@ -4,6 +4,8 @@ import type {LogSource} from '../logs/logSource';
 import type {QueryInput} from '../scientificQuery';
 import type {LocalProjectSource} from '../../../../src/geolab/project_io/source';
 import type {Page} from '../routes';
+import {chartTitles} from '../workspace/screens.ts';
+import type {ChartKind,ChartObject} from '../workspace/screens.ts';
 
 export const recordSections=['samples','experiments','results','conditions','fluids'] as const satisfies readonly (keyof QueryInput)[];
 export type RecordSection=typeof recordSections[number];
@@ -13,16 +15,17 @@ export type ObjectAction=
   |{type:'project'}
   |{type:'subset';id:string;sourceId:string}
   |{type:'category';id:string}
+  |{type:'chart';id:string}
   |{type:'page';page:Page};
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
-  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'screen'|'model'|'subset'|'category';
-  name:string;
+  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'screen'|'model'|'subset'|'category'|'chart';
+  name:string;/** Follows a translated name. */number?:number;chart?:ChartKind;
   /** The name is interface text and has a translation. Names of datasets and fields are shown as they are. */
   translated?:boolean;
   /** Mark of a subset or category on charts. */
-  color?:string;/** Dataset of a subset. */source?:string;
+  color?:string;/** Dataset of a subset or chart. */source?:string;
   count?:number;quantity?:string;unit?:string;unsaved?:boolean;
   children:ObjectNode[];action?:ObjectAction;
 };
@@ -31,6 +34,7 @@ export type ObjectState={
   project?:{source:LocalProjectSource;unsaved:boolean};
   subsets?:readonly {id:string;sourceId:string;name:string;color?:string}[];
   categories?:readonly {id:string;name:string;color:string}[];
+  charts?:readonly ChartObject[];
   /** Category of every classified row. */
   assigned?:ReadonlyMap<string,string>;
 };
@@ -41,6 +45,7 @@ export const pageNode=(page:Page)=>'page:'+page;
 export const projectNode='project';
 export const subsetNode=(id:string)=>'subset:'+id;
 export const categoryNode=(id:string)=>'category:'+id;
+export const chartNode=(id:string)=>'chart:'+id;
 export const subsetSection='section:subsets',categorySection='section:categories';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
@@ -48,7 +53,7 @@ function field(owner:string,index:number,name:string,mapping?:{quantity:string;u
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],assigned}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],categories=[],charts=[],assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -60,7 +65,7 @@ export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],c
       count:records[section].length,children:[],action:{type:'records',id,section}}))});
   for(const {id,name,logs:{curves},quantities} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
     children:curves.map(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))});
-  const sources=[...datasets,...publicDatasets],rows=new Map<string,number>();
+  const sources=[...datasets,...publicDatasets,...logs],rows=new Map<string,number>();
   for(const id of assigned?.values()??[])rows.set(id,(rows.get(id)??0)+1);
   // Both sections appear with their first object.
   const chosen:ObjectNode[]=[];
@@ -72,6 +77,9 @@ export function objectTree({datasets,publicDatasets,logs=[],project,subsets=[],c
     {id:'section:data',kind:'section',name:'Data',translated:true,children:data},...chosen,
     {id:'section:screens',kind:'section',name:'Screens',translated:true,children:[
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
+    ...charts.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:charts.map(({id,kind,number,name,sourceId})=>
+      ({id:chartNode(id),kind:'chart' as const,chart:kind,...(name?{name}:{name:chartTitles[kind],number,translated:true}),
+        source:sources.find(source=>source.id===sourceId)?.name,children:[],action:{type:'chart' as const,id}}))}]:[],
     {id:'section:models',kind:'section',name:'Models',translated:true,children:[
       {id:pageNode('/hydrostatic'),kind:'model',name:'Hydrostatic pressure',translated:true,children:[],action:{type:'page',page:'/hydrostatic'}}]},
   ];

@@ -52,12 +52,12 @@ test('checkboxes act on the screen, and a detached chart beside it keeps its own
   await expect(records(dock.getByTestId('dock-panel-table'))).toContainText('5 of 5 records · all checked subsets together');
   await object(page,'Well B').press(' ');
   await expect(object(page,'Well B')).not.toBeChecked();
-  for(const [tab,kind] of [['Table 3','table'],['Histogram 2','histogram'],['Crossplot 1','crossplot']]){
+  for(const [tab,kind] of [['Table 1','table'],['Histogram 1','histogram'],['Crossplot 1','crossplot']]){
     await dock.getByRole('tab',{name:new RegExp(tab)}).click();
     await expect(records(dock.getByTestId('dock-panel-'+kind))).toHaveText('3 of 5 records');
   }
-  await dock.getByRole('button',{name:'Close Histogram 2'}).click();
-  await dock.getByRole('button',{name:'Close Table 3'}).click();
+  await dock.getByRole('button',{name:'Close Histogram 1'}).click();
+  await dock.getByRole('button',{name:'Close Table 1'}).click();
 
   // The view of the first chart: limits, histograms, and marker size.
   const settings=await openSettings(dock);
@@ -70,14 +70,14 @@ test('checkboxes act on the screen, and a detached chart beside it keeps its own
   await expect(settingsButton(dock)).toBeFocused();
 
   await add(page,'Crossplot');
-  await tabAction(page,'Crossplot 4','Place on the right');
+  await tabAction(page,'Crossplot 2','Place on the right');
   await expect(crossplots(dock)).toHaveCount(2);
   const left=crossplots(dock).first(),right=crossplots(dock).last();
   await expect(object(page,'Subsets')).toHaveAccessibleDescription('Whole screen');
   await right.getByRole('button',{name:'Own set'}).click();
   // The own set starts as a copy.
   await expect(records(right)).toHaveText('3 of 5 records');
-  await expect(object(page,'Subsets')).toHaveAccessibleDescription('Own set: Crossplot 4');
+  await expect(object(page,'Subsets')).toHaveAccessibleDescription('Own set: Crossplot 2');
   await object(page,'Well A').press(' ');
   await object(page,'Well B').press(' ');
   await expect(records(right)).toHaveText('2 of 5 records');
@@ -113,14 +113,14 @@ test('checkboxes act on the screen, and a detached chart beside it keeps its own
   await expect(records(right)).toHaveText('2 of 5 records');
 
   await page.getByRole('combobox',{name:'Language'}).selectOption('ru');
-  await expect(object(page,'Выборки')).toHaveAccessibleDescription('Свой набор: Кросс-плот 4');
+  await expect(object(page,'Выборки')).toHaveAccessibleDescription('Свой набор: Кросс-плот 2');
   await expect(object(page,'Well B')).toBeChecked();
   await page.getByRole('combobox',{name:'Язык'}).selectOption('en');
   // A narrow window has one column and keeps both charts.
   await page.setViewportSize({width:940,height:800});
   await expect(crossplots(dock)).toHaveCount(1);
   await expect(dock.getByRole('tab')).toHaveCount(2);
-  await dock.getByRole('button',{name:'Tab actions: Crossplot 4'}).click();
+  await dock.getByRole('button',{name:'Tab actions: Crossplot 2'}).click();
   await expect(page.getByRole('menuitem',{name:/Place on the right/})).toBeDisabled();
   expect(errors).toEqual([]);
 });

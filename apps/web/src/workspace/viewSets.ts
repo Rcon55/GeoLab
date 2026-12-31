@@ -15,7 +15,7 @@ export const noViews:ViewSets={screens:{},own:{}};
 const empty:ViewSet={subsets:[],off:[]};
 const noSeries:readonly SeriesChoice[]=[];
 const key=({screen,panel}:ViewTarget)=>JSON.stringify([screen,panel]);
-const ownOf=(views:ViewSets,target:ViewTarget)=>target.panel===undefined?undefined:views.own[key(target)];
+export const ownOf=(views:ViewSets,target:ViewTarget)=>target.panel===undefined?undefined:views.own[key(target)];
 
 export const isDetached=(views:ViewSets,target:ViewTarget)=>!!ownOf(views,target)?.detached;
 export function viewOf(views:ViewSets,target:ViewTarget):ViewSet{
@@ -46,7 +46,7 @@ export function detach(views:ViewSets,target:ViewTarget,series:readonly SeriesCh
   const {subsets,off}=viewOf(views,target);
   return {...views,own:{...views.own,[key(target)]:{detached:true,subsets,off,series}}};
 }
-/** The tab shows the screen set again. Its own set is remembered until the tab is closed. */
+/** The tab shows the screen set again. Its own set is remembered with the chart. */
 export function attach(views:ViewSets,target:ViewTarget):ViewSets{
   const own=ownOf(views,target);
   return own?.detached?{...views,own:{...views.own,[key(target)]:{...own,detached:false}}}:views;
@@ -56,10 +56,11 @@ export function restoreOwn(views:ViewSets,target:ViewTarget):ViewSets{
   const own=ownOf(views,target);
   return own?{...views,own:{...views.own,[key(target)]:{...own,detached:true}}}:detach(views,target);
 }
-export function closePanel(views:ViewSets,target:ViewTarget):ViewSets{
-  if(!ownOf(views,target))return views;
+/** Gives a chart the own set of another one, or takes its set away. */
+export function setOwn(views:ViewSets,target:ViewTarget,set:OwnSet|undefined):ViewSets{
+  if(!set&&!ownOf(views,target))return views;
   const {[key(target)]:_,...own}=views.own;
-  return {...views,own};
+  return {...views,own:set?{...own,[key(target)]:set}:own};
 }
 export function closeScreen(views:ViewSets,screen:string):ViewSets{
   const {[screen]:_,...screens}=views.screens;
@@ -71,6 +72,9 @@ function everywhere(views:ViewSets,view:<T extends ViewSet>(set:T)=>T,series=(it
 }
 export const dropSubset=(views:ViewSets,id:string)=>everywhere(views,set=>({...set,subsets:without(set.subsets,id)}),item=>item.subsetId!==id);
 export const dropCategory=(views:ViewSets,id:string)=>everywhere(views,set=>({...set,off:without(set.off,id)}));
+/** An own set kept for undo, without a removed dataset or subset. */
+export const cleanOwn=(own:OwnSet,ids:readonly string[],sourceId?:string):OwnSet=>({...own,subsets:own.subsets.filter(id=>!ids.includes(id)),
+  series:own.series.filter(item=>item.sourceId!==sourceId&&!ids.includes(item.subsetId))});
 /** Forgets a removed dataset: its screen, its subsets and its rows in other charts. */
 export const dropSource=(views:ViewSets,sourceId:string,subsetIds:readonly string[])=>
   everywhere(closeScreen(views,sourceId),set=>({...set,subsets:set.subsets.filter(id=>!subsetIds.includes(id))}),item=>item.sourceId!==sourceId);

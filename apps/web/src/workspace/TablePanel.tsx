@@ -11,7 +11,9 @@ import TableView from './TableView';
 import type { CorrectionControls } from './TableView';
 import type { Filter } from '../explorerData';
 import { propertyQuantity } from '../subsets';
+import type { KeptSettings } from './chartSettings';
 export default function TablePanel({
+  kept,
   table,
   decimal,
   rowIds,
@@ -24,6 +26,7 @@ export default function TablePanel({
   references,
   saveFilters,
 }: {
+  kept: KeptSettings;
   table: Table;
   decimal: Decimal;
   rowIds: readonly string[];
@@ -86,6 +89,7 @@ export default function TablePanel({
   );
   return (
     <TableView
+      kept={kept}
       table={table}
       schema={schema}
       read={read}

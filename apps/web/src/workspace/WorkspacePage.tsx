@@ -119,7 +119,7 @@ function SourceWorkspace({selected,logs,session,visible}:{
   </div>;
 }
 
-export default function WorkspacePage({logs,datasets,publicDatasets,visible,id,onCorrectedSources,onRelatedSource,openImport,openProject,openSample}:{
+export default function WorkspacePage({logs,datasets,publicDatasets,visible,id,onCorrectedSources,onRelatedSources,openImport,openProject,openSample}:{
   logs:LogSource[];
   datasets:TableSource[];
   publicDatasets:PublicSource[];
@@ -127,14 +127,13 @@ export default function WorkspacePage({logs,datasets,publicDatasets,visible,id,o
   /** The dataset of this session that is shown. */
   id:string;
   onCorrectedSources:(ids:string[])=>void;
-  /** The dataset that starts a relationship, or an empty string. */
-  onRelatedSource:(id:string)=>void;
+  onRelatedSources:(related:{left:string;right:string}|null)=>void;
   openImport:()=>void;openProject?:()=>void;openSample:()=>void;
 }) {
   const {t}=useLanguage();
   const session=useSessionTables(datasets,publicDatasets,onCorrectedSources);
   const {tables,relation}=session;
-  useEffect(()=>onRelatedSource(relation?.leftId??''),[relation,onRelatedSource]);
+  useEffect(()=>onRelatedSources(relation?{left:relation.leftId,right:relation.rightId}:null),[relation,onRelatedSources]);
   const sources:OpenSource[]=[...tables.map(source=>({id:source.id,name:source.name,local:source})),
     ...publicDatasets.map(source=>({id:source.id,name:source.name,public:source})),
     ...logs.map(source=>({id:source.id,name:source.name,logs:source}))];

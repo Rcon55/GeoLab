@@ -7,10 +7,16 @@ import type {Decimal, Table} from '../data';
 import {HistogramChart} from './charts';
 import {histogramDistribution, histogramSamples} from './histogram';
 import type {HistogramComparison} from './histogram';
+import {useKept} from './useKept';
+import {fieldCodec} from '../workspace/chartSettings';
+import type {KeptSettings} from '../workspace/chartSettings';
 import {AxisRange} from './ScalePanel';
 import type {Bounds, Scale} from './scales';
 
 type Props = {
+  /** Settings of the chart object with the identities of its columns. */
+  kept?: KeptSettings;
+  fields?: readonly string[];
   table: Table;
   decimal: Decimal;
   initialColumn?: number;
@@ -19,18 +25,18 @@ type Props = {
   onColumn?: (column: number) => void;
 };
 
-export default function HistogramEditor({table, decimal, initialColumn = 0, settingsTarget, showStatistics, onColumn}: Props) {
+export default function HistogramEditor({kept, fields, table, decimal, initialColumn = 0, settingsTarget, showStatistics, onColumn}: Props) {
   const t = useTranslation();
   const [column, setColumn] = useState(initialColumn);
-  const [bins, setBins] = useState(20);
-  const [xScale, setXScale] = useState<Scale>('linear');
-  const [yScale, setYScale] = useState<Scale>('linear');
-  const [bounds, setBounds] = useState<Bounds | null>(null);
-  const [gap, setGap] = useState(12);
-  const [cumulative, setCumulative] = useState(false);
-  const [groupColumn, setGroupColumn] = useState(-1);
-  const [groupA, setGroupA] = useState<string>();
-  const [groupB, setGroupB] = useState<string>();
+  const [bins, setBins] = useKept(kept,'bins',20);
+  const [xScale, setXScale] = useKept<Scale>(kept,'xScale','linear');
+  const [yScale, setYScale] = useKept<Scale>(kept,'yScale','linear');
+  const [bounds, setBounds] = useKept<Bounds | null>(kept,'bounds',null);
+  const [gap, setGap] = useKept(kept,'gap',12);
+  const [cumulative, setCumulative] = useKept(kept,'cumulative',false);
+  const [groupColumn, setGroupColumn] = useKept(kept,'groupColumn',-1,fieldCodec((fields??[]).map((ref,index)=>({ref,name:table.headers[index]}))));
+  const [groupA, setGroupA] = useKept<string | undefined>(kept,'groupA',undefined);
+  const [groupB, setGroupB] = useKept<string | undefined>(kept,'groupB',undefined);
   const groups = useMemo(() => groupColumn < 0 ? [] :
     Array.from(new Set(table.rows.map(row => row[groupColumn] ?? ''))).sort(), [table, groupColumn]);
   const comparison = useMemo<HistogramComparison | undefined>(() => {
@@ -42,7 +48,7 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
   const samples = useMemo(() => histogramSamples(table, column, decimal, comparison, {all: t('All rows'), blank: t('(Blank)')}), [table, column, decimal, comparison, t]);
   const result = useMemo(() => histogramDistribution(samples, xScale, bins, bounds), [samples, xScale, bins, bounds]);
   // Limits belong to the unit in the header. A new unit starts from automatic limits.
-  const [boundedColumn, setBoundedColumn] = useState(table.headers[column]);
+  const [boundedColumn, setBoundedColumn] = useKept<string | undefined>(kept,'boundedColumn',table.headers[column]);
   if (boundedColumn !== table.headers[column]) {
     setBoundedColumn(table.headers[column]);
     setBounds(null);
@@ -56,7 +62,7 @@ export default function HistogramEditor({table, decimal, initialColumn = 0, sett
 
   const controls = <div className="chart-side histogram-settings">
     <details open><summary>{t('Data & bars')}</summary>
-      <label>{columnLabel}<HTMLSelect aria-label={columnLabel} options={columns} value={column}
+      <label>{columnLabel}<HTMLSelect aria-label={columnLabel} options={column < 0 ? [{label: t('Choose column'), value: -1}, ...columns] : columns} value={column}
         onChange={event => {setColumn(Number(event.target.value)); onColumn?.(Number(event.target.value)); setBounds(null);}}/></label>
       <label>{t('Compare groups by')}<HTMLSelect aria-label={t('Compare groups by')} options={[{label: t('Off'), value: -1}, ...columns]} value={groupColumn}
         onChange={event => {setGroupColumn(Number(event.target.value)); setGroupA(undefined); setGroupB(undefined);}}/></label>

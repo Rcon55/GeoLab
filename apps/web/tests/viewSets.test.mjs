@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addedSeries,attach,checkSubset,closePanel,detach,dropCategory,dropSource,dropSubset,isDetached,nextColor,noViews,panelSeries,restoreOwn,seriesColors,toggleCategory,toggleSubset,viewOf} from '../src/workspace/viewSets.ts';
+import {addedSeries,attach,checkSubset,setOwn,detach,dropCategory,dropSource,dropSubset,isDetached,nextColor,noViews,panelSeries,restoreOwn,seriesColors,toggleCategory,toggleSubset,viewOf} from '../src/workspace/viewSets.ts';
 
 const screen={screen:'wells'},chart={screen:'wells',panel:'1'},other={screen:'wells',panel:'2'};
 const subsets=[{id:'a',sourceId:'wells'},{id:'b',sourceId:'wells'},{id:'c',sourceId:'core'}];
@@ -31,7 +31,7 @@ test('a detached tab starts with a copy and changes alone',()=>{
   assert.deepEqual(names(back,chart),['all']);
   // The own set is remembered until the tab is closed.
   assert.deepEqual(names(restoreOwn(back,chart),chart),['b']);
-  assert.deepEqual(names(restoreOwn(closePanel(back,chart),chart),chart),['all']);
+  assert.deepEqual(names(restoreOwn(setOwn(back,chart,undefined),chart),chart),['all']);
 });
 
 test('rows of another dataset belong to one chart',()=>{

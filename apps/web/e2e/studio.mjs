@@ -6,6 +6,8 @@ export const object = (page, name) => panel(page).getByRole('treeitem', {name, e
 export const openedObject = page => panel(page).getByRole('treeitem', {selected: true});
 export const openImport = page => panel(page).getByRole('link', {name: /^(Import|Импорт)$/}).click();
 export const openObject = (page, name) => object(page, name).click();
+/** Opens the charts of a dataset from the import page, where a click in the tree opens its table. */
+export const exploreDataset = (page, name) => page.locator('#local-import').getByRole('button', {name: new RegExp('^(Explore|Анализировать) ' + name.replaceAll('.', '\\.') + '$')}).click();
 /** Datasets opened earlier stay mounted, so the visible workspace is the one to check. */
 export const sessionDock = page => page.getByTestId('dock-workspace').filter({visible: true});
 /** Settings belong to one chart and open inside its tab. */

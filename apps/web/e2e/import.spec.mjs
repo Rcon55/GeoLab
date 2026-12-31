@@ -209,7 +209,7 @@ test('analysis of a dataset asks before leaving an open project and offers the w
   page.once('dialog', dialog => void dialog.accept());
   await source.getByRole('button', {name: 'Explore second.csv'}).click();
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(openedObject(page)).toHaveAccessibleName('second.csv');
+  await expect(openedObject(page)).toHaveAccessibleName('Crossplot 2');
   await expect(page.getByTestId('project-dock')).toBeHidden();
   // The tree asks the same question.
   const project = object(page, 'first.csv').first();
