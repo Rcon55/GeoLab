@@ -2,6 +2,8 @@
 
 [Руководство по капиллярным моделям на русском](capillary-methods/ru/README.md)
 
+The first shared model in Studio is the [Leverett J-function](leverett-model.md) with four forms of the common curve.
+
 See the [capillary modelling handbook](capillary-methods/README.md) for theory and exercises beyond the current implementation.
 
 Research question: can direct prediction of Sw from measured rock properties improve generalization versus Leverett J?

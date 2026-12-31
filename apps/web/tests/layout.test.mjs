@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activateTab,addTab,areasOf,emptyLayout,flatten,joinTab,keepTabs,neighbour,removeTab,restoreTab,sameAreas,splitTab,tabsOf} from '../src/workspace/layout.ts';
+import {activateTab,addBeside,addTab,areasOf,emptyLayout,flatten,joinTab,keepTabs,neighbour,removeTab,restoreTab,sameAreas,splitTab,tabsOf} from '../src/workspace/layout.ts';
 
 const build=(...tabs)=>tabs.reduce((layout,tab)=>addTab(layout,tab),emptyLayout);
 const areas=layout=>areasOf(layout.tree).map(area=>area.tabs.join(''));
@@ -13,6 +13,12 @@ test('a tab joins the active area and comes forward',()=>{
   assert.deepEqual([areas(beside),beside.active],[['abd','c'],'d']);
   assert.equal(activateTab(two,'c'),two);
   assert.equal(addTab(two,'a').active,'a');
+});
+
+test('a tab stands on the right of another one',()=>{
+  const two=addBeside(build('a','b'),'c','a');
+  assert.deepEqual([areas(two),two.active],[['ab','c'],'c']);
+  assert.deepEqual(areas(addBeside(two,'d','b')),['ab','cd']);
 });
 
 test('the layout holds four areas at most and no empty ones',()=>{

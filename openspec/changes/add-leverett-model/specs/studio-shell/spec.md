@@ -11,3 +11,9 @@ The «Models» section SHALL list every model of the session and offer to create
 - **GIVEN** a model with two charts on a screen
 - **WHEN** the user deletes the model and chooses Undo
 - **THEN** the model, both charts and their places are back
+
+#### Scenario: No data yet
+
+- **GIVEN** a session without data
+- **WHEN** the user chooses the row that creates a J-function model
+- **THEN** the import page opens and names the quantities that the model needs

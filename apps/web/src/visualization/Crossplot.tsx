@@ -27,6 +27,7 @@ import {createQuery} from '../workspace/tableAdapter';
 import {emptyDiagnostics,queryCrossplot,combineSelection,type SelectionOperation} from '../../../../src/geolab/crossplot_query';
 import { useDetachedWindow } from './useDetachedWindow';
 import PairExport from './PairExport';
+import type {PlotLine} from '../models/modelTables';
 import AxisField from './AxisField';
 import {isPorosityPermeability} from './firstChart';
 import AxisUnitPicker,{displayedAxisLabel,displayedAxisUnit} from './AxisUnitPicker';
@@ -35,10 +36,10 @@ import type {OriginRecord} from '../workspace/OriginDialog';
 import {pairsBySample} from '../project/scalarPairs';
 import {WorkspaceUnitsContext,systemUnit} from '../workspace/unitSystem';
 
-type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[]};
+type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[];/** Where calculated values come from. */model?:object};
 export type AxisView={x:number;y:number;logX:boolean;logY:boolean};
-export type CrossplotView={/** Settings shared by the single view and the comparison of one tab. */kept?:KeptSettings;/** The subset shown as the only series. */onlySeries?:{id:string;name:string;color?:string};overlayColors?:ReadonlyMap<string,string>;/** Reports the axes on screen, so that another view of the panel can continue from them. */onAxes?:(axes:AxisView)=>void;initialLogX?:boolean;/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
-export default function CrossplotView({kept,onlySeries,overlayColors,pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialLogX=false,onAxes,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
+export type CrossplotView={/** Drawn over the points when their columns are on the axes. */lines?:readonly PlotLine[];/** Settings shared by the single view and the comparison of one tab. */kept?:KeptSettings;/** The subset shown as the only series. */onlySeries?:{id:string;name:string;color?:string};overlayColors?:ReadonlyMap<string,string>;/** Reports the axes on screen, so that another view of the panel can continue from them. */onAxes?:(axes:AxisView)=>void;initialLogX?:boolean;/** Axis selects for sources whose columns are measurement groups. */pairControls?:(swapped:boolean)=>ReactNode;anchors?:number[];disk?:DiskSource;input?:InputPairs;axisSource?:{id:string;label:string;fields:AxisUnit[]};exportSource?:ExportSource;table:Table;decimal:Decimal;selected:number[]|null;setSelected:(ids:number[]|null)=>void;initialLogY?:boolean;initialX?:number;initialY?:number;settingsTarget?:HTMLElement;overlay?:ReadonlyMap<string,string>;onSwapOverlay?:()=>void;rowCategories?:ReadonlyMap<number,RowCategory>;onTogglePoint?:(row:number)=>void;onInspect?:(row:number,fields:number[])=>void};
+export default function CrossplotView({lines,kept,onlySeries,overlayColors,pairControls,anchors,input,disk,table:originalTable,decimal,selected:selection,setSelected:setSelection,initialLogY=false,initialLogX=false,onAxes,initialX=0,initialY=Math.min(1,originalTable.headers.length-1),settingsTarget,overlay,onSwapOverlay,rowCategories,onTogglePoint,onInspect,exportSource,axisSource}:CrossplotView){
  const t=useTranslation();
  const fieldScope=useId();
  // Column settings of one table mean nothing for the combined table of several series.
@@ -347,9 +348,14 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
  </div>;
  const setViewBounds=(nextX:Bounds|null,nextY:Bounds|null)=>{setPriorBounds({x:xBounds,y:yBounds});setXBounds(nextX);setYBounds(nextY);if(nextX!==xBounds)linkX.publish(nextX);if(nextY!==yBounds)linkY.publish(nextY);};
  const selectedPoints=useMemo(()=>{const ids=new Set(selected??[]);return points.filter(point=>ids.has(point.rowId));},[points,selected]);
+ const overlaid=useMemo(()=>lines?.flatMap(line=>{
+   const straight=line.x===x&&line.y===y;
+   if(!straight&&!(line.x===y&&line.y===x))return [];
+   return [{...line,points:line.points.map(([a,b]):[number,number]=>straight?[a*xDisplay.factor,b*yDisplay.factor]:[b*xDisplay.factor,a*yDisplay.factor])}];
+ }),[lines,x,y,xDisplay.factor,yDisplay.factor]);
  const graph=(popup:boolean)=> <div className="chart-plot">
     {(!settingsTarget||popup)&&scales()}
-    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} series={plotted} seriesStyles={seriesStyles} fullMarginals={fullMarginals} pointColors={colorValues?.colors} config={{x:{label:snapshot?displayedAxisLabel(originalTable.headers[data.schema.fields.findIndex(f=>f.ref===effectiveRequest.x.field)]??'',{unit:effectiveRequest.x.unit}):xLabel,scale:effectiveRequest.x.scale,inverse:inverseX,...bx},
+    {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} lines={overlaid} series={plotted} seriesStyles={seriesStyles} fullMarginals={fullMarginals} pointColors={colorValues?.colors} config={{x:{label:snapshot?displayedAxisLabel(originalTable.headers[data.schema.fields.findIndex(f=>f.ref===effectiveRequest.x.field)]??'',{unit:effectiveRequest.x.unit}):xLabel,scale:effectiveRequest.x.scale,inverse:inverseX,...bx},
         y:{label:snapshot?displayedAxisLabel(originalTable.headers[data.schema.fields.findIndex(f=>f.ref===effectiveRequest.y.field)]??'',{unit:effectiveRequest.y.unit}):yLabel,scale:effectiveRequest.y.scale,inverse:inverseY,...by},markerSize:size,opacity,histX:histX&&!!fullMarginals?.count,histY:histY&&!!fullMarginals?.count}} onSelection={rows=>{if(rows===null){if(selectionOperation==='replace')setSelected(null);return;}applySelection(rows,selectionOperation);}} style={chartStyle} selected={selected} rowCategories={rowCategories} onTogglePoint={onPoint} label={disk?t('Crossplot'):undefined}/>:<p className="note">{t("No finite numeric pairs inside the current axis bounds.")}</p>}
     <div className="dock-controls">
       {onPoint&&<label>{t('Selection operation')}<select value={selectionOperation} onChange={event=>setSelectionOperation(event.target.value as SelectionOperation)}>{Object.entries({replace:'Replace selection',union:'Add to selection',intersect:'Intersect selection',subtract:'Subtract from selection'}).map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}</select></label>}
@@ -360,7 +366,7 @@ export default function CrossplotView({kept,onlySeries,overlayColors,pairControl
         rows={signal=>exportDiskWindow(disk,request,signal)}/>}
       {exportSource&&<PairExport disabled={!visible.length} manifest={{source:exportSource.source,revision:exportSource.revision,query:request.query,
         x:{field:exportSource.fields[x],name:xLabel,unit:xDisplay.unit,scale:xScale},
-        y:{field:exportSource.fields[y],name:yLabel,unit:yDisplay.unit,scale:yScale},scope:'eligible-pairs'}}
+        y:{field:exportSource.fields[y],name:yLabel,unit:yDisplay.unit,scale:yScale},scope:'eligible-pairs',...exportSource.model&&{model:exportSource.model}}}
         rows={async function*(signal){for(const point of visible){
           signal.throwIfAborted();
           yield {x:point.x,y:point.y,rowRef:exportSource.rowRefs[point.rowId],measurements:exportSource.origins(point.rowId,[x,y]).map(({rowValues,...origin})=>origin)};

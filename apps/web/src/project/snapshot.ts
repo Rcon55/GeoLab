@@ -16,7 +16,9 @@ import {readSettings,saveSettings} from '../workspace/chartSettings.ts';
 import type {SavedSettings} from '../workspace/chartSettings.ts';
 import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
 import type {AreaTree} from '../workspace/layout.ts';
-import {chartTitles,isChartTab,noCharts,noScreens} from '../workspace/screens.ts';
+import {readResult,readModel} from '../models/modelFile.ts';
+import type {ModelResult} from '../models/leverettModel.ts';
+import {chartTitles,isChartTab,isModel,noCharts,noScreens,readModelSource} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
 import {noViews} from '../workspace/viewSets.ts';
 import type {OwnSet,SeriesChoice,ViewSet,ViewSets} from '../workspace/viewSets.ts';
@@ -33,10 +35,11 @@ export type SessionSnapshot={
   histories:Record<string,History>;relation?:WorkspaceRelation;mapped?:MappedCurves;units:WorkspaceUnits;
   subsets:Subset[];categories:Category[];assigned:ReadonlyMap<string,string>;
   charts:Charts;screens:Screens;views:ViewSets;cores:Readonly<Record<string,string>>;memory:ReadonlyMap<string,ScreenMemory>;
+  /** Finished calculations of models. */results:ReadonlyMap<string,ModelResult>;
   /** Screen in front. */active?:string;
 };
 export const emptySession:SessionSnapshot={datasets:[],publicDatasets:[],logs:[],missing:[],histories:{},units:'source',subsets:[],categories:[],
-  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map()};
+  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map(),results:new Map()};
 
 export type StoredObject={kind:string;id:string;body:string};
 export type StoredTable={ordinals:readonly string[];rows:string[][]};
@@ -75,6 +78,13 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
   for(const subset of subsets)put('subset',subset.id,subset);
   for(const category of categories)put('category',category.id,category);
   for(const {settings,...chart} of charts.items)put('chart',chart.id,{...chart,core:cores[chart.id]!==undefined&&sources.has(cores[chart.id])?cores[chart.id]:null,settings:saveSettings(settings)});
+  for(const chart of charts.items){
+    const stored=isModel(chart)&&session.results.get(chart.id);
+    if(!stored)continue;
+    const body=JSON.stringify(stored);
+    // A result that does not fit is calculated again.
+    if(body.length<=projectV2.maxBodyChars)objects.push({kind:'model-result',id:chart.id,body});
+  }
   for(const [id,{detached,series,...own}] of Object.entries(views.own))if(shown.has(id))put('own-set',id,{...set(own),detached,series:series.filter(item=>sources.has(item.sourceId)&&(!item.subsetId||known.has(item.subsetId)))});
   for(const {layout,...screen} of screens.items){
     // Conditions of a subset that is only a draft are not an object yet.
@@ -94,7 +104,8 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
 
 /** The same description without what only looking at the project changes. */
 export function describeChanges(session:SessionSnapshot){
-  const {objects}=describeObjects(session),parts=objects.map(({kind,id,body})=>{
+  // A result follows from the settings of its model.
+  const {objects}=describeObjects({...session,results:new Map()}),parts=objects.map(({kind,id,body})=>{
     const value=JSON.parse(body);
     // Settings report their own changes, because they change in place.
     if(kind==='chart'){const {settings:_settings,screen:_screen,...chart}=value;return [id,chart];}
@@ -211,14 +222,16 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   const within=(values:unknown,known:ReadonlySet<string>)=>{const items=strings(values);return items.every(item=>known.has(item))?items:fail();};
   const set=(value:Record<string,unknown>):ViewSet=>({subsets:within(value.subsets,knownSubsets),off:within(value.off,knownCategories)});
 
-  const cores:Record<string,string>={},stored=bodies('chart'),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
+  const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>value.kind==='leverett').map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
   const items=stored.map((value):ChartObject=>{
     const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
-    if(!known.has(sourceId)||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
+    const derived=readModelSource(sourceId);
+    if(!(derived?models.has(derived.model)&&kind!=='leverett':known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
     if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
-    return {id:value.id,kind:kind as ChartKind,number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},
+    return {id:value.id,kind:kind as ChartKind,number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},
       settings:readSettings({version,values:record(values)} as SavedSettings)};
   }),charts=ids(items);
+  const results=new Map(bodies('model-result').map((value):[string,ModelResult]=>[models.has(value.id)?value.id:fail(),readResult(value)]));
   const own=Object.fromEntries(bodies('own-set').map((value):[string,OwnSet]=>charts.has(value.id)?[value.id,{...set(value),detached:flag(value.detached),series:array(value.series).map((item):SeriesChoice=>{
     const series=record(item),subsetId=string(series.subsetId),sourceId=string(series.sourceId);
     if(!known.has(sourceId)||subsetId&&!knownSubsets.has(subsetId))fail();
@@ -245,7 +258,7 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   if(active!==undefined&&!knownScreens.has(active))fail();
   return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,
     charts:{items,last:Object.fromEntries((Object.keys(chartTitles) as ChartKind[]).flatMap(kind=>last[kind]===undefined?[]:[[kind,count(last[kind])]]))},
-    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,active};
+    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active};
 }
 function readRelation([value,...more]:(Record<string,unknown>&{id:string})[],tables:readonly IdentifiedTable[]):Pick<SessionSnapshot,'relation'|'mapped'>{
   if(!value)return {};

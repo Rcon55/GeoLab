@@ -3,21 +3,26 @@ import type {Dispatch,SetStateAction} from 'react';
 import type {Subset} from '../subsets';
 import {cleanOwn,dropCategory,dropOwn,dropSource,dropSubset,nextColor,ownOf,setOwn,setScreen} from './viewSets';
 import type {OwnSet,ViewSet,ViewSets} from './viewSets';
-import {changeChart,changeScreen,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,removeChart,removeScreen,
+import {baseSource,changeChart,changeScreen,chartsOf,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,removeChart,removeScreen,
   restoreChart,screensWith,settleScreens} from './screens';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from './screens';
-import {addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from './layout';
+import {addBeside,addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from './layout';
 import type {Layout} from './layout';
 import type {SessionSnapshot} from '../project/snapshot';
+import type {ModelResult} from '../models/leverettModel';
+import type {KeptSettings} from './chartSettings';
+import {settingsChanged} from './chartSettings';
 
 export type Category={id:string;name:string;color:string};
 export const categoryColors=['#7c3aed','#be185d','#047857','#c2410c','#0369a1','#a16207'];
 export const MAX_TABS=12;
 /** Conditions of a subset in a tab. A new one is a draft until it is created. */
 export type SubsetTab={subsetId:string;draft?:Subset;/** Chart that asked for the subset. */panel?:string};
+type RemovedChart={type:'chart';chart:ChartObject;index:number;own?:OwnSet;/** Arrangement of the screens that showed it. */layouts:readonly {screen:string;layout:Layout}[];
+  /** Charts of a model leave together with it, in this order. */charts?:readonly RemovedChart[]};
 /** What one deletion can give back. */
 export type Removed=
-  |{type:'chart';chart:ChartObject;index:number;own?:OwnSet;/** Arrangement of the screens that showed it. */layouts:readonly {screen:string;layout:Layout}[]}
+  |RemovedChart
   |{type:'screen';screen:Screen;index:number;set?:ViewSet};
 /** What a screen keeps while it is not in memory. Changed in place. */
 export type ScreenMemory={selected?:string[]|null;height?:number|null;axisLinks?:ReadonlyMap<string,string>};
@@ -29,7 +34,7 @@ type ScreenCommands={
 type Waiting={screen:string;run:(commands:Partial<ScreenCommands>)=>boolean};
 
 /** Subsets, categories and their checkboxes. They belong to the session, not to one screen. */
-export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categories'|'assigned'|'views'|'charts'|'screens'|'cores'|'memory'|'missing'>){
+export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categories'|'assigned'|'views'|'charts'|'screens'|'cores'|'memory'|'missing'|'results'>){
   const [subsets,setSubsets]=useState(initial.subsets);
   const [categories,setCategories]=useState(initial.categories);
   // One category for a row. Stable identities let one category hold rows of several datasets.
@@ -49,6 +54,9 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   // Dataset with the core of each track chart. The link acts whether or not the chart follows the screen.
   const [cores,setCores]=useState(initial.cores);
   const [removed,setRemoved]=useState<Removed>();
+  /** Finished calculations of models. A result of a deleted model waits for undo. */
+  const [results,setResults]=useState(initial.results);
+  const saveResult=useCallback((model:string,result:ModelResult)=>{setResults(previous=>new Map(previous).set(model,result));settingsChanged();},[]);
   /** Published datasets that the project names and this session has not loaded. */
   const [missing,setMissing]=useState(initial.missing);
   const memory=useRef(new Map(initial.memory)).current;
@@ -77,11 +85,11 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   const removeSource=useCallback((sourceId:string,name:string,rows:ReadonlySet<string>,ids:readonly string[])=>{
     setSubsets(previous=>previous.filter(item=>item.sourceId!==sourceId));
     setAssigned(previous=>previous.size?new Map([...previous].filter(([row])=>!rows.has(row))):previous);
-    const leaving=latestCharts.current.items.filter(chart=>chart.sourceId===sourceId).map(chart=>chart.id);
+    const leaving=latestCharts.current.items.filter(chart=>baseSource(latestCharts.current,chart.sourceId)===sourceId).map(chart=>chart.id);
     setViews(previous=>dropSource(dropOwn(previous,leaving),sourceId,ids));
     changeCharts(dropCharts(latestCharts.current,sourceId));
     changeScreens(dropDataset(keepOnScreens(latestScreens.current,tab=>!leaving.includes(tab)&&!ids.includes(tab.slice('subset-'.length))),sourceId,name));
-    setRemoved(previous=>previous?.type==='chart'?previous.chart.sourceId===sourceId?undefined:clean(previous,ids,sourceId):
+    setRemoved(previous=>previous?.type==='chart'?previous.chart.sourceId===sourceId||leaving.some(id=>previous.chart.sourceId.startsWith('model:'+id+':'))?undefined:clean(previous,ids,sourceId):
       previous&&(previous.screen.dataset===sourceId?undefined:clean(previous,ids,sourceId)));
   },[changeCharts,changeScreens]);
 
@@ -107,9 +115,9 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     waiting.current=run(listeners.current.get(screen)??{})?undefined:{screen,run};
   },[]);
 
-  const addChart=useCallback((kind:ChartKind,sourceId:string)=>{
+  const addChart=useCallback((kind:ChartKind,sourceId:string,start:{name?:string;settings?:KeptSettings;model?:ChartObject['model']}={})=>{
     const id='chart-'+crypto.randomUUID();
-    changeCharts(createChart(latestCharts.current,{id,kind,sourceId}));
+    changeCharts(createChart(latestCharts.current,{id,kind,sourceId,...start}));
     return id;
   },[changeCharts]);
   const updateChart=useCallback((id:string,patch:Parameters<typeof changeChart>[2])=>changeCharts(changeChart(latestCharts.current,id,patch)),[changeCharts]);
@@ -148,10 +156,10 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     return free;
   },[]);
   /** Adds a tab, or brings it forward. False when the screen is full. */
-  const openTab=useCallback((screen:string,tab:string,beside?:string)=>{
+  const openTab=useCallback((screen:string,tab:string,beside?:string,right=false)=>{
     const layout=findScreen(latestScreens.current,screen)?.layout??emptyLayout;
     if(!tabsOf(layout).includes(tab)&&!hasRoom(screen))return false;
-    setLayout(screen,addTab(layout,tab,beside));
+    setLayout(screen,right&&beside!==undefined?addBeside(layout,tab,beside):addTab(layout,tab,beside));
     return true;
   },[hasRoom,setLayout]);
   const openSubsetTab=useCallback((screen:string,tab:SubsetTab)=>{
@@ -178,13 +186,18 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   },[changeScreens]);
 
   const deleteChart=useCallback((id:string)=>{
+    const remove=(chart:ChartObject):RemovedChart=>{
+      const {id}=chart,record:RemovedChart={type:'chart',chart,index:latestCharts.current.items.indexOf(chart),own:ownOf(views,{screen:'',panel:id}),
+        layouts:screensWith(latestScreens.current,id).map(screen=>({screen:screen.id,layout:screen.layout!}))};
+      setViews(previous=>dropOwn(previous,[id]));
+      changeScreens(keepOnScreens(latestScreens.current,tab=>tab!==id));
+      changeCharts(removeChart(latestCharts.current,id));
+      return record;
+    };
     const chart=findChart(latestCharts.current,id);
     if(!chart)return;
-    setRemoved({type:'chart',chart,index:latestCharts.current.items.indexOf(chart),own:ownOf(views,{screen:'',panel:id}),
-      layouts:screensWith(latestScreens.current,id).map(screen=>({screen:screen.id,layout:screen.layout!}))});
-    setViews(previous=>dropOwn(previous,[id]));
-    changeScreens(keepOnScreens(latestScreens.current,tab=>tab!==id));
-    changeCharts(removeChart(latestCharts.current,id));
+    const charts=chartsOf(latestCharts.current,id).map(remove);
+    setRemoved({...remove(chart),...charts.length>0&&{charts}});
   },[changeCharts,changeScreens,views]);
   /** Charts and data stay. */
   const deleteScreen=useCallback((id:string)=>{
@@ -206,12 +219,14 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
       setViews(previous=>setScreen(previous,screen.id,set));
       return screen.id;
     }
-    const {chart,index,own,layouts}=removed;
-    changeCharts(restoreChart(latestCharts.current,chart,index));
-    setViews(previous=>setOwn(previous,{screen:'',panel:chart.id},own));
-    for(const {screen,layout} of layouts){
-      const now=findScreen(latestScreens.current,screen)?.layout;
-      if(now&&tabsOf(now).length<MAX_TABS)changeScreens(changeScreen(latestScreens.current,screen,{layout:restoreTab(now,layout,chart.id)}));
+    // The last one that left returns first.
+    for(const {chart,index,own,layouts} of [removed,...[...removed.charts??[]].reverse()]){
+      changeCharts(restoreChart(latestCharts.current,chart,index));
+      setViews(previous=>setOwn(previous,{screen:'',panel:chart.id},own));
+      for(const {screen,layout} of layouts){
+        const now=findScreen(latestScreens.current,screen)?.layout;
+        if(now&&tabsOf(now).length<MAX_TABS)changeScreens(changeScreen(latestScreens.current,screen,{layout:restoreTab(now,layout,chart.id)}));
+      }
     }
     return undefined;
   },[changeCharts,changeScreens,removed]);
@@ -224,10 +239,10 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
 
   return useMemo(()=>({subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
     removeSource,register,command,charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
-    subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,setMissing,memory,remember,removed,undoDelete,forgetRemoved}),
+    subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,setMissing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult}),
     [subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
       charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
-      subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,memory,remember,removed,undoDelete,forgetRemoved]);
+      subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult]);
 }
 /** A deletion that is kept for undo, without a removed dataset or subset. */
 function clean(removed:Removed|undefined,ids:readonly string[],sourceId?:string):Removed|undefined{
