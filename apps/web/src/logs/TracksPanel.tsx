@@ -13,7 +13,7 @@ import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
 import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
 import type {Interval,Track,TrackScale} from './trackModel';
-import {amplitudeReader,outsideColors,spectrumAxis,spectrumRows} from './spectrumModel';
+import {amplitudeReader,outsideColors,spectrumAxis,spectrumCurves,spectrumRows} from './spectrumModel';
 import {SpectrumHeading,SpectrumTable} from './SpectrumReading';
 import './logs.css';
 
@@ -100,12 +100,15 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
   })),[tracks,spectra]);
   const categoryOf=useRowCategories();
   const drawing=useMemo(()=>{
-    let decimated=false,highest=false;
+    let decimated=false,highest=false,thinned=false;
     const drawn=tracks.map<TrackDrawing>(track=>{
       const scales=[...track.curves,...track.core].map(item=>item.scale),first=scales[0];
       const item=colored.get(track.id);
-      const spectrum=item&&{axis:item.axis,scale:item.view.scale,rows:spectrumRows(item.from.logs.depthsM,item.read,item.spectrum.positions.length,interval,height)};
-      highest||=!!spectrum?.rows.decimated;
+      const across=item?.spectrum.positions.length??0;
+      const spectrum=item&&{axis:item.axis,scale:item.view.scale,rows:spectrumRows(item.from.logs.depthsM,item.read,across,interval,height),
+        curves:item.view.display==='curves'?{...spectrumCurves(item.from.logs.depthsM,item.read,across,interval,height,item.view.height),interval,height:item.view.height}:undefined};
+      highest||=!!spectrum&&!spectrum.curves&&spectrum.rows.decimated;
+      thinned||=!!spectrum?.curves?.thinned;
       return {id:track.id,spectrum,log:first?.log?Math.max(1,Math.round(Math.abs(Math.log10(first.right/first.left)))):0,
         lines:track.curves.map(curve=>{
           const {from,own,factor}=legends.get(curve.id)!,place=trackPosition(curve.scale);
@@ -119,7 +122,7 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
             .filter(({depth,x})=>!Number.isNaN(x)&&depth>=interval.from&&depth<=interval.to)};
         })};
     });
-    return {drawn,decimated,highest};
+    return {drawn,decimated,highest,thinned};
   },[tracks,colored,legends,points,categoryOf,interval,height]);
 
   const addCore=(field:CoreField,color:string,own=core,at=link):CoreView=>{
@@ -182,6 +185,6 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
       label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')}/>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
     {[...colored].map(([id,{from,spectrum,view}])=><SpectrumTable key={id} source={from} spectrum={spectrum} view={view} cursor={cursor}/>)}
-    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{t('Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.')}</p>
+    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{drawing.thinned&&t('Not every depth has room for its spectrum. Each interval shows a typical recorded one, with the median sum. Zoom in or switch to the color map to find thin beds.')+' '}{t('Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.')}</p>
   </div>;
 }

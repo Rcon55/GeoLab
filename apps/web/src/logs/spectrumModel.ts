@@ -3,11 +3,18 @@ import type {LogSpectrum} from '../../../../src/geolab/log_spectra.ts';
 import type {LogSet} from '../../../../src/geolab/well_logs.ts';
 import type {Interval} from './trackModel.ts';
 
-/** Amplitudes at the two ends of the color ramp. */
+/** Amplitudes at the two ends of the color ramp. Curves start from zero and reach their full height at `high`. */
 export type ColorScale={low:number;high:number};
 export type SpectrumView={spectrumId:string;logId:string;
   /** Amplitude per decade of T2, so that bins of different width can be compared. */
-  density:boolean;scale:ColorScale};
+  density:boolean;scale:ColorScale;
+  /** A curve at every depth, as NMR logs are usually printed, or a color map. */
+  display:'curves'|'map';
+  /** Height of a curve at the `high` amplitude, pixels. Curves may cover the ones above. */
+  height:number};
+export const curveHeights=[20,40,70,110];
+/** Closer curves would merge into a solid fill. */
+export const curveSpacing=6;
 export type SpectrumAxis={
   /** Boundaries of the bins across the track, from 0 to 1. */
   edges:number[];ticks:{x:number;label:number}[];
@@ -97,6 +104,49 @@ export function spectrumRows(depths:Float64Array,read:(row:number,target:Float64
   return {count,pixels,values,states,decimated};
 }
 
+export type SpectrumCurves={count:number;depths:number[];values:Float64Array[];/** Some depths have no curve. */thinned:boolean};
+/**
+ * Recorded spectra that fit the view. Where depths are closer than the spacing, each interval of depth keeps
+ * one recorded spectrum, the one with the median sum. The largest would show spikes instead of the rock. Intervals are fixed in depth, so moving
+ * the view keeps the same curves.
+ */
+export function spectrumCurves(depths:Float64Array,read:(row:number,target:Float64Array)=>boolean,count:number,{from,to}:Interval,pixels:number,height:number):SpectrumCurves{
+  const step=(to-from)/pixels,slot=step*curveSpacing,length=depths.length,down=length<2||depths[0]<depths[length-1],at=(order:number)=>down?order:length-1-order;
+  // Curves below the view still rise into it.
+  const first=Math.floor(from/slot)*slot,last=to+height*4*step;
+  let low=0,high=length;
+  while(low<high){const middle=(low+high)>>1;if(depths[at(middle)]<first)low=middle+1;else high=middle;}
+  const result:SpectrumCurves={count,depths:[],values:[],thinned:false},bins=new Float64Array(count);
+  let current=NaN,members:{row:number;sum:number}[]=[];
+  const keep=()=>{
+    if(!members.length)return;
+    if(members.length>1)result.thinned=true;
+    const {row}=members.sort((a,b)=>a.sum-b.sum)[(members.length-1)>>1],values=new Float64Array(count);
+    read(row,values);
+    result.depths.push(depths[row]);result.values.push(values);members=[];
+  };
+  for(let order=low;order<length&&depths[at(order)]<=last;order++){
+    const row=at(order),own=Math.floor(depths[row]/slot);
+    if(own!==current){keep();current=own;}
+    if(!read(row,bins))continue;
+    let sum=0;
+    for(const value of bins)if(!Number.isNaN(value))sum+=value;
+    members.push({row,sum});
+  }
+  keep();
+  return result;
+}
+
+/** Slopes of a smooth line through the bins that never rises above them or falls below. */
+export function monotoneSlopes(x:readonly number[],y:readonly number[]){
+  const last=x.length-1,secant=x.slice(1).map((value,index)=>(y[index+1]-y[index])/(value-x[index]));
+  return x.map((_,index)=>{
+    if(!index||index===last)return 0;
+    const before=secant[index-1],after=secant[index];
+    return before*after<=0?0:2*before*after/(before+after);
+  });
+}
+
 /** One hue from the surface outwards: near zero recedes in both themes. */
 const ramp=['#cce3fd','#b6d5f8','#9dc8f7','#84b9f3','#6aabf1','#519ced','#338ced','#257de0','#2370cd','#1b64be','#1757ac','#0f4a96','#0e3d7e'];
 export const colorRamp=(dark:boolean)=>dark?[...ramp].reverse():ramp;
@@ -115,9 +165,9 @@ function colorTable(dark:boolean){
   return table;
 }
 
-export type SpectrumDrawing={rows:SpectrumRows;axis:SpectrumAxis;scale:ColorScale};
+export type SpectrumDrawing={rows:SpectrumRows;axis:SpectrumAxis;scale:ColorScale;curves?:SpectrumCurves&{interval:Interval;height:number}};
 /** Paints the bins as one small image that is stretched over the track. Missing values keep a hatch. */
-export function paintSpectrum(context:CanvasRenderingContext2D,{rows:{count,pixels,values,states},axis,scale}:SpectrumDrawing,area:{x:number;y:number;width:number;height:number},dark:boolean){
+export function paintSpectrum(context:CanvasRenderingContext2D,{rows:{count,pixels,values,states},axis,scale,curves}:SpectrumDrawing,area:{x:number;y:number;width:number;height:number},dark:boolean){
   const image=new ImageData(count,pixels),table=colorTable(dark),factor=255/(scale.high-scale.low);
   const hatch=document.createElement('canvas');
   hatch.width=hatch.height=6;
@@ -136,6 +186,7 @@ export function paintSpectrum(context:CanvasRenderingContext2D,{rows:{count,pixe
       context.fillRect(area.x,area.y+first*rowHeight,area.width,(pixel-first+1)*rowHeight);
       continue;
     }
+    if(curves)continue;
     for(let bin=0;bin<count;bin++){
       const value=values[pixel*count+bin];
       if(Number.isNaN(value)){context.fillRect(area.x+axis.edges[bin]*area.width,area.y+pixel*rowHeight,(axis.edges[bin+1]-axis.edges[bin])*area.width,rowHeight);continue;}
@@ -143,6 +194,7 @@ export function paintSpectrum(context:CanvasRenderingContext2D,{rows:{count,pixe
       image.data[target]=table[color];image.data[target+1]=table[color+1];image.data[target+2]=table[color+2];image.data[target+3]=255;
     }
   }
+  if(curves){paintCurves(context,curves,axis,scale.high,area,dark);return;}
   const small=document.createElement('canvas');
   small.width=count;small.height=pixels;
   small.getContext('2d')!.putImageData(image,0,0);
@@ -151,4 +203,30 @@ export function paintSpectrum(context:CanvasRenderingContext2D,{rows:{count,pixe
     const left=area.x+axis.edges[bin]*area.width,right=area.x+axis.edges[bin+1]*area.width;
     context.drawImage(small,bin,0,1,pixels,left,area.y,right-left,area.height);
   }
+}
+
+/** Draws from the top down, so a curve covers the ones above it and its own baseline stays visible. */
+function paintCurves(context:CanvasRenderingContext2D,{depths,values,interval,height}:NonNullable<SpectrumDrawing['curves']>,axis:SpectrumAxis,full:number,area:{x:number;y:number;width:number;height:number},dark:boolean){
+  context.save();
+  context.beginPath();context.rect(area.x,area.y,area.width,area.height);context.clip();
+  context.fillStyle=dark?'#1757ac':'#b6d5f8';context.strokeStyle=dark?'#b6d5f8':'#0f4a96';context.lineWidth=1;context.lineJoin='round';
+  const centers=axis.edges.slice(1).map((edge,bin)=>area.x+(edge+axis.edges[bin])/2*area.width);
+  depths.forEach((depth,index)=>{
+    const base=area.y+(depth-interval.from)/(interval.to-interval.from)*area.height;
+    const bins=[...values[index].keys()].filter(bin=>!Number.isNaN(values[index][bin]));
+    if(!bins.length)return;
+    // Half of the outer bins lies beyond their centers, so the line is level there.
+    const x=[area.x+axis.edges[bins[0]]*area.width,...bins.map(bin=>centers[bin]),area.x+area.width];
+    const heights=bins.map(bin=>base-values[index][bin]/full*height),y=[heights[0],...heights,heights[heights.length-1]],slopes=monotoneSlopes(x,y);
+    const line=new Path2D();
+    line.moveTo(x[0],y[0]);
+    for(let point=1;point<x.length;point++){
+      const third=(x[point]-x[point-1])/3;
+      line.bezierCurveTo(x[point-1]+third,y[point-1]+slopes[point-1]*third,x[point]-third,y[point]-slopes[point]*third,x[point],y[point]);
+    }
+    const body=new Path2D(line);
+    body.lineTo(area.x+area.width,base);body.lineTo(x[0],base);body.closePath();
+    context.fill(body);context.stroke(line);
+  });
+  context.restore();
 }

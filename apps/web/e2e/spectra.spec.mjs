@@ -55,7 +55,7 @@ test('a spectrum is checked, built and read at the cursor', async ({page}, info)
 
   const own = heading(page, 'Track 2');
   await expect(own).toContainText('T2, ms');
-  await expect(tracks(page)).toContainText('highest value of each bin');
+  await expect(tracks(page)).toContainText('a typical recorded one');
   const settings = await openSettings(tracks(page));
   await settings.getByLabel('Add to track 2').selectOption({label: 'T2LM [ms]'});
   await expect(settings.getByLabel('Add to track 2').getByRole('option', {name: /GR/})).toHaveCount(0);
@@ -65,7 +65,8 @@ test('a spectrum is checked, built and read at the cursor', async ({page}, info)
   await tracks(page).getByLabel('From, m').fill('1099');
   await tracks(page).getByLabel('To, m').fill('1101');
   await tracks(page).getByRole('button', {name: 'Show interval'}).click();
-  await expect(tracks(page)).not.toContainText('highest value of each bin');
+  await expect(tracks(page)).not.toContainText('a typical recorded one');
+  await page.screenshot({path: info.outputPath('zoom.png')});
   await pointAt(page, 1100.01, 1099, 1101);
   await expect(own).toContainText('Σ 0 pu @ 1,100');
   await pointAt(page, 1099.52, 1099, 1101);
@@ -117,7 +118,14 @@ test('a declined spectrum leaves ordinary curves and can be built later', async 
   const settings = await openSettings(tracks(page));
   await expect(settings).toContainText('curves in milliseconds cannot be shown here');
   await expect(settings.getByLabel('Add to track 2')).toHaveCount(0);
-  await expect(settings.getByLabel('Color shows: PC').getByRole('option', {name: 'Amplitude per decade of T2'})).toBeDisabled();
+  await expect(settings.getByLabel('Amplitude: PC').getByRole('option', {name: 'Per decade of T2'})).toBeDisabled();
+  await settings.getByLabel('Amplitude at this height: PC').fill('0');
+  await expect(settings.getByRole('alert')).toHaveText('Enter a number above zero.');
+  await settings.getByLabel('Amplitude at this height: PC').fill('4');
+  await settings.getByLabel('Curve height: PC').selectOption('70');
+  await expect(heading(page, 'Track 2')).toContainText('Height of the bar: 4 pu');
+  await settings.getByLabel('Display: PC').selectOption('map');
+  await expect(tracks(page)).toContainText('highest value of each bin');
   await settings.getByLabel('Highest color: PC').fill('0');
   await expect(settings.getByRole('alert')).toHaveText('The second number is larger than the first.');
   await settings.getByLabel('Highest color: PC').fill('0.5');

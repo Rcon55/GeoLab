@@ -42,9 +42,9 @@ export function SpectrumHeading({source,own,view,spectrum,cursor,outside}:{
       <path d={path} vectorEffect="non-scaling-stroke"/></svg><small aria-hidden>{number(top)} {unit}</small></div>
     <div className="spectrum-ticks">{axis.ticks.map(({x,label})=><span key={x} style={{left:x*100+'%',transform:`translateX(${x<.03?0:x>.97?-100:-50}%)`}}>{label.toLocaleString(language)}</span>)}</div>
     <span className="note">{t(axis.times?'T2, ms':'Bin number, T2 is not known')}</span>
-    <span className="spectrum-colors" aria-hidden style={{'--ramp':colorRamp(false).join(','),'--ramp-dark':colorRamp(true).join(',')} as CSSProperties}/>
-    <span className="track-scale-text"><span>{number(view.scale.low)}</span><span>{unit}</span><span>{number(view.scale.high)}</span></span>
-    <small className="note"><span className="spectrum-missing" aria-hidden/> {t('no data')}{below+above>0&&' · '+fillMessage(t('{count} outside the colors'),{count:(below+above).toLocaleString(language)})}</small>
+    {view.display==='curves'?<span className="spectrum-height"><i aria-hidden style={{height:view.height}}/>{fillMessage(t('Height of the bar: {value}'),{value:number(view.scale.high)+' '+unit})}</span>:<><span className="spectrum-colors" aria-hidden style={{'--ramp':colorRamp(false).join(','),'--ramp-dark':colorRamp(true).join(',')} as CSSProperties}/>
+    <span className="track-scale-text"><span>{number(view.scale.low)}</span><span>{unit}</span><span>{number(view.scale.high)}</span></span></>}
+    <small className="note"><span className="spectrum-missing" aria-hidden/> {t('no data')}{view.display==='map'&&below+above>0&&' · '+fillMessage(t('{count} outside the colors'),{count:(below+above).toLocaleString(language)})}</small>
   </div>;
 }
 

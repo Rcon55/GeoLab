@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {buildSpectrum} from '../../../src/geolab/log_spectra.ts';
 import {readEdges} from '../src/logs/logSource.ts';
 import {defaultTracks,spectrumTrack,timeScale} from '../src/logs/trackModel.ts';
-import {amplitudeReader,defaultColorScale,outsideColors,rowState,spectrumAxis,spectrumRows} from '../src/logs/spectrumModel.ts';
+import {amplitudeReader,defaultColorScale,monotoneSlopes,outsideColors,rowState,spectrumAxis,spectrumCurves,spectrumRows} from '../src/logs/spectrumModel.ts';
 import {objectTree} from '../src/objects/nodes.ts';
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,actual+' is not '+expected);
@@ -21,6 +21,28 @@ test('a bed of one sample keeps its value among 40,000 depths',()=>{
   assert.deepEqual([...found.values].filter((_,i)=>i%2).filter(value=>value===9).length,1);
   assert.equal(found.values[Math.floor((3345.6-1000)/4000*600)*2+1],9);
   assert.ok(found.states.every(state=>state===rowState.recorded));
+});
+
+test('crowded depths keep recorded spectra, the median of each interval',()=>{
+  const item=well(40000,[i=>i%7,i=>i===23456?90:0],null),read=amplitudeReader(item.logs,item.spectrum,false);
+  const found=spectrumCurves(item.logs.depthsM,read,2,{from:1000,to:5000},600,40);
+  assert.equal(found.thinned,true);
+  assert.ok(found.depths.length<=101&&found.depths.every((depth,i)=>!i||depth>found.depths[i-1]));
+  // A spike of one sample is not typical, and the sums run from 0 to 6.
+  assert.ok(found.values.slice(1,-1).every(([first,second])=>second===0&&first>=2&&first<=4));
+  // Every curve is a recorded spectrum, not a mix of neighbours.
+  found.depths.forEach((depth,i)=>assert.equal(found.values[i][0],Math.round((depth-1000)*10)%7));
+  // A moved view keeps the curves it shares with the previous one.
+  const moved=spectrumCurves(item.logs.depthsM,read,2,{from:1500,to:5500},600,40).depths.filter(depth=>depth<4900&&depth>1600);
+  assert.deepEqual(moved,found.depths.filter(depth=>depth<4900&&depth>1600));
+});
+
+test('curves skip missing depths, include those rising from below and never overshoot',()=>{
+  const item=well(101,[()=>1,i=>i===50?NaN:2],null),read=amplitudeReader(item.logs,item.spectrum,false);
+  const found=spectrumCurves(item.logs.depthsM,read,2,{from:1004.8,to:1005.2},400,40);
+  assert.equal(found.thinned,false);
+  assert.ok(!found.depths.includes(item.logs.depthsM[50])&&found.depths.some(depth=>depth>1005.25));
+  assert.deepEqual(monotoneSlopes([0,1,2,3],[0,5,5,0]),[0,0,0,0]);
 });
 
 test('missing, zero and unrecorded depths stay different',()=>{

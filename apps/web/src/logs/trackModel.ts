@@ -63,7 +63,7 @@ export function curveView(source:LogSource,position:number,color:string):CurveVi
 }
 
 export function spectrumTrack(source:LogSource,spectrum:SourceSpectrum):Track{
-  return {id:crypto.randomUUID(),curves:[],core:[],spectrum:{spectrumId:spectrum.id,logId:source.id,density:false,scale:defaultColorScale(source.logs,spectrum,false)}};
+  return {id:crypto.randomUUID(),curves:[],core:[],spectrum:{spectrumId:spectrum.id,logId:source.id,density:false,display:'curves',height:40,scale:defaultColorScale(source.logs,spectrum,false)}};
 }
 /** Scale of a curve in milliseconds over a spectrum. Null when the times of the spectrum are not known. */
 export function timeScale(spectrum:SourceSpectrum):TrackScale|null{
