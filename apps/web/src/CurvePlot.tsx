@@ -1,7 +1,7 @@
 import {useLanguage,countLabel} from "./i18n";
 import {SeriesStylePanel} from './visualization/SeriesStylePanel';
 import type {SeriesStyles} from './visualization/seriesStyle';
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {QueryInput} from './scientificQuery';
 import {measurementGroups} from './scientificQuery';
@@ -14,23 +14,33 @@ import {autoBounds,inBounds} from './visualization/scales';
 import type {Bounds} from './visualization/scales';
 import {CurveChart} from './visualization/charts';
 import {useDetachedWindow} from './visualization/useDetachedWindow';
+import MissingFields from './visualization/MissingFields';
+import {useKept} from './visualization/useKept';
+import {mapCodec} from './workspace/chartSettings';
+import type {KeptSettings} from './workspace/chartSettings';
 const MAX_CURVES=24;
 type LinkedCurves={selected:ReadonlySet<string>;references:(curve:Curve)=>string[];select:(refs:string[])=>void;inspect:(point:CurvePoint)=>void};
-export default function CurvePlot({data,settingsTarget,embedded=false,linked,within}:{/** Limits the curves, for example to the samples of checked subsets. */within?:(curve:Curve)=>boolean;data:QueryInput;embedded?:boolean;settingsTarget?:HTMLElement;linked?:LinkedCurves}){
+export default function CurvePlot({kept,data,settingsTarget,embedded=false,linked,within}:{/** Settings of the chart object. */kept?:KeptSettings;/** Limits the curves, for example to the samples of checked subsets. */within?:(curve:Curve)=>boolean;data:QueryInput;embedded?:boolean;settingsTarget?:HTMLElement;linked?:LinkedCurves}){
  const {t,language}=useLanguage();
  const axes=useMemo(()=>curveAxes(data),[data]);
  const first=axes.find(a=>a.property==='saturation'&&a.method==='micp')??axes.find(a=>a.property==='saturation')??axes[0];
  const second=axes.find(a=>a.property==='capillary_pressure'&&a.method==='micp')??axes.find(a=>a.property==='capillary_pressure')??axes.find(a=>a.key!==first?.key);
- const [xKey,setX]=useState(first?.key??''),[yKey,setY]=useState(second?.key??'');
- const [xUnit,setXUnit]=useState(first?.property==='saturation'?'%':first?.unit??''),[yUnit,setYUnit]=useState(second?.unit==='Pa'?'MPa':second?.unit??'');
- const [logX,setLogX]=useState(false),[logY,setLogY]=useState(second?.property==='capillary_pressure'),[reverseX,setReverseX]=useState(false),[reverse,setReverse]=useState(false);
- const [quality,setQuality]=useState(false),[well,setWell]=useState(''),[branch,setBranch]=useState(''),[selection,setSelection]=useState<string[]|null>(null);
- const [onlyLinked,setOnlyLinked]=useState(false);
- const [mode,setMode]=useState<'both'|'lines'|'points'>('both'),[color,setColor]=useState<'curve'|'well'|'branch'|'sample'>('curve');
- const [marker,setMarker]=useState(4),[width,setWidth]=useState(2),[opacity,setOpacity]=useState(.85),[showSettings,setShowSettings]=useState(true);
- const [xBounds,setXBounds]=useState<Bounds|null>(null),[yBounds,setYBounds]=useState<Bounds|null>(null),[histX,setHistX]=useState(false),[histY,setHistY]=useState(false);
- const [style,setStyle]=useState(defaultChartStyle),[numericKey,setNumericKey]=useState(''),[numericLog,setNumericLog]=useState(false),[numericUnit,setNumericUnit]=useState('');
- const [seriesStyles,setSeriesStyles]=useState<SeriesStyles>(()=>new Map());
+ const [xKey,setX]=useKept(kept,'xKey',first?.key??''),[yKey,setY]=useKept(kept,'yKey',second?.key??'');
+ const [xUnit,setXUnit]=useKept(kept,'xUnit',first?.property==='saturation'?'%':first?.unit??''),[yUnit,setYUnit]=useKept(kept,'yUnit',second?.unit==='Pa'?'MPa':second?.unit??'');
+ const [logX,setLogX]=useKept(kept,'logX',false),[logY,setLogY]=useKept(kept,'logY',second?.property==='capillary_pressure'),[reverseX,setReverseX]=useKept(kept,'reverseX',false),[reverse,setReverse]=useKept(kept,'reverse',false);
+ const [quality,setQuality]=useKept(kept,'quality',false),[well,setWell]=useKept(kept,'well',''),[branch,setBranch]=useKept(kept,'branch',''),[selection,setSelection]=useKept<string[]|null>(kept,'selection',null);
+ const [onlyLinked,setOnlyLinked]=useKept(kept,'onlyLinked',false);
+ const [mode,setMode]=useKept<'both'|'lines'|'points'>(kept,'mode','both'),[color,setColor]=useKept<'curve'|'well'|'branch'|'sample'>(kept,'color','curve');
+ const [marker,setMarker]=useKept(kept,'marker',4),[width,setWidth]=useKept(kept,'width',2),[opacity,setOpacity]=useKept(kept,'opacity',.85),[showSettings,setShowSettings]=useState(true);
+ const [xBounds,setXBounds]=useKept<Bounds|null>(kept,'xBounds',null),[yBounds,setYBounds]=useKept<Bounds|null>(kept,'yBounds',null),[histX,setHistX]=useKept(kept,'histX',false),[histY,setHistY]=useKept(kept,'histY',false);
+ const [style,setStyle]=useKept(kept,'style',defaultChartStyle),[numericKey,setNumericKey]=useKept(kept,'numericKey',''),[numericLog,setNumericLog]=useKept(kept,'numericLog',false),[numericUnit,setNumericUnit]=useKept(kept,'numericUnit','');
+ const [seriesStyles,setSeriesStyles]=useKept<SeriesStyles>(kept,'seriesStyles',()=>new Map(),mapCodec());
+ // The names stay in the settings, because a measurement that is gone has no other name.
+ useEffect(()=>{
+  const names=[xKey,yKey].flatMap(key=>{const axis=axes.find(a=>a.key===key);return axis?{field:key,name:axis.label}:[];});
+  if(names.length===2)kept?.set('axisNames',names);
+ },[kept,axes,xKey,yKey]);
+ const missing=((kept?.get('axisNames')??[]) as {field:string;name:string}[]).filter(({field})=>[xKey,yKey].includes(field)&&!axes.some(a=>a.key===field));
  const detached=useDetachedWindow(t('GeoLab — Curve Plot'));
  const x=axes.find(a=>a.key===xKey),y=axes.find(a=>a.key===yKey);
  const result=useMemo(()=>buildCurves(data,xKey,yKey,quality),[data,xKey,yKey,quality]);
@@ -81,8 +91,8 @@ export default function CurvePlot({data,settingsTarget,embedded=false,linked,wit
   return title+' ['+u+']';
  };
  const left=()=> <aside className="chart-side"><details open><summary>{t("Data & axes")}</summary>
- <label>{t("Curve X")}<select value={xKey} onChange={e=>changeAxis('x',e.target.value)}>{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
- <label>{t("Curve Y")}<select value={yKey} onChange={e=>changeAxis('y',e.target.value)}>{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
+ <label>{t("Curve X")}<select value={x?xKey:''} onChange={e=>changeAxis('x',e.target.value)}>{!x&&<option value="">{t("Choose field")}</option>}{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
+ <label>{t("Curve Y")}<select value={y?yKey:''} onChange={e=>changeAxis('y',e.target.value)}>{!y&&<option value="">{t("Choose field")}</option>}{axes.map(a=><option key={a.key} value={a.key}>{a.label} [{a.unit}]</option>)}</select></label>
  <button type="button" className="secondary" disabled={!x||!y||xKey===yKey} onClick={swapAxes}>{t("Swap X and Y")}</button>
  <label>{t("X display unit")}<select value={xu.label} onChange={e=>{setXUnit(e.target.value);setXBounds(null);setStyle(s=>({...s,xStep:null}));}}>{displayUnits(x?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
  <label>{t("Y display unit")}<select value={yu.label} onChange={e=>{setYUnit(e.target.value);setYBounds(null);setStyle(s=>({...s,yStep:null}));}}>{displayUnits(y?.unit??'').map(u=><option key={u.label}>{u.label}</option>)}</select></label>
@@ -118,6 +128,7 @@ export default function CurvePlot({data,settingsTarget,embedded=false,linked,wit
  {linked&&<div className="dock-controls curve-linked-selection"><span data-testid="linked-curve-count" aria-live="polite">{linkedVisible.length}/{linkedCurves.size} {countLabel(language,'linkedCurves',linkedCurves.size)}{' · '}{linkedSteps} {countLabel(language,'visibleLinkedSteps',linkedSteps)}</span>
    {inspection&&<><label>{t('Inspect curve')}<select value={inspection.id} onChange={e=>{setInspectCurve(e.target.value);setInspectStep('');}}>{selected.map(curve=><option value={curve.id} key={curve.id}>{linkedCurves.has(curve.id)?'✓ ':''}{curve.name}</option>)}</select></label><button className="secondary" onClick={()=>selectSample(inspection)}>{t('Select curve sample')}</button>
    <label>{t('Inspect step')}<select value={step?.step??''} onChange={e=>setInspectStep(e.target.value)}>{inspection.points.map(point=><option key={point.step} value={point.step}>{point.step}</option>)}</select></label><button className="secondary" disabled={!step} onClick={()=>step&&selectStep(inspection,step)}>{t('Select curve step')}</button><button className="secondary" disabled={!step} onClick={()=>step&&linked.inspect(step)}>{t('Inspect source measurements')}</button></>}</div>}
+ <MissingFields names={missing.map(item=>item.name)}/>
  {axes.length<2?<p>{t("No multi-step axis candidates in this release.")}</p>:workspace(false)}
  {settingsTarget&&createPortal(axes.length>=2 ? <div className="dock-chart-settings">{toolbar(false)}{left()}{scales()}{right()}{audit()}</div> : <p className="note">{t("No compatible axes in this release.")}</p>,settingsTarget)}
 

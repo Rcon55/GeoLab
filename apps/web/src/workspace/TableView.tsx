@@ -12,6 +12,10 @@ import type { Request, History } from '../../../../src/geolab/corrections';
 import type { Filter } from '../explorerData';
 import { WorkspaceUnitsContext, displayFactor, headerInUnit } from './unitSystem';
 import type { Table } from '../data';
+import MissingFields from '../visualization/MissingFields';
+import { useKept } from '../visualization/useKept';
+import { missingFields, tableCodecs } from './chartSettings';
+import type { KeptSettings } from './chartSettings';
 import SelectionFilters from '../SelectionFilters';
 import { createQuery, tableFilters } from './tableAdapter';
 import { delimited, downloadText, exportTable } from './tableExport';
@@ -26,6 +30,8 @@ export type CorrectionControls = {
   choose: (id: string) => void;
 };
 type Props = {
+  /** Settings of the table object. They name columns by the identities of their fields. */
+  kept?: KeptSettings;
   schema: TableSchema;
   table: Table;
   read: (query: TableQuery) => TableResult | Promise<TableResult>;
@@ -49,6 +55,7 @@ type Props = {
 };
 type Range = { row: number; column: number; endRow: number; endColumn: number };
 export default function TableView({
+  kept,
   schema,
   table,
   read,
@@ -70,18 +77,20 @@ export default function TableView({
   stream,
 }: Props) {
   const {t,language}=useLanguage();
-  const [order, setOrder] = useState(schema.fields.map((_, i) => i)),
-    [hidden, setHidden] = useState<number[]>([]),
-    [widths, setWidths] = useState<Record<number, number>>({}),
-    [digits, setDigits] = useState(''),
-    [mode, setMode] = useState('effective');
-  const [sort, setSort] = useState<TableQuery['sort']>([]),
-    [draft, setDraft] = useState<Filter[]>([]),
-    [applied, setApplied] = useState<Filter[]>([]),
+  const codecs = tableCodecs(schema.fields);
+  const [missing] = useState(() => missingFields(kept, ['sort', 'filters'], schema.fields));
+  const [order, setOrder] = useKept(kept, 'order', () => schema.fields.map((_, i) => i), codecs.order),
+    [hidden, setHidden] = useKept<number[]>(kept, 'hidden', [], codecs.hidden),
+    [widths, setWidths] = useKept<Record<number, number>>(kept, 'widths', {}, codecs.widths),
+    [digits, setDigits] = useKept(kept, 'digits', ''),
+    [mode, setMode] = useKept(kept, 'mode', 'effective');
+  const [sort, setSort] = useKept<TableQuery['sort']>(kept, 'sort', [], codecs.sort),
+    [applied, setApplied] = useKept<Filter[]>(kept, 'filters', [], codecs.filters),
+    [draft, setDraft] = useState<Filter[]>(applied),
     [section, setSection] = useState(''),
     [page, setPage] = useState(initialPage),
-    [size, setSize] = useState(50),
-    [onlySelected, setOnlySelected] = useState(false);
+    [size, setSize] = useKept(kept, 'size', 50),
+    [onlySelected, setOnlySelected] = useKept(kept, 'onlySelected', false);
   const [result, setResult] = useState<TableResult>(),
     [error, setError] = useState(''),
     [range, setRange] = useState<Range>(),
@@ -431,6 +440,7 @@ export default function TableView({
   }
   return (
     <div className="workspace-table">
+      <MissingFields names={missing} />
       <div className="dock-controls workspace-table-toolbar">
         <Button
           small

@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {object, objectAction, openImport, openObject, sessionDock, openSettings} from './studio.mjs';
+import {exploreDataset, object, objectAction, openImport, openObject, sessionDock, openSettings} from './studio.mjs';
 
 /** Adds a table with declared quantities. `columns` maps a header to its quantity and unit. */
 async function addTable(page,name,text,columns){
@@ -14,7 +14,7 @@ async function addTable(page,name,text,columns){
   await importer.getByRole('button',{name:'Add table only',exact:true}).click();
 }
 async function openWorkspace(page,name='percent.csv'){
-  await openObject(page,name);
+  await exploreDataset(page,name);
   return sessionDock(page);
 }
 async function addTab(page,kind){
@@ -86,7 +86,7 @@ test('subsets filter one source and a comparison overlays mixed units across imp
   await page.screenshot({path:'test-results/analysis-comparison-ru.png'});
   await page.getByRole('combobox',{name:'Язык'}).selectOption('en');
 
-  page.once('dialog',dialog=>{expect(dialog.message()).toContain('Tabs that use “Lower”: 1');void dialog.accept();});
+  page.once('dialog',dialog=>{expect(dialog.message()).toContain('Charts and tables that use “Lower”: 1');void dialog.accept();});
   await objectAction(page,'Lower','Delete');
   await expect(series.getByRole('listitem')).toHaveText([/Upper/,/fraction\.csv/]);
   await object(page,'Upper').press(' ');
@@ -165,7 +165,7 @@ test('a histogram follows the selection inside its subset and a table filter bec
   await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 2');
 
   const tab=name=>dock.locator('.dv-default-tab,.dv-tab').filter({hasText:name}).first();
-  await tab('Table 2').click();
+  await tab('Table 1').click();
   await table.getByRole('button',{name:/^Filters/}).click();
   await table.getByRole('button',{name:'Add filter'}).click();
   await table.getByLabel('Filter field').selectOption({label:'depth'});
@@ -183,7 +183,7 @@ test('a histogram follows the selection inside its subset and a table filter bec
   await page.getByRole('textbox',{name:'New name: Deep'}).fill('Deep A');
   await page.keyboard.press('Enter');
   await expect(object(page,'Deep A')).toBeFocused();
-  await tab('Histogram 3').click();
+  await tab('Histogram 1').click();
   // Two checked subsets share one row. A histogram counts it once and says so.
   await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 2');
   await expect(histogram.getByRole('group',{name:'Chart data'}).getByRole('status')).toContainText('each row once');
@@ -197,10 +197,10 @@ test('a histogram follows the selection inside its subset and a table filter bec
   await expect(object(page,'Subsets')).toHaveAccessibleDescription('Whole screen');
   await object(page,'Deep A').press(' ');
   await expect(chart.getByText('2 valid pairs; 0 excluded; 2 plotted.')).toBeVisible();
-  await tab('Table 2').click();
+  await tab('Table 1').click();
   await table.getByRole('button',{name:'Clear filters'}).click();
   await table.getByRole('button',{name:'Clear selection'}).click();
-  await tab('Histogram 3').click();
+  await tab('Histogram 1').click();
   await expect(object(page,'Deep A')).toBeChecked();
   await expect(object(page,'Well A')).not.toBeChecked();
   await histogram.getByLabel('Follow selection').check();

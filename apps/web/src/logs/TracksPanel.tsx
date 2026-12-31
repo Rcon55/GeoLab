@@ -13,6 +13,8 @@ import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
 import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,imageTrack,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
 import type {Interval,Track,TrackScale} from './trackModel';
+import {useKept} from '../visualization/useKept';
+import type {KeptSettings} from '../workspace/chartSettings';
 import {amplitudeReader,outsideColors,spectrumAxis,spectrumCurves,spectrumRows} from './spectrumModel';
 import {SpectrumHeading,SpectrumTable} from './SpectrumReading';
 import {imageLevel,imagePixels,partsFor,readImage,shownRaster,validColors,variantFor,windowPixels} from './imageModel';
@@ -55,8 +57,8 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({source,sources,cores,coreRows,preferredCore,onCore,settingsTarget,label}:{
-  source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
+export default function TracksPanel({kept,source,sources,cores,coreRows,preferredCore,onCore,settingsTarget,label}:{
+  kept:KeptSettings;source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
   /** Rows of the core dataset that checked subsets keep. */
   coreRows?:ReadonlySet<string>;
   /** The dataset of the workspace, offered first. */
@@ -65,25 +67,27 @@ export default function TracksPanel({source,sources,cores,coreRows,preferredCore
   onCore:(sourceId:string|null)=>void;settingsTarget:HTMLElement;label:string;
 }){
   const {t,language}=useLanguage();
-  const [stored,setTracks]=useState<Track[]>(()=>defaultTracks(source));
-  const [interval,setInterval]=useState<Interval>(()=>fullInterval([source]));
+  const [stored,setTracks]=useKept<Track[]>(kept,'tracks',()=>defaultTracks(source));
+  const [interval,setInterval]=useKept<Interval>(kept,'interval',()=>fullInterval([source]));
   const [cursor,setCursor]=useState<number|null>(null);
   const [height,setHeight]=useState(400);
-  const [storedLink,setLink]=useState<CoreLink>(),[linking,setLinking]=useState(false);
+  const [storedLink,setLink]=useKept<CoreLink|undefined>(kept,'link',undefined),[linking,setLinking]=useState(false);
   const selection=useScientificSelection();
   const usable=useMemo(()=>cores.filter(core=>coreFields(core)?.values.length),[cores]);
   // A dataset or a file can be removed while the panel is open.
   const core=usable.find(item=>item.id===storedLink?.sourceId),link=core&&storedLink;
+  // A reopened panel joins the selection of its core dataset again.
+  useEffect(()=>{if(core)onCore(core.id);},[]);
   useEffect(()=>{if(storedLink&&!core){setLink(undefined);onCore(null);}},[storedLink,core]);
   const fields=useMemo<CoreField[]>(()=>core?coreFields(core)!.values:[],[core]);
   const spectra=useMemo(()=>new Map(sources.flatMap(from=>from.spectra.map(spectrum=>[spectrum.id,{from,spectrum}] as const))),[sources]);
   const images=useMemo(()=>new Map(sources.flatMap(from=>from.images.map(image=>[image.id,{from,image}] as const))),[sources]);
   const present=(track:Track)=>(!track.spectrum||spectra.has(track.spectrum.spectrumId))&&(!track.image||images.has(track.image.imageId));
-  // A spectrum or an image added while the panel is open gets its own track at once.
-  const known=useRef(new Set([...source.spectra,...source.images].map(({id})=>id)));
+  // A new spectrum or image gets its own track once, also when it was added while the panel was closed.
+  const [known,setKnown]=useKept<string[]>(kept,'known',()=>[...source.spectra,...source.images].map(({id})=>id));
   useEffect(()=>{
-    const added=[...source.spectra.filter(({id})=>!known.current.has(id)).map(item=>spectrumTrack(source,item)),...source.images.filter(({id})=>!known.current.has(id)).map(item=>imageTrack(source,item))];
-    known.current=new Set([...source.spectra,...source.images].map(({id})=>id));
+    const added=[...source.spectra.filter(({id})=>!known.includes(id)).map(item=>spectrumTrack(source,item)),...source.images.filter(({id})=>!known.includes(id)).map(item=>imageTrack(source,item))];
+    setKnown([...source.spectra,...source.images].map(({id})=>id));
     if(added.length)setTracks(previous=>[...previous.filter(present),...added].slice(0,maxTracks));
   },[source.spectra,source.images]);
   const tracks=useMemo(()=>stored.filter(present).map(track=>({...track,curves:track.curves.filter(curve=>sources.some(item=>item.id===curve.logId)),

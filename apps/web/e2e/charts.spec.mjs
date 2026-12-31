@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {openObject, sessionDock, openSettings} from './studio.mjs';
+import {exploreDataset, openObject, sessionDock, openSettings} from './studio.mjs';
 
 /** Opens one local table in the workspace with its chart settings visible. Porosity and permeability are declared. */
 async function openChart(page,name,text,y='k',unit='mD'){
@@ -12,7 +12,7 @@ async function openChart(page,name,text,y='k',unit='mD'){
     await preview.getByLabel(header+' source unit',{exact:true}).selectOption(source);
   }
   await importer.getByRole('button',{name:'Add table only',exact:true}).click();
-  await openObject(page,name);
+  await exploreDataset(page,name);
   const dock=sessionDock(page);
   await openSettings(page);
   return dock;
@@ -161,7 +161,7 @@ test('workspace chart: a separate window shares settings and selection, and noth
   await popup.getByRole('button',{name:'Select all plotted rows'}).click();
   await popup.close();
   await expect(chart.getByRole('img',{name:'Crossplot of phi [%] and k [mD]'}).locator('canvas').first()).toBeVisible();
-  await dock.locator('.dv-tab').filter({hasText:'Histogram 2'}).click();
+  await dock.locator('.dv-tab').filter({hasText:'Histogram 1'}).click();
   await expect(scope).toHaveText('Selected rows: 2');
   // Statistics follow the same rows as the bars.
   await expect(histogram.getByRole('img',{name:/Histogram of/}).locator('canvas').first()).toBeVisible();

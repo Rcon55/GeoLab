@@ -208,7 +208,15 @@ test('a public project plots porosity and permeability without typing series or 
   await page.getByRole('button', {name:'Load published catalog'}).click();
   await page.getByRole('button', {name:'Add public dataset'}).click();
   await expect(page.getByRole('button', {name:'Added to available data'})).toBeDisabled();
+  // A click on the dataset opens its table, the first chart stands in the next tab.
   await openObject(page, 'Synthetic core release · phi-k');
+  const table = page.getByTestId('dock-panel-table').filter({visible:true});
+  await table.getByLabel('Second measurement').selectOption({index:0});
+  const pair = await table.getByLabel('First measurement').inputValue();
+  await sessionDock(page).getByRole('button', {name:'Close Table 1'}).click();
+  await openObject(page, 'Synthetic core release · phi-k');
+  await expect(table.getByLabel('First measurement')).toHaveValue(pair);
+  await openObject(page, 'Crossplot 1');
 
   // The session chart offers the same measurements before a project exists.
   const session = page.getByTestId('dock-panel-crossplot');
@@ -261,6 +269,13 @@ test('a public project plots porosity and permeability without typing series or 
   await expect(histogram.getByTestId('histogram-scope')).toHaveText('All rows of this panel: 3');
   await page.screenshot({path:'test-results/analysis-published-histogram.png'});
   await page.getByRole('button', {name:'Switch to light theme'}).click();
+
+  // A closed chart of published data returns with its swapped measurements.
+  await sessionDock(page).getByRole('button', {name:'Close Crossplot 1'}).click();
+  await openObject(page, 'Crossplot 1');
+  await expect(sessionX.locator('option:checked')).toContainText('gas_steady_state');
+  await expect(sessionY.locator('option:checked')).toContainText('helium_expansion');
+  await expect(status).toContainText('2 valid pairs');
 
   await createProject(page);
 

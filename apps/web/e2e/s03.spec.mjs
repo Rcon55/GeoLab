@@ -70,7 +70,7 @@ test('table range, prepared revision, exact export and undo preserve original me
   await expect(firstPair).toContainText('1.25, 20');
   await dock.getByRole('tab',{name:/Crossplot 1/}).click();
   await expect(firstPair).toContainText('1.5, 20');
-  await dock.getByRole('tab',{name:/Table 2/}).click();
+  await dock.getByRole('tab',{name:/Table 1/}).click();
   await table.getByLabel('Input revision').selectOption('original');
   await expect(cell).toHaveText('1,5');
   await table.getByLabel('Input revision').selectOption('');
@@ -247,7 +247,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await openImport(page);
   await load(fixture.scal, 'SCAL.csv');
   await source.getByRole('button', { name: 'Add table only' }).click();
-  await openObject(page, 'RCA.csv');
+  await openObject(page, 'Crossplot 1');
   await objectAction(page, 'RCA.csv', 'Link tables');
   const relation = page.getByRole('dialog');
   await relation.getByLabel('Related table').selectOption({ label: 'SCAL.csv' });
@@ -275,10 +275,10 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   await page.getByRole('menuitem', { name: 'Table · SCAL.csv', exact: true }).click();
   const scal = dock.getByTestId('dock-panel-table').filter({ visible: true });
   await expect(scal.locator('tbody tr[data-selected=true]')).toHaveCount(6);
-  await dock.getByRole('tab', { name: 'Table 2', exact: true }).click();
+  await dock.getByRole('tab', { name: 'Table 1', exact: true }).click();
   await rca.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(rca.locator('[data-cell="0:3"]')).toHaveText('80');
-  await dock.getByRole('tab', { name: 'Table 3', exact: true }).click();
+  await dock.getByRole('tab', { name: 'Table 2', exact: true }).click();
   await expect(scal.locator('tbody tr[data-selected=true]')).toHaveCount(6);
   await objectAction(page, 'RCA.csv', 'Map experimental curves');
   const mapping=page.getByRole('dialog',{name:'Map experimental curves'});
@@ -310,7 +310,7 @@ test('related RCA and SCAL keep six selected steps after a correction and undo',
   const origin=page.getByRole('dialog',{name:'Original source measurements'});
   await expect(origin.getByRole('cell',{name:'10',exact:true})).toBeVisible();
   await origin.getByRole('button',{name:'Close',exact:true}).last().click();
-  await dock.getByRole('tab',{name:'Table 3',exact:true}).click();
+  await dock.getByRole('tab',{name:'Table 2',exact:true}).click();
   await scal.getByRole('button',{name:'Undo',exact:true}).click();
   await expect(scal.locator('[data-cell="0:9"]')).toHaveText('10');
   await dock.getByRole('tab',{name:'Crossplot 1',exact:true}).click();

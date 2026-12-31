@@ -59,11 +59,12 @@ test('a LAS file is reviewed, opened as a well and leaves nothing behind when ca
 
   await chosen(page).setInputFiles(file('well.las', las('Synthetic 1')));
   await draft.getByRole('button', {name: 'Add and open the logs'}).click();
-  await expect(openedObject(page)).toHaveAccessibleName(/Synthetic 1/);
+  await expect(openedObject(page)).toHaveAccessibleName('Depth tracks 1');
   await expect(plot(page)).toBeVisible();
   await openImport(page);
   const available = page.locator('.explorer-block').filter({hasText: 'Available datasets'});
   await expect(available).toContainText('Well logs');
+  page.once('dialog', dialog => void dialog.accept());
   await available.getByRole('button', {name: 'Remove Synthetic 1'}).click();
   await expect(object(page, 'Synthetic 1')).toHaveCount(0);
   expect(requests).toEqual([]);
@@ -197,6 +198,15 @@ test('core joins only after confirmation and shares its selection with a crosspl
   await object(page, 'Good rock').press(' ');
   await expect(panel.getByRole('group', {name: 'Track 4'})).toContainText('2 core points');
   await page.screenshot({path: info.outputPath('subset.png')});
+
+  // Closed tracks keep their interval and their core dataset.
+  await panel.getByLabel('From, m').fill('1100');
+  await panel.getByRole('button', {name: 'Show interval'}).click();
+  await sessionDock(page).getByRole('button', {name: 'Close Depth tracks 1'}).click();
+  await expect(panel).toHaveCount(0);
+  await openObject(page, 'Synthetic 1');
+  await expect(panel.getByLabel('From, m')).toHaveValue('1100');
+  await expect(panel).toContainText('Core: Good rock');
 });
 
 test('a project says that well logs stay out of the file', async ({page}) => {

@@ -110,6 +110,9 @@ test('a declined spectrum leaves ordinary curves and can be built later', async 
   await review(page).getByRole('button', {name: 'Add and open the logs'}).click();
   await expect(plot(page)).toBeVisible();
   await expect(tracks(page)).not.toContainText('Spectrum');
+  // The spectrum gets its track although the tracks are closed when it is built.
+  const closeTracks = () => page.getByRole('button', {name: 'Close Depth tracks 1'}).click();
+  await closeTracks();
   await objectAction(page, 'NMR well', 'Build an NMR spectrum…');
   const form = page.getByRole('dialog').getByRole('form', {name: 'NMR spectrum'});
   await fill(form, '');
@@ -130,12 +133,26 @@ test('a declined spectrum leaves ordinary curves and can be built later', async 
   await expect(settings.getByRole('alert')).toHaveText('The second number is larger than the first.');
   await settings.getByLabel('Highest color: PC').fill('0.5');
   await expect(heading(page, 'Track 2')).toContainText('outside the colors');
+  await closeTracks();
+  await object(page, 'NMR well').click();
+  await expect(settings.getByLabel('Display: PC')).toHaveValue('map');
+  await expect(settings.getByLabel('Highest color: PC')).toHaveValue('0.5');
 
   await object(page, 'NMR well').press('ArrowRight');
   await expect(object(page, 'PC1')).toBeVisible();
   await objectAction(page, 'PC', 'Remove spectrum');
   await expect(heading(page, /^Track/)).toHaveCount(1);
   await expect(object(page, 'PC1')).toBeVisible();
+
+  // A track that the user removed does not come back.
+  await objectAction(page, 'NMR well', 'Build an NMR spectrum…');
+  await fill(form, '');
+  await expect(heading(page, /^Track/)).toHaveCount(2);
+  await settings.getByRole('button', {name: 'Remove track'}).last().click();
+  await expect(heading(page, /^Track/)).toHaveCount(1);
+  await closeTracks();
+  await object(page, 'NMR well').click();
+  await expect(heading(page, /^Track/)).toHaveCount(1);
 });
 
 test('a project says that spectra stay out of the file', async ({page}) => {

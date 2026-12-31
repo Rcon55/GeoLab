@@ -32,7 +32,7 @@ test('the tree works from the keyboard, finds fields and keeps its state through
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(object(page, 'other.csv')).toBeFocused();
-  await expect(openedObject(page)).toHaveAccessibleName('other.csv');
+  await expect(openedObject(page)).toHaveAccessibleName('Table 1');
   await page.keyboard.press('End');
   await expect(object(page, 'Hydrostatic pressure')).toBeFocused();
   await page.keyboard.press('Home');
@@ -47,7 +47,7 @@ test('the tree works from the keyboard, finds fields and keeps its state through
   await search.or(page.getByRole('searchbox', {name: 'Поиск объектов'})).fill('');
   await expect(object(page, 'phi_pct')).toBeVisible();
   await expect(object(page, 'gr')).toHaveCount(0);
-  await expect(openedObject(page)).toHaveAccessibleName('other.csv');
+  await expect(openedObject(page)).toHaveAccessibleName('Таблица 1');
   await expect(object(page, 'Капиллярная лаборатория')).toBeVisible();
 });
 
@@ -69,9 +69,8 @@ test('charts stay as they were left when several datasets are visited', async ({
   await openImport(page);
   await addTable(page, 'other.csv', 'rhob;gr\n1;2\n2;4', 'Confirm and build chart');
   await expect(dock.getByRole('tab')).toHaveCount(1);
-  await openObject(page, 'core.csv');
+  await openObject(page, 'Crossplot 1');
   await expect(dock.getByRole('tab')).toHaveCount(2);
-  await dock.getByRole('tab', {name: /Crossplot 1/}).click();
   await expect(dock.getByRole('checkbox', {name: /Log₁₀ Y/})).not.toBeChecked();
   await expect(surface.locator('canvas').first()).toBeVisible();
 
@@ -152,7 +151,7 @@ test('a dataset with a subset is removed from the tree only with consent, and th
     await page.getByRole('button', {name: 'Actions: core.csv'}).click();
     await page.getByRole('menuitem', {name: 'Remove'}).click();
   };
-  page.once('dialog', dialog => {expect(dialog.message()).toContain('corrections and subsets'); void dialog.dismiss();});
+  page.once('dialog', dialog => {expect(dialog.message()).toContain('charts and tables: 1, subsets: 1.'); void dialog.dismiss();});
   await remove();
   await expect(object(page, 'core.csv')).toBeVisible();
   await expect(panel(page).locator('.object-subset')).toHaveCount(1);

@@ -8,8 +8,10 @@ import type {AxisMatch,AxisOption,Comparison,ComparisonSeries} from '../comparis
 import {sourceGroups,subsetMembers,subsetScope} from '../subsets';
 import type {AnalysisSource,Subset,SubsetFilter,SubsetMembers} from '../subsets';
 import {selectRows} from '../visualization/model';
-import {forgetAxes} from '../visualization/useKept';
-import type {KeptSettings} from '../visualization/useKept';
+import {fieldCodec,forgetAxes,missingFields} from './chartSettings';
+import type {KeptSettings} from './chartSettings';
+import MissingFields from '../visualization/MissingFields';
+import {useKept} from '../visualization/useKept';
 import {MAX_SERIES,addedSeries,attach,detach,isDetached,nextColor,restoreOwn,seriesOf,viewOf} from './viewSets';
 import type {SeriesChoice,ViewTarget} from './viewSets';
 import {useSession} from './dataSession';
@@ -189,13 +191,15 @@ function useAxisScales(axes:AxisKeys,setAxes:(axes:AxisKeys)=>void){
 
 type Column={quantity?:string;unit?:string};
 /** Histogram of the rows in a panel, or of the rows selected among them. */
-export function HistogramPanel({table,decimal,columns,rowIds,repeated,...editor}:{
-  table:Table;decimal:Decimal;columns:readonly Column[];rowIds:readonly string[];repeated?:(column:number)=>number;
+export function HistogramPanel({kept,table,decimal,columns,fields,rowIds,repeated,...editor}:{
+  kept:KeptSettings;/** Identities of the columns. */fields:readonly string[];table:Table;decimal:Decimal;columns:readonly Column[];rowIds:readonly string[];repeated?:(column:number)=>number;
 }&Pick<ComponentProps<typeof HistogramEditor>,'settingsTarget'|'initialColumn'>){
   const {t,language}=useLanguage();
   const system=useContext(WorkspaceUnitsContext);
-  const [linked,setLinked]=useState(false);
-  const [column,setColumn]=useState(editor.initialColumn??0);
+  const [linked,setLinked]=useKept(kept,'follow',false);
+  const names=fields.map((ref,index)=>({ref,name:table.headers[index]}));
+  const [missing]=useState(()=>missingFields(kept,['column','groupColumn'],names));
+  const [column,setColumn]=useKept(kept,'column',editor.initialColumn??0,fieldCodec(names));
   const selected=useWorkspaceSelection(rowIds)?.selected??null;
   const shown=useMemo<Table>(()=>{
     const factors=columns.map(({quantity,unit})=>displayFactor(system,quantity,unit));
@@ -219,7 +223,8 @@ export function HistogramPanel({table,decimal,columns,rowIds,repeated,...editor}
       <span className="note" role="status" data-testid="histogram-scope">{t(linked&&selected?'Selected rows:':'All rows of this panel:')} {scope.rows.length}</span>
       {several>0&&<span className="note">{several} {countLabel(language,'repeatedSamples',several)}</span>}
     </div>
-    <HistogramEditor {...editor} table={scope} decimal={decimal} showStatistics onColumn={setColumn}/>
+    <MissingFields names={missing}/>
+    <HistogramEditor {...editor} kept={kept} fields={fields} initialColumn={column} table={scope} decimal={decimal} showStatistics onColumn={setColumn}/>
   </>;
 }
 

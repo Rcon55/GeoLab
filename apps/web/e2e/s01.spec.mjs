@@ -29,16 +29,16 @@ test('preview confirms its exact source once and retains mapping on return', asy
   await expect(source.getByRole('button',{name:'Add table only'})).toBeDisabled();
   await page.getByLabel('Language').selectOption('ru');
   await source.getByRole('button',{name:'Подтвердить и построить график'}).click();
-  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Кросс-плот 1');
   await expect(datasets).toHaveCount(1);
   await page.getByLabel('Язык').selectOption('en');
   await openImport(page);
   await source.getByRole('button',{name:'Try synthetic data'}).click();
   await open.click();
   await expect(datasets).toHaveCount(2);
-  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample (2)');
+  await expect(openedObject(page)).toHaveAccessibleName('Crossplot 2');
   await openObject(page, 'Synthetic core sample');
-  await expect(openedObject(page)).toHaveAccessibleName('Synthetic core sample');
+  await expect(openedObject(page)).toHaveAccessibleName('Table 1');
 });
 
 test('session import can be cancelled or opened without closing a file project',async ({page})=>{
