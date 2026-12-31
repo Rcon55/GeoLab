@@ -230,6 +230,21 @@ async function workflow() {
   await until('cursor reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('79 @ 1,101.9'));
   if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
   console.log('LAS file imported and read at the cursor');
+  // A borehole image is read by parts from the chosen file.
+  const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(atob(arguments[0]), letter => letter.charCodeAt(0))], 'well.geolab-image'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, image);
+  await click('Add and open the image', '#local-import');
+  await until('image track', () => run(`return document.querySelector('[data-testid=dock-panel-tracks] .track-under')?.width > 0`));
+  await run(`document.querySelector('[data-testid=dock-panel-tracks] .track-plot').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));`);
+  // Row 3060 of the image, point 6 of 12. The number is the recorded one, not the average on the screen.
+  await until('image reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('256 mV @ 2,030.'));
+  console.log('borehole image imported and read at the cursor');
 }
 
 try {

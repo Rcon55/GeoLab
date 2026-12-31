@@ -110,7 +110,7 @@ export default function LasImport({file,add,close}:{
       </section>
     </>}
     <div className="import-confirm">
-      {logs&&loaded&&<button type="button" disabled={!!building} onClick={()=>add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities,spectra})}>{t('Add and open the logs')}</button>}
+      {logs&&loaded&&<button type="button" disabled={!!building} onClick={()=>add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities,spectra,images:[]})}>{t('Add and open the logs')}</button>}
       <button type="button" className="secondary" onClick={close}>{t(logs?'Cancel':'Close')}</button>
     </div>
   </div>;

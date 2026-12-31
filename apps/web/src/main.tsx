@@ -22,8 +22,8 @@ import RecordBrowser from './RecordBrowser';
 import type {PublicSource} from './publicData';
 import {sourceIdentity} from './explorerData';
 import {sampleIdentity} from './scientificIdentity';
-import {uniqueName} from './logs/logSource';
-import type {LogSource} from './logs/logSource';
+import {imageWell,uniqueName} from './logs/logSource';
+import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
 import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
@@ -92,7 +92,7 @@ function App() {
     setChosenId(id);setSessionView(true);navigate('/workspace');
   }
   function open(action:ObjectAction){
-    if(action.type==='dataset'||action.type==='spectrum'){if(confirmLeaveProject())showDataset(action.type==='spectrum'?action.logId:action.id);}
+    if(action.type==='dataset'||action.type==='spectrum'||action.type==='image'){if(confirmLeaveProject())showDataset(action.type==='dataset'?action.id:action.logId);}
     else if(action.type==='records'){navigate('/workspace');setRecords(action);}
     else if(action.type==='subset'){
       const subset=subsets.find(item=>item.id===action.id);
@@ -127,6 +127,7 @@ function App() {
     if(action.type==='remove-subset')return removeSubset(action.id);
     if(action.type==='remove-category')return removeCategory(action.id);
     if(action.type==='remove-spectrum'){setLogs(previous=>previous.map(source=>({...source,spectra:source.spectra.filter(({id})=>id!==action.id)})));return true;}
+    if(action.type==='remove-image'){setLogs(previous=>previous.map(source=>({...source,images:source.images.filter(({id})=>id!==action.id)})));return true;}
     if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
     else if(action.type==='new-subset'){if(openScreen(action.sourceId))session.command(action.sourceId,'openSubset',null,action.sourceId);}
     else if(action.type==='relation'){if(openScreen(action.id))session.command(action.id,'relation',action.command);}
@@ -168,6 +169,15 @@ function App() {
     showDataset(id);
   }
 
+  /** An image joins the chosen well or opens as a well of its own. */
+  function addImage(image:Omit<ImageSource,'id'>,logId:string){
+    const own={...image,id:'image:'+crypto.randomUUID()};
+    if(!logs.some(source=>source.id===logId)){addLogs(imageWell(own));return;}
+    if(!confirmLeaveProject())return;
+    setLogs(previous=>previous.map(source=>source.id===logId?{...source,images:[...source.images,own]}:source));
+    showDataset(logId);
+  }
+
   const table=datasets.find(dataset=>dataset.id===datasetId),release=publicDatasets.find(dataset=>dataset.id===datasetId);
   const spectrumLogs=logs.find(source=>source.id===spectrumFor);
   const others=datasets.length+publicDatasets.length-1;
@@ -176,6 +186,7 @@ function App() {
     project.omitted.table&&t('Additional table settings'),
     !!logs.length&&t('Well logs and their tracks'),
     logs.some(source=>source.spectra.length)&&t('NMR spectra'),
+    logs.some(source=>source.images.length)&&t('Borehole images'),
   ]:[
     t('Charts and tables of this session. The project starts with a new crossplot.'),
     !!subsets.length&&t('Subsets'),
@@ -186,6 +197,7 @@ function App() {
     others>0&&t('Other datasets of this session'),
     !!logs.length&&t('Well logs and their tracks'),
     logs.some(source=>source.spectra.length)&&t('NMR spectra'),
+    logs.some(source=>source.images.length)&&t('Borehole images'),
   ];
   const opened=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:datasetNode(datasetId)
     :page&&page!=='/import'?pageNode(page):null;
@@ -234,7 +246,7 @@ function App() {
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
-      <LocalImport logs={logs} addLogs={addLogs} datasets={datasets} publicDatasets={publicDatasets} samples={samples}
+      <LocalImport logs={logs} addLogs={addLogs} addImage={addImage} datasets={datasets} publicDatasets={publicDatasets} samples={samples}
         confirmImport={confirmImport}
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}
         remove={removeDataset} openAnalysis={id=>open({type:'dataset',id})}/>

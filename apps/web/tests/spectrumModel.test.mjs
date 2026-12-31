@@ -92,7 +92,7 @@ test('boundaries are read with either decimal mark and may leave the first bin o
 });
 
 test('a well shows its spectra as tracks and tree objects',()=>{
-  const {logs,spectrum}=well(5,[()=>1,()=>2],null),source={id:'log:1',name:'W',fileName:'',checksum:'',logs,quantities:{},spectra:[spectrum]};
+  const {logs,spectrum}=well(5,[()=>1,()=>2],null),source={id:'log:1',name:'W',fileName:'',checksum:'',logs,quantities:{},spectra:[spectrum],images:[]};
   assert.equal(defaultTracks(source).at(-1).spectrum.spectrumId,'s');
   assert.equal(spectrumTrack(source,spectrum).curves.length,0);
   const [node]=objectTree({datasets:[],publicDatasets:[],logs:[source]})[0].children;
