@@ -256,9 +256,116 @@ def test_forms_are_compared_on_the_same_steps():
 def test_shared_fixture():
     result = run(FIXTURE["data"])
     close(json.loads(json.dumps(result)), FIXTURE["result"], FIXTURE["tolerance"])
+    checked = run({**FIXTURE["data"], "leaveOut": "sample"})["prediction"]
+    close(json.loads(json.dumps(checked)), FIXTURE["prediction"], FIXTURE["tolerance"])
 
 
 def test_shared_fixture_has_a_known_answer():
     # The synthetic samples follow Je = 0.15, lambda = 0.7 and Swr = 0.1 with a fixed deviation.
     parameters = FIXTURE["result"]["forms"][1]["parameters"]
     assert parameters == pytest.approx({"Je": 0.15, "lambda": 0.7, "Swr": 0.1}, rel=0.15)
+
+
+def synthetic(**changes):
+    return {**FIXTURE["data"], "forms": ["threshold", "smooth", "piecewise"], "lowerLimit": 0.1, **changes}
+
+
+def test_a_left_out_sample_does_not_affect_its_own_prediction():
+    data = synthetic(leaveOut="sample")
+    before = run(data)
+    name = before["samples"][2]["sample"]
+    own = [i for i, row in enumerate(before["rows"]) if data["steps"]["sample"][row] == name]
+    changed = {
+        **data["steps"],
+        "saturation": [
+            value * 0.5 if sample == name else value
+            for value, sample in zip(
+                data["steps"]["saturation"], data["steps"]["sample"], strict=True
+            )
+        ],
+    }
+    after = run({**data, "steps": changed})
+    for one, two in zip(before["prediction"]["forms"], after["prediction"]["forms"], strict=True):
+        assert [one["predicted"][i] for i in own] == [two["predicted"][i] for i in own]
+        assert one["predicted"] != two["predicted"]
+
+
+def test_prediction_equals_a_separate_fit_and_is_not_extended():
+    data = synthetic(leaveOut="sample")
+    result = run(data)
+    prediction = result["prediction"]
+    assert (prediction["by"], prediction["groups"], prediction["refused"]) == ("sample", 5, [])
+    name = result["samples"][0]["sample"]
+    keep = [i for i, sample in enumerate(data["steps"]["sample"]) if sample != name]
+    alone = run(
+        synthetic(steps={key: [column[i] for i in keep] for key, column in data["steps"].items()})
+    )
+    own = [i for i, row in enumerate(result["rows"]) if data["steps"]["sample"][row] == name]
+    for form, separate in zip(prediction["forms"], alone["forms"], strict=True):
+        low, high = separate["range"]
+        for i in own:
+            j, value = result["J"][i], form["predicted"][i]
+            if not low <= j <= high:
+                assert value is None
+            elif form["form"] == "threshold":
+                values = separate["parameters"]
+                shape = min(1.0, (values["Je"] / j) ** values["lambda"])
+                assert value == pytest.approx(values["Swr"] + (1 - values["Swr"]) * shape)
+        assert form["errors"]["rmse"] is not None and form["fitErrors"]["rmse"] is not None
+
+
+def test_identical_samples_are_predicted_as_well_as_they_are_fitted():
+    curve = lambda j: 0.1 + 0.9 * min(1, (0.2 / j) ** 0.8)
+    rows = [
+        (f"S{i}", j * 0.03 * sqrt(0.2 / 2e-13), curve(j), 0.2, 2e-13)
+        for i in range(4)
+        for j in (0.1, 0.15, 0.3, 0.8, 2, 6)
+    ]
+    form = run(table(rows, forms=["threshold"], lowerLimit=None, leaveOut="sample"))["prediction"]
+    assert form["commonSteps"] == 24
+    assert form["forms"][0]["errors"]["rmse"] == pytest.approx(0, abs=1e-5)
+
+
+def test_a_whole_well_is_left_out():
+    data = synthetic(leaveOut="well")
+    names = list(dict.fromkeys(data["steps"]["sample"]))
+    wells = {name: "A" if index < 3 else "B" for index, name in enumerate(names)}
+    column = [wells[name] for name in data["steps"]["sample"]]
+    calls = []
+    result = run(
+        {**data, "steps": {**data["steps"], "well": column}},
+        lambda done, count: calls.append((done, count)),
+    )
+    assert result["prediction"]["groups"] == 2
+    assert calls == [(1, 2), (2, 2)]
+    # The answer for a well comes from the other well only.
+    keep = [i for i, well in enumerate(column) if well == "B"]
+    alone = run(
+        synthetic(steps={key: [items[i] for i in keep] for key, items in data["steps"].items()})
+    )
+    low, high = alone["forms"][0]["range"]
+    values = alone["forms"][0]["parameters"]
+    for i, row in enumerate(result["rows"]):
+        value = result["prediction"]["forms"][0]["predicted"][i]
+        if column[row] == "A" and value is not None:
+            j = result["J"][i]
+            assert low * (1 - 1e-8) <= j <= high * (1 + 1e-8)
+            shape = min(1.0, (values["Je"] / j) ** values["lambda"])
+            assert value == pytest.approx(values["Swr"] + (1 - values["Swr"]) * shape)
+
+    for change, message in (
+        (None, "wells of the samples are not known"),
+        ([None, *column[1:]], "have no well|several wells"),
+        (["C", *column[1:]], "several wells|have no well"),
+        (["A"] * len(column), "At least two"),
+    ):
+        steps_changed = {**data["steps"], **({} if change is None else {"well": change})}
+        if change is not None and change[0] in (None, "C"):
+            # The first step of the fixture has zero pressure and is not used.
+            steps_changed["well"] = [column[0], change[0], *column[2:]]
+        with pytest.raises(ValueError, match=message):
+            run({**data, "steps": steps_changed})
+    with pytest.raises(ValueError, match="Choose what is left out"):
+        run({**data, "leaveOut": "field"})
+    with pytest.raises(ValueError, match="At least two"):
+        run(table(plain(), leaveOut="sample"))

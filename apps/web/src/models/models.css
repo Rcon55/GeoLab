@@ -28,3 +28,6 @@
 .model-theory dd p{margin:4px 0}
 .model-formula{display:block;padding:8px 12px;font-size:18px;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:4px;overflow-x:auto}
 .model-waits{margin-bottom:16px}
+.model-check{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.model-check label{white-space:nowrap;display:flex;align-items:center;gap:6px;margin:0}
+.model-block table+h4,.model-block p+h4{margin-top:12px}

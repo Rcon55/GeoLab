@@ -8,7 +8,7 @@ native Python and in the browser.
 
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
 from math import ceil, cos, exp, inf, isfinite, log, radians, sqrt
 from statistics import median
@@ -511,8 +511,90 @@ def errors(
     }
 
 
-def run(data: Mapping[str, Any]) -> dict[str, Any]:
-    """Prepare the steps, fit the requested forms and compare them on common steps."""
+def _groups(data: Mapping[str, Any], steps: Sequence[Step], by: str) -> list[str]:
+    """Return the sample or the well of every step."""
+    if by == "sample":
+        return [step.sample for step in steps]
+    if by != "well":
+        raise ValueError("Choose what is left out: a sample or a well.")
+    wells = data["steps"].get("well")
+    if wells is None or len(wells) != len(data["steps"]["sample"]):
+        raise ValueError("The wells of the samples are not known.")
+    known: dict[str, set[str]] = {}
+    for step in steps:
+        well = wells[step.row]
+        if well is None or well == "":
+            raise ValueError("Some samples have no well.")
+        known.setdefault(step.sample, set()).add(str(well))
+    if any(len(names) > 1 for names in known.values()):
+        raise ValueError("One sample belongs to several wells.")
+    return [str(wells[step.row]) for step in steps]
+
+
+def _check_prediction(
+    data: Mapping[str, Any],
+    steps: Sequence[Step],
+    fits: Sequence[tuple[Mapping[str, Any], Sequence[float | None]]],
+    options: Mapping[str, Any],
+    report: Callable[[int, int], Any] | None,
+) -> dict[str, Any]:
+    """Predict every sample or well by a fit that has not seen it."""
+    by = data["leaveOut"]
+    groups = _groups(data, steps, by)
+    names = list(dict.fromkeys(groups))
+    if len(names) < 2:
+        raise ValueError("At least two samples or wells are needed to check the prediction.")
+    predicted: list[list[float | None]] = [[None] * len(steps) for _ in fits]
+    refused = []
+    for index, name in enumerate(names):
+        rest = [step for step, group in zip(steps, groups, strict=True) if group != name]
+        own = [position for position, group in enumerate(groups) if group == name]
+        for (whole, _), values in zip(fits, predicted, strict=True):
+            try:
+                fitted = fit(whole["form"], rest, **options)
+            except ValueError as error:
+                refused.append({"group": name, "form": whole["form"], "message": str(error)})
+                continue
+            first, last = (log(value) for value in fitted["range"])
+            answer = predict(fitted, [steps[position].log_j for position in own])
+            for position, value in zip(own, answer, strict=True):
+                # The curve is not extended beyond the J of the samples it was fitted to.
+                if first - 1e-9 <= steps[position].log_j <= last + 1e-9:
+                    values[position] = value
+        if report:
+            report(index + 1, len(names))
+    mask = [
+        all(values[i] is not None for values in predicted)
+        and all(values[i] is not None for _, values in fits)
+        for i in range(len(steps))
+    ]
+    return {
+        "by": by,
+        "groups": len(names),
+        "commonSteps": sum(mask),
+        "refused": refused,
+        "forms": [
+            {
+                "form": whole["form"],
+                "predicted": values,
+                "outside": sum(value is None for value in values),
+                "errors": errors(steps, values, mask),
+                # The fit on the same steps, so that the two errors can be compared.
+                "fitErrors": errors(steps, calculated, mask),
+            }
+            for (whole, calculated), values in zip(fits, predicted, strict=True)
+        ],
+    }
+
+
+def run(
+    data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
+) -> dict[str, Any]:
+    """Prepare the steps, fit the requested forms and compare them on common steps.
+
+    With ``leaveOut`` the prediction for a new sample or well is checked as well. Every fit is
+    then repeated without it, and ``report`` is told how many are done.
+    """
     forms = list(dict.fromkeys(data.get("forms") or ()))
     if not forms:
         raise ValueError("Choose at least one form of the common curve.")
@@ -521,9 +603,10 @@ def run(data: Mapping[str, Any]) -> dict[str, Any]:
     if not steps:
         raise ValueError("There are no usable steps.")
     log_j = [step.log_j for step in steps]
+    options = {"lower": data.get("lowerLimit", 0.0), "knots": data.get("knots", 5)}
     results = []
     for form in forms:
-        fitted = fit(form, steps, lower=data.get("lowerLimit", 0.0), knots=data.get("knots", 5))
+        fitted = fit(form, steps, **options)
         results.append((fitted, predict(fitted, log_j)))
     mask = [all(values[i] is not None for _, values in results) for i in range(len(steps))]
     counts = Counter(item["reason"] for item in prepared["excludedSteps"])
@@ -549,4 +632,9 @@ def run(data: Mapping[str, Any]) -> dict[str, Any]:
             }
             for fitted, values in results
         ],
+        **(
+            {"prediction": _check_prediction(data, steps, results, options, report)}
+            if data.get("leaveOut")
+            else {}
+        ),
     }

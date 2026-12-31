@@ -27,6 +27,8 @@ export default function LeverettTheory({close}:{close:()=>void}){
       <dt>{t('Piecewise')}</dt><dd><p>{t('Medians of the samples at several knots, joined by straight lines over ln J. It assumes no shape. The lower saturation limit does not take part.')}</p></dd>
     </dl>
     <p>{t('The first three forms are fitted by the error of saturation. Every sample has the same total weight, so a detailed curve does not outweigh a short one.')}</p>
+    <h3>{t('Two errors')}</h3>
+    <p>{t('The error of the fit tells how close the curve is to the samples it was fitted to. The error of the prediction is found on core that the curve has not seen: one sample or one well is removed, the whole fit is repeated, and the removed curve is predicted. Both use the same steps. Samples of one well are often alike, so leaving out whole wells is the stricter check. Not one form is declared the best.')}</p>
     <h3>{t('Example')}</h3>
     <p>{t('k = 2·10⁻¹³ m², φ = 0.20, σ = 30 mN/m, θ = 0°. The characteristic length √(k/φ) is 1 µm. Pressures of 15, 30 and 60 kPa give J = 0.5, 1 and 2.')}</p>
     <h3>{t('Limits')}</h3>

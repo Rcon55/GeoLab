@@ -8,7 +8,7 @@ import {localOrigins} from '../workspace/OriginDialog';
 import type {SessionTables} from '../workspace/sessionTables';
 import type {PanelSource} from '../workspace/DockWorkspace';
 import {viewOf} from '../workspace/viewSets';
-import {defaultSettings,prepareModel,readRows} from './leverettModel';
+import {defaultSettings,noRows,prepareModel,readRows} from './leverettModel';
 import type {LeverettSettings,ModelResult,ModelRows,ModelSource,Prepared} from './leverettModel';
 import {modelTable} from './modelTables';
 import type {ModelPart} from './modelTables';
@@ -47,7 +47,7 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
       let kept=read.current.get(id);
       if(!kept||kept.parts.length!==inputs.length||kept.parts.some((part,index)=>part!==inputs[index])){
         const checked=checkedRows(source,chosen);
-        kept={parts:inputs,checked,rows:data?readRows(data,settings,checked?.ids):{steps:{sample:[],pressure:[],saturation:[],porosity:[],permeability:[],branch:[]},refs:[],branches:[]}};
+        kept={parts:inputs,checked,rows:data?readRows(data,settings,checked?.ids):noRows()};
         read.current.set(id,kept);
       }
       const {checked,rows}=kept,prepared=prepareModel(data,settings,checked?.ids,()=>rows);

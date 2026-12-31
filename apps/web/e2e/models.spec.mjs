@@ -25,7 +25,7 @@ async function start(page){
   await expect(object(page,'core.csv')).toBeVisible();
 }
 const model=page=>sessionDock(page).getByTestId('dock-panel-model').filter({visible:true});
-const rows=page=>model(page).locator('.model-result > tbody > tr');
+const rows=page=>model(page).locator('.model-fits > tbody > tr');
 async function create(page,name){
   await object(page,'New model: J-function').click();
   await expect(model(page).getByRole('heading',{name,exact:true})).toBeVisible();
@@ -159,6 +159,37 @@ test('charts of a model open beside it, follow it and lead to the source',async(
   }
 });
 
+test('the prediction for new core stands beside the fit and leads to the worst samples',async({page})=>{
+  await start(page);
+  await create(page,'J-function 1');
+  await calculate(page);
+  const own=model(page),block=own.getByRole('group',{name:'Prediction for new core'}),lines=block.locator('.model-prediction > tbody > tr'),worst=block.locator('.model-worst > tbody > tr');
+  await expect(block.locator('option',{hasText:'one well'})).toBeDisabled();
+  const fits=await errors(page);
+  await block.getByRole('button',{name:'Check the prediction',exact:true}).click();
+  await expect(lines).toHaveCount(3,{timeout:60000});
+  await expect(block).toContainText('Samples left out in turn: 5.');
+  await expect(block.getByRole('columnheader',{name:'RMSE of the fit'})).toBeVisible();
+  await expect(block.getByRole('columnheader',{name:'RMSE of the prediction'})).toBeVisible();
+  expect(await errors(page)).toEqual(fits);
+  await expect(worst).toHaveCount(5);
+  for(const line of [worst.first(),worst.last()]){
+    await line.getByRole('button',{name:/^Show the steps of/}).click();
+    await expect(chart(page,'J and saturation · J-function 1')).toContainText('8 selected rows');
+  }
+  await expect(object(page,'J and saturation · J-function 1')).toHaveCount(1);
+  // Another parameter makes another fit, and the old check does not stay with it.
+  await own.getByLabel('Residual saturation Swr, %',{exact:true}).fill('10');
+  await expect.poll(()=>errors(page),{timeout:30000}).not.toEqual(fits);
+  await expect(lines).toHaveCount(0);
+  // The column of samples stands for wells here, so one well is one sample.
+  await own.getByRole('combobox',{name:/^Well/}).selectOption({label:'sample'});
+  await block.getByLabel('Leave out').selectOption('well');
+  await expect(block.getByRole('button',{name:'Check the prediction',exact:true})).toBeEnabled({timeout:30000});
+  await block.getByRole('button',{name:'Check the prediction',exact:true}).click();
+  await expect(block).toContainText('Wells left out in turn: 5.',{timeout:60000});
+});
+
 test('a corrected value is calculated again',async({page})=>{
   await start(page);
   await create(page,'J-function 1');
@@ -218,7 +249,7 @@ test('models are independent and keep their own subsets',async({page})=>{
   await expect(model(page).getByTestId('model-used')).toHaveText('Used: 5 samples, 40 steps',{timeout:30000});
   expect(await errors(page)).toEqual(whole);
   await object(page,'J-function 1').click();
-  expect(await errors(page)).toEqual(part);
+  await expect.poll(()=>errors(page)).toEqual(part);
   await expect(object(page,'Two')).toBeChecked();
 });
 
