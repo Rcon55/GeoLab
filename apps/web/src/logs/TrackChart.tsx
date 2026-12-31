@@ -121,7 +121,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     onPointerMove={event=>{
       const y=localY(event.clientY),start=drag.current;
       setCursor(depthAt(y));
-      const width=(size.current.width-depthAxisWidth)/Math.max(1,tracks.length),x=event.clientX-area.current!.getBoundingClientRect().left-depthAxisWidth,index=Math.floor(x/width);
+      const box=area.current!.getBoundingClientRect(),width=(box.width-depthAxisWidth)/Math.max(1,tracks.length),x=event.clientX-box.left-depthAxisWidth,index=Math.floor(x/width);
       if(tracks[index]?.raster)setAcross(Math.min(1,(x-index*width)/(width-gap)));
       if(start&&band.current&&Math.abs(y-start.y)>5){
         if(!event.currentTarget.hasPointerCapture(start.id))event.currentTarget.setPointerCapture(start.id);
