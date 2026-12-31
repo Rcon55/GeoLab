@@ -3,13 +3,13 @@ import type {KeyboardEvent} from 'react';
 import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
-import {countLabel,useLanguage} from '../i18n';
+import {countLabel,fillMessage,useLanguage} from '../i18n';
 import {logQuantities} from '../../../../src/geolab/well_logs';
 import {categorySection,objectTree,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
-  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',screen:'control',model:'function',
+  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',spectrum:'heatmap',screen:'control',model:'function',
 };
 
 type Checkable=Extract<ObjectAction,{type:'subset'|'category'}>;
@@ -24,7 +24,7 @@ export type Checkboxes={
 };
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
-  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'copy-subset';id:string}
+  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-spectrum'|'new-spectrum'|'copy-subset';id:string}
   |{type:'new-subset';sourceId:string}
   |{type:'relation';id:string;command:'edit'|'curves'|'remove'}
   |{type:'rename-subset'|'rename-category';id:string;name:string}
@@ -69,7 +69,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
   }
   const removable=(node:ObjectNode)=>{
     const {action}=node;
-    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
+    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='spectrum'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
   };
   function removeNode(node:ObjectNode){
     const action=removable(node);
@@ -138,6 +138,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
       const short=node.kind==='category'?count:state.datasets.length+state.publicDatasets.length>1?node.source??'':'';
       return {short,full:[node.source,node.kind==='category'&&count+' '+countLabel(language,'records',node.count??0),checkbox.reason&&t(checkbox.reason)].filter(Boolean).join(' · ')};
     }
+    if(node.kind==='spectrum')return {short:node.unit??'',full:[t('NMR spectrum'),fillMessage(t('{count} columns'),{count}),node.unit].filter(Boolean).join(' · ')};
     if(node.kind==='log')return {short:count,full:t('Well logs')+' · '+count};
     if(node.kind==='section'&&!node.children.length)return {short:t('Empty'),full:t('Empty')};
     return {short:count,full:count};
@@ -147,7 +148,8 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
     const {action}=node;
     if(action?.type==='dataset'){
       const {id}=action,active=linked===id;
-      return <><MenuItem icon="filter" text={t('New subset')} onClick={()=>command({type:'new-subset',sourceId:id})}/>
+      return <>{node.kind==='log'?<MenuItem icon="heatmap" text={t('Build an NMR spectrum…')} onClick={()=>command({type:'new-spectrum',id})}/>
+        :<MenuItem icon="filter" text={t('New subset')} onClick={()=>command({type:'new-subset',sourceId:id})}/>}
         {node.kind==='local'&&linkable&&<MenuItem icon="link" text={t(active?'Edit relationship':'Link tables')} onClick={()=>command({type:'relation',id,command:'edit'})}/>}
         {active&&<><MenuItem icon="timeline-line-chart" text={t('Map experimental curves')} onClick={()=>command({type:'relation',id,command:'curves'})}/>
           <MenuItem icon="unlink" text={t('Remove relationship')} onClick={()=>command({type:'relation',id,command:'remove'})}/></>}
@@ -158,6 +160,7 @@ export default function ObjectTree({state,current,open,command,checkboxes,linkab
         :<li role="none" className="object-menu-color"><label>{t('Category color')}<input type="color" defaultValue={node.color}
           onChange={event=>command({type:'color-category',id:action.id,color:event.target.value})}/></label></li>}
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
+    if(action?.type==='spectrum')return <MenuItem icon="trash" text={t('Remove spectrum')} onClick={()=>removeNode(node)}/>;
     return <MenuItem icon="cross" text={t('Close project')} disabled={busy} onClick={closeProject}/>;
   }
 

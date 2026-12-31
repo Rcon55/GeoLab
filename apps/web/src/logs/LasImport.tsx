@@ -5,7 +5,9 @@ import type {LasProblem,LogSet} from '../../../../src/geolab/well_logs.ts';
 import type {Encoding} from '../../../../src/geolab/table_import.ts';
 import type {LasReply,LasRequest} from './las.worker';
 import {quantitiesFor,suggestedQuantities,summarizeCurve} from './logSource';
-import type {LogSource} from './logSource';
+import type {LogSource,SourceSpectrum} from './logSource';
+import {suggestSpectra} from '../../../../src/geolab/log_spectra.ts';
+import SpectrumForm from './SpectrumForm';
 import './logs.css';
 
 const problems:Record<LasProblem,string>={
@@ -42,9 +44,12 @@ export default function LasImport({file,add,close}:{
   const [problem,setProblem]=useState<Problem>();
   const [quantities,setQuantities]=useState<Record<number,string>>({});
   const [depthKind,setDepthKind]=useState<LogSet['depthKind']>('unknown');
+  const [spectra,setSpectra]=useState<SourceSpectrum[]>([]);
+  const [building,setBuilding]=useState<{name:string;positions:number[]}|'manual'>();
+  const [declined,setDeclined]=useState<string[]>([]);
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
-    setLoaded(undefined);setProblem(undefined);
+    setLoaded(undefined);setProblem(undefined);setSpectra([]);setBuilding(undefined);setDeclined([]);
     heading.current?.focus();
     if(file.size>maxBytes){setProblem({text:problems.size});return;}
     const worker=new Worker(new URL('./las.worker.ts',import.meta.url),{type:'module'});
@@ -60,6 +65,9 @@ export default function LasImport({file,add,close}:{
   },[file,encoding]);
   const logs=loaded?.logs;
   const curves=useMemo(()=>logs?.curves.map(curve=>summarizeCurve(curve,logs.depthsM))??[],[logs]);
+  const suggestions=useMemo(()=>logs?suggestSpectra(logs):[],[logs]);
+  const offered=suggestions.filter(({name,positions})=>!declined.includes(name)&&!spectra.some(spectrum=>spectrum.positions.some(position=>positions.includes(position))));
+  const curveName=(position:number)=>logs!.curves.find(curve=>curve.position===position)!.name;
   const number=(value:number,digits=6)=>value.toLocaleString(language,{maximumSignificantDigits:digits});
   const empty=curves.filter(({count})=>!count).length;
   const names=curves.map(({curve})=>curve.name),repeated=[...new Set(names.filter((name,index)=>names.indexOf(name)!==index))];
@@ -93,9 +101,16 @@ export default function LasImport({file,add,close}:{
             <td>{curve.unit||'—'}</td><td title={curve.description}>{curve.description}</td><td className="import-number">{count.toLocaleString(language)}</td>
             <td className="import-number">{count?number(from)+'–'+number(to):'—'}</td><td className="import-number">{count?number(min,4)+' … '+number(max,4):'—'}</td></tr>;
         })}</tbody></table></div>
+      <section className="las-spectra" aria-label={t('NMR spectra')}>
+        {spectra.map(spectrum=><p key={spectrum.id}><strong>{t('Spectrum')} {spectrum.name}</strong> · {fillMessage(t('{count} columns:'),{count:spectrum.positions.length})} {curveName(spectrum.positions[0])}…{curveName(spectrum.positions[spectrum.positions.length-1])} <button type="button" className="secondary" onClick={()=>setSpectra(previous=>previous.filter(item=>item.id!==spectrum.id))}>{t('Remove')}</button></p>)}
+        {building?<SpectrumForm key={building==='manual'?'':building.name} logs={logs} suggested={building==='manual'?undefined:building} cancel={()=>setBuilding(undefined)}
+          confirm={spectrum=>{setSpectra(previous=>[...previous,{...spectrum,id:'spectrum:'+crypto.randomUUID()}]);setBuilding(undefined);}}/>:<>
+          {offered.map(item=><p key={item.name}>{fillMessage(t('Columns {from}–{to} have consecutive numbers and may be an NMR spectrum.'),{from:curveName(item.positions[0]),to:curveName(item.positions[item.positions.length-1])})} <button type="button" onClick={()=>setBuilding(item)}>{t('Check and build')}</button> <button type="button" className="secondary" onClick={()=>setDeclined(previous=>[...previous,item.name])}>{t('Not a spectrum')}</button></p>)}
+          <button type="button" className="secondary" onClick={()=>setBuilding('manual')}>{t('Build an NMR spectrum from columns…')}</button></>}
+      </section>
     </>}
     <div className="import-confirm">
-      {logs&&loaded&&<button type="button" onClick={()=>add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities})}>{t('Add and open the logs')}</button>}
+      {logs&&loaded&&<button type="button" disabled={!!building} onClick={()=>add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities,spectra})}>{t('Add and open the logs')}</button>}
       <button type="button" className="secondary" onClick={close}>{t(logs?'Cancel':'Close')}</button>
     </div>
   </div>;

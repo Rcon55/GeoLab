@@ -8,20 +8,22 @@ import {CanvasRenderer} from 'echarts/renderers';
 import type {EChartsOption} from 'echarts';
 import {limitInterval,zoomInterval} from './trackModel';
 import type {Interval,LinePoint} from './trackModel';
+import {paintSpectrum} from './spectrumModel';
+import type {SpectrumDrawing} from './spectrumModel';
 
 use([LineChart,ScatterChart,GridComponent,CanvasRenderer]);
 export const depthAxisWidth=64;
 const top=8,bottom=8,gap=6;
 export type TrackLine={color:string;line:LinePoint[]};
 export type TrackPoints={points:{ref:string;depth:number;x:number;color:string}[]};
-export type TrackDrawing={id:string;lines:TrackLine[];points:TrackPoints[];log:number};
+export type TrackDrawing={id:string;lines:TrackLine[];points:TrackPoints[];log:number;spectrum?:SpectrumDrawing};
 
 /** Draws prepared lines over one depth axis. Zoom, movement and the cursor are reported to the owner. */
 export default function TrackChart({language,tracks,interval,full,cursor,setInterval,setCursor,selected,onPoint,onHeight,label,children}:{
   language:string;tracks:TrackDrawing[];interval:Interval;full:Interval;cursor:number|null;selected?:ReadonlySet<string>;label:string;
   setInterval:(interval:Interval)=>void;setCursor:(depth:number|null)=>void;onPoint:(ref:string)=>void;onHeight:(pixels:number)=>void;children?:ReactNode;
 }){
-  const host=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
+  const host=useRef<HTMLDivElement>(null),under=useRef<HTMLCanvasElement>(null),area=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
   const size=useRef({width:0,height:0});
   const drag=useRef<{y:number;id:number}|null>(null),band=useRef<HTMLDivElement>(null);
   const latest=useRef({interval,full,setInterval,setCursor,onPoint,onHeight});
@@ -35,15 +37,31 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     if(!instance||!width)return;
     const dark=document.documentElement.dataset.theme==='dark',line=dark?'#475463':'#cdd5de',text=dark?'#bec9d5':'#536476';
     const trackWidth=(width-depthAxisWidth)/Math.max(1,tracks.length);
+    // Spectra lie under the chart. A chart series would create a shape for every bin of every pixel.
+    const canvas=under.current!,ratio=devicePixelRatio||1,context=canvas.getContext('2d');
+    canvas.width=tracks.some(track=>track.spectrum)?Math.round(width*ratio):0;canvas.height=canvas.width&&Math.round(size.current.height*ratio);
+    if(context&&canvas.width){
+      context.scale(ratio,ratio);
+      tracks.forEach(({spectrum},index)=>{
+        if(!spectrum)return;
+        const left=depthAxisWidth+index*trackWidth,inner=Math.max(1,trackWidth-gap);
+        paintSpectrum(context,spectrum,{x:left,y:top,width:inner,height:plotHeight()},dark);
+        context.fillStyle=text;context.globalAlpha=.45;
+        for(const {x} of spectrum.axis.times?spectrum.axis.ticks:[])context.fillRect(left+x*inner-.5,top,1,plotHeight());
+        context.globalAlpha=1;
+      });
+    }
     const option:EChartsOption={
       animation:false,
       grid:tracks.map((_,index)=>({left:depthAxisWidth+index*trackWidth,width:Math.max(1,trackWidth-gap),top,bottom})),
       xAxis:tracks.map((track,index)=>({gridIndex:index,type:'value',min:0,max:1,interval:track.log?1/track.log:.25,axisLabel:{show:false},axisTick:{show:false},
-        axisLine:{show:true,onZero:false,lineStyle:{color:line}},splitLine:{show:true,lineStyle:{color:line,opacity:.6}}})),
-      yAxis:tracks.map((_,index)=>({gridIndex:index,type:'value',inverse:true,min:interval.from,max:interval.to,
+        axisLine:{show:true,onZero:false,lineStyle:{color:line}},splitLine:{show:!track.spectrum,lineStyle:{color:line,opacity:.6}}})),
+      yAxis:tracks.map((track,index)=>({gridIndex:index,type:'value',inverse:true,min:interval.from,max:interval.to,
         axisLabel:{show:index===0,formatter:(value:number)=>value.toLocaleString(language),color:text,showMinLabel:false,showMaxLabel:false},axisTick:{show:index===0},axisLine:{show:true,onZero:false,lineStyle:{color:line}},
-        splitLine:{show:true,lineStyle:{color:line,opacity:.6}}})),
+        splitLine:{show:!track.spectrum,lineStyle:{color:line,opacity:.6}}})),
       series:tracks.flatMap((track,index)=>[
+        // An outline keeps a curve readable over any color of a spectrum.
+        ...(track.spectrum?track.lines:[]).map(({line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:3.6,color:dark?'#1c232b':'#fff'}})),
         ...track.lines.map(({color,line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:1.2,color}})),
         ...track.points.map(({points})=>({type:'scatter' as const,xAxisIndex:index,yAxisIndex:index,symbolSize:9,clip:true,cursor:'pointer',
           data:points.map(({ref,depth,x,color})=>({value:[x,depth],name:ref,itemStyle:{color,borderColor:selected?.has(ref)?(dark?'#fff':'#111'):(dark?'#2a333e':'#fff'),
@@ -112,6 +130,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
       else return;
       event.preventDefault();
     }}>
+    <canvas ref={under} className="track-under" aria-hidden/>
     <div ref={host} className="track-canvas"/>
     <div ref={band} className="track-band" hidden/>
     {cursorTop!==null&&<div className="track-cursor" style={{top:`calc(${top}px + (100% - ${top+bottom}px) * ${cursorTop})`}}/>}

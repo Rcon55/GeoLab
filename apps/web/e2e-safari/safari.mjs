@@ -220,7 +220,7 @@ async function workflow() {
   ['~V', 'VERS. 2.0 :', 'WRAP. NO :', '~W', 'NULL. -999.25 :', 'WELL. Synthetic :', '~C', 'DEPT.M :', 'GR.GAPI :', 'RT.OHMM :', '~A',
     ...Array.from({length: 2000}, (_, index) => `${1000 + index / 10} ${60 + index % 50} ${index % 9 ? 10 : -999.25}`)].join('\n'));
   await click('Add and open the logs', '#local-import');
-  const canvas = await until('depth tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
+  const canvas = await until('depth tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] .track-canvas canvas');
     return canvas?.width > 0 && {width: canvas.width, height: canvas.height, ratio: devicePixelRatio, window: [innerWidth, innerHeight]};`));
   console.log('track canvas', canvas);
   if (canvas.height > canvas.window[1] * canvas.ratio) throw new Error('The tracks outgrow the window.');

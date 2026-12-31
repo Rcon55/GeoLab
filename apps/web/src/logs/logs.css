@@ -36,3 +36,33 @@
 .track-settings .track-scale input:not([type=checkbox]){width:56px;padding:4px}
 .track-scale input[type=checkbox]{width:auto;margin:0}
 .track-scale p{flex-basis:100%;margin:0;font-size:12px}
+.track-under{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.track-spectrum{border-bottom-color:var(--studio-border)}
+.spectrum-steps{position:relative;height:56px;margin-top:2px;border:1px solid var(--studio-border);border-width:0 0 1px}
+.spectrum-steps svg{position:absolute;inset:0;width:100%;height:100%}
+.spectrum-steps line{stroke:var(--studio-border);stroke-width:1}
+.spectrum-steps path{fill:none;stroke:var(--studio-text);stroke-width:1.6}
+.spectrum-steps small{position:absolute;top:0;right:0;padding:0 2px;color:var(--studio-muted)}
+.spectrum-ticks{position:relative;height:1.3em;font-size:11px;color:var(--studio-muted);white-space:nowrap}
+.spectrum-ticks span{position:absolute}
+.spectrum-colors{height:8px;margin-top:3px;background:linear-gradient(to right,var(--ramp))}
+:root[data-theme=dark] .spectrum-colors{background:linear-gradient(to right,var(--ramp-dark))}
+.spectrum-missing{display:inline-block;width:14px;height:10px;border:1px solid var(--studio-border);background:repeating-linear-gradient(135deg,#8b98a5 0 1px,transparent 1px 4px)}
+.spectrum-table{font-size:12px}
+.spectrum-table>div{overflow-x:auto}
+.spectrum-table table{width:auto;font-variant-numeric:tabular-nums}
+.spectrum-table caption{text-align:left}
+.spectrum-table th,.spectrum-table td{padding:3px 7px;white-space:nowrap}
+.las-spectra{display:grid;gap:8px;justify-items:start}
+.las-spectra p{margin:0}
+.spectrum-form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:820px;margin:0}
+.spectrum-form fieldset{min-width:0;margin:0;padding:8px;border:1px solid var(--studio-border);border-radius:4px;display:grid;gap:6px}
+.spectrum-form>label{display:flex;flex-direction:column;gap:3px}
+.spectrum-form>label input,.spectrum-form>label select{max-width:480px}
+.spectrum-form fieldset label{display:flex;align-items:baseline;gap:6px}
+.spectrum-form fieldset input{width:auto;margin:0}
+.spectrum-form p{margin:0}
+.spectrum-columns{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px 10px;max-height:180px;overflow:auto}
+.spectrum-facts{display:grid;gap:6px}
+.spectrum-facts table{width:auto}
+.spectrum-facts td,.spectrum-facts th{padding:3px 10px 3px 0;text-align:left}

@@ -24,6 +24,7 @@ import {sourceIdentity} from './explorerData';
 import {sampleIdentity} from './scientificIdentity';
 import {uniqueName} from './logs/logSource';
 import type {LogSource} from './logs/logSource';
+import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
 import {MAX_SERIES,isDetached,toggleCategory,toggleSubset,viewOf,panelSeries} from './workspace/viewSets';
 import {useProject} from './project/useProject';
@@ -43,6 +44,7 @@ function App() {
   const session=useDataSession();
   const {subsets,categories,assigned,views}=session;
   const [logs,setLogs]=useState<LogSource[]>([]);
+  const [spectrumFor,setSpectrumFor]=useState('');
   const [chosenId,setChosenId]=useState('');
   const [sessionView,setSessionView]=useState(false);
   const [correctedSources,setCorrectedSources]=useState<string[]>([]);
@@ -90,7 +92,7 @@ function App() {
     setChosenId(id);setSessionView(true);navigate('/workspace');
   }
   function open(action:ObjectAction){
-    if(action.type==='dataset'){if(confirmLeaveProject())showDataset(action.id);}
+    if(action.type==='dataset'||action.type==='spectrum'){if(confirmLeaveProject())showDataset(action.type==='spectrum'?action.logId:action.id);}
     else if(action.type==='records'){navigate('/workspace');setRecords(action);}
     else if(action.type==='subset'){
       const subset=subsets.find(item=>item.id===action.id);
@@ -124,7 +126,9 @@ function App() {
     if(action.type==='remove-dataset')return removeDataset(action.id);
     if(action.type==='remove-subset')return removeSubset(action.id);
     if(action.type==='remove-category')return removeCategory(action.id);
-    if(action.type==='new-subset'){if(openScreen(action.sourceId))session.command(action.sourceId,'openSubset',null,action.sourceId);}
+    if(action.type==='remove-spectrum'){setLogs(previous=>previous.map(source=>({...source,spectra:source.spectra.filter(({id})=>id!==action.id)})));return true;}
+    if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
+    else if(action.type==='new-subset'){if(openScreen(action.sourceId))session.command(action.sourceId,'openSubset',null,action.sourceId);}
     else if(action.type==='relation'){if(openScreen(action.id))session.command(action.id,'relation',action.command);}
     else if(action.type==='rename-subset'||action.type==='copy-subset'){
       const subset=subsets.find(item=>item.id===action.id);
@@ -165,11 +169,13 @@ function App() {
   }
 
   const table=datasets.find(dataset=>dataset.id===datasetId),release=publicDatasets.find(dataset=>dataset.id===datasetId);
+  const spectrumLogs=logs.find(source=>source.id===spectrumFor);
   const others=datasets.length+publicDatasets.length-1;
   const omitted=project.active?[
     project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),
     project.omitted.table&&t('Additional table settings'),
     !!logs.length&&t('Well logs and their tracks'),
+    logs.some(source=>source.spectra.length)&&t('NMR spectra'),
   ]:[
     t('Charts and tables of this session. The project starts with a new crossplot.'),
     !!subsets.length&&t('Subsets'),
@@ -179,6 +185,7 @@ function App() {
     relatedSource===datasetId&&!!datasetId&&t('Relationships between tables'),
     others>0&&t('Other datasets of this session'),
     !!logs.length&&t('Well logs and their tracks'),
+    logs.some(source=>source.spectra.length)&&t('NMR spectra'),
   ];
   const opened=page==='/workspace'?records?recordsNode(records.id,records.section):projectShown?projectNode:datasetNode(datasetId)
     :page&&page!=='/import'?pageNode(page):null;
@@ -211,6 +218,8 @@ function App() {
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
     tree={<ObjectTree state={objects} current={opened} open={open} command={command} checkboxes={checkboxes}
       linkable={datasets.length>1} linked={relatedSource} closeProject={project.close} busy={!!project.busy}/>}>
+    {spectrumLogs&&<SpectrumDialog source={spectrumLogs} close={()=>setSpectrumFor('')}
+      add={spectrum=>{setLogs(previous=>previous.map(source=>source.id===spectrumLogs.id?{...source,spectra:[...source.spectra,spectrum]}:source));setSpectrumFor('');}}/>}
     <div ref={content} className="work-area">
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose an object in the panel.")}</Callout>}
     {recordSource&&records&&<RecordBrowser key={opened} source={recordSource} section={records.section}/>}

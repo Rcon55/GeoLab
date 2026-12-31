@@ -1,15 +1,19 @@
 import {logQuantities,logUnitFactor} from '../../../../src/geolab/well_logs.ts';
 import type {LogCurve} from '../../../../src/geolab/well_logs.ts';
-import type {LogSource} from './logSource.ts';
+import type {LogSource,SourceSpectrum} from './logSource.ts';
 import {summarizeCurve} from './logSource.ts';
 import type {CoreView} from './coreOverlay';
+import {defaultColorScale,spectrumAxis} from './spectrumModel.ts';
+import type {SpectrumView} from './spectrumModel.ts';
 
 /** Values at the left and right edges of a track. The left one may be larger, as for neutron porosity. */
 export type TrackScale={left:number;right:number;log:boolean};
 export type CurveView={id:string;logId:string;position:number;color:string;scale:TrackScale;
   /** Display unit. Empty keeps the unit of the file. */
   unit:string};
-export type Track={id:string;curves:CurveView[];core:CoreView[]};
+export type Track={id:string;curves:CurveView[];core:CoreView[];
+  /** A spectrum takes the whole track. Only curves in milliseconds join it, on its own axis. */
+  spectrum?:SpectrumView};
 export type Interval={from:number;to:number};
 export const maxTracks=8;
 export const trackColors=['#1f6fb2','#c2410c','#047857','#7c3aed','#a16207','#be185d'];
@@ -58,6 +62,16 @@ export function curveView(source:LogSource,position:number,color:string):CurveVi
   return {id:crypto.randomUUID(),logId:source.id,position,color,scale:defaultScale(source,position),unit:''};
 }
 
+export function spectrumTrack(source:LogSource,spectrum:SourceSpectrum):Track{
+  return {id:crypto.randomUUID(),curves:[],core:[],spectrum:{spectrumId:spectrum.id,logId:source.id,density:false,scale:defaultColorScale(source.logs,spectrum,false)}};
+}
+/** Scale of a curve in milliseconds over a spectrum. Null when the times of the spectrum are not known. */
+export function timeScale(spectrum:SourceSpectrum):TrackScale|null{
+  const {times}=spectrumAxis(spectrum);
+  return times&&{...times,log:true};
+}
+export const inMilliseconds=(curve:LogCurve)=>curve.unit.toLowerCase()==='ms';
+
 /** Gamma ray and caliper, resistivity, density with neutron and sonic. Without quantities, the first curves. */
 export function defaultTracks(source:LogSource):Track[]{
   const filled=source.logs.curves.filter(curve=>curve.values.some(value=>!Number.isNaN(value)));
@@ -73,7 +87,8 @@ export function defaultTracks(source:LogSource):Track[]{
     [...pick('bulk_density_kg_m3',1),...pick('neutron_porosity_fraction',1),...pick('slowness_s_m',1)],
   ].filter(group=>group.length);
   if(!groups.length)groups=filled.slice(0,3).map(curve=>[curve]);
-  return groups.map(curves=>({id:crypto.randomUUID(),curves:curves.map((curve,index)=>curveView(source,curve.position,trackColors[index])),core:[]}));
+  return [...groups.map(curves=>({id:crypto.randomUUID(),curves:curves.map((curve,index)=>curveView(source,curve.position,trackColors[index])),core:[]})),
+    ...source.spectra.map(spectrum=>spectrumTrack(source,spectrum))].slice(0,maxTracks);
 }
 
 /** Position across a track: 0 at the left edge and 1 at the right. NaN where a logarithm does not exist. */

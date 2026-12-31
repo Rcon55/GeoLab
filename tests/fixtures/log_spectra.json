@@ -1,0 +1,28 @@
+{
+ "las": "~V\nVERS. 2.0 :\nWRAP. NO :\n~W\nNULL. -999.25 :\nWELL. S :\n~C\nDEPT.M :\nC02.PU :\nC01.PU :\nC03.PU :\nPHIT.pu :\nD1.PU :\nD2.PU :\nD3.PU :\nG1.PU :\nG2.PU :\nG4.PU :\nU1.PU :\nU2.V/V :\nU3.PU :\nT2LM.ms :\nR1.PU :\nR2.PU :\n~A\n1000.0 5 2 9 9 2 3 4 1 1 1 1 1 1 30 1 1\n1000.1 -999.25 2 9 9 2 3 4 1 1 1 1 1 1 30 1 1\n1000.2 0 0 0 0 0 0 0 1 1 1 1 1 1 30 1 1\n1000.3 6 1 6 7 1 5 0 1 1 1 1 1 1 30 1 1\n",
+ "suggestions": [["C", [2, 1, 3]], ["D", [5, 6, 7]]],
+ "decreases": [
+  {"positions": [2, 1, 3], "depthM": null},
+  {"positions": [5, 6, 7], "depthM": 1000.3}
+ ],
+ "comparisons": [
+  {"positions": [2, 1, 3], "porosity": 4, "depths": 3, "last": [0, 1], "sum": [6, 7]},
+  {"positions": [5, 6, 7], "porosity": 4, "depths": 4, "last": [5, 7], "sum": [0, 1]}
+ ],
+ "spectra": [
+  {"name": "cumulative columns", "positions": [2, 1, 3], "kind": "cumulative", "edgesMs": [null, 3, 30, 3000], "rows": [[2, 3, 4], null, [0, 0, 0], [1, 5, 0]], "decades": [null, 1, 2]},
+  {"name": "separate columns", "positions": [5, 6, 7], "kind": "separate", "edgesMs": [0.3, 3, 30, 3000], "rows": [[2, 3, 4], [2, 3, 4], [0, 0, 0], [1, 5, 0]], "decades": [1, 1, 2]},
+  {"name": "unknown times", "positions": [5, 6, 7], "kind": "separate", "edgesMs": null, "rows": [[2, 3, 4], [2, 3, 4], [0, 0, 0], [1, 5, 0]], "decades": [null, null, null]}
+ ],
+ "problems": [
+  {"name": "one column", "positions": [1], "kind": "separate", "edgesMs": null, "code": "columns", "depthM": null},
+  {"name": "repeated column", "positions": [1, 1], "kind": "separate", "edgesMs": null, "code": "columns", "depthM": null},
+  {"name": "unknown column", "positions": [1, 99], "kind": "separate", "edgesMs": null, "code": "columns", "depthM": null},
+  {"name": "different units", "positions": [11, 12, 13], "kind": "separate", "edgesMs": null, "code": "units", "depthM": null},
+  {"name": "cumulative values decrease", "positions": [5, 6, 7], "kind": "cumulative", "edgesMs": null, "code": "decreasing", "depthM": 1000.3},
+  {"name": "too few boundaries", "positions": [5, 6, 7], "kind": "separate", "edgesMs": [1, 2, 3], "code": "edge-count", "depthM": null},
+  {"name": "zero boundary", "positions": [5, 6, 7], "kind": "separate", "edgesMs": [0, 1, 2, 3], "code": "edge-value", "depthM": null},
+  {"name": "open boundary inside", "positions": [5, 6, 7], "kind": "separate", "edgesMs": [1, null, 2, 3], "code": "edge-value", "depthM": null},
+  {"name": "boundaries out of order", "positions": [5, 6, 7], "kind": "separate", "edgesMs": [null, 2, 2, 3], "code": "edge-order", "depthM": null}
+ ]
+}
