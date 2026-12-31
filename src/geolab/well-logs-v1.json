@@ -4,30 +4,44 @@
   "depthUnits": {"m": 1, "f": 0.3048, "ft": 0.3048, "feet": 0.3048},
   "quantities": {
     "gamma_ray_gapi": {
+      "label": "Gamma ray",
+      "display": {"gAPI": 1},
       "names": ["gr", "grc", "sgr", "cgr", "ggr", "hgr", "гк"],
       "units": {"gapi": 1, "api": 1}
     },
     "bulk_density_kg_m3": {
+      "label": "Bulk density",
+      "display": {"g/cm³": 1000, "kg/m³": 1},
       "names": ["rhob", "rhoz", "zden", "den", "dens", "rhom"],
       "units": {"g/cm3": 1000, "g/c3": 1000, "g/cc": 1000, "gm/cc": 1000, "gm/c3": 1000, "k/m3": 1, "kg/m3": 1}
     },
     "slowness_s_m": {
+      "label": "Acoustic slowness",
+      "display": {"µs/m": 1e-06, "µs/ft": 3.280839895013123e-06},
       "names": ["dt", "dtc", "dts", "dtco", "dtsm", "dtcomp", "ac"],
-      "units": {"us/m": 1e-6, "us/ft": 3.280839895013123e-6, "us/f": 3.280839895013123e-6, "usec/ft": 3.280839895013123e-6, "usec/m": 1e-6}
+      "units": {"us/m": 1e-06, "us/ft": 3.280839895013123e-06, "us/f": 3.280839895013123e-06, "usec/ft": 3.280839895013123e-06, "usec/m": 1e-06}
     },
     "hole_diameter_m": {
+      "label": "Hole diameter",
+      "display": {"mm": 0.001, "in": 0.0254, "m": 1},
       "names": ["cal", "cali", "hcal", "calx", "caly", "bs", "bit"],
       "units": {"in": 0.0254, "inch": 0.0254, "inches": 0.0254, "mm": 0.001, "cm": 0.01, "m": 1}
     },
     "angle_deg": {
+      "label": "Angle",
+      "display": {"°": 1},
       "names": ["devi", "dev", "hazi", "azi", "azim", "incl"],
       "units": {"deg": 1, "degrees": 1, "dega": 1}
     },
     "neutron_porosity_fraction": {
+      "label": "Neutron porosity",
+      "display": {"fraction": 1, "%": 0.01},
       "names": ["nphi", "tnph", "npor", "cnc", "cncss", "cncls"],
       "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
     },
     "resistivity_ohm_m": {
+      "label": "Resistivity",
+      "display": {"Ω·m": 1},
       "names": ["rt", "rdeep", "rshal", "rxo", "rmll", "msfl", "lld", "lls", "ild", "ilm", "rt10", "rt20", "rt30", "rt60", "rt90"],
       "units": {"ohmm": 1, "ohm.m": 1, "ohm-m": 1, "ohm m": 1}
     }

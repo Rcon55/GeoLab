@@ -58,7 +58,7 @@ test('sheets keep their selection when a header is invalid', () => {
   assert.match(invalid.issue.text, /own name/);
   assert.throws(() => checkSheets([]), /1 to 30 sheets/);
   assert.throws(() => checkSheets([{sheet: 'A', data: [Array(201).fill('')]}]), /200 columns/);
-  assert.throws(() => checkFile({name: 'well.las', size: 1}), /CSV, TSV or XLSX/);
+  assert.throws(() => checkFile({name: 'well.pdf', size: 1}), /CSV, TSV, XLSX or LAS/);
   assert.throws(() => checkFile({name: 'a.csv', size: 5 * 1024 * 1024 + 1}), /5 MiB/);
 });
 

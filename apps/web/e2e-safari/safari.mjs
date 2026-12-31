@@ -148,6 +148,21 @@ async function workflow() {
   await click('Confirm and build chart', '#local-import');
   await until('imported chart', async () => (await text('[data-testid=dock-workspace] .chart-status')).includes('2 valid pairs; 1 excluded'));
   console.log('Windows-1251 file imported and plotted');
+
+  // A LAS file is read in a worker and drawn as depth tracks.
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'well.las'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`,
+  ['~V', 'VERS. 2.0 :', 'WRAP. NO :', '~W', 'NULL. -999.25 :', 'WELL. Synthetic :', '~C', 'DEPT.M :', 'GR.GAPI :', 'RT.OHMM :', '~A',
+    ...Array.from({length: 2000}, (_, index) => `${1000 + index / 10} ${60 + index % 50} ${index % 9 ? 10 : -999.25}`)].join('\n'));
+  await click('Add and open the logs', '#local-import');
+  await until('depth tracks', () => run(`const canvas = document.querySelector('[data-testid=dock-panel-tracks] canvas');
+    return canvas?.width > 0 && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(Boolean);`));
+  if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
+  console.log('LAS file imported and drawn');
 }
 
 try {

@@ -198,15 +198,19 @@ export function readLas(bytes: Uint8Array, encoding?: Encoding): LogSet {
   return parseLas(decoded.text);
 }
 
-type Quantity = { names: string[]; units: Record<string, number> };
-const quantities = v1.quantities as unknown as Record<string, Quantity>;
+type Quantity = {
+  /** Interface text and the units a person can choose for display, with factors to the canonical unit. */
+  label: string; display: Record<string, number>;
+  names: string[]; units: Record<string, number>;
+};
+export const logQuantities = v1.quantities as unknown as Readonly<Record<string, Quantity>>;
 const unitKey = (unit: string) => unit.toLowerCase().replace(/[µμ]/g, 'u');
 
 /** Factor to the canonical unit named by the quantity, or undefined for an unknown unit. */
 export const logUnitFactor = (quantity: string, unit: string): number | undefined =>
-  quantities[quantity].units[unitKey(unit)];
+  logQuantities[quantity].units[unitKey(unit)];
 
 /** Suggests a quantity only when both the exact name and the unit agree. A person confirms. */
 export const suggestLogQuantity = (name: string, unit: string): string | null =>
-  Object.keys(quantities).find((key) =>
-    quantities[key].names.includes(name.toLowerCase()) && unitKey(unit) in quantities[key].units) ?? null;
+  Object.keys(logQuantities).find((key) =>
+    logQuantities[key].names.includes(name.toLowerCase()) && unitKey(unit) in logQuantities[key].units) ?? null;

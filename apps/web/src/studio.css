@@ -19,14 +19,14 @@ body{background:var(--studio-bg);color:var(--studio-text);font:14px/1.45 Inter,s
 .object-tree{flex:1;min-height:0;overflow:auto;margin-inline:-4px;padding:2px 4px}
 .object-row{display:flex;align-items:center;border-radius:4px}
 .object-item{flex:1;min-width:0;display:flex;align-items:center;gap:5px;min-height:28px;padding-right:4px;border-radius:4px;font-size:13px;cursor:pointer;user-select:none}
-.object-field .object-item,.object-records .object-item{padding-right:28px}
+.object-field .object-item,.object-curve .object-item,.object-records .object-item{padding-right:28px}
 .object-row>.bp6-popover-target{flex:none}
 .object-row:hover{background:var(--studio-hover)}
 .object-current{background:var(--studio-hover);box-shadow:inset 3px 0 var(--studio-link)}
 .object-current .object-name{font-weight:650}
 .object-section{margin-top:6px}
 .object-section .object-name{font-size:12px;font-weight:650;color:var(--studio-muted)}
-.object-field .object-item{min-height:24px;text-indent:6px;cursor:default}
+.object-field .object-item,.object-curve .object-item{min-height:24px;text-indent:6px;cursor:default}
 .object-caret{display:grid;place-items:center;flex:none;width:16px;align-self:stretch;cursor:pointer}
 .object-item>.bp6-icon,.object-caret .bp6-icon{color:var(--studio-muted);flex:none}
 .object-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

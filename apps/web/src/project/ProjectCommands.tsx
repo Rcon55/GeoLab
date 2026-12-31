@@ -6,11 +6,13 @@ import type {ProjectState} from './useProject';
 import './project.css';
 
 /** Import, open and save, with the progress and errors of the project. Available next to every object. */
-export default function ProjectCommands({project, save, savable, omitted, importing, openImport, fileInput: input}: {
+export default function ProjectCommands({project, save, savable, unsavable, omitted, importing, openImport, fileInput: input}: {
   project: ProjectState;
   save: () => void;
   /** A project or a dataset is there to be written. */
   savable: boolean;
+  /** Why the open object cannot be written, when it has a reason of its own. */
+  unsavable?: string;
   /** Session state that the file will not contain. An empty list needs no confirmation. */
   omitted: readonly string[];
   importing: boolean;
@@ -25,7 +27,7 @@ export default function ProjectCommands({project, save, savable, omitted, import
     : runtime === 'error' ? 'Could not load the local project engine.'
     : runtime !== 'ready' ? 'Loading local project engine resources…'
     : busy || undefined;
-  const saveReason = unavailable ?? (savable ? undefined : 'Import data or open a project to save it.');
+  const saveReason = unavailable ?? (savable ? undefined : unsavable ?? 'Import data or open a project to save it.');
   const loading = runtime === 'loading' && !busy;
 
   return <div className="project-area">

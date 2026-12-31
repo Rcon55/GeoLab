@@ -1,0 +1,165 @@
+import {useEffect,useMemo,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {Button} from '@blueprintjs/core';
+import {fillMessage,useLanguage} from '../i18n';
+import type {AnalysisSource} from '../subsets';
+import {useScientificSelection} from '../workspace/WorkspaceSelection';
+import {depthKinds} from './LasImport';
+import type {LogSource} from './logSource';
+import {coreFields,corePoints,coreScale,firstCoreFields,wellValues} from './coreOverlay';
+import type {CoreField,CoreLink,CoreView} from './coreOverlay';
+import TrackChart,{depthAxisWidth} from './TrackChart';
+import type {TrackDrawing} from './TrackChart';
+import TrackSettings from './TrackSettings';
+import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,limitInterval,nearestSample,trackPosition,zoomInterval} from './trackModel';
+import type {Interval,Track,TrackScale} from './trackModel';
+import './logs.css';
+
+const depthAxisLabels={unknown:'Depth',measured:'MD',vertical:'TVD'} as const;
+/** Asks which rows of a core dataset belong to this well. Similar names are never joined on their own. */
+function CoreLinkForm({cores,preferred,well,confirm,cancel}:{cores:AnalysisSource[];preferred:string;well:string;confirm:(link:CoreLink)=>void;cancel:()=>void}){
+  const {t}=useLanguage();
+  const [sourceId,setSourceId]=useState(cores.some(core=>core.id===preferred)?preferred:cores[0].id);
+  const source=cores.find(core=>core.id===sourceId)??cores[0],found=coreFields(source)!;
+  const [field,setField]=useState<string>();
+  const wellField=found.wellFields.some(item=>item.ref===field)||field===''?field!:found.guess;
+  const wells=useMemo(()=>wellField?wellValues(source,wellField):[],[source,wellField]);
+  const [chosen,setChosen]=useState('');
+  const value=wells.includes(chosen)?chosen:'';
+  return <form className="track-link" aria-label={t('Core of this well')} onSubmit={event=>{event.preventDefault();confirm({sourceId:source.id,wellField,well:value});}}>
+    <strong>{t('Core of this well')}</strong> <span>{t('Well in the log file')}: {well||t('Well not named')}</span>
+    <label>{t('Core dataset')}<select value={source.id} onChange={event=>{setSourceId(event.target.value);setField(undefined);setChosen('');}}>{cores.map(core=><option key={core.id} value={core.id}>{core.name}</option>)}</select></label>
+    <label>{t('Well column')}<select value={wellField} onChange={event=>{setField(event.target.value);setChosen('');}}>
+      <option value="">{t('No column, all rows are this well')}</option>{found.wellFields.map(item=><option key={item.ref} value={item.ref}>{item.name}</option>)}</select></label>
+    {wellField&&<label>{t('Well in the core dataset')}<select value={value} onChange={event=>setChosen(event.target.value)}>
+      <option value="">{t('Choose a well')}</option>{wells.map(item=><option key={item}>{item}</option>)}</select></label>}
+    <button disabled={!!wellField&&!value}>{t('Confirm and show core')}</button>
+    <button type="button" className="secondary" onClick={cancel}>{t('Cancel')}</button>
+  </form>;
+}
+
+function DepthFields({interval,full,change}:{interval:Interval;full:Interval;change:(interval:Interval)=>void}){
+  const {t}=useLanguage();
+  const shown=(value:number)=>String(Math.round(value*100)/100);
+  const [draft,setDraft]=useState({interval,from:shown(interval.from),to:shown(interval.to)});
+  if(draft.interval!==interval)setDraft({interval,from:shown(interval.from),to:shown(interval.to)});
+  const from=Number(draft.from.replace(',','.')),to=Number(draft.to.replace(',','.')),valid=draft.from.trim()!==''&&draft.to.trim()!==''&&to>from;
+  return <form className="track-depths" onSubmit={event=>{event.preventDefault();if(valid)change(limitInterval({from,to},full));}}>
+    <label>{t('From, m')}<input inputMode="decimal" value={draft.from} aria-invalid={!valid} onChange={event=>setDraft({...draft,from:event.target.value})}/></label>
+    <label>{t('To, m')}<input inputMode="decimal" value={draft.to} aria-invalid={!valid} onChange={event=>setDraft({...draft,to:event.target.value})}/></label>
+    <Button small type="submit" disabled={!valid}>{t('Show interval')}</Button>
+  </form>;
+}
+
+export default function TracksPanel({source,sources,cores,preferredCore,onCore,settingsTarget,label}:{
+  source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
+  /** The dataset of the workspace, offered first. */
+  preferredCore:string;
+  /** The linked dataset joins the shared selection of the workspace. */
+  onCore:(sourceId:string|null)=>void;settingsTarget:HTMLElement;label:string;
+}){
+  const {t,language}=useLanguage();
+  const [stored,setTracks]=useState<Track[]>(()=>defaultTracks(source));
+  const [interval,setInterval]=useState<Interval>(()=>fullInterval([source]));
+  const [cursor,setCursor]=useState<number|null>(null);
+  const [height,setHeight]=useState(400);
+  const [storedLink,setLink]=useState<CoreLink>(),[linking,setLinking]=useState(false);
+  const selection=useScientificSelection();
+  const usable=useMemo(()=>cores.filter(core=>coreFields(core)?.values.length),[cores]);
+  // A dataset or a file can be removed while the panel is open.
+  const core=usable.find(item=>item.id===storedLink?.sourceId),link=core&&storedLink;
+  useEffect(()=>{if(storedLink&&!core){setLink(undefined);onCore(null);}},[storedLink,core]);
+  const fields=useMemo<CoreField[]>(()=>core?coreFields(core)!.values:[],[core]);
+  const tracks=useMemo(()=>stored.map(track=>({...track,curves:track.curves.filter(curve=>sources.some(item=>item.id===curve.logId)),
+    core:track.core.filter(item=>fields.some(field=>field.ref===item.field))})),[stored,sources,fields]);
+  const shownSources=useMemo(()=>{const ids=new Set(tracks.flatMap(track=>track.curves.map(curve=>curve.logId)));return sources.filter(item=>item.id===source.id||ids.has(item.id));},[tracks,sources,source.id]);
+  const full=useMemo(()=>fullInterval(shownSources),[shownSources]);
+  const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field)]):[]),[tracks,core,link]);
+  const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
+
+  const legends=useMemo(()=>new Map(tracks.flatMap(track=>track.curves.map(curve=>{
+    const from=sources.find(item=>item.id===curve.logId)!,own=from.logs.curves[curve.position-1],factor=displayFactor(from,curve.position,curve.unit);
+    return [curve.id,{from,own,factor,...hiddenSamples(own.values,factor,curve.scale)}] as const;
+  }))),[tracks,sources]);
+  const categories=selection?.categories;
+  const drawing=useMemo(()=>{
+    let decimated=false;
+    const drawn=tracks.map<TrackDrawing>(track=>{
+      const scales=[...track.curves,...track.core].map(item=>item.scale),first=scales[0];
+      return {id:track.id,log:first?.log?Math.max(1,Math.round(Math.abs(Math.log10(first.right/first.left)))):0,
+        lines:track.curves.map(curve=>{
+          const {from,own,factor}=legends.get(curve.id)!,place=trackPosition(curve.scale);
+          const result=curveLine(from.logs.depthsM,own.values,value=>place(value*factor),interval,height);
+          decimated||=result.decimated;
+          return {color:curve.color,line:result.line};
+        }),
+        points:track.core.map(item=>{
+          const place=trackPosition(item.scale);
+          return {points:(points.get(item.field)?.points??[]).map(({ref,depth,value})=>({ref,depth,x:place(value),color:categories?.get(ref)?.color??item.color}))
+            .filter(({depth,x})=>!Number.isNaN(x)&&depth>=interval.from&&depth<=interval.to)};
+        })};
+    });
+    return {drawn,decimated};
+  },[tracks,legends,points,categories,interval,height]);
+
+  const addCore=(field:CoreField,color:string,own=core,at=link):CoreView=>{
+    const log=/permeability/.test(field.quantity??field.name);
+    return {id:crypto.randomUUID(),field:field.ref,color,scale:coreScale(own&&at?corePoints(own,at,field.ref).points:[],log)};
+  };
+  function confirmCore(next:CoreLink){
+    const own=usable.find(item=>item.id===next.sourceId)!;
+    const chosen=firstCoreFields(coreFields(own)!.values);
+    setLink(next);setLinking(false);onCore(next.sourceId);
+    setTracks(previous=>[...previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length),
+      ...chosen.map((field,index)=>({id:crypto.randomUUID(),curves:[],core:[addCore(field,['#b4234b','#0f766e'][index],own,next)]}))]);
+  }
+  const scaleText=({left,right}:TrackScale,unit:string)=><span className="track-scale-text"><span>{number(left)}</span><span>{unit}</span><span>{number(right)}</span></span>;
+  const hiddenNote=(outside:number,nonpositive:number)=>[outside&&fillMessage(t('{count} outside the scale'),{count:outside.toLocaleString(language)}),
+    nonpositive&&fillMessage(t('{count} not positive, not drawn'),{count:nonpositive.toLocaleString(language)})].filter(Boolean).join(' · ');
+  const columns={gridTemplateColumns:`${depthAxisWidth}px repeat(${Math.max(1,tracks.length)},minmax(0,1fr))`};
+
+  return <div className="tracks">
+    {createPortal(<TrackSettings tracks={tracks} setTracks={setTracks} sources={sources} ownId={source.id} coreFields={fields} addCore={addCore}/>,settingsTarget)}
+    <div className="dock-controls tracks-toolbar">
+      <DepthFields interval={interval} full={full} change={setInterval}/>
+      <Button small icon="zoom-in" aria-label={t('Zoom in')} title={t('Zoom in')} onClick={()=>setInterval(zoomInterval(interval,.5,(interval.from+interval.to)/2,full))}/>
+      <Button small icon="zoom-out" aria-label={t('Zoom out')} title={t('Zoom out')} onClick={()=>setInterval(zoomInterval(interval,2,(interval.from+interval.to)/2,full))}/>
+      <Button small onClick={()=>setInterval(full)}>{t('Whole well')}</Button>
+      {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
+      {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length));}}>{t('Remove core')}</Button>}
+    </div>
+    {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
+    {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
+    <div className="track-headings" style={columns}>
+      <div className="track-heading"><span title={t(depthKinds[source.logs.depthKind])}>{t(depthAxisLabels[source.logs.depthKind])}, {t('m')}</span><output data-testid="track-cursor">{cursor===null?'—':cursor.toLocaleString(language,{maximumFractionDigits:2,minimumFractionDigits:2})}</output></div>
+      {tracks.map((track,index)=><div key={track.id} className="track-heading" role="group" aria-label={t('Track')+' '+(index+1)}>
+        {track.curves.map(curve=>{
+          const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;
+          const at=cursor===null?-1:nearestSample(from.logs.depthsM,cursor),value=at<0?NaN:own.values[at]*factor;
+          const quantity=from.quantities[curve.position],hidden=hiddenNote(outside,nonpositive);
+          return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
+            <span className="track-name"><strong>{own.name}</strong>{from.id!==source.id&&<small> {from.name}</small>}</span>
+            <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small> @ {from.logs.depthsM[at].toLocaleString(language,{maximumFractionDigits:3})}</small>}</output>
+            {scaleText(curve.scale,curve.unit||own.unit||'—')}{hidden&&<small className="note">{hidden}</small>}
+          </div>;
+        })}
+        {track.core.map(item=>{
+          const field=fields.find(entry=>entry.ref===item.field)!,data=points.get(item.field),place=trackPosition(item.scale);
+          const positions=data?.points.map(point=>place(point.value))??[],nonpositive=positions.filter(Number.isNaN).length,outside=positions.filter(x=>x<-1e-9||x>1+1e-9).length;
+          const beyond=data?.points.filter(point=>point.depth<full.from||point.depth>full.to).length;
+          const notes=[fillMessage(t('{count} core points'),{count:data?.points.length??0}),hiddenNote(outside,nonpositive),
+            beyond&&fillMessage(t('{count} deeper or shallower than the logs'),{count:beyond}),
+            data?.repeated&&fillMessage(t('{count} samples with several values are left out'),{count:data.repeated})].filter(Boolean).join(' · ');
+          return <div key={item.id} className="track-legend track-core" style={{borderColor:item.color}} title={field.name}>
+            <span className="track-name"><strong>{t('Core')}: {field.name}</strong></span>{scaleText(item.scale,field.unit??'')}<small className="note">{notes}</small></div>;
+        })}
+        {!track.curves.length&&!track.core.length&&<span className="note">{t('Empty track. Add a curve in the chart settings.')}</span>}
+      </div>)}
+    </div>
+    {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} onHeight={setHeight}
+      selected={selection?.selected} onPoint={ref=>selection?.toggleRow(ref)}
+      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')}/>
+      :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
+    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):t('Every sample is drawn.')} {t('Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.')}</p>
+  </div>;
+}
