@@ -1,0 +1,310 @@
+{
+ "files": [
+  {
+   "name": "null and zero",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 50 -999.25\n10.5 0 30\n",
+   "expect": {
+    "version": "2.0",
+    "well": "Test-1",
+    "depthUnit": "M",
+    "direction": "down",
+    "depthsM": [
+     10,
+     10.5
+    ],
+    "curves": [
+     [
+      "GR",
+      "GAPI",
+      "Gamma: total",
+      [
+       50,
+       0
+      ]
+     ],
+     [
+      "T2LM",
+      "ms",
+      "NMR mean",
+      [
+       null,
+       30
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "wrapped feet with DOS line ends",
+   "text": "~Version\r\n VERS. 2.0 : CWLS\r\n WRAP. YES : mode\r\n CREA. 13/05/2013 4:04:03 PM\r\n~Well\r\n#c\r\n NULL .  -999.25 : null\r\n WELL . Test-1 : WELL\r\n~Curve\r\n DEPT .ft : Depth\r\n GR.GAPI 30 310 01 : Gamma: total\r\n T2LM.ms : NMR mean\r\n~Other\r\nfree text without structure\r\n~A  DEPT GR T2LM\r\n1000\r\n50 1\r\n# note\r\n1001\r\n51\r\n2\r\n\u001a",
+   "expect": {
+    "direction": "down",
+    "depthsM": [
+     304.8,
+     305.1048
+    ],
+    "curves": [
+     [
+      "GR",
+      "GAPI",
+      "Gamma: total",
+      [
+       50,
+       51
+      ]
+     ],
+     [
+      "T2LM",
+      "ms",
+      "NMR mean",
+      [
+       1,
+       2
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "version 1.2 going up",
+   "text": "~Version\n VERS. 1.20 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . WELL : Old Well 7\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n11 1.5e1 -.5\n10 -999.2500 +2.\n",
+   "expect": {
+    "version": "1.2",
+    "well": "Old Well 7",
+    "direction": "up",
+    "depthsM": [
+     11,
+     10
+    ],
+    "curves": [
+     [
+      "GR",
+      "GAPI",
+      "Gamma: total",
+      [
+       15,
+       null
+      ]
+     ],
+     [
+      "T2LM",
+      "ms",
+      "NMR mean",
+      [
+       -0.5,
+       2
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "repeated curve name",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n GR.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 2\n",
+   "expect": {
+    "curves": [
+     [
+      "GR",
+      "GAPI",
+      "Gamma: total",
+      [
+       1
+      ]
+     ],
+     [
+      "GR",
+      "ms",
+      "NMR mean",
+      [
+       2
+      ]
+     ]
+    ]
+   }
+  }
+ ],
+ "problems": [
+  {
+   "name": "direction changes",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1\n11 1 1\n10.5 1 1\n",
+   "code": "depth-turns",
+   "line": 18
+  },
+  {
+   "name": "repeated depth",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1\n10 1 1\n",
+   "code": "depth-repeats",
+   "line": 17
+  },
+  {
+   "name": "missing depth",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1\n-999.25 1 1\n",
+   "code": "depth-missing",
+   "line": 17
+  },
+  {
+   "name": "short row",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1\n11 1\n",
+   "code": "width",
+   "line": 17
+  },
+  {
+   "name": "long wrapped row",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. YES : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10\n1 1 1\n",
+   "code": "width",
+   "line": 17
+  },
+  {
+   "name": "cut wrapped record",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. YES : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10\n1\n",
+   "code": "incomplete",
+   "line": null
+  },
+  {
+   "name": "not a number",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1\n11 abc 1\n",
+   "code": "number",
+   "line": 17
+  },
+  {
+   "name": "decimal comma",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1,5 1\n",
+   "code": "number",
+   "line": 16
+  },
+  {
+   "name": "infinite value",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1e999 1\n",
+   "code": "number",
+   "line": 16
+  },
+  {
+   "name": "no rows",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n\n",
+   "code": "empty",
+   "line": null
+  },
+  {
+   "name": "section after data",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1\n~Other\n",
+   "code": "section",
+   "line": 17
+  },
+  {
+   "name": "version 3",
+   "text": "~Version\n VERS. 3.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1",
+   "code": "version",
+   "line": 2
+  },
+  {
+   "name": "no version",
+   "text": "~W\nWELL. A : B\n~A\n1 1",
+   "code": "version",
+   "line": null
+  },
+  {
+   "name": "no data",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n",
+   "code": "data",
+   "line": null
+  },
+  {
+   "name": "unknown wrap",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. MAYBE : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1",
+   "code": "wrap",
+   "line": null
+  },
+  {
+   "name": "no null",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NIL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1",
+   "code": "null",
+   "line": null
+  },
+  {
+   "name": "depth only",
+   "text": "~V\nVERS. 2.0 :\nWRAP. NO :\n~W\nNULL. -1 :\n~C\nDEPT.M :\n~A\n1",
+   "code": "curves",
+   "line": null
+  },
+  {
+   "name": "time index",
+   "text": "~Version\n VERS. 2.0 : CWLS\n WRAP. NO : mode\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .S : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1",
+   "code": "depth-unit",
+   "line": null
+  },
+  {
+   "name": "unreadable header",
+   "text": "~Version\n VERS. 2.0 : CWLS\nWRAP NO\n CREA. 13/05/2013 4:04:03 PM\n~Well\n#c\n NULL .  -999.25 : null\n WELL . Test-1 : WELL\n~Curve\n DEPT .M : Depth\n GR.GAPI 30 310 01 : Gamma: total\n T2LM.ms : NMR mean\n~Other\nfree text without structure\n~A  DEPT GR T2LM\n10 1 1",
+   "code": "header",
+   "line": 3
+  }
+ ],
+ "encodings": [
+  {
+   "name": "cyrillic labels",
+   "base64": "flZlcnNpb24KIFZFUlMuIDIuMCA6IENXTFMKIFdSQVAuIE5PIDogbW9kZQogQ1JFQS4gMTMvMDUvMjAxMyA0OjA0OjAzIFBNCn5XZWxsCiNjCiBOVUxMIC4gIC05OTkuMjUgOiBudWxsCiBXRUxMIC4g0eri4Obo7eAgNSA6IFdFTEwKfkN1cnZlCiBERVBUIC5NIDogRGVwdGgKIEdSLkdBUEkgMzAgMzEwIDAxIDogR2FtbWE6IHRvdGFsCiBUMkxNLm1zIDogTk1SIG1lYW4Kfk90aGVyCmZyZWUgdGV4dCB3aXRob3V0IHN0cnVjdHVyZQp+QSAgREVQVCBHUiBUMkxNCjEwIDEgMQ==",
+   "well": "Скважина 5"
+  },
+  {
+   "name": "unrecognized labels",
+   "base64": "flZlcnNpb24KIFZFUlMuIDIuMCA6IENXTFMKIFdSQVAuIE5PIDogbW9kZQogQ1JFQS4gMTMvMDUvMjAxMyA0OjA0OjAzIFBNCn5XZWxsCiNjCiBOVUxMIC4gIC05OTkuMjUgOiBudWxsCiBXRUxMIC4gQbAgOiBXRUxMCn5DdXJ2ZQogREVQVCAuTSA6IERlcHRoCiBHUi5HQVBJIDMwIDMxMCAwMSA6IEdhbW1hOiB0b3RhbAogVDJMTS5tcyA6IE5NUiBtZWFuCn5PdGhlcgpmcmVlIHRleHQgd2l0aG91dCBzdHJ1Y3R1cmUKfkEgIERFUFQgR1IgVDJMTQoxMCAxIDE=",
+   "code": "encoding"
+  },
+  {
+   "name": "chosen encoding",
+   "encoding": "windows-1252",
+   "base64": "flZlcnNpb24KIFZFUlMuIDIuMCA6IENXTFMKIFdSQVAuIE5PIDogbW9kZQogQ1JFQS4gMTMvMDUvMjAxMyA0OjA0OjAzIFBNCn5XZWxsCiNjCiBOVUxMIC4gIC05OTkuMjUgOiBudWxsCiBXRUxMIC4gQbAgOiBXRUxMCn5DdXJ2ZQogREVQVCAuTSA6IERlcHRoCiBHUi5HQVBJIDMwIDMxMCAwMSA6IEdhbW1hOiB0b3RhbAogVDJMTS5tcyA6IE5NUiBtZWFuCn5PdGhlcgpmcmVlIHRleHQgd2l0aG91dCBzdHJ1Y3R1cmUKfkEgIERFUFQgR1IgVDJMTQoxMCAxIDE=",
+   "well": "A°"
+  }
+ ],
+ "suggestions": [
+  [
+   "GR",
+   "GAPI",
+   "gamma_ray_gapi",
+   1
+  ],
+  [
+   "RHOB",
+   "g/cm3",
+   "bulk_density_kg_m3",
+   1000
+  ],
+  [
+   "DT",
+   "µs/ft",
+   "slowness_s_m",
+   3.280839895013123e-06
+  ],
+  [
+   "CALI",
+   "in",
+   "hole_diameter_m",
+   0.0254
+  ],
+  [
+   "NPHI",
+   "PU",
+   "neutron_porosity_fraction",
+   0.01
+  ],
+  [
+   "GR",
+   "mV",
+   null,
+   null
+  ],
+  [
+   "PHIT",
+   "v/v",
+   null,
+   null
+  ],
+  [
+   "DRHO",
+   "g/cm3",
+   null,
+   null
+  ]
+ ]
+}

@@ -20,8 +20,8 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from geolab.dataset_profile import describe_release
-from geolab.ingest.las import inventory
 from geolab.public_data import PAGE_SIZE, SECTIONS, PublicSnapshot, ReleaseMetadata, ReleaseRef
+from geolab.well_logs import describe_logs, parse_las
 
 MANIFEST = json.loads(
     files("geolab.ingest").joinpath("harvey-sources.json").read_text(encoding="utf-8")
@@ -923,7 +923,8 @@ def build_release(contents: dict[str, bytes], manifest: dict = MANIFEST):
     harvey1_minerals(build, read_xlsx(contents["h1-xrd"]))
     corelab_minerals(build, read_pdf(contents["h34-xrd"]), read_xlsx(contents["h34-xrd-table"]))
     logs = {
-        key: inventory(contents[key].decode("latin-1")) for key in ("h1-las", "h3-las", "h4-las")
+        key: describe_logs(parse_las(contents[key].decode("latin-1")))
+        for key in ("h1-las", "h3-las", "h4-las")
     }
     snapshot = _snapshot(build, manifest)
     return snapshot, _report(build, snapshot, manifest, mercury), logs

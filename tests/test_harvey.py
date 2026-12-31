@@ -8,7 +8,6 @@ import pytest
 
 from geolab.ingest import harvey
 from geolab.ingest.harvey import CORELAB, GEOTECH, MANIFEST, HarveyBuildError, _Builder
-from geolab.ingest.las import LasError, inventory
 
 
 @pytest.fixture
@@ -333,52 +332,3 @@ def test_repeated_measurement_is_refused(build):
     experiment.value("porosity", 21, "%", "l")
     with pytest.raises(HarveyBuildError, match="Repeated results"):
         harvey._snapshot(build, MANIFEST)
-
-
-# Well logs
-
-
-def las(data, wrap="NO", depth_unit="m"):
-    return f"""~VERSION INFORMATION
-VERS.  2.0 : CWLS
-WRAP.  {wrap} : mode
-~WELL INFORMATION
-NULL.  -999.25 : NULL VALUE
-WELL.  Test-1 : WELL NAME
-~CURVE INFORMATION
-DEPT.{depth_unit} : Depth
-GR  .API : Gamma ray
-T2LM.ms : NMR mean
-~A
-{data}
-"""
-
-
-def test_curve_interval_comes_from_values():
-    report = inventory(las("10 50 -999.25\n10.5 55 30\n11 60 31\n11.5 -999.25 -999.25"))
-    gamma, nmr = report["curves"]
-    assert (gamma["values"], gamma["depthRangeM"]) == (3, [10, 11])
-    assert (nmr["values"], nmr["depthRangeM"], nmr["unit"]) == (2, [10.5, 11], "ms")
-    assert nmr["origin"] == "unknown"
-    assert report["depthRangeM"] == [10, 11.5]
-
-
-def test_wrapped_file_and_feet():
-    report = inventory(las("100\n50 1\n101\n51 2", wrap="YES", depth_unit="ft"))
-    assert report["rows"] == 2
-    assert report["depthRangeM"] == pytest.approx([30.48, 30.7848])
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        las("10 50"),
-        las("10 50 1\n9 50 1"),
-        las("10 50 1", depth_unit="s"),
-        las("100\n50", wrap="YES"),
-        "~V\nVERS. 2.0 :\n",
-    ],
-)
-def test_unreadable_las(text):
-    with pytest.raises(LasError):
-        inventory(text)
