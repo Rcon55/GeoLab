@@ -156,6 +156,7 @@ export function useDataSession(){
   },[openTab]);
   const closeTab=useCallback((screen:string,tab:string)=>{
     const layout=findScreen(latestScreens.current,screen)?.layout;
+    setFull('');
     if(layout)setLayout(screen,removeTab(layout,tab));
     if(isChartTab(tab))return;
     drafts.delete(tab);

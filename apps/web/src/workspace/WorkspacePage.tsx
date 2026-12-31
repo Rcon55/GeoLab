@@ -102,7 +102,13 @@ function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;v
   const {relation,activeRelation,related,mapped,units,setUnits,analysisSources,sourceOf}=tables;
   const heading=useRef<HTMLHeadingElement>(null);
   // A screen opened from the object panel leaves the keyboard there.
-  useEffect(()=>{if(visible&&!document.activeElement?.closest('.object-panel'))heading.current?.focus();},[visible]);
+  useEffect(()=>{
+    if(!visible)return;
+    if(!document.activeElement?.closest('.object-panel'))heading.current?.focus();
+    // A menu that closes at the same time can leave the keyboard nowhere.
+    const timer=setTimeout(()=>{if(document.activeElement===document.body)heading.current?.focus();},300);
+    return ()=>clearTimeout(timer);
+  },[visible]);
   const shown=[...new Set(chartsOn(screen).flatMap(id=>findChart(charts,id)?.sourceId??[]))];
   // With several datasets each chart names its own.
   const only=shown.length>1?undefined:shown[0]??screen.dataset;

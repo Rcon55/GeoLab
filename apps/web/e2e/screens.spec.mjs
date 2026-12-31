@@ -94,7 +94,15 @@ test('two datasets stand on one screen, and rows are not matched by name',async(
 test('screens are named, copied and deleted, and a shared chart changes everywhere',async({page},info)=>{
   const dock=await start(page);
   await add(page,'Histogram');
-  await placeOn(page,'Crossplot 1','New screen');
+  // The submenu opens from the keyboard as well.
+  await panel(page).locator('.object-chart').getByRole('button',{name:'Actions: Crossplot 1',exact:true}).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem',{name:'Open',exact:true})).toBeVisible();
+  for(let step=0;step<8&&!await page.getByRole('menuitem',{name:'New screen'}).isVisible();step++){await page.keyboard.press('Tab');await page.waitForTimeout(300);}
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('menuitem',{name:'New screen'})).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading',{name:'Screen 1',exact:true})).toBeVisible();
   await placeOn(page,'Histogram 1','Screen 1');
   await expect(dock.getByRole('tab')).toHaveCount(2);
   await openObject(page,'Crossplot 1');
