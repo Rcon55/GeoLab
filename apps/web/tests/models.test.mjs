@@ -149,7 +149,9 @@ test('charts of a model belong to it and to its dataset',()=>{
   const tree=objectTree({datasets:[whole()],publicDatasets:[],charts:all.items});
   const section=name=>tree.find(node=>node.name===name).children.map(node=>node.id);
   assert.deepEqual(section('Charts and tables'),['chart:chart-j','chart:chart-o']);
-  assert.equal(section('Models')[0],'chart:chart-m');
+  assert.deepEqual(section('Models'),['chart:chart-m']);
+  const marked=objectTree({datasets:[whole()],publicDatasets:[],charts:all.items,uncalculated:new Set(['chart-m'])}).flatMap(node=>node.children).filter(node=>node.uncalculated);
+  assert.deepEqual(marked.map(node=>node.id),['chart:chart-m']);
   assert.ok(isModel(all.items[0]));
 });
 

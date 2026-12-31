@@ -31,3 +31,11 @@
 .model-check{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .model-check label{white-space:nowrap;display:flex;align-items:center;gap:6px;margin:0}
 .model-block table+h4,.model-block p+h4{margin-top:12px}
+.model-catalog>section{border-top:1px solid var(--studio-border);padding:12px 0 4px}
+.model-catalog h3{margin:0;font-size:15px}
+.model-catalog ul{list-style:none;margin:0;padding:0}
+.model-catalog li{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;padding:8px 0}
+.model-catalog li strong{flex:1 1 200px}
+.model-catalog li div{flex:2 1 300px;min-width:0}
+.model-catalog li .note{margin:0}
+.model-catalog li button{min-width:104px}

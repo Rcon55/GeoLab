@@ -2,6 +2,7 @@ export const pages = {
   '/workspace':'Workspace',
   '/import':'Import',
   '/capillary':'Capillary Lab',
+  '/models':'Model catalog',
   '/hydrostatic':'Hydrostatic pressure',
 } as const;
 export type Page=keyof typeof pages;

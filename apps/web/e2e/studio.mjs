@@ -7,6 +7,8 @@ export const object = (page, name) => panel(page).getByRole('treeitem', {name, e
 export const screenObject = (page, name) => panel(page).locator('.object-screen').getByRole('treeitem', {name, exact: true});
 export const openedObject = page => panel(page).getByRole('treeitem', {selected: true});
 export const openImport = page => panel(page).getByRole('link', {name: /^(Import|Импорт)$/}).click();
+/** The add button of the models section. */
+export const openCatalog = page => panel(page).getByRole('button', {name: 'New model', exact: true}).click();
 export const openObject = (page, name) => object(page, name).click();
 /** Opens the charts of a dataset from the import page, where a click in the tree opens its table. */
 export const exploreDataset = (page, name) => page.locator('#local-import').getByRole('button', {name: new RegExp('^(Explore|Анализировать) ' + name.replaceAll('.', '\\.') + '$')}).click();

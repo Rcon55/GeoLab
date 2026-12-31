@@ -21,8 +21,7 @@ export type ObjectAction=
   |{type:'screen';id:string}
   /** A chart in the list of a screen. */
   |{type:'placed';id:string;screen:string}
-  |{type:'page';page:Page}
-  |{type:'new-model'};
+  |{type:'page';page:Page};
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
@@ -32,7 +31,7 @@ export type ObjectNode={
   translated?:boolean;
   /** Mark of a subset or category on charts. */
   color?:string;/** Dataset of a subset or chart. */source?:string;
-  count?:number;quantity?:string;unit?:string;unsaved?:boolean;/** Named by the project and not loaded. */missing?:boolean;
+  count?:number;quantity?:string;unit?:string;unsaved?:boolean;/** A model without a complete calculation. */uncalculated?:boolean;/** Named by the project and not loaded. */missing?:boolean;
   children:ObjectNode[];action?:ObjectAction;
 };
 export type ObjectState={
@@ -42,6 +41,7 @@ export type ObjectState={
   subsets?:readonly {id:string;sourceId:string;name:string;color?:string}[];
   categories?:readonly {id:string;name:string;color:string}[];
   charts?:readonly ChartObject[];screens?:readonly Screen[];
+  /** Models without a complete calculation. */uncalculated?:ReadonlySet<string>;
   /** Category of every classified row. */
   assigned?:ReadonlyMap<string,string>;
 };
@@ -55,14 +55,14 @@ export const categoryNode=(id:string)=>'category:'+id;
 export const chartNode=(id:string)=>'chart:'+id;
 export const screenNode=(id:string)=>'screen:'+id;
 export const placedNode=(screen:string,id:string)=>'placed:'+id+':'+screen;
-export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens';
+export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens',modelSection='section:models';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
   return {id:'field:'+index+':'+owner,kind:'field',name,children:[],...mapping};
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,subsets=[],categories=[],charts=[],screens=[],assigned}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,subsets=[],categories=[],charts=[],screens=[],uncalculated,assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -88,7 +88,7 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
   const all={items:charts,last:{}};
   const chartFields=({kind,number,name,sourceId}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:chartTitles[kind],number,translated:true}),
     source:sources.find(source=>source.id===baseSource(all,sourceId))?.name,children:[]});
-  const chartNodes=(items:readonly ChartObject[])=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),action:{type:'chart',id:chart.id}}));
+  const chartNodes=(items:readonly ChartObject[])=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),...uncalculated?.has(chart.id)&&{uncalculated:true},action:{type:'chart',id:chart.id}}));
   const models=charts.filter(isModel),drawn=charts.filter(chart=>!isModel(chart));
   const own=screens.filter(screen=>!screen.alone).map<ObjectNode>(screen=>{
     const {id,name,number,dataset}=screen,shown=name||sources.find(source=>source.id===dataset)?.name;
@@ -100,10 +100,8 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
     {id:screenSection,kind:'section',name:'Screens',translated:true,children:[...own,
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
     ...drawn.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:chartNodes(drawn)}]:[],
-    {id:'section:models',kind:'section',name:'Models',translated:true,children:[...chartNodes(models),
-      // Always in sight, so that the model can be found before there are data.
-      {id:'new:leverett',kind:'model',name:'New model: J-function',translated:true,children:[],action:{type:'new-model'}},
-      {id:pageNode('/hydrostatic'),kind:'model',name:'Hydrostatic pressure',translated:true,children:[],action:{type:'page',page:'/hydrostatic'}}]},
+    // Always in sight: an empty section leads to the catalog.
+    {id:modelSection,kind:'section',name:'Models',translated:true,children:chartNodes(models),...!models.length&&{action:{type:'page' as const,page:'/models' as const}}},
   ];
 }
 
