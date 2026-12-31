@@ -97,9 +97,9 @@ test('curve plot pairs experimental steps, renders and switches display units',a
  const chart=inspector.getByLabel('Chart to configure');
  const unit=inspector.getByRole('combobox',{name:/Y display unit/});
  await chart.selectOption({label:'Curve plot 2'});
- await unit.selectOption('bar');
+ await unit.selectOption('Pa');
  await chart.selectOption({label:'Curve plot 1'});
  await expect(unit).toHaveValue('kPa');
  await chart.selectOption({label:'Curve plot 2'});
- await expect(unit).toHaveValue('bar');
+ await expect(unit).toHaveValue('Pa');
 });

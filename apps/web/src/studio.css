@@ -19,7 +19,7 @@ body{background:var(--studio-bg);color:var(--studio-text);font:14px/1.45 Inter,s
 .object-tree{flex:1;min-height:0;overflow:auto;margin-inline:-4px;padding:2px 4px}
 .object-row{display:flex;align-items:center;border-radius:4px}
 .object-item{flex:1;min-width:0;display:flex;align-items:center;gap:5px;min-height:28px;padding-right:4px;border-radius:4px;font-size:13px;cursor:pointer;user-select:none}
-.object-item:last-child{padding-right:28px}
+.object-field .object-item,.object-records .object-item{padding-right:28px}
 .object-row>.bp6-popover-target{flex:none}
 .object-row:hover{background:var(--studio-hover)}
 .object-current{background:var(--studio-hover);box-shadow:inset 3px 0 var(--studio-link)}
@@ -38,6 +38,7 @@ body{background:var(--studio-bg);color:var(--studio-text);font:14px/1.45 Inter,s
 .studio-collapsed .object-panel{padding:8px 5px;align-items:center}
 .studio-collapsed .object-panel-brand,.studio-collapsed .object-tree-area,.studio-collapsed .object-panel-footer,.studio-collapsed .project-area>:not(.project-toolbar),.studio-collapsed .project-toolbar span:not(.bp6-icon){display:none}
 .studio-collapsed .project-toolbar{flex-direction:column}
+.studio-collapsed .project-toolbar>.bp6-button{flex:none;width:32px;min-height:32px}
 .studio-covering .object-panel{position:fixed;inset:0 auto 0 0;width:min(320px,88vw);z-index:15}
 .object-panel-backdrop{position:fixed;inset:0;z-index:14;background:rgb(0 0 0/.35)}
 main.studio-content{grid-column:2;max-width:none;width:100%;margin:0;padding:0;min-width:0;min-height:0;overflow:auto}

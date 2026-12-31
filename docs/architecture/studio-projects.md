@@ -1,12 +1,12 @@
 # Portable Studio projects
 
-In Workspace, choose **Create project from dataset** to start a project from the selected Studio dataset. Local data can come from a CSV, TSV or XLSX imported through the existing Import workflow. **Open project** opens an existing `.geolab.duckdb` file. A project that references public data asks to load its pinned release before replacing the current workspace.
+**Save project** in the object panel starts a project from the open dataset when no project is open. Studio first lists what the file leaves out, then asks for a location, creates the project and writes it. Cancelling the file dialog changes nothing. Local data can come from a CSV, TSV or XLSX imported through the existing Import workflow. **Open** in the same panel opens an existing `.geolab.duckdb` file. A project that references public data asks to load its pinned release before replacing the current workspace.
 
 Use **Analytical field mappings** to declare which source fields and units to analyze. A numeric mapping stores converted values and a validity status. For a measurement table, explicitly map the experiment, series, method, branch, acquisition step, conditions and replicate columns to enable a Curve Plot. The plot controls specify the series and methods on both axes and the replicate pairing policy. A condition-set identifier is scoped to its experiment. The **Match explicit replicate IDs** policy requires matching identifiers and excludes groups with more than one candidate on either axis.
 
 A crossplot of a pinned public release pairs measurements by sample. Each point needs exactly one measurement in each of two groups that share property, method, protocol and conditions. Studio starts with porosity and the permeability group that has the most samples in common, and lists the other groups. Repeats are excluded with a reason and never averaged. Choose **Within one experiment step** to pair by experiment, series and method instead.
 
-**Export project** writes a checkpointed file through a browser file picker. Browsers without a save dialog, including Safari, download the file instead. The exported file contains the local input data as well as the analysis settings. Keep the export in a location appropriate for those data. Working copies and query results stay on-device.
+**Save project** writes a checkpointed file through a browser file picker. **Close project** is in the menu of the project in the object tree. Browsers without a save dialog, including Safari, download the file instead. The exported file contains the local input data as well as the analysis settings. Keep the export in a location appropriate for those data. Working copies and query results stay on-device.
 
 ## Version 1 database
 
