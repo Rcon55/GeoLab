@@ -2,6 +2,7 @@ import {BrowserProjectFile} from '../adapters/project/database';
 import type {BrowserRawRow} from '../adapters/project/database';
 import {defaultWorkspace, readSource, readWorkspace, withMappedAxes} from './contract';
 import type {ProjectSource, ProjectWorkspace} from './contract';
+import {checkLocal, convertLocal} from './convert';
 import type {ScalarPairs} from './scalarPairs';
 import type {ProjectProgress, ProjectStorage} from '../adapters/project/storage';
 import {localSourceRef,releaseSourceRef,rowRef,fieldRef,localMeasurementRef} from '../../../../src/geolab/identity';
@@ -55,6 +56,16 @@ export class StudioProject {
       }
     }
     return new StudioProject(project, workspace,releaseIdentities,scalarPairs);
+  }
+
+  /** Reads a local table for screens. The size is checked before the cells come to memory. */
+  async toSession() {
+    const source = this.source;
+    if (source.kind !== 'local') throw new Error('A project source could not be initialized.');
+    const [size] = (await this.query('SELECT count(*)::DOUBLE AS rows, coalesce(sum(list_sum([length(cell) for cell in cells])), 0)::DOUBLE AS chars FROM studio_rows')).toArray();
+    checkLocal(source, this.workspace, {rows: size.rows, chars: size.chars});
+    const rows = (await this.query('SELECT ordinal::VARCHAR AS ordinal, cells FROM studio_rows ORDER BY studio_rows.ordinal')).toArray();
+    return convertLocal(source, this.workspace, {ordinals: rows.map(row => row.ordinal), rows: rows.map(row => Array.from(row.cells as Iterable<string>))});
   }
 
   query(...args: Parameters<BrowserProjectFile['query']>) {

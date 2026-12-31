@@ -45,16 +45,16 @@ import HydrostaticCalculator from './HydrostaticCalculator';
 
 /** Opening a project replaces the whole session at once, so the session never holds a half of it. */
 function App(){
-  const [opened,setOpened]=useState({key:0,session:emptySession});
+  const [opened,setOpened]=useState({key:0,session:emptySession,unsaved:false});
   const host=useRef<SessionHost>(null);
-  const project=useProject(host,session=>{
+  const project=useProject(host,(session,unsaved=false)=>{
     if(pageAt(location)!=='/workspace')history.pushState(null,'','/workspace');
-    setOpened(({key})=>({key:key+1,session}));
+    setOpened(({key})=>({key:key+1,session,unsaved}));
   });
-  return <Session key={opened.key} initial={opened.session} project={project} host={host}/>;
+  return <Session key={opened.key} initial={opened.session} restored={opened.unsaved} project={project} host={host}/>;
 }
 
-function Session({initial,project,host}:{initial:SessionSnapshot;project:ProjectState;host:RefObject<SessionHost|null>}) {
+function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** The work was never saved to a file. */restored:boolean;project:ProjectState;host:RefObject<SessionHost|null>}) {
   const t=useTranslation();
   const [page,setPage]=useState<Page|null>(()=>pageAt(location));
   const [fromRemoved,setFromRemoved]=useState(()=>isRemoved(location));
@@ -81,8 +81,12 @@ function Session({initial,project,host}:{initial:SessionSnapshot;project:Project
   const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,active:screen?.id};
   // Rows are compared by the table that holds them, and settings of charts report their own changes.
   const text=useMemo(()=>describeChanges(current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores]);
-  const [saved,setSaved]=useState({text,assigned}),[adjusted,setAdjusted]=useState(false),adjustments=useRef(0);
-  useEffect(()=>onSettingsChange(()=>{adjustments.current++;setAdjusted(true);}),[]);
+  const [saved,setSaved]=useState({text,assigned}),[adjusted,setAdjusted]=useState(restored),adjustments=useRef(0);
+  const {keepCopy,dropCopy}=project,copying=useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The copy follows a change by two seconds and takes everything that changed meanwhile. */
+  const copyLater=()=>{copying.current??=setTimeout(()=>{copying.current=undefined;keepCopy();},2000);};
+  useEffect(()=>()=>clearTimeout(copying.current),[]);
+  useEffect(()=>onSettingsChange(()=>{adjustments.current++;setAdjusted(true);copyLater();}),[]);
   const unsavedSession=adjusted||text!==saved.text||assigned!==saved.assigned;
   host.current={unsaved:unsavedSession,
     capture(){
@@ -90,6 +94,8 @@ function Session({initial,project,host}:{initial:SessionSnapshot;project:Project
       return {session:current,saved(){setSaved({text,assigned});if(count===adjustments.current)setAdjusted(false);}};
     },
     activate(active){setSessionView(false);if(active)navigate('/workspace');}};
+  // Another screen is not a change, but restored work opens where the person was.
+  useEffect(()=>{if(unsavedSession)copyLater();else dropCopy();},[unsavedSession,text,assigned,screen?.id]);
   useEffect(()=>{
     if(!unsavedSession)return;
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
@@ -318,7 +324,7 @@ function Session({initial,project,host}:{initial:SessionSnapshot;project:Project
     toggle:action=>session.setViews(previous=>(action.type==='subset'?toggleSubset:toggleCategory)(previous,target,action.id)),
   };
 
-  return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting}
+  return <DataSessionContext.Provider value={session}><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
     commands={<ProjectCommands project={project} save={projectShown?project.saveActive:project.saveSession} savable={projectShown||filled}
       name={projectShown?project.active!.source.name:project.name} unsaved={projectShown?unsaved:unsavedSession} session={!projectShown}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}

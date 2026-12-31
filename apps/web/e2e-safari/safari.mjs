@@ -286,6 +286,15 @@ async function workflow() {
   await charts(['4 of 4 records']);
   console.log('two datasets on one screen');
 
+  // Leaving the page without saving keeps a copy of the work in browser storage.
+  await wait(3500);
+  await command('POST', session + '/url', {url: studio + '/import'});
+  await click('Restore', '.project-recovery');
+  await charts(['4 of 4 records']);
+  if (await run(`return !${treeitem}`, 'Crossplot 2')) throw new Error('The restored tree misses a chart.');
+  if (!(await text('.object-panel')).includes('Not saved')) throw new Error('The restored work is not marked as unsaved.');
+  console.log('unsaved work restored after leaving the page');
+
   // A LAS file is read in a worker and drawn as depth tracks.
   await command('POST', session + '/url', {url: studio + '/import'});
   await until('import page', () => run(`return !!document.querySelector('#local-import input[type=file]')`));

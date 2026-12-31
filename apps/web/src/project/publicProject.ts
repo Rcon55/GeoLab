@@ -3,7 +3,8 @@ import {displayUnit, unitFactor} from '../explorerData';
 import {loadPublicDataset} from '../publicData';
 import type {PublicSource} from '../publicData';
 import type {PublishedDataset} from '../publishedCatalog';
-import type {Field, LocalProjectSource, PublicProjectSource} from './contract';
+import type {Field, LocalProjectSource, ProjectWorkspace, PublicProjectSource} from './contract';
+import {convertRelease} from './convert';
 import {StudioProject} from './database';
 import {ScalarPairs} from './scalarPairs';
 import type {ProjectProgress} from '../adapters/project/storage';
@@ -27,7 +28,8 @@ export async function readPinnedRelease(ref: Pick<PublicProjectSource, 'datasetI
 }
 export const resolveProjectRelease = async (ref: PublicProjectSource) => loadPublicDataset(await readPinnedRelease(ref));
 
-export async function projectReleaseView(release: PublicSource, options?: {signal?:AbortSignal;progress?:ProjectProgress}) {
+/** Measurements of a release as the fields and rows that a version 1 project refers to. */
+async function releaseRows(release: PublicSource) {
   const fields: Field[] = [{name: 'Original value', reportedUnit: null, mapping: null},
     {name: 'Original unit', reportedUnit: null, mapping: null}];
   const fieldIds = new Map<string, number>();
@@ -70,7 +72,17 @@ export async function projectReleaseView(release: PublicSource, options?: {signa
     }
   }
   const source: LocalProjectSource = {kind:'local', id:release.id, name:release.name, decimal:'.', columns:fields, observations:true};
+  return {source, rows, observations, identities, pairs: await ScalarPairs.create(release.data, fieldOf, fields)};
+}
+
+export async function projectReleaseView(release: PublicSource, options?: {signal?:AbortSignal;progress?:ProjectProgress}) {
+  const {source, rows, observations, identities, pairs} = await releaseRows(release);
   // This database is a disposable working copy. Only the release reference is exported.
-  return StudioProject.createFromRows(source, rows, observations, options,undefined,identities,
-    await ScalarPairs.create(release.data, fieldOf, fields));
+  return StudioProject.createFromRows(source, rows, observations, options,undefined,identities,pairs);
+}
+
+/** Opens a version 1 reference on screens, or says why it cannot. */
+export async function releaseSession(release: PublicSource, workspace: ProjectWorkspace) {
+  const {source, pairs} = await releaseRows(release);
+  return convertRelease(release, workspace, pairs, source.columns);
 }

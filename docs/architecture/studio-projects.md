@@ -8,9 +8,26 @@
 - A project with published datasets names them and downloads nothing until **Load and open**. **Open without them** keeps their charts in the project and marks the datasets **Not loaded**.
 - A borehole image is not copied to the project. Studio asks for its file again.
 
+## Unsaved work
+
+Studio copies unsaved work to private browser storage two seconds after a change. If the tab closes or fails, the next visit offers **Restore** and **Delete** with the time of the copy. Work that is open in another tab is not offered. The copy is deleted after saving, **New project** or **Delete**, and after 14 days without an answer.
+
+- The copy contains the local data of the project. It never leaves the device, but anyone who uses the same browser profile can restore it. On a shared computer, save or delete the work before you leave.
+- The browser can clear its storage. Only a saved file is a lasting copy.
+- When the storage is unavailable or full, Studio says that restoring is off and keeps working.
+- The copy covers the objects in the tree. Edits in the previous window of a version 1 file are not copied.
+
 ## Version 1 files
 
-A version 1 file opens in its previous window with one dataset. A project that references public data asks to load its pinned release before replacing the current workspace. **Save project** there writes version 1 again, and **Close project** is in the menu of the project in the tree. The rest of this section and the limits of large files below describe that window.
+A version 1 file opens on a screen: one dataset, a tab for each panel in the same order, with the same axes, units, bins and table range. The original file is not changed, and the first save asks for a new one. The file opens in its previous window, which names the reason, when it has something that screens cannot show in the same way:
+
+- more than 50,000 rows or 32 Mi characters
+- a mapping of experiments and series
+- a unit of a field without a quantity
+- a histogram with limits of values, or a table range that cannot be applied
+- for a published release, any panel except a crossplot of two measurement groups
+
+The rest of this section and the limits of large files below describe the previous window. A project that references public data asks to load its pinned release before replacing the current workspace. **Save project** there writes version 1 again, and **Close project** is in the menu of the project in the tree. The rest of this section and the limits of large files below describe that window.
 
 Use **Analytical field mappings** to declare which source fields and units to analyze. A numeric mapping stores converted values and a validity status. For a measurement table, explicitly map the experiment, series, method, branch, acquisition step, conditions and replicate columns to enable a Curve Plot. The plot controls specify the series and methods on both axes and the replicate pairing policy. A condition-set identifier is scoped to its experiment. The **Match explicit replicate IDs** policy requires matching identifiers and excludes groups with more than one candidate on either axis.
 

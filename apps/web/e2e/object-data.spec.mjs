@@ -36,6 +36,8 @@ async function add(page,kind){
 async function tabAction(page,tab,action){
   await sessionDock(page).getByRole('button',{name:'Tab actions: '+tab}).click();
   await page.getByRole('menuitem',{name:action}).click();
+  // A closed menu returns the focus to its button and would take it from the next step.
+  await expect(page.getByRole('menu')).toHaveCount(0);
 }
 /** Counts pixels of a color inside a chart. */
 const painted=(chart,color)=>chart.getByRole('img',{name:/Crossplot of/}).locator('canvas').first().evaluate((canvas,color)=>{

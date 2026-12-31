@@ -28,6 +28,8 @@ async function add(page,kind){
 async function tabAction(page,tab,action){
   await sessionDock(page).getByRole('button',{name:'Tab actions: '+tab}).click();
   await page.getByRole('menu',{name:'Tab actions: '+tab}).getByRole('menuitem',{name:action}).click();
+  // A closed menu returns the focus to its button and would take it from the next step.
+  await expect(page.getByRole('menu')).toHaveCount(0);
 }
 const screenAction=async(page,name,action)=>{
   await panel(page).locator('.object-screen').getByRole('button',{name:'Actions: '+name,exact:true}).click();

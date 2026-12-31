@@ -106,8 +106,9 @@ test('S04 keeps a confirmed file plot through delayed, stale and rejected reques
     const {canonicalMapping}=await import('/src/project/contract.ts');
     const mapping=canonicalMapping('unitless','');
     const project=await StudioProject.createFromRows({kind:'local',id:'delayed-s04',name:'Delayed window',
-      columns:['a','b'].map(name=>({name,reportedUnit:null,mapping})),decimal:'.',observations:false},
-      [['1','1'],['0','0'],['2','3']]);
+      // A unit without a quantity keeps the project in the previous window.
+      columns:[...['a','b'].map(name=>({name,reportedUnit:null,mapping})),{name:'note',reportedUnit:'text',mapping:null}],decimal:'.',observations:false},
+      [['1','1',''],['0','0',''],['2','3','']]);
     const folder=await navigator.storage.getDirectory();
     const handle=await folder.getFileHandle('delayed.geolab.duckdb',{create:true});
     try{await project.storage.export((await import('/src/adapters/browserFiles.ts')).fileTarget(handle));}finally{await project.storage.dispose();}

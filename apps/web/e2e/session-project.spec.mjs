@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {chosenFile,object,openFile,openImport,openSettings,openedObject,panel,projectLine,projectStatus,reopenSession,replaceDialog,saveSession,screenObject,sessionDock,submenuItem} from './studio.mjs';
+import {v1File} from './v1.mjs';
 
 const core='sample;phi;k;well\n1;10;1;A\n2;14;8;A\n3;18;40;A\n4;22;200;B\n5;26;900;B';
 const other='sample;phi;k;well\n1;5;2;C\n2;9;3;C\n3;12;7;D';
@@ -22,6 +23,8 @@ async function start(page){
 async function tabAction(page,tab,action){
   await sessionDock(page).getByRole('button',{name:'Tab actions: '+tab}).click();
   await page.getByRole('menu',{name:'Tab actions: '+tab}).getByRole('menuitem',{name:action}).click();
+  // A closed menu returns the focus to its button and would take it from the next step.
+  await expect(page.getByRole('menu')).toHaveCount(0);
 }
 const placeOn=async(page,chart,screen)=>{
   await panel(page).locator('.object-chart').getByRole('button',{name:'Actions: '+chart,exact:true}).last().click();
@@ -151,4 +154,103 @@ test('subsets, an own set and a category that is off come back',async({page})=>{
   await chart(dock,'Crossplot 2').click({position:{x:5,y:5}});
   await expect(object(page,'Reservoir')).toBeChecked();
   await expect(projectLine(page)).not.toContainText('Not saved');
+});
+
+test('a version 1 file opens on screens, and a large one says why it does not',async({page},info)=>{
+  test.setTimeout(90000);
+  await start(page);
+  await expect(page.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  const table={text:core,units:{phi:['porosity_fraction','%'],k:['absolute_permeability_m2','mD']}};
+  await openFile(page,await v1File({...table,more:[['table',{field:1,min:'0.15'}],['histogram',{field:1,bins:5}]]}));
+  const dock=sessionDock(page);
+  await expect(chart(dock,'Crossplot 1').locator('.chart-status')).toContainText('5 valid pairs',{timeout:30000});
+  await expect(dock.getByRole('img',{name:'Crossplot of phi [fraction] and k [m²]'})).toBeVisible();
+  await expect(dock.getByRole('tab')).toHaveText([/Crossplot 1/,/Table 1/,/Histogram 1/]);
+  await expect(projectLine(page)).toContainText('version-1');
+  await expect(projectLine(page)).not.toContainText('Not saved');
+  await page.screenshot({path:info.outputPath('converted.png')});
+  await dock.getByRole('tab',{name:/Table 1/}).click();
+  await expect(chart(dock,'Table 1').getByText('3 / 5 rows')).toBeVisible();
+  await dock.getByRole('tab',{name:/Histogram 1/}).click();
+  await expect(chart(dock,'Histogram 1').getByTestId('histogram-scope')).toHaveText('All rows of this panel: 5');
+  // The old file is not written again. The new one keeps the filter.
+  const before=await names(page);
+  await reopenSession(page);
+  expect(await page.evaluate(()=>window.chosenFiles)).toHaveLength(1);
+  expect(await names(page)).toEqual(before);
+  await dock.getByRole('tab',{name:/Table 1/}).click();
+  await expect(chart(dock,'Table 1').getByText('3 / 5 rows')).toBeVisible();
+
+  await openFile(page,await v1File({...table,copies:50000}));
+  await expect(page.getByTestId('project-dock')).toBeVisible({timeout:30000});
+  await expect(page.getByText('The table is larger than screens can hold.')).toBeVisible();
+  await expect(page.getByTestId('project-dock').locator('.chart-status')).toContainText('valid pairs');
+});
+
+const copies=page=>page.evaluate(async()=>{
+  const names=[];
+  try{for await(const key of (await (await navigator.storage.getDirectory()).getDirectoryHandle('geolab-recovery')).keys())names.push(key);}catch{/* absent */}
+  return names;
+});
+const offer=page=>page.locator('.project-recovery');
+
+test('unsaved work is offered after the tab is gone, and only then',async({page,context},info)=>{
+  test.setTimeout(90000);
+  await twoTables(page);
+  const status=page=>chart(sessionDock(page),'Crossplot 1').locator('.chart-status');
+  await chart(sessionDock(page),'Crossplot 1').getByLabel('Log₁₀ X').check();
+  await expect.poll(()=>copies(page)).toHaveLength(1);
+  await page.waitForTimeout(3000);
+  const before=await names(page);
+  // The work is open here, so another tab does not offer it.
+  const second=await context.newPage();
+  await start(second);
+  await expect(second.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  await expect(offer(second)).toHaveCount(0);
+  await page.close();
+  await second.reload();
+  await expect(offer(second)).toContainText('New project');
+  await second.screenshot({path:info.outputPath('offer.png')});
+  await offer(second).getByRole('button',{name:'Restore'}).click();
+  await expect(second.getByRole('heading',{name:'Screen 1',exact:true})).toBeVisible();
+  await expect(offer(second)).toHaveCount(0);
+  expect(await names(second)).toEqual(before);
+  await expect(chart(sessionDock(second),'Crossplot 1').getByLabel('Log₁₀ X')).toBeChecked();
+  await expect(status(second)).toContainText('5 valid pairs');
+  await expect(projectLine(second)).toContainText('Not saved');
+  // Restored work has its copy until it is saved.
+  await second.waitForTimeout(2500);
+  expect(await copies(second)).toHaveLength(1);
+  const third=await context.newPage();
+  await second.close();
+  await start(third);
+  await offer(third).getByRole('button',{name:'Restore'}).click();
+  await expect(third.getByRole('heading',{name:'Screen 1',exact:true})).toBeVisible();
+  await expect(projectLine(third)).toContainText('Not saved');
+  await replaceDialog(third);
+  await saveSession(third);
+  await expect.poll(()=>copies(third)).toEqual([]);
+
+  // A copy that is not needed is deleted for good.
+  await chart(sessionDock(third),'Crossplot 1').getByLabel('Log₁₀ X').uncheck();
+  await expect.poll(()=>copies(third)).toHaveLength(1);
+  await third.waitForTimeout(2500);
+  const last=await context.newPage();
+  await third.close();
+  await start(last);
+  await expect(offer(last)).toContainText('project');
+  await offer(last).getByRole('button',{name:'Delete'}).click();
+  await expect(offer(last)).toHaveCount(0);
+  expect(await copies(last)).toEqual([]);
+  await last.reload();
+  await expect(last.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  await expect(offer(last)).toHaveCount(0);
+});
+
+test('work goes on when the copy cannot be written',async({page})=>{
+  await page.addInitScript(()=>{FileSystemFileHandle.prototype.createWritable=async()=>{throw new DOMException('quota','QuotaExceededError');};});
+  await start(page);
+  await load(page,'core.csv',core);
+  await expect(page.getByText('Unsaved work cannot be restored after a failure',{exact:false})).toBeVisible();
+  await expect(sessionDock(page).locator('.chart-status')).toContainText('5 valid pairs');
 });

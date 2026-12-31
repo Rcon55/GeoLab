@@ -8,7 +8,8 @@ import type {LocalProjectSource, ProjectPanel, ProjectWorkspace} from './contrac
 import {StudioProject} from './database';
 import {queryPanel} from './ProjectPanel';
 import type {PanelResult} from './ProjectPanel';
-import {projectReleaseView, readPinnedRelease, resolveProjectRelease} from './publicProject';
+import {projectReleaseView, readPinnedRelease, releaseSession, resolveProjectRelease} from './publicProject';
+import {KeepsPreviousWindow} from './convert';
 import {emptySession, readSession, releasesOf, writeSession} from './snapshot';
 import type {SessionContent, SessionSnapshot} from './snapshot';
 import type {SessionRelease} from '../../../../src/geolab/project_io/session';
@@ -18,6 +19,8 @@ import {BrowserProjectFile} from '../adapters/project/database';
 import {readSessionFile, writeSessionFile} from '../adapters/project/session';
 import {prepareProjectRuntime} from '../adapters/project/storage';
 import type {ProjectStage} from '../adapters/project/storage';
+import {RecoveryStore, recoveryAvailable} from '../adapters/recovery';
+import type {RecoveryOffer} from '../adapters/recovery';
 
 /** The previous project window with a version 1 file. */
 export type ActiveProject = {
@@ -28,6 +31,8 @@ export type ActiveProject = {
   initial?: {panel: ProjectPanel; source: LocalProjectSource; result: PanelResult};
   /** Content of the last written or opened file. */
   saved: string;
+  /** Why the project is not on screens. */
+  reason: string;
 };
 /** What the open session gives to the project commands. */
 export type SessionHost = {
@@ -39,7 +44,7 @@ export type SessionHost = {
 };
 type ProjectFile = {name: string; handle?: FileSystemFileHandle; modified?: number};
 /** A project that names published releases waits for the user to load them. */
-type WaitingProject = {content: SessionContent; name: string; releases: SessionRelease[]; loaded: ReadonlyMap<string, PublicSource>; failed: ReadonlyMap<string, string>};
+type WaitingProject = {content: SessionContent; name: string; releases: SessionRelease[]; loaded: ReadonlyMap<string, PublicSource>; failed: ReadonlyMap<string, string>; /** Unsaved work that is being restored. */ recovery?: string};
 
 const extension = '.geolab.duckdb';
 const projectName = (file: string) => file.replace(/(\.geolab)?\.duckdb$/i, '') || file;
@@ -60,7 +65,7 @@ function readError(error: unknown) {
 }
 
 /** Opens and saves projects. Lives above the session, so replacing the session keeps its messages. */
-export function useProject(host: RefObject<SessionHost | null>, replace: (session: SessionSnapshot) => void) {
+export function useProject(host: RefObject<SessionHost | null>, replace: (session: SessionSnapshot, unsaved?: boolean) => void) {
   const t = useTranslation();
   const operation = useRef<AbortController | null>(null);
   const [runtime, setRuntime] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -68,6 +73,7 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
   const onSessionSettings=useCallback((id:string,dirty:boolean)=>setSessionTables(previous=>previous[id]===dirty?previous:{...previous,[id]:dirty}),[]);
   const [active, setActive] = useState<ActiveProject>();
   const [pending, setPending] = useState<StudioProject>();
+  const [pendingName, setPendingName] = useState('');
   /** File of the session. Absent until the first save. */
   const [target, setTarget] = useState<ProjectFile>();
   const [waiting, setWaiting] = useState<WaitingProject>();
@@ -75,6 +81,9 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
   const [stage,setStage] = useState<ProjectStage>();
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [offers, setOffers] = useState<RecoveryOffer[]>([]);
+  const [recoveryOff, setRecoveryOff] = useState(() => !recoveryAvailable());
+  const [recovery] = useState(() => new RecoveryStore());
   const preparing = useRef(false);
   const phaseStart = useRef<{stage:ProjectStage;at:number}|undefined>(undefined);
   const storageAvailable = typeof navigator.storage?.getDirectory === 'function';
@@ -88,6 +97,22 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
 
   useEffect(loadEngine, []);
   useEffect(() => {if (storageAvailable) void removeExpiredDownloads().catch(() => {});}, [storageAvailable]);
+
+  useEffect(() => {if (recoveryAvailable()) void recovery.find().then(found => setOffers(previous => [...previous, ...found]), () => setRecoveryOff(true));}, []);
+
+  /** Keeps the unsaved session in browser storage. A failure leaves the session itself untouched. */
+  const keepCopy = useCallback(() => {
+    if (!recoveryAvailable()) return;
+    void recovery.save(() => {
+      const current = host.current;
+      if (!current?.unsaved) return;
+      const content = writeSession(current.capture().session);
+      return content.sources.length ? {content, name: targetName.current ?? ''} : undefined;
+    }).then(() => setRecoveryOff(false), () => setRecoveryOff(true));
+  }, []);
+  const dropCopy = useCallback(() => {if (recoveryAvailable()) void recovery.clear().catch(() => {});}, []);
+  const targetName = useRef<string>(undefined);
+  targetName.current = target?.name;
 
   const file = active?.file;
   const change = useCallback((update: (value: ProjectWorkspace) => ProjectWorkspace) => setActive(value =>
@@ -113,7 +138,7 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
   const confirmDiscard = () => !activeUnsaved || window.confirm(t('The project has changes that are not saved. They will be lost. Continue?'));
   const confirmReplace = () => !host.current?.unsaved && !activeUnsaved || window.confirm(t('The project has changes that are not saved. They will be lost. Continue?'));
 
-  async function commit(file: StudioProject, data = file) {
+  async function commit(file: StudioProject, reason: string, data = file) {
     reportStage('Restoring workspace…');
     if (data.source.kind !== 'local') throw new Error('A project source could not be initialized.');
     const workspace = readWorkspace(file.workspace, data.source);
@@ -121,21 +146,31 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
     const initial = selected ? {panel:selected, source:data.source, result:await queryPanel(data, data.source, selected)} : undefined;
     operation.current?.signal.throwIfAborted();
     const next = {file, data, source: data.source, workspace, initial};
-    setActive({...next, saved: content(next)});
+    setActive({...next, saved: content(next), reason});
     host.current?.activate(true);
     if (active) await releaseStorage(active);
   }
 
   /** Nothing of the open work changes before the whole project is ready. */
-  async function commitSession(content: SessionContent, name: string, releases: ReadonlyMap<string, PublicSource>, signal: AbortSignal) {
+  async function commitSession(session: SessionSnapshot, name: string, signal: AbortSignal, copy?: string) {
     reportStage('Restoring workspace…');
-    const session = readSession(content, releases);
     signal.throwIfAborted();
     if (!confirmReplace()) throw cancelled();
+    if (copy) {
+      await recovery.adopt(copy);
+      setOffers(previous => previous.filter(offer => offer.id !== copy));
+    }
     setWaiting(undefined);
-    setTarget({name});
+    setTarget(name ? {name} : undefined);
     await leave();
-    replace(session);
+    replace(session, !!copy);
+  }
+  /** Opens the session, or first asks to load the releases that it names. */
+  async function openContent(content: SessionContent, name: string, signal: AbortSignal, copy?: string) {
+    // A damaged file is refused before anything is asked or loaded.
+    const session = readSession(content, new Map()), releases = releasesOf(content);
+    if (releases.length) setWaiting({content, name, releases, loaded: new Map(), failed: new Map(), recovery: copy});
+    else await commitSession(session, name, signal, copy);
   }
   async function leave() {
     setActive(undefined);
@@ -173,22 +208,31 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
         await pending.storage.dispose();
       }
       const {storage, version} = await BrowserProjectFile.stage(file, {signal, progress: reportStage});
-      if (version === 1) return openFile(await StudioProject.open(storage, signal, reportStage));
+      if (version === 1) return openFile(await StudioProject.open(storage, signal, reportStage), projectName(file.name), signal);
       let content: SessionContent;
       try {content = await readSessionFile(storage, signal);} finally {await storage.dispose();}
-      const name = projectName(file.name), releases = releasesOf(content);
-      if (!releases.length) return commitSession(content, name, new Map(), signal);
-      // A damaged file is refused before anything is asked or loaded.
-      readSession(content, new Map());
-      setWaiting({content, name, releases, loaded: new Map(), failed: new Map()});
+      await openContent(content, projectName(file.name), signal);
     });
   }
 
-  async function openFile(candidate: StudioProject) {
+  /** Opens a version 1 file on screens. What has no counterpart there opens in the previous window. */
+  async function openFile(candidate: StudioProject, name: string, signal: AbortSignal) {
     try {
-      if (!confirmDiscard()) throw cancelled();
-      if (candidate.source.kind === 'public') setPending(candidate);
-      else await commit(candidate);
+      if (candidate.source.kind === 'public') {
+        if (!confirmDiscard()) throw cancelled();
+        setPending(candidate);
+        setPendingName(name);
+        return;
+      }
+      let session: SessionSnapshot;
+      try {session = await candidate.toSession();}
+      catch (error) {
+        if (!(error instanceof KeepsPreviousWindow)) throw error;
+        if (!confirmDiscard()) throw cancelled();
+        return await commit(candidate, error.message);
+      }
+      await commitSession(session, name, signal);
+      await candidate.storage.dispose();
     } catch (error) {
       await candidate.storage.dispose();
       throw error;
@@ -201,8 +245,20 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
     void perform('Opening project…', async signal => {
       let data: StudioProject | undefined;
       try {
-        data = await projectReleaseView(await resolveProjectRelease(ref),{signal,progress:reportStage});
-        await commit(file, data);
+        const release = await resolveProjectRelease(ref);
+        let session: SessionSnapshot | undefined, kept = '';
+        try {session = await releaseSession(release, file.workspace);}
+        catch (error) {
+          if (!(error instanceof KeepsPreviousWindow)) throw error;
+          kept = error.message;
+        }
+        if (session) {
+          await commitSession(session, pendingName, signal);
+          await file.storage.dispose();
+        } else {
+          data = await projectReleaseView(release,{signal,progress:reportStage});
+          await commit(file, kept, data);
+        }
         setPending(undefined);
       } catch (error) {
         if (data) await data.storage.dispose();
@@ -227,12 +283,26 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
         signal.throwIfAborted();
       }
       if (failed.size) setWaiting({...waiting, loaded, failed});
-      else await commitSession(waiting.content, waiting.name, loaded, signal);
+      else await commitSession(readSession(waiting.content, loaded), waiting.name, signal, waiting.recovery);
     });
   }
   /** Releases that did not load stay named in the project. */
   function openWithout() {
-    if (waiting) void perform('Opening project…', signal => commitSession(waiting.content, waiting.name, waiting.loaded, signal));
+    if (waiting) void perform('Opening project…', signal => commitSession(readSession(waiting.content, waiting.loaded), waiting.name, signal, waiting.recovery));
+  }
+
+  function restore(id: string) {
+    void perform('Restoring unsaved work…', async signal => {
+      const {content, name} = await recovery.read(id);
+      await openContent(content, name, signal, id);
+    });
+  }
+  function forget(id: string) {
+    void perform('Deleting the copy…', async () => {
+      if (waiting?.recovery === id) setWaiting(undefined);
+      await recovery.remove(id);
+      setOffers(previous => previous.filter(offer => offer.id !== id));
+    });
   }
 
   const choose = (name: string) => chooseSaveTarget(name + extension, 'application/octet-stream',
@@ -323,6 +393,8 @@ export function useProject(host: RefObject<SessionHost | null>, replace: (sessio
     ready: runtime === 'ready' && storageAvailable && !busy,
     /** Panel settings of the open version 1 project that its file does not keep. */
     omitted: {crossplot: sessionOnly('crossplot'), table: sessionOnly('table')},
+    /** Copies of unsaved work from tabs that are gone. */
+    offers, recoveryOff, restore, forget, keepCopy, dropCopy,
     loadEngine, open, loadPinned, loadReleases, openWithout, dismiss: () => setWaiting(undefined), saveActive, saveSession, createNew, close, applyMapping, change, onSessionSettings,
     cancel: () => operation.current?.abort(),
   };

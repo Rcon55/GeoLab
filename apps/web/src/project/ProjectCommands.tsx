@@ -1,7 +1,7 @@
 import {useId, useState} from 'react';
 import type {MouseEvent, RefObject} from 'react';
 import {Button, Callout, Dialog, DialogBody, DialogFooter, Icon, Menu, MenuDivider, MenuItem, Popover} from '@blueprintjs/core';
-import {useTranslation} from '../i18n';
+import {useLanguage} from '../i18n';
 import type {ProjectState} from './useProject';
 import './project.css';
 
@@ -23,10 +23,10 @@ export default function ProjectCommands({project, save, savable, name, unsaved, 
   openImport: (event: MouseEvent<HTMLAnchorElement>) => void;
   fileInput: RefObject<HTMLInputElement | null>;
 }) {
-  const t = useTranslation();
+  const {t, language} = useLanguage();
   const reasonId = useId();
   const [reviewing, setReviewing] = useState<{as: boolean}>();
-  const {pending, busy, stage, message, error, runtime, storageAvailable, ready, waiting} = project;
+  const {pending, busy, stage, message, error, runtime, storageAvailable, ready, waiting, offers, recoveryOff} = project;
   const saveOrReview = (as: boolean) => omitted.length ? setReviewing({as}) : save(as);
   const unavailable = !storageAvailable ? 'Browser project storage is unavailable.'
     : runtime === 'error' ? 'Could not load the local project engine.'
@@ -60,6 +60,7 @@ export default function ProjectCommands({project, save, savable, name, unsaved, 
       </Menu>}><Button minimal small icon="more" aria-label={t('Project actions')} title={t('Project actions')}/></Popover>
     </div>}
     {!storageAvailable && <Callout compact intent="warning">{t('Browser project storage is unavailable.')} {t('Session analysis remains available.')}</Callout>}
+    {recoveryOff && <p className="note">{t('Unsaved work cannot be restored after a failure: browser storage is unavailable or full.')}</p>}
     {runtime === 'error' && <Callout compact role="alert" intent="danger">
       {t('Could not load the local project engine.')} <Button small onClick={project.loadEngine}>{t('Retry')}</Button>
     </Callout>}
@@ -71,6 +72,14 @@ export default function ProjectCommands({project, save, savable, name, unsaved, 
       {t('This project references a public release.')} {pending.source.datasetId} · {pending.source.version}{' '}
       <Button small disabled={!!busy} onClick={() => project.loadPinned(pending)}>{t('Load pinned release')}</Button>
     </Callout>}
+    {offers.map(({id, name, time}) => id !== waiting?.recovery && <Callout key={id} compact intent="warning" className="project-recovery" title={t('Unsaved work')}>
+      <p>{name || t('New project')} · <time dateTime={new Date(time).toISOString()}>{new Date(time).toLocaleString(language, {dateStyle: 'medium', timeStyle: 'short'})}</time></p>
+      <div className="project-toolbar">
+        <Button small intent="primary" disabled={!!busy} onClick={() => project.restore(id)}>{t('Restore')}</Button>
+        <Button small disabled={!!busy} onClick={() => project.forget(id)}>{t('Delete')}</Button>
+      </div>
+      <p className="note">{t('The copy is kept in this browser for 14 days and is not sent anywhere.')}</p>
+    </Callout>)}
     {waiting && <Callout compact intent="primary" className="project-releases" title={waiting.name}>
       <p>{t('The project uses published datasets. Nothing is downloaded until you ask.')}</p>
       <ul>{waiting.releases.map(({id, datasetId, version}) => <li key={id}>{datasetId} · {version}
