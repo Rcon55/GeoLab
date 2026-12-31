@@ -1,0 +1,140 @@
+{
+  "format": "geolab-source-manifest",
+  "version": 1,
+  "dataset_id": "gswa-harvey",
+  "release": "core-0.1",
+  "title": "Harvey 1, 3 and 4 core analysis",
+  "publisher": "Department of Mines, Petroleum and Exploration, Western Australia",
+  "source_url": "https://wapims.dmp.wa.gov.au/WAPIMS/",
+  "attribution": "Based on Department of Mines, Petroleum and Exploration material, State of Western Australia",
+  "rights": {
+    "review": "pending",
+    "publication_allowed": false,
+    "claims": [
+      {
+        "page": "WAPIMS home page",
+        "claim": "CC BY 4.0 unless noted otherwise"
+      },
+      {
+        "page": "WAPIMS disclaimer",
+        "claim": "Non-commercial licence; written consent needed to pass material to third parties"
+      }
+    ],
+    "note": "The two statements conflict. Publication waits for a written answer from the archive."
+  },
+  "retrieved_on": "2026-12-31",
+  "documents": [
+    {
+      "document_id": 60160,
+      "file_name": "60160.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=60160",
+      "size_bytes": 12901965,
+      "sha256": "7e9750e56a428ad5ccd3b7088783eea69c54a024f3e17eafc8f0017805032fdb",
+      "prepared_by": "Core Laboratories",
+      "title": "Supercritical CO2-water relative permeability study HOU-1703703, Harvey 1, 3 and 4",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "scal2018-base": "01. Test Schedule and Base Properties.xls",
+        "scal2018-ss": "02. SS KgKw-KwKg.xlsx",
+        "scal2018-uss": "03. USS KgKw-KwKg.xlsx"
+      }
+    },
+    {
+      "document_id": 61097,
+      "file_name": "61097.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=61097",
+      "size_bytes": 10519642,
+      "sha256": "fdab675a10ab3430089761292e988a04906b92f7f72a41725261282bea021104",
+      "prepared_by": "Intertek Geotech",
+      "title": "Harvey 1 petrophysics: plug properties CA02121 and mercury injection WTC-12-003109",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "h1-plugs": "Petrophysics/HARVEY1_PP/HARVEY1_Poro_Perm_rawdata_Geotech.xlsx",
+        "h1-micp": "Petrophysics/HARVEY1_MICP/HARVEY1_MICP_report_Geotech.pdf"
+      }
+    },
+    {
+      "document_id": 61094,
+      "file_name": "61094.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=61094",
+      "size_bytes": 25467787,
+      "sha256": "8b9a34e56cc38bc0f692473e611af16cd74ecc33a1b910c4562de33f8fd00365",
+      "prepared_by": "Intertek Geotech",
+      "title": "Harvey 1 X-ray diffraction LS1200",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "h1-xrd": "Inorganic Geochemistry/HARVEY1_XRD/HARVEY1_XRD_rawdata_Geotech.xlsx"
+      }
+    },
+    {
+      "document_id": 63060,
+      "file_name": "63060.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=63060",
+      "size_bytes": 11061886,
+      "sha256": "ed9eff4c01f26b082d4ae1235a3a0e3e96e2ffc94022f383690c631ac5570eb4",
+      "prepared_by": "Core Laboratories",
+      "title": "Harvey 3 plug properties PRP-15068 and special core analysis HOU-150878 for Harvey 2, 3 and 4",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "h3-plugs": "HARVEY3_rawdata_PP_CoreLab.xlsx",
+        "scal2016": "HARVEY3_report_MICP_CoreLab.pdf"
+      }
+    },
+    {
+      "document_id": 62049,
+      "file_name": "62049.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=62049",
+      "size_bytes": 14461989,
+      "sha256": "cb1800f5e37aed99bf7aacbf64c4812ba213e1ee65f99d9e4f9b9e4e5260c360",
+      "prepared_by": "Core Laboratories",
+      "title": "Harvey 4 plug properties PRP-15017. Its copy of HOU-150878 is not read a second time",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "h4-plugs": "Petrophysics/HARVEY4_PP/HARVEY4_PP_rawdata_CoreLab.xlsx"
+      }
+    },
+    {
+      "document_id": 63058,
+      "file_name": "63058.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=63058",
+      "size_bytes": 46792505,
+      "sha256": "6c04f0b03d7511b87b6b6bfd884ef5f22f65d9e060371bd8ed974da5682fd4ad",
+      "prepared_by": "Core Laboratories",
+      "title": "X-ray diffraction and petrography 150878G for Harvey 2, 3 and 4",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "h34-xrd": "HARVEY3_report_XRD_CoreLab.pdf",
+        "h34-xrd-table": "HARVEY3_rawdata_XRD.xlsx"
+      }
+    },
+    {
+      "document_id": 59963,
+      "file_name": "59963.zip",
+      "url": "https://wapims.dmp.wa.gov.au/WAPIMS/Search/Documents/DownloadDocument?mode=default&documentId=59963",
+      "size_bytes": 23429398,
+      "sha256": "7a36f199712d2830281a5b1aacb77897b80affd6600f64fd21c696013d304ec2",
+      "prepared_by": "Log analysis for the Department",
+      "title": "Composite logs and log analysis",
+      "declared_license": "CC-BY-4.0",
+      "rights_review": "pending",
+      "publication_allowed": false,
+      "members": {
+        "h1-las": "Log Analysis Data/Harvey-1_comp_new.LAS",
+        "h3-las": "Log Analysis Data/Harvey-3_comp.LAS",
+        "h4-las": "Log Analysis Data/Harvey-4_comp.LAS"
+      }
+    }
+  ]
+}
