@@ -45,12 +45,23 @@ const run = (script, ...args) => command('POST', session + '/execute/sync', {scr
 const text = selector => run('return document.querySelector(arguments[0])?.innerText ?? ""', selector);
 
 async function click(name, scope = 'body') {
-  const element = await until('button ' + name, () => run(`
-    const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
-      .find(node => !node.disabled && [node.innerText.trim(), node.getAttribute('aria-label')].includes(arguments[0]));
-    button?.scrollIntoView({block: 'center'});
-    return button;`, name, scope));
-  await command('POST', session + '/element/' + Object.values(element)[0] + '/click');
+  let failure;
+  await until('button ' + name, async () => {
+    const element = await run(`
+      const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
+        .find(node => !node.disabled && [node.innerText.trim(), node.getAttribute('aria-label')].includes(arguments[0]));
+      button?.scrollIntoView({block: 'center'});
+      return button;`, name, scope);
+    if (!element) return false;
+    try {await command('POST', session + '/element/' + Object.values(element)[0] + '/click');}
+    catch (error) {
+      // React can replace the button between the two requests. The click has not happened then.
+      if (error.message.includes('stale element reference')) return false;
+      failure = error;
+    }
+    return true;
+  });
+  if (failure) throw failure;
 }
 
 /** Sets a form control the way typing or choosing does, so that React sees the change. */
@@ -234,11 +245,18 @@ async function workflow() {
     input.dispatchEvent(new Event('change', {bubbles: true}));`);
   await click('Confirm and build chart', '#local-import');
   await until('chart of the second table', () => run(`return !!${treeitem}`, 'Crossplot 3'));
-  /** A submenu opens under the pointer. */
+  /** A submenu opens when the pointer enters its item and closes when a menu that still moves slips away from it. */
   const put = async (chart, place) => {
     await until('closed menus', () => run('return !document.querySelector(\'[role=menu]\')'));
     await click('Actions: ' + chart, '.object-tree');
-    await click('Put on a screen', '[role=menu]');
+    await until('submenu', async () => {
+      await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
+        return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
+      await command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', actions: [{type: 'pointerMove', duration: 0, x: 1, y: 1}]}]});
+      await click('Put on a screen', '[role=menu]');
+      await wait(400);
+      return run(`return !!document.querySelector('[role=menu] [role=menu]')`);
+    });
     await until('submenu item ' + place, () => run(`const item = [...document.querySelectorAll('[role=menu] [role=menu] [role=menuitem]')].find(node => node.innerText.trim() === arguments[0]);
       item?.click();
       return !!item;`, place));
