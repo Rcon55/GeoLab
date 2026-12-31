@@ -31,7 +31,7 @@ Core SHALL use steps with positive pressure and saturation from 0 to 1. It SHALL
 
 ### Requirement: Fit four forms of the common curve
 
-Core SHALL offer a power law, a power law with an entry threshold, a smooth van Genuchten form and a piecewise curve through medians of samples. All forms SHALL minimize the saturation error at a given pressure with the same total weight of each sample. The lower saturation limit SHALL be a declared number or be fitted between zero and the lowest observation.
+Core SHALL offer a power law, a power law with an entry threshold, a smooth van Genuchten form and a piecewise curve through medians of samples. The three parametric forms SHALL minimize the saturation error at a given pressure with the same total weight of each sample. In the piecewise form every sample SHALL give one value to the median of a knot. The lower saturation limit SHALL be a declared number or be fitted between zero and the lowest observation.
 
 #### Scenario: Recover known parameters
 
