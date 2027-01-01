@@ -13,6 +13,8 @@ import type {IdentifiedTable} from '../workspace/relations.ts';
 import {modelSourceId} from '../workspace/screens.ts';
 import type {ChartKind} from '../workspace/screens.ts';
 import {hash} from './leverettModel.ts';
+import {bedAt} from './bedInput.ts';
+import type {BedRows} from './bedInput.ts';
 import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts';
 import type {CurveOption} from './logInput.ts';
 import {cellText,curveReader,makeTable,placeValues} from './logTable.ts';
@@ -38,7 +40,7 @@ export type PorositySettings={
   method:PorosityMethod;/** Positions of the curves in the file. Zero means not chosen. */curves:Readonly<Record<PorosityCurve,number>>;
   /** `none`, `curve:<position>` or `model:<id>`. Empty means not chosen. */shale:string;
   from:string;to:string;values:Readonly<Record<PorosityParameter,string>>;
-  /** The user has checked the values for these curves and this interval. */confirmed:boolean;core?:CoreChoice;
+  /** The user has checked the values for these curves and this interval. */confirmed:boolean;core?:CoreChoice;/** Division whose readings are used instead of the curves. */beds?:string;
 };
 export const parametersOf=(method:PorosityMethod,shaly:boolean):PorosityParameter[]=>[
   ...method==='sonic'?['matrixSlowness','fluidSlowness','compaction'] as const:['matrixDensity','fluidDensity'] as const,
@@ -68,7 +70,7 @@ export function preparePorosity(source:LogSource|undefined,settings:PorositySett
     if(!option)return {...empty,problem:options.length?'Choose the curves of the model.':curve==='density'?'This file has no density curve.':curve==='slowness'?'This file has no sonic curve.':'This file has no neutron curve with a declared quantity.'};
     read[curve]={values:source.logs.curves[option.position-1].values,factor:logUnitFactor(curveQuantities[curve],option.unit)!};
   }
-  const rows=readInterval(source.logs.depthsM,used.map(curve=>read[curve]!.values),settings.from,settings.to),{start,count,interval}=rows;
+  const rows=readInterval(source.logs.depthsM,used.map(curve=>read[curve]!.values),settings.from,settings.to,source.beds?.rows),{start,count,interval}=rows;
   if(rows.problem)return rows;
   const slice=({values,factor}:{values:Float64Array;factor:number})=>Array.from(values.subarray(start,start+count),value=>Number.isNaN(value)?null:value*factor);
   const readings=Object.fromEntries(used.map(curve=>[curve,slice(read[curve]!)])) as Partial<Record<PorosityCurve,(number|null)[]>>;
@@ -105,7 +107,7 @@ export function preparePorosity(source:LogSource|undefined,settings:PorositySett
 
 /** A finished calculation with what it was made from. It is enough to draw the charts without Python. */
 export type PorosityStored={fingerprint:string;result:PorosityResult;input:{source:string;start:number;interval:Interval;curves:Partial<Record<PorosityCurve,number>>;
-  parameters:PorosityInput['parameters'];/** The setting that named the source of shale volume. */shale:string;shaleVolume?:(number|null)[]}};
+  parameters:PorosityInput['parameters'];/** The setting that named the source of shale volume. */shale:string;shaleVolume?:(number|null)[];/** What was read when the rows are beds. */beds?:BedRows}};
 export const keepPorosity=({fingerprint,input,start,interval}:PreparedPorosity,result:PorosityResult,source:string,{method,curves,shale}:PorositySettings):PorosityStored=>({fingerprint:fingerprint!,
   input:{source,start,interval:interval!,curves:Object.fromEntries(methodCurves[method].map(curve=>[curve,curves[curve]])),parameters:input!.parameters,shale,...input!.shaleVolume&&{shaleVolume:shorten(input!.shaleVolume)}},
   result:{...result,total:shorten(result.total),effective:shorten(result.effective)}});
@@ -132,7 +134,7 @@ export function porosityLog(model:string,name:string,source:LogSource,{input,res
       {position:2,name:'PHIE',unit:'v/v',description:t('Effective porosity, calculated'),values:placeValues(source,input.start,result.effective),shape:[1],origin:'derived'}]}};
 }
 
-export type CorePair={ref:string;depth:number;logDepth:number;core:number;total:number;effective:number|null};
+export type CorePair={ref:string;/** Row of the source. */row:number;depth:number;logDepth:number;core:number;total:number;effective:number|null};
 export type CoreComparison={pairs:CorePair[];/** Deeper or shallower than the interval of the model. */outside:number;/** The model has no porosity at the nearest depth. */empty:number;/** Rows of core without a depth, a value or with several of them. */unread:number;
   /** Of total porosity minus core, as a fraction. */median?:number;mae?:number};
 /** Fields of core with a declared porosity. Others have no unit that could be compared. */
@@ -140,26 +142,33 @@ export const corePorosities=(source:AnalysisSource)=>coreFields(source)?.values.
   const factor=field.quantity==='porosity_fraction'?unitFactor('porosity_fraction',field.unit??''):undefined;
   return factor===undefined?[]:[{...field,factor}];
 })??[];
-/** Every core point with the nearest depth of the log, no farther than one step. No depth is shifted and nothing is averaged. */
-export function compareCore(source:AnalysisSource,choice:CoreChoice,log:LogSource,{input:{start},result}:PorosityStored):CoreComparison{
+/** Every core point with the nearest depth of the log, no farther than one step, or with its bed. Nothing is averaged. */
+export function compareCore(source:AnalysisSource,choice:CoreChoice,log:LogSource,{input:{start},result}:PorosityStored,/** Shift of core by the depth match. Beds stand on matched depths. */shift:(depth:number)=>number=()=>0):CoreComparison{
   const field=corePorosities(source).find(item=>item.ref===choice.field),depths=log.logs.depthsM,pairs:CorePair[]=[];
   if(!field)return {pairs,outside:0,empty:0,unread:0};
   const {points,missing,repeated}=corePoints(source,choice,choice.field);
   let outside=0,empty=0;
   for(const {ref,depth,value} of points){
+    if(log.beds){
+      const at=bedAt(log.beds,depth+shift(depth)),row=at-start;
+      if(at<0||row<0||row>=result.total.length)outside++;
+      else if(result.total[row]===null)empty++;
+      else pairs.push({ref,row:at,depth,logDepth:depths[at],core:value*field.factor,total:result.total[row],effective:result.effective[row]});
+      continue;
+    }
     const at=nearestSample(depths,depth),step=Math.max(at>0?Math.abs(depths[at]-depths[at-1]):0,at+1<depths.length?Math.abs(depths[at+1]-depths[at]):0),row=at-start;
     if(row<0||row>=result.total.length||Math.abs(depths[at]-depth)>step+1e-9){outside++;continue;}
     const total=result.total[row];
     if(total===null)empty++;
-    else pairs.push({ref,depth,logDepth:depths[at],core:value*field.factor,total,effective:result.effective[row]});
+    else pairs.push({ref,row:at,depth,logDepth:depths[at],core:value*field.factor,total,effective:result.effective[row]});
   }
   const errors=pairs.map(pair=>pair.total-pair.core).sort((a,b)=>a-b),middle=errors.length/2;
   return {pairs,outside,empty,unread:missing+repeated,...errors.length>0&&{median:(errors[Math.ceil(middle)-1]+errors[Math.floor(middle)])/2,mae:errors.reduce((sum,error)=>sum+Math.abs(error),0)/errors.length}};
 }
 /** Rows are those of the core, so a point is selected together with its sample. */
-export function coreTable(model:string,name:string,{pairs}:CoreComparison,t:Translate):{table:IdentifiedTable;lines:PlotLine[]}{
+export function coreTable(model:string,name:string,{pairs}:CoreComparison,t:Translate,byBeds=false):{table:IdentifiedTable;lines:PlotLine[]}{
   const percent=(value:number|null)=>value===null?null:value*100;
-  return {table:makeTable(modelSourceId(model,'core'),name,coreTableFields,coreTableFields.map((_,index)=>index),
+  return {table:makeTable(modelSourceId(model,'core'),name,byBeds?coreTableFields.map((field,index)=>index===1?'Middle of the bed [m]':field):coreTableFields,coreTableFields.map((_,index)=>index),
       pairs.map(({depth,logDepth,core,total,effective})=>[depth,logDepth,percent(core),percent(total),percent(effective),percent(total-core)].map(cellText)),pairs.map(pair=>pair.ref),pairs.map((_,index)=>String(index+1)),t),
     lines:[{id:'equal',name:t('Exact match'),color:'#6b7280',dash:[],x:2,y:3,points:[[0,0],[100,100]]},{id:'equal-effective',name:t('Exact match'),color:'#6b7280',dash:[],x:2,y:4,points:[[0,0],[100,100]]}]};
 }

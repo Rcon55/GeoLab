@@ -9,6 +9,7 @@ import type {IdentifiedTable} from '../workspace/relations.ts';
 import {modelSourceId} from '../workspace/screens.ts';
 import type {ChartKind} from '../workspace/screens.ts';
 import {hash} from './leverettModel.ts';
+import type {BedRows} from './bedInput.ts';
 import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts';
 import {cellText,curveReader,makeTable,placeValues} from './logTable.ts';
 import type {Translate} from './logTable.ts';
@@ -26,6 +27,7 @@ export type SaturationSettings={
   from:string;to:string;values:Readonly<Record<SaturationParameter,string>>;
   /** Depths of the hint for water resistivity and the largest shale volume there. */water:Readonly<{from:string;to:string;shale:string}>;
   /** The user has checked the values for these curves and this interval. */confirmed:boolean;
+  /** Division whose readings are used instead of the curves. */beds?:string;
 };
 export const defaultSaturation:SaturationSettings={equation:'archie',resistivity:0,porosity:'',shale:'',from:'',to:'',
   values:{a:'1',m:'2',n:'2',waterResistivity:'',shaleResistivity:''},water:{from:'',to:'',shale:'0.2'},confirmed:false};
@@ -59,7 +61,7 @@ export function prepareSaturation(source:LogSource|undefined,settings:Saturation
   if('problem' in pores)return {...none,problem:pores.problem};
   const volumes=shaly?inputCurve(source,shale,'shale',supply):undefined;
   if(volumes&&'problem' in volumes)return {...none,problem:volumes.problem};
-  const rows=readInterval(source.logs.depthsM,[values,pores.values,...volumes?[volumes.values]:[]],from,to),{start,count,interval}=rows;
+  const rows=readInterval(source.logs.depthsM,[values,pores.values,...volumes?[volumes.values]:[]],from,to,source.beds?.rows),{start,count,interval}=rows;
   if(rows.problem)return rows;
   const readings=slice(values,start,count,logUnitFactor(quantity,option.unit)!),shares=slice(pores.values,start,count);
   if(!readings.some((value,index)=>value!==null&&shares[index]!==null))return {...rows,problem:'No depth of the interval has both resistivity and porosity.'};
@@ -83,7 +85,7 @@ export function prepareWater(source:LogSource,settings:SaturationSettings,supply
   if('problem' in pores)return pores;
   const chosen=waterShale(settings,shaleOfPorosity),volumes=chosen?inputCurve(source,chosen,'shale',supply):undefined;
   if(volumes&&'problem' in volumes)return volumes;
-  const curve=source.logs.curves[option.position-1].values,rows=readInterval(source.logs.depthsM,[curve,pores.values],water.from,water.to);
+  const curve=source.logs.curves[option.position-1].values,rows=readInterval(source.logs.depthsM,[curve,pores.values],water.from,water.to,source.beds?.rows);
   if(rows.problem)return {problem:rows.problem};
   if(!rows.count)return {problem:'There are no readings in the interval.'};
   const a=typed(values.a),m=typed(values.m),limit=typed(water.shale);
@@ -99,7 +101,7 @@ export function waterShale({equation,shale}:SaturationSettings,shaleOfPorosity?:
 
 /** A finished calculation with what it was made from. It is enough to draw the charts without Python. */
 export type SaturationStored={fingerprint:string;result:SaturationResult;input:{source:string;start:number;interval:Interval;resistivity:number;
-  /** Settings that named the sources. */porosity:string;shale:string;porosityValues:(number|null)[];shaleVolume?:(number|null)[];parameters:SaturationInput['parameters']}};
+  /** Settings that named the sources. */porosity:string;shale:string;porosityValues:(number|null)[];shaleVolume?:(number|null)[];parameters:SaturationInput['parameters'];/** What was read when the rows are beds. */beds?:BedRows}};
 export const keepSaturation=({fingerprint,input,start,interval}:PreparedSaturation,result:SaturationResult,source:string,{resistivity,porosity,shale,equation}:SaturationSettings):SaturationStored=>({fingerprint:fingerprint!,
   input:{source,start,interval:interval!,resistivity,porosity,shale:equation==='simandoux'?shale:'none',porosityValues:shorten(input!.porosity),...input!.shaleVolume&&{shaleVolume:shorten(input!.shaleVolume)},parameters:input!.parameters},
   result:{...result,saturation:shorten(result.saturation)}});
