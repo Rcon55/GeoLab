@@ -5,6 +5,8 @@ import {v1File} from './v1.mjs';
 const importer = page => page.locator('#local-import');
 async function addTable(page, name, text, action = 'Add table only') {
   await importer(page).getByLabel('Local data file').setInputFiles({name, mimeType: 'text/csv', buffer: Buffer.from(text)});
+  // The earlier file stays on the page until the new one is read.
+  await expect(importer(page).locator('.import-file')).toContainText(name);
   await importer(page).getByRole('button', {name: action, exact: true}).click();
 }
 const core = 'phi_pct;k_md;note\n12;3,2;a\n19;48;b\n25;310;c';

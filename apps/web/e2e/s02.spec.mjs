@@ -7,6 +7,8 @@ const fixture=JSON.parse(readFileSync(new URL('../../../tests/fixtures/s02_ident
 const importer=page=>page.locator('#local-import');
 async function load(page,table,name,destination){
   await importer(page).getByLabel('Local data file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from([table.headers,...table.rows].map(row=>row.join(';')).join('\n'))});
+  // The earlier file stays on the page until the new one is read.
+  await expect(importer(page).locator('.import-file')).toContainText(name);
   await importer(page).getByRole('button',{name:destination,exact:true}).click();
 }
 async function configure(page,matched=2,pairs=9){

@@ -6,6 +6,8 @@ async function addTable(page,name,text,columns){
   if(!page.url().endsWith('/import'))await (page.url()==='about:blank'?page.goto('/import'):await openImport(page));
   const importer=page.locator('#local-import');
   await importer.getByLabel('Local data file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(text)});
+  // The earlier file stays on the page until the new one is read.
+  await expect(importer.locator('.import-file')).toContainText(name);
   const preview=importer.getByTestId('active-import-preview');
   for(const [header,[quantity,unit]] of Object.entries(columns)){
     await preview.getByLabel(header+' quantity',{exact:true}).selectOption(quantity);
