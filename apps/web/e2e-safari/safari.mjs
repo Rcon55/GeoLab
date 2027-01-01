@@ -310,7 +310,11 @@ async function workflow() {
   }
   await click('Confirm and build chart', '#local-import');
   await charts(['12 of 12 records']);
-  await openNode('New model: J-function');
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('model catalog', () => run(`const button = document.querySelector('button[aria-label="Create: J-function"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
   const page = '[data-testid=dock-panel-model]';
   await select('Fluids', 'air-water', page);
   await until('confirmed conditions', () => run(`const box = [...document.querySelectorAll(arguments[0] + ' .check')].find(node => node.innerText.includes('The conditions fit'))?.querySelector('input');

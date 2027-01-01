@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {openObject} from './studio.mjs';
+import {openCatalog, openObject} from './studio.mjs';
 
 test.use({locale:'en-US', viewport:{width:1440, height:900}});
 
@@ -72,7 +72,8 @@ test('shared Python hydrostatic model executes locally in Chromium and reuses th
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await openObject(page, 'Capillary Lab');
   await expect(output).toBeHidden();
-  await openObject(page, 'Hydrostatic pressure');
+  await openCatalog(page);
+  await page.getByRole('button', {name:'Open: Hydrostatic pressure', exact:true}).click();
   await expect(height).toHaveValue('100');
   await expect(output).toBeVisible();
   const restoredStart = requests.length;

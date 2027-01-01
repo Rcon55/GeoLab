@@ -27,7 +27,7 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {baseSource,chartName,chartsOf,chartsOn,findChart,findScreen,screenName,screensWith,setOwner} from './workspace/screens';
+import {baseSource,chartName,chartsOf,chartsOn,findChart,findScreen,isModel,screenName,screensWith,setOwner} from './workspace/screens';
 import {ModelsContext,useModels} from './models/useModels';
 import {defaultSettings,suggestRoles} from './models/leverettModel';
 import {emptyLayout,tabsOf} from './workspace/layout';
@@ -44,6 +44,7 @@ import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
+import ModelCatalog from './models/ModelCatalog';
 
 /** Opening a project replaces the whole session at once, so the session never holds a half of it. */
 function App(){
@@ -144,7 +145,6 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   function open(action:ObjectAction){
     if(action.type==='records'){navigate('/workspace');setRecords(action);}
     else if(action.type==='project'){setSessionView(false);navigate('/workspace');}
-    else if(action.type==='new-model')addModel();
     else if(action.type==='page')navigate(action.page);
     else if(action.type==='category'){if(choosing)session.command(screen!.id,'select',[...assigned].flatMap(([row,id])=>id===action.id?[row]:[]));}
     // An open project stays available and is left only with consent.
@@ -322,8 +322,9 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const working=page==='/workspace'&&!records&&!projectShown;
   const opened=working&&front?chartNode(front.id):place;
   const source=project.active?.source,unsaved=project.unsaved;
-  const objects=useMemo(()=>({datasets,publicDatasets,logs,missing,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items}),
-    [datasets,publicDatasets,logs,missing,source,unsaved,subsets,categories,assigned,charts,session.screens]);
+  const waiting=charts.items.filter(chart=>isModel(chart)&&!session.results.has(chart.id)&&!models.stateOf(chart.id)?.stored).map(chart=>chart.id).join();
+  const objects=useMemo(()=>({datasets,publicDatasets,logs,missing,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items,uncalculated:new Set(waiting.split(','))}),
+    [datasets,publicDatasets,logs,missing,source,unsaved,subsets,categories,assigned,charts,session.screens,waiting]);
   const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
   const workspace=page==='/workspace'&&!recordSource;
   // Checkboxes belong to the active tab of the open screen.
@@ -364,6 +365,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
         openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
     </div>
     <div className="module-page" hidden={page!=='/capillary'}><CapillaryLab datasets={publicDatasets} openImport={followImport}/></div>
+    <div className="module-page" hidden={page!=='/models'}><ModelCatalog choose={({action})=>{if(action.type==='page')navigate(action.page);else addModel();}}/></div>
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}

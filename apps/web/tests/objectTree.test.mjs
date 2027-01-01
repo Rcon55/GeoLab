@@ -12,7 +12,7 @@ const find = (nodes, id) => nodes.flatMap(node => [node, ...node.children]).find
 
 test('an empty session keeps the tools and has no objects in Data', () => {
   const tree = objectTree({datasets: [], publicDatasets: []});
-  assert.deepEqual(tree.map(node => [node.name, node.children.length]), [['Data', 0], ['Screens', 1], ['Models', 2]]);
+  assert.deepEqual(tree.map(node => [node.name, node.children.length]), [['Data', 0], ['Screens', 1], ['Models', 0]]);
 });
 
 test('local tables list their fields and never guess a unit', () => {
@@ -88,6 +88,7 @@ test('old addresses lead to their replacement and keep the query', () => {
   assert.equal(redirect(at('/datasets/')), '/import#sources');
   assert.equal(pageAt(at('/datasets')), '/import');
   assert.equal(pageAt(at('/hydrostatic/')), '/hydrostatic');
+  assert.equal(pageAt(at('/models')), '/models');
   assert.equal(pageAt(at('/constructor')), null);
   assert.equal(isRemoved(at('/manager')), true);
   assert.equal(isRemoved(at('/datasets')), false);

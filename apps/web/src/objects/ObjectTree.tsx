@@ -6,7 +6,7 @@ import {quantities} from '../explorerData';
 import {countLabel,fillMessage,useLanguage} from '../i18n';
 import {logQuantities} from '../../../../src/geolab/well_logs';
 import {chartTitles} from '../workspace/screens';
-import {categorySection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
+import {categorySection,modelSection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 import type {ChartKind} from '../workspace/screens';
 
@@ -148,6 +148,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
       return {short,full:[node.source,node.kind==='category'&&count+' '+countLabel(language,'records',node.count??0),checkbox.reason&&t(checkbox.reason)].filter(Boolean).join(' · ')};
     }
     if(node.kind==='screen'&&node.count!==undefined)return {short:count,full:t('Charts and tables')+': '+count};
+    if(node.uncalculated)return {short:t('not calculated'),full:[t('not calculated'),node.source].filter(Boolean).join(' · ')};
     if(node.kind==='chart')return {short:state.datasets.length+state.publicDatasets.length+(state.logs?.length??0)>1?node.source??'':'',full:[t(chartTitles[node.chart!]),node.source].filter(Boolean).join(' · ')};
     if(node.kind==='spectrum')return {short:node.unit??'',full:[t('NMR spectrum'),fillMessage(t('{count} columns'),{count}),node.unit].filter(Boolean).join(' · ')};
     if(node.kind==='image')return {short:node.unit??'',full:[t('Borehole image'),node.unit].filter(Boolean).join(' · ')};
@@ -217,6 +218,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
           {renaming===node.id&&<Rename name={label(node)} label={t('New name')+': '+label(node)} close={keyboard=>{setRenaming(undefined);if(keyboard)focus(node.id);}}
             save={name=>{const action=renamable(node);return !!action&&command({type:`rename-${action.type}`,id:action.id,name});}}/>}
           {node.id===screenSection&&<Button minimal small icon="plus" className="object-add" tabIndex={stop===node.id?0:-1} aria-label={t('New screen')} title={t('New screen')} onClick={()=>command({type:'new-screen'})}/>}
+          {node.id===modelSection&&<Button minimal small icon="plus" className="object-add" tabIndex={stop===node.id?0:-1} aria-label={t('New model')} title={t('New model')} onClick={()=>open({type:'page',page:'/models'})}/>}
           {(removable(node)||node.kind==='project'||node.action?.type==='placed')&&<Popover isOpen={menu===node.id} onInteraction={next=>setMenu(next?node.id:undefined)} placement="bottom-end"
             content={<Menu aria-label={t('Actions')+': '+label(node)}>{menuItems(node)}</Menu>}>
             <Button minimal small icon="more" className="object-menu" tabIndex={stop===node.id?0:-1} aria-label={t('Actions')+': '+label(node)}/>

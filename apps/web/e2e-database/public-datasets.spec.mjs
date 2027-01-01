@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {chosenFile, closeProject, object, openedObject, openFile, openImport, openObject, openSettings, projectLine, replaceDialog, saveProject, saveSession, sessionDock} from '../e2e/studio.mjs';
+import {chosenFile, closeProject, object, openedObject, openFile, openCatalog, openImport, openObject, openSettings, projectLine, replaceDialog, saveProject, saveSession, sessionDock} from '../e2e/studio.mjs';
 import {v1File} from '../e2e/v1.mjs';
 
 test('loads public and local data into the shared workspace without signing in', async ({page}) => {
@@ -71,7 +71,8 @@ test('loads public and local data into the shared workspace without signing in',
   const curve=lab.getByRole('img',{name:/Curve plot of/}).locator('canvas').first();
   await expect(curve).toBeVisible();
   const calculator=page.locator('#lab');
-  await openObject(page,'Hydrostatic pressure');
+  await openCatalog(page);
+  await page.getByRole('button',{name:'Open: Hydrostatic pressure',exact:true}).click();
   await calculator.getByRole('button',{name:'Calculate in Python'}).click();
   await expect(calculator.locator('output')).toContainText('19.6133 kPa',{timeout:70000});
   await openObject(page,'Capillary Lab');

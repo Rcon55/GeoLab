@@ -35,7 +35,7 @@ test('the tree works from the keyboard, finds fields and keeps its state through
   await expect(object(page, 'other.csv')).toBeFocused();
   await expect(openedObject(page)).toHaveAccessibleName('Table 1');
   await page.keyboard.press('End');
-  await expect(object(page, 'Hydrostatic pressure')).toBeFocused();
+  await expect(object(page, 'Models')).toBeFocused();
   await page.keyboard.press('Home');
   await expect(data).toBeFocused();
 

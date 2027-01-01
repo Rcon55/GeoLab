@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {expect,test} from '@playwright/test';
-import {chosenFile,object,objectAction,openFile,openImport,openSettings,panel,replaceDialog,saveSession,sessionDock} from './studio.mjs';
+import {chosenFile,object,openCatalog,objectAction,openFile,openImport,openSettings,panel,replaceDialog,saveSession,sessionDock} from './studio.mjs';
 
 // Python is downloaded from the CDN for the first calculation.
 test.describe.configure({timeout:120000});
@@ -27,7 +27,8 @@ async function start(page){
 const model=page=>sessionDock(page).getByTestId('dock-panel-model').filter({visible:true});
 const rows=page=>model(page).locator('.model-fits > tbody > tr');
 async function create(page,name){
-  await object(page,'New model: J-function').click();
+  await openCatalog(page);
+  await page.getByRole('button',{name:'Create: J-function',exact:true}).click();
   await expect(model(page).getByRole('heading',{name,exact:true})).toBeVisible();
 }
 async function calculate(page){
@@ -50,8 +51,10 @@ const painted=(scope,color)=>canvas(scope).evaluate((canvas,color)=>{
 test('the J-function is in the tree before there are data, and names what it needs',async({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/workspace');
-  await object(page,'New model: J-function').focus();
-  await object(page,'New model: J-function').press('Enter');
+  await object(page,'Models').focus();
+  await object(page,'Models').press('Enter');
+  await expect(page).toHaveURL(/\/models$/);
+  await page.getByRole('button',{name:'Create: J-function',exact:true}).press('Enter');
   const notice=page.locator('.model-waits');
   await expect(notice).toContainText('capillary pressure and saturation');
   await expect(notice.getByRole('button',{name:'Create the model'})).toBeDisabled();
@@ -72,12 +75,20 @@ test('a model names what is missing, calculates and explains itself',async({page
   await expect(own.getByRole('combobox',{name:'Sample name',exact:true})).toHaveValue(/.+/);
   await expect(own.getByRole('combobox',{name:'Permeability',exact:true}).locator('option:checked')).toHaveText('k, mD');
   await expect(own.getByText('Enter the interfacial tension.')).toBeVisible();
+  // An unfinished model waits in the tree with what was entered.
+  await own.getByLabel('Tension σ, mN/m',{exact:true}).fill('55');
+  await expect(object(page,'J-function 1')).toHaveAccessibleDescription(/^not calculated/);
+  await openCatalog(page);
+  await expect(page.getByRole('region',{name:'Capillary',exact:true})).toContainText('Needs: porosity, permeability');
+  await object(page,'J-function 1').click();
+  await expect(own.getByLabel('Tension σ, mN/m',{exact:true})).toHaveValue('55');
   await own.getByLabel('Fluids',{exact:true}).selectOption('air-water');
   await expect(own.getByText('Confirm that the conditions fit your experiment. The calculation starts after that.')).toBeVisible();
   await expect(own.getByRole('button',{name:'J and saturation',exact:true})).toBeDisabled();
   await calculate(page);
   await expect(own.getByTestId('model-used')).toHaveText(`Used: ${result.samples.length} samples, ${result.J.length} steps`);
   await expect(own.getByText('Steps left out: 5, pressure is not positive')).toBeVisible();
+  await expect(object(page,'J-function 1')).not.toHaveAccessibleDescription(/not calculated/);
   // The typed conditions are the user's own again.
   await own.getByLabel('Tension σ, mN/m',{exact:true}).fill('70');
   await expect(own.getByLabel('The conditions fit my experiment')).not.toBeChecked();
