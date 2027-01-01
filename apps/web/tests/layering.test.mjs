@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import russian from '../src/ru.ts';
 import {addStep,bedRange,createLayering,dragPlace,initialRocks,layeringName,newPlace,noInterpretation,noSteps,patterns,rockName,rockStyle,stepBack,stepForward,withKnownRocks} from '../src/picking/layering.ts';
+import {noReadings} from '../src/picking/readings.ts';
 
 const bed=(id,rock=null)=>({id,name:'',rock,note:'',skip:false});
 const layers={boundaries:[{id:'1',depth:100},{id:'2',depth:110},{id:'3',depth:115}],beds:[bed('a','coal'),bed('b')]};
@@ -28,7 +29,7 @@ test('a new boundary keeps a depth step from the others',()=>{
   assert.equal(newPlace(layers,110.05,stay,.1),null);
 });
 test('undo and redo return every state and a new action ends redo',()=>{
-  const states=[0,1,2].map(depth=>({boundaries:[{id:'x',depth}],beds:[]}));
+  const states=[0,1,2].map(depth=>({boundaries:[{id:'x',depth}],beds:[],readings:noReadings}));
   let steps=addStep(addStep(noSteps,states[0]),states[1]);
   const back=stepBack(steps,states[2]);
   assert.deepEqual(back.layers,states[1]);

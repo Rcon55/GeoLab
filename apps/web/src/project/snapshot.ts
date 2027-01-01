@@ -18,7 +18,7 @@ import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
 import type {AreaTree} from '../workspace/layout.ts';
 import {readResult,readModel,readPorosity,readPorosityResult,readShale,readShaleResult} from '../models/modelFile.ts';
 import type {StoredResult} from '../models/useModels.ts';
-import {chartTitles,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource} from '../workspace/screens.ts';
+import {chartTitles,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource,readPickingSource} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
 import {noViews} from '../workspace/viewSets.ts';
 import type {OwnSet,SeriesChoice,ViewSet,ViewSets} from '../workspace/viewSets.ts';
@@ -27,9 +27,12 @@ import {mapLocalCurves,previewRelation} from '../workspace/relations.ts';
 import type {CurveMapping,IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
 import type {MappedCurves} from '../workspace/CurveMappingDialog.tsx';
 import type {WorkspaceUnits} from '../workspace/unitSystem.ts';
-import {checkLayers} from '../../../../src/geolab/log_picking.ts';
+import {checkLayers,readingMethods} from '../../../../src/geolab/log_picking.ts';
+import type {Layers,ReadingMethod} from '../../../../src/geolab/log_picking.ts';
 import {initialRocks,keepsRocks,noInterpretation,patterns} from '../picking/layering.ts';
 import type {Interpretation,Layering,Pattern,Rock} from '../picking/layering.ts';
+import {keepsReadings,maxColumns,noReadings} from '../picking/readings.ts';
+import type {ReadingColumn,Readings} from '../picking/readings.ts';
 
 /** Everything the object tree holds. A project file is this value written down. */
 export type SessionSnapshot={
@@ -105,7 +108,7 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
       curves:mapped?{mapping:mapped.mapping,revision:mapped.revision}:null});
   }
   for(const log of session.logs)for(const {id,name,fileName,parts} of log.images)put('image',id,{logId:log.id,name,fileName,manifest:parts.manifest});
-  for(const {id,...layering} of layerings)put('layering',id,layering);
+  for(const layering of layerings){const {id,readings,...rest}=layering;put('layering',id,{...rest,...keepsReadings(layering)&&{readings}});}
   if(keepsRocks(session.interpretation))put('rocks','rocks',{items:rocks});
   return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last,...last&&{layerings:last}}),objects};
 }
@@ -235,8 +238,8 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>isModelKind(value.kind)).map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
   const items=stored.map((value):ChartObject=>{
     const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
-    const derived=readModelSource(sourceId);
-    if(!(derived?models.has(derived.model)&&!isModelKind(kind):known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
+    const derived=readModelSource(sourceId),picked=readPickingSource(sourceId);
+    if(!(derived?models.has(derived.model)&&!isModelKind(kind):picked?layerings.some(item=>item.id===picked.layering&&item.logId===picked.logId)&&['crossplot','histogram','table'].includes(kind):known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
     if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
     const layering=value.layering===undefined||value.layering===''?value.layering:divided.has(string(value.layering))?value.layering as string:fail();
     return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},
@@ -284,7 +287,21 @@ function readLayering(value:Record<string,unknown>&{id:string},logs:readonly Log
   if(!logs.some(log=>log.id===logId)||boundaries.length>maxBoundaries)fail();
   const beds=array(value.beds).map(item=>{const bed=record(item);return {id:identifier(bed.id),name:string(bed.name),rock:bed.rock===null?null:identifier(bed.rock),note:string(bed.note,65536),skip:flag(bed.skip)};});
   checkLayers({boundaries,beds});
-  return {id:value.id,number:count(value.number),name:string(value.name),logId,boundaries,beds};
+  return {id:value.id,number:count(value.number),name:string(value.name),logId,boundaries,beds,readings:value.readings===undefined?noReadings:readReadings(record(value.readings),{boundaries,beds})};
+}
+const finite=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)?value:fail();
+/** A curve, a model or core that is gone is not an error: its column says so and keeps what was typed. */
+function readReadings(value:Record<string,unknown>,{beds}:Layers):Readings{
+  const inset=finite(value.inset),last=count(value.last),columns=array(value.columns).map((item):ReadingColumn=>{
+    const column=record(item),method=readingMethods.includes(column.method as ReadingMethod)?column.method as ReadingMethod:fail(),own={id:integer(column.id,1,last),method,name:string(column.name),unit:string(column.unit)};
+    if(column.core===undefined)return {...own,logId:string(column.logId),position:integer(column.position,1,Number.MAX_SAFE_INTEGER)};
+    const core=record(column.core);
+    return {...own,core:{sourceId:string(core.sourceId),field:string(core.field,65536),wellField:string(core.wellField,65536),well:string(core.well,65536)}};
+  });
+  const manual=array(value.manual).map(item=>{const {column,bed,value,top,base}=record(item);return {column:count(column),bed:string(bed),value:finite(value),top:finite(top),base:finite(base)};});
+  if(inset<0||columns.length>maxColumns||new Set(columns.map(column=>column.id)).size!==columns.length||new Set(manual.map(({column,bed})=>column+'\n'+bed)).size!==manual.length||
+    manual.some(({column,bed,top,base})=>top>=base||!beds.some(item=>item.id===bed)||!columns.some(item=>item.id===column&&!('core' in item))))fail();
+  return {inset,columns,manual,last};
 }
 function readRocks([value,...more]:Record<string,unknown>[]):readonly Rock[]{
   if(!value)return initialRocks;

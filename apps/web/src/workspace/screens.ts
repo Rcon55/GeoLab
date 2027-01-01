@@ -20,6 +20,12 @@ export function readModelSource(sourceId:string){
   const [mark,model,part]=sourceId.split(':');
   return mark==='model'&&part?{model,part}:undefined;
 }
+/** Charts of beds take their rows from a division of a log. It never goes to another log, so the name holds both. */
+export const pickingSourceId=({id,logId}:{id:string;logId:string})=>'picking:'+id+':'+logId;
+export function readPickingSource(sourceId:string){
+  const found=/^picking:([^:]+):(.+)$/s.exec(sourceId);
+  return found?{layering:found[1],logId:found[2]}:undefined;
+}
 /** A chart, a table or depth tracks. It exists whether or not a tab shows it. */
 export type ChartObject={
   id:string;kind:ChartKind;
@@ -55,14 +61,15 @@ export function restoreChart(charts:Charts,chart:ChartObject,index:number):Chart
   items.splice(index,0,chart);
   return {...charts,items};
 }
-/** Dataset behind a chart, through the model when there is one. */
+/** Dataset behind a chart, through the model or the division into beds when there is one. */
 export function baseSource(charts:Charts,sourceId:string|undefined){
   const found=sourceId===undefined?undefined:readModelSource(sourceId);
-  return found?findChart(charts,found.model)?.sourceId:sourceId;
+  return found?findChart(charts,found.model)?.sourceId:sourceId===undefined?undefined:readPickingSource(sourceId)?.logId??sourceId;
 }
 /** A chart of a model shows the set of the model. */
 export const setOwner=(chart:Pick<ChartObject,'id'|'sourceId'>|undefined)=>chart&&(readModelSource(chart.sourceId)?.model??chart.id);
 export const chartsOf=(charts:Charts,model:string)=>charts.items.filter(chart=>readModelSource(chart.sourceId)?.model===model);
+export const chartsOfLayering=(charts:Charts,layering:string)=>charts.items.filter(chart=>readPickingSource(chart.sourceId)?.layering===layering);
 /** Models that take the result of this one. */
 export const dependentModels=(charts:Charts,model:string)=>charts.items.filter(chart=>chart.porosity&&inputModel(chart.porosity.shale)===model);
 export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>baseSource(charts,chart.sourceId)!==sourceId)});

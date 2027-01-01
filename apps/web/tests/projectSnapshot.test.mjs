@@ -82,6 +82,15 @@ test('broken references are errors of the file',()=>{
     'rock with an unknown pattern':file=>{body(file,'rocks').items[0].pattern='stars';},
     'one rock twice':file=>{body(file,'rocks').items[1].id='sandstone';},
     'chart of unknown beds':file=>{body(file,'chart','chart-4').layering='gone';},
+    'reading of an unknown way':file=>{body(file,'layering').readings.columns[0].method='mode';},
+    'one column twice':file=>{body(file,'layering').readings.columns[1].id=1;},
+    'column without a number':file=>{body(file,'layering').readings.last=2;},
+    'value of a deleted bed':file=>{body(file,'layering').readings.manual[0].bed='gone';},
+    'core read by hand':file=>{body(file,'layering').readings.manual[0].column=3;},
+    'value that is not a number':file=>{body(file,'layering').readings.manual[0].value=null;},
+    'negative inset':file=>{body(file,'layering').readings.inset=-1;},
+    'chart of readings of unknown beds':file=>{body(file,'chart').sourceId='picking:gone:log:1';},
+    'chart of readings of another log':file=>{body(file,'chart').sourceId='picking:layering-1:core';},
     'unknown front screen':file=>{file.workspace.active='screen-9';},
   };
   for(const [name,change] of Object.entries(broken))assert.throws(()=>open(change),{message:'The project file is damaged.'},name);
@@ -129,6 +138,17 @@ test('beds and rocks come back, and unknown kinds are counted',()=>{
   assert.deepEqual([rocks.length,rocks[1].name,last],[2,'Tuff',1]);
   assert.equal(charts.items.find(chart=>chart.id==='chart-4').layering,'layering-1');
   assert.equal(unread,1);
+  const {readings}=layering;
+  assert.deepEqual([readings.inset,readings.last,readings.columns.map(({id,method,name})=>[id,method,name])],[.1,3,[[1,'mean','NPHI'],[3,'geometric','k']]]);
+  assert.deepEqual(readings.manual,[{column:1,bed:'bed-1',value:9.5,top:1000,base:1000.6}]);
+});
+
+test('beds without readings open with the usual inset, and a gone curve is not an error',()=>{
+  const plain=open(file=>{delete body(file,'layering').readings;});
+  assert.deepEqual(plain.interpretation.layerings[0].readings,{inset:.3,columns:[],manual:[],last:0});
+  assert.ok(!('readings' in JSON.parse(writeSession(plain).objects.find(({kind})=>kind==='layering').body)));
+  assert.doesNotThrow(()=>open(file=>{body(file,'layering').readings.columns[0].logId='model:gone:log';}));
+  assert.doesNotThrow(()=>open(file=>{body(file,'chart').sourceId='picking:layering-1:log:1';}));
 });
 
 test('a project without interpretation opens as before and writes no rocks',()=>{

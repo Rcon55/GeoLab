@@ -3,7 +3,7 @@ import type {Dispatch,SetStateAction} from 'react';
 import type {Subset} from '../subsets';
 import {cleanOwn,dropCategory,dropOwn,dropSource,dropSubset,nextColor,ownOf,setOwn,setScreen} from './viewSets';
 import type {OwnSet,ViewSet,ViewSets} from './viewSets';
-import {baseSource,changeChart,changeScreen,chartsOf,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,removeChart,removeScreen,
+import {baseSource,changeChart,changeScreen,chartsOf,chartsOfLayering,chartsOn,copyChart,createChart,createScreen,dropCharts,dropDataset,findChart,findScreen,isChartTab,keepOnScreens,readPickingSource,removeChart,removeScreen,
   restoreChart,screensWith,settleScreens} from './screens';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from './screens';
 import {addBeside,addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from './layout';
@@ -26,7 +26,7 @@ type RemovedChart={type:'chart';chart:ChartObject;index:number;own?:OwnSet;/** A
 export type Removed=
   |RemovedChart
   |{type:'screen';screen:Screen;index:number;set?:ViewSet}
-  |{type:'layering';layering:Layering;index:number};
+  |{type:'layering';layering:Layering;index:number;/** Charts of its readings leave together with it, in this order. */charts:readonly RemovedChart[]};
 /** What a screen keeps while it is not in memory. Changed in place. */
 export type ScreenMemory={selected?:string[]|null;height?:number|null;axisLinks?:ReadonlyMap<string,string>};
 type ScreenCommands={
@@ -94,7 +94,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     changeCharts(dropCharts(latestCharts.current,sourceId));
     changeScreens(dropDataset(keepOnScreens(latestScreens.current,tab=>!leaving.includes(tab)&&!ids.includes(tab.slice('subset-'.length))),sourceId,name));
     dropLayerings(sourceId);
-    setRemoved(previous=>previous?.type==='layering'?previous.layering.logId===sourceId?undefined:previous:previous?.type==='chart'?previous.chart.sourceId===sourceId||leaving.some(id=>previous.chart.sourceId.startsWith('model:'+id+':'))?undefined:clean(previous,ids,sourceId):
+    setRemoved(previous=>previous?.type==='layering'?previous.layering.logId===sourceId?undefined:previous:previous?.type==='chart'?previous.chart.sourceId===sourceId||readPickingSource(previous.chart.sourceId)?.logId===sourceId||leaving.some(id=>previous.chart.sourceId.startsWith('model:'+id+':'))?undefined:clean(previous,ids,sourceId):
       previous&&(previous.screen.dataset===sourceId?undefined:clean(previous,ids,sourceId)));
   },[changeCharts,changeScreens,dropLayerings]);
 
@@ -190,20 +190,20 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     return copy;
   },[changeScreens]);
 
+  const takeChart=useCallback((chart:ChartObject):RemovedChart=>{
+    const {id}=chart,record:RemovedChart={type:'chart',chart,index:latestCharts.current.items.indexOf(chart),own:ownOf(views,{screen:'',panel:id}),
+      layouts:screensWith(latestScreens.current,id).map(screen=>({screen:screen.id,layout:screen.layout!}))};
+    setViews(previous=>dropOwn(previous,[id]));
+    changeScreens(keepOnScreens(latestScreens.current,tab=>tab!==id));
+    changeCharts(removeChart(latestCharts.current,id));
+    return record;
+  },[changeCharts,changeScreens,views]);
   const deleteChart=useCallback((id:string)=>{
-    const remove=(chart:ChartObject):RemovedChart=>{
-      const {id}=chart,record:RemovedChart={type:'chart',chart,index:latestCharts.current.items.indexOf(chart),own:ownOf(views,{screen:'',panel:id}),
-        layouts:screensWith(latestScreens.current,id).map(screen=>({screen:screen.id,layout:screen.layout!}))};
-      setViews(previous=>dropOwn(previous,[id]));
-      changeScreens(keepOnScreens(latestScreens.current,tab=>tab!==id));
-      changeCharts(removeChart(latestCharts.current,id));
-      return record;
-    };
     const chart=findChart(latestCharts.current,id);
     if(!chart)return;
-    const charts=chartsOf(latestCharts.current,id).map(remove);
-    setRemoved({...remove(chart),...charts.length>0&&{charts}});
-  },[changeCharts,changeScreens,views]);
+    const charts=chartsOf(latestCharts.current,id).map(takeChart);
+    setRemoved({...takeChart(chart),...charts.length>0&&{charts}});
+  },[takeChart]);
   /** Charts and data stay. */
   const deleteScreen=useCallback((id:string)=>{
     const {current}=latestScreens,screen=findScreen(current,id);
@@ -217,7 +217,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   const undoDelete=useCallback(()=>{
     if(!removed)return undefined;
     setRemoved(undefined);
-    if(removed.type==='layering'){returnLayering(removed.layering,removed.index);return undefined;}
+    if(removed.type==='layering')returnLayering(removed.layering,removed.index);
     if(removed.type==='screen'){
       const {screen,index,set}=removed,{current}=latestScreens;
       const layout=keepTabs(screen.layout!,tab=>!!findChart(latestCharts.current,tab));
@@ -226,7 +226,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
       return screen.id;
     }
     // The last one that left returns first.
-    for(const {chart,index,own,layouts} of [removed,...[...removed.charts??[]].reverse()]){
+    for(const {chart,index,own,layouts} of [...removed.type==='chart'?[removed]:[],...[...removed.charts??[]].reverse()]){
       changeCharts(restoreChart(latestCharts.current,chart,index));
       setViews(previous=>setOwn(previous,{screen:'',panel:chart.id},own));
       for(const {screen,layout} of layouts){
@@ -236,7 +236,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     }
     return undefined;
   },[changeCharts,changeScreens,removed,returnLayering]);
-  const deleteLayering=useCallback((id:string)=>{const taken=takeLayering(id);if(taken)setRemoved({type:'layering',...taken});},[takeLayering]);
+  const deleteLayering=useCallback((id:string)=>{const taken=takeLayering(id);if(taken)setRemoved({type:'layering',...taken,charts:chartsOfLayering(latestCharts.current,id).map(takeChart)});},[takeLayering,takeChart]);
   const forgetRemoved=useCallback(()=>setRemoved(undefined),[]);
   const chooseCore=useCallback((chart:string,sourceId:string|null)=>setCores(({[chart]:_,...rest})=>sourceId?{...rest,[chart]:sourceId}:rest),[]);
   const remember=useCallback((screen:string)=>{

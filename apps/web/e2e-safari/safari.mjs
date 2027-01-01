@@ -433,8 +433,22 @@ async function workflow() {
   await until('a rock in the column', () => run(`return document.querySelector(arguments[0] + ' .pick-bed')?.dataset.rock === 'sandstone'`, own));
   await pointer([to(box.x, placeOf(moved)), down, to(box.x, placeOf(moved) + .1, 100), to(box.x, placeOf(lower), 200), up]);
   await until('merged boundaries', async () => (await boundaries()).length === 2);
-  await click('View', own);
   console.log('bed boundaries added, dragged and merged');
+
+  // A reading moves to the sides.
+  await click('Readings', own);
+  await click('GR', own);
+  const line = kind => run(`const path = document.querySelector(arguments[0] + ' .reading-' + arguments[1]);
+    if (!path) return null;
+    path.closest('.track-plot').scrollIntoView({block: 'center'});
+    const [x, y, end] = path.getAttribute('d').slice(1).split(/[ VM]/).map(Number), {left, top} = path.ownerSVGElement.getBoundingClientRect();
+    return {x: Math.round(left + x), y: Math.round(top + (y + end) / 2)};`, own, kind);
+  await until('a reading', () => line('taken'));
+  const taken = await line('taken'), side = (by, duration = 0) => point('pointerMove', {duration, x: taken.x + by, y: taken.y, origin: 'viewport'});
+  await pointer([side(0), down, side(-10, 100), side(-25, 200), up]);
+  await until('a reading moved by hand', async () => {const now = await line('manual'); return now && Math.abs(now.x - taken.x + 25) <= 2;});
+  await click('View', own);
+  console.log('a reading moved by hand');
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});

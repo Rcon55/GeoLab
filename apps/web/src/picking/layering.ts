@@ -1,9 +1,11 @@
 import type {CSSProperties} from 'react';
 import {noLayers} from '../../../../src/geolab/log_picking.ts';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
+import {noReadings} from './readings.ts';
+import type {Division} from './readings.ts';
 
 /** One way to divide a log into beds. A log can have several. */
-export type Layering=Layers&{id:string;/** Belongs to the default name and is never given again. */number:number;
+export type Layering=Division&{id:string;/** Belongs to the default name and is never given again. */number:number;
   /** Given by the user and shown as it is. Empty means the default name, which follows the language. */name:string;
   /** Log file whose depths the boundaries use. */logId:string};
 export const patterns={dots:'Dots',dashdots:'Dots and dashes',lines:'Lines',dashes:'Short dashes',bricks:'Bricks',slanted:'Slanted bricks',marl:'Bricks with dashes',solid:'Plain',crosses:'Crosses',grid:'Grid'} as const;
@@ -51,21 +53,21 @@ export function withKnownRocks<T extends Layers>(layers:T,rocks:readonly Rock[])
 export const usedRocks=(layerings:readonly Layering[])=>new Set(layerings.flatMap(({beds})=>beds.flatMap(({rock})=>rock??[])));
 
 /** Former and undone states of one layering. Dragging counts as one step. */
-export type Steps={past:readonly Layers[];future:readonly Layers[]};
+export type Steps={past:readonly Division[];future:readonly Division[]};
 export const noSteps:Steps={past:[],future:[]};
 const maxSteps=100;
-const layersOf=({boundaries,beds}:Layers):Layers=>({boundaries,beds});
-export const addStep=({past}:Steps,before:Layers):Steps=>({past:[...past,layersOf(before)].slice(-maxSteps),future:[]});
-export function stepBack({past,future}:Steps,now:Layers):{steps:Steps;layers:Layers}|undefined{
+const layersOf=({boundaries,beds,readings}:Division):Division=>({boundaries,beds,readings});
+export const addStep=({past}:Steps,before:Division):Steps=>({past:[...past,layersOf(before)].slice(-maxSteps),future:[]});
+export function stepBack({past,future}:Steps,now:Division):{steps:Steps;layers:Division}|undefined{
   const layers=past.at(-1);
   return layers&&{layers,steps:{past:past.slice(0,-1),future:[...future,layersOf(now)]}};
 }
-export function stepForward({past,future}:Steps,now:Layers):{steps:Steps;layers:Layers}|undefined{
+export function stepForward({past,future}:Steps,now:Division):{steps:Steps;layers:Division}|undefined{
   const layers=future.at(-1);
   return layers&&{layers,steps:{past:[...past,layersOf(now)],future:future.slice(0,-1)}};
 }
-export const createLayering=(state:Interpretation,start:{id:string;logId:string;name?:string}&Partial<Layers>):Interpretation=>
-  ({...state,last:state.last+1,layerings:[...state.layerings,{name:'',...noLayers,...start,number:state.last+1}]});
+export const createLayering=(state:Interpretation,start:{id:string;logId:string;name?:string}&Partial<Division>):Interpretation=>
+  ({...state,last:state.last+1,layerings:[...state.layerings,{name:'',...noLayers,readings:noReadings,...start,number:state.last+1}]});
 
 /** Place of a dragged boundary. With `target` it merges when it is released. */
 export type DragPlace={depth:number;target?:string};

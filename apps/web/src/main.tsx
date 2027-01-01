@@ -27,7 +27,7 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {baseSource,chartName,chartsOf,chartsOn,dependentModels,findChart,findScreen,isModel,screenName,screensWith,setOwner} from './workspace/screens';
+import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,screenName,screensWith,setOwner} from './workspace/screens';
 import type {CreateModel} from './models/catalog';
 import {ModelsContext,useModels} from './models/useModels';
 import {LogModelFollowers} from './models/useLogCalculation';
@@ -47,6 +47,7 @@ import {describeChanges,emptySession} from './project/snapshot';
 import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
 import {layeringName} from './picking/layering';
+import {usePickedSources} from './picking/usePickedSources';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
 import ModelCatalog from './models/ModelCatalog';
@@ -78,7 +79,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const [chosenId,setChosenId]=useState(initial.active??'');
   const [sessionView,setSessionView]=useState(false);
   const tables=useSessionTables(datasets,publicDatasets,initial);
-  const models=useModels(session,tables,logs);
+  const models=usePickedSources(session,useModels(session,tables,logs));
   const {corrected:correctedSources,relation,histories,mapped,units}=tables;
   const [samples,setSamples]=useState(0);
   const fileInput=useRef<HTMLInputElement>(null);
@@ -234,7 +235,11 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     else if(action.type==='undo'){const back=session.undoDelete();if(back&&!projectShown)showScreen(back);}
     else if(action.type==='forget')session.forgetRemoved();
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
-    else if(action.type==='remove-layering')session.deleteLayering(action.id);
+    else if(action.type==='remove-layering'){
+      const built=chartsOfLayering(charts,action.id).length;
+      if(built&&!window.confirm(fillMessage(t('Charts and tables of its readings: {count}. Delete the beds together with them?'),{count:built})))return false;
+      session.deleteLayering(action.id);
+    }
     else if(action.type==='rename-layering')session.renameLayering(action.id,action.name);
     else if(action.type==='copy-layering'){
       const name=session.interpretation.layerings.find(item=>item.id===action.id)?.name;

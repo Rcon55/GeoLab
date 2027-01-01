@@ -9,7 +9,7 @@ import type {LogSource} from './logSource';
 import {coreFields,corePoints,coreScale,firstCoreFields} from './coreOverlay';
 import CoreLinkForm from './CoreLinkForm';
 import type {CoreField,CoreLink,CoreView} from './coreOverlay';
-import TrackChart,{depthAxisWidth,plotMargin} from './TrackChart';
+import TrackChart,{depthAxisWidth,plotMargin,trackGap} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
 import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,imageTrack,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
@@ -24,7 +24,14 @@ import PickingOverlay,{columnWidth} from '../picking/PickingOverlay';
 import PickingToolbar from '../picking/PickingToolbar';
 import BedTable from '../picking/BedTable';
 import RocksDialog from '../picking/RocksDialog';
+import ReadingHeading from '../picking/ReadingHeading';
+import ReadingLayer from '../picking/ReadingLayer';
+import {bedRow,readingChartSettings} from '../picking/readingTable';
+import type {ReadingChart} from '../picking/readingTable';
+import {findColumn,firstMethod,maxColumns} from '../picking/readings';
+import type {NewColumn} from '../picking/readings';
 import {usePicking} from '../picking/usePicking';
+import type {Layering} from '../picking/layering';
 import './logs.css';
 import '../picking/picking.css';
 
@@ -43,7 +50,7 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label,layering,showLayering}:{
+export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label,layering,showLayering,ownLogs,createChart}:{
   kept:KeptSettings;source:LogSource;sources:readonly LogSource[];/** Constants of a model over the curves it reads. */marks?:readonly TrackMark[];cores:readonly AnalysisSource[];
   /** Datasets that are not loaded. A link to them is kept. */
   missing:readonly {id:string}[];
@@ -54,6 +61,8 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   /** The linked dataset joins the shared selection of the workspace. */
   onCore:(sourceId:string|null)=>void;settingsTarget:HTMLElement;label:string;
   /** Division into beds chosen for this chart. */layering:string|undefined;showLayering:(id:string)=>void;
+  /** This file and everything calculated from it. Any other file needs the word of a person that it is the same well. */ownLogs:ReadonlySet<string>;
+  /** Opens a chart of readings beside the tracks. */createChart:(layering:Layering,kind:ReadingChart,settings:KeptSettings)=>void;
 }){
   const {t,language}=useLanguage();
   const [stored,setTracks]=useKept<Track[]>(kept,'tracks',()=>defaultTracks(source));
@@ -85,8 +94,19 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   const full=useMemo(()=>fullInterval(shownSources),[shownSources]);
   const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
   const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
-  const {tools,onKey,onPanelKey}=usePicking({kept,source,tracks,shown:layering,show:showLayering,interval,full,setInterval,cursor});
+  const {tools,onKey,onPanelKey}=usePicking({kept,source,sources,cores,tracks,shown:layering,show:showLayering,interval,full,setInterval,cursor});
   const [rocksOpen,setRocksOpen]=useState(false),editRocks=useCallback(()=>setRocksOpen(true),[]),side=tools.layering?columnWidth:0;
+  const chosenElsewhere=selection?.selected,linked=useMemo(()=>new Set(tools.layering&&chosenElsewhere?.size?tools.layers.beds.filter(bed=>chosenElsewhere.has(bedRow(tools.layering!.id,bed.id))).map(bed=>bed.id):[]),[tools.layering,tools.layers,chosenElsewhere]);
+  const taking=tools.mode==='readings',columnsFull=tools.readings.columns.length>=maxColumns;
+  const curveColumn=(logId:string,position:number):NewColumn=>{const from=sources.find(item=>item.id===logId)!,{name,unit}=from.logs.curves[position-1];return {logId,position,name:from.id===source.id?name:name+' ('+from.name+')',unit,method:firstMethod(from.quantities[position])};};
+  const coreColumn=(field:CoreField):NewColumn=>({core:{...link!,field:field.ref},name:t('Core')+': '+field.name,unit:field.unit??'',method:firstMethod(field.quantity)});
+  /** Depths of two files agree only in one well, and only a person knows that. */
+  function readCurves(wanted:readonly NewColumn[]){
+    const foreign=[...new Set(wanted.flatMap(item=>'logId' in item&&!ownLogs.has(item.logId)&&!tools.readings.columns.some(column=>'logId' in column&&column.logId===item.logId)?sources.find(from=>from.id===item.logId)!.name:[]))];
+    if(foreign.length&&!window.confirm(fillMessage(t('Curves of another file: {names}. Is it the same well as {name}, with the same depths?'),{names:foreign.join(', '),name:source.name})))return;
+    tools.readCurves(wanted);
+  }
+  const readAll=()=>readCurves(tracks.flatMap(track=>[...track.curves.map(curve=>curveColumn(curve.logId,curve.position)),...link?track.core.map(item=>coreColumn(fields.find(field=>field.ref===item.field)!)):[]]));
 
   const legends=useMemo(()=>new Map(tracks.flatMap(track=>track.curves.map(curve=>{
     const from=sources.find(item=>item.id===curve.logId)!,own=from.logs.curves[curve.position-1],factor=displayFactor(from,curve.position,curve.unit);
@@ -172,7 +192,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
-    <PickingToolbar tools={tools} logId={source.id} show={showLayering} editRocks={editRocks}/>
+    <PickingToolbar tools={tools} logId={source.id} show={showLayering} editRocks={editRocks} readAll={readAll} createChart={kind=>tools.layering&&createChart(tools.layering,kind,readingChartSettings(tools.layering,kind,id=>tools.series.get(id)?.quantity))}/>
     {rocksOpen&&<RocksDialog close={()=>setRocksOpen(false)}/>}
     {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
     {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
@@ -188,7 +208,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
           const at=cursor===null?-1:nearestSample(from.logs.depthsM,cursor),value=at<0?NaN:own.values[at]*factor;
           const quantity=from.quantities[curve.position],hidden=hiddenNote(outside,nonpositive);
           return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
-            <span className="track-name"><strong>{own.name}</strong>{from.id!==source.id&&<small> {from.name}</small>}</span>
+            <span className="track-name">{taking?<ReadingHeading tools={tools} name={own.name} column={findColumn(tools.readings,curve)} full={columnsFull} start={()=>readCurves([curveColumn(curve.logId,curve.position)])}/>:<strong>{own.name}</strong>}{from.id!==source.id&&<small> {from.name}</small>}</span>
             <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small> @ {from.logs.depthsM[at].toLocaleString(language,{maximumFractionDigits:3})}</small>}</output>
             {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{hidden&&<small className="note">{hidden}</small>}
           </div>;
@@ -201,7 +221,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
             beyond&&fillMessage(t('{count} deeper or shallower than the logs'),{count:beyond}),
             data?.repeated&&fillMessage(t('{count} samples with several values are left out'),{count:data.repeated})].filter(Boolean).join(' · ');
           return <div key={item.id} className="track-legend track-core" style={{borderColor:item.color}} title={field.name}>
-            <span className="track-name"><strong>{t('Core')}: {field.name}</strong></span>{scaleText(item.scale,field.unit??'')}<small className="note">{notes}</small></div>;
+            <span className="track-name">{taking?<ReadingHeading tools={tools} name={t('Core')+': '+field.name} column={findColumn(tools.readings,{core:{...link!,field:item.field}})} full={columnsFull} start={()=>readCurves([coreColumn(field)])}/>:<strong>{t('Core')}: {field.name}</strong>}</span>{scaleText(item.scale,field.unit??'')}<small className="note">{notes}</small></div>;
         })}
         {!track.curves.length&&!track.core.length&&!track.spectrum&&!track.image&&<span className="note">{t('Empty track. Add a curve in the chart settings.')}</span>}
       </div>)}
@@ -209,8 +229,9 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} across={across} setAcross={setAcross}
       moveAcross={by=>{const points=[...pictured.values()][0]?.image.parts.manifest.points??1;setAcross((Math.min(points-1,Math.max(0,Math.floor(across*points)+by))+.5)/points);}} onHeight={setHeight}
       selected={selection?.selected} onPoint={ref=>selection?.toggleRow(ref)}
-      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='view'?'':' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'))} columns={side} onKey={onKey}>
-      <PickingOverlay tools={tools} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth} editRocks={editRocks}/></TrackChart>
+      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='boundaries'?' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'):taking?' '+t('Left and right arrows move the chosen reading, Delete returns the value from samples.'):'')} columns={side} onKey={onKey}>
+      <ReadingLayer tools={tools} tracks={tracks} sources={sources} interval={interval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>
+      <PickingOverlay tools={tools} linked={linked} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth} editRocks={editRocks}/></TrackChart>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
     {(tools.layering||tools.mode!=='view')&&<BedTable tools={tools}/>}
     {[...colored].map(([id,{from,spectrum,view}])=><SpectrumTable key={id} source={from} spectrum={spectrum} view={view} cursor={cursor}/>)}
