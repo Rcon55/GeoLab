@@ -7,6 +7,7 @@ import {useSession} from '../workspace/dataSession';
 import {modelSourceId} from '../workspace/screens';
 import type {ChartKind} from '../workspace/screens';
 import type {KeptSettings} from '../workspace/chartSettings';
+import type {CoreLink} from '../logs/coreOverlay';
 import ModelHelp from './ModelHelp';
 import './models.css';
 
@@ -52,17 +53,20 @@ export function useModelCharts<Chart extends AnyChart>(id:string,screen:string,n
   const t=useTranslation(),session=useSession();
   return (chart:Chart)=>{
     if(!session.hasRoom(screen))return;
-    session.openTab(screen,session.addChart(chart.kind,modelSourceId(id,chart.part),{name:t(chart.title)+' · '+name,settings:settingsOf(chart)}),id,true);
+    const settings=settingsOf(chart),created=session.addChart(chart.kind,modelSourceId(id,chart.part),{name:t(chart.title)+' · '+name,settings}),link=settings.get('link') as CoreLink|undefined;
+    if(link)session.chooseCore(created,link.sourceId);
+    session.openTab(screen,created,id,true);
   };
 }
 
 /** The page of a model stands in the work area as an ordinary tab. */
-export function ModelFrame<Chart extends AnyChart>({name,theory:Theory,charts,ready,create,children}:{name:string;theory:(props:{close:()=>void})=>ReactNode;charts:readonly Chart[];/** There is a result to draw. */ready:boolean;create:(chart:Chart)=>void;children:ReactNode}){
+export function ModelFrame<Chart extends AnyChart>({name,theory:Theory,charts,ready,missing,create,children}:{name:string;theory:(props:{close:()=>void})=>ReactNode;charts:readonly Chart[];/** There is a result to draw. */ready:boolean;/** What this chart still needs. */missing?:(chart:Chart)=>string|undefined;create:(chart:Chart)=>void;children:ReactNode}){
   const t=useTranslation(),[theory,setTheory]=useState(false);
   return <section className="dock-panel model-panel" data-testid="dock-panel-model" aria-label={name}><div className="dock-panel-content">
     <div className="model-title"><h3>{name}</h3><Tag minimal>{t('Research model')}</Tag><Button small icon="book" onClick={()=>setTheory(true)}>{t('Theory')}</Button></div>
     <ModelBlock title={t('Create a chart')}>
-      <div className="model-charts">{charts.map(chart=><Button key={chart.title} small intent="primary" disabled={!ready} title={ready?undefined:t('Charts appear after the calculation.')} onClick={()=>create(chart)}>{t(chart.title)}</Button>)}</div></ModelBlock>
+      <div className="model-charts">{charts.map(chart=>{const reason=ready?missing?.(chart):'Charts appear after the calculation.';
+        return <Button key={chart.title} small intent="primary" disabled={!!reason} title={reason&&t(reason)} onClick={()=>create(chart)}>{t(chart.title)}</Button>;})}</div></ModelBlock>
     {children}
     {theory&&<Theory close={()=>setTheory(false)}/>}
   </div></section>;

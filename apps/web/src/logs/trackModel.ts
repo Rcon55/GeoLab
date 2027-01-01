@@ -32,6 +32,8 @@ const customary:Record<string,TrackScale>={
   hole_diameter_m:{left:.1524,right:.4064,log:false},
   neutron_porosity_fraction:{left:.45,right:-.15,log:false},
   resistivity_ohm_m:{left:.2,right:2000,log:true},
+  shale_volume_fraction:{left:0,right:1,log:false},
+  porosity_fraction:{left:.5,right:0,log:false},
 };
 
 /** Factor from the unit of the file to the display unit. */
