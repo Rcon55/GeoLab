@@ -1,4 +1,4 @@
-"""Bed boundaries that a person marks on a log, and readings of curves in beds.
+"""Bed boundaries that a person marks on a log, readings of curves in beds and depth matching.
 
 `log_picking.ts` implements the same rules; both run on `tests/fixtures/log_picking.json`.
 N boundaries make N - 1 beds. Nothing lies above the first boundary or below the last one.
@@ -211,3 +211,148 @@ def take_reading(
     if method == "median":
         return Reading((numbers[(count - 1) // 2] + numbers[count // 2]) / 2, count, nonpositive)
     return Reading(fsum(numbers) / count, count, nonpositive)
+
+
+@dataclass(frozen=True)
+class Tie:
+    """A depth of the file and the depth where it belongs on the scale of the reference."""
+
+    id: str
+    source: float
+    depth: float
+
+
+def check_ties(ties: Sequence[Tie]) -> None:
+    """Refuse ties that cross or repeat a depth, on either scale."""
+    if not all(isfinite(tie.source) and isfinite(tie.depth) for tie in ties) or any(
+        below.source <= above.source or below.depth <= above.depth
+        for above, below in pairwise(ties)
+    ):
+        raise PickingError("Ties go down on both scales without repeated depths.")
+    if len({tie.id for tie in ties}) != len(ties):
+        raise PickingError("Two ties share one identity.")
+
+
+def _between(pairs: Sequence[tuple[float, float]], value: float) -> float:
+    """Translate linearly between pairs, with the shift of the outer pair beyond them."""
+    if not pairs:
+        return value
+    at = sum(first <= value for first, _ in pairs)
+    if at in (0, len(pairs)):
+        first, second = pairs[0 if at == 0 else -1]
+        return second + (value - first)
+    (top, upper), (base, lower) = pairs[at - 1], pairs[at]
+    return upper + (value - top) / (base - top) * (lower - upper)
+
+
+def matched_depth(ties: Sequence[Tie], depth: float) -> float:
+    """Depth of a sample of the file after matching. A shift down is positive.
+
+    Between two ties a curve stretches evenly. Above the first tie and below the last one the shift
+    stays the same, so one tie moves the whole curve. Without ties nothing moves.
+    """
+    return _between([(tie.source, tie.depth) for tie in ties], depth)
+
+
+def source_depth(ties: Sequence[Tie], depth: float) -> float:
+    """Depth of the file that stands at a depth after matching."""
+    return _between([(tie.depth, tie.source) for tie in ties], depth)
+
+
+def add_tie(ties: Sequence[Tie], depth: float, tie: str) -> tuple[Tie, ...]:
+    """Tie the curve where it stands now. The curve does not move."""
+    if not isfinite(depth):
+        raise PickingError("The depth is not a number.")
+    if any(item.depth == depth for item in ties):
+        raise PickingError("There is a tie at this depth.")
+    added = Tie(tie, source_depth(ties, depth), depth)
+    return tuple(sorted((*ties, added), key=lambda item: item.depth))
+
+
+def _tie_index(ties: Sequence[Tie], tie: str) -> int:
+    for index, item in enumerate(ties):
+        if item.id == tie:
+            return index
+    raise PickingError("There is no such tie.")
+
+
+def move_tie(ties: Sequence[Tie], tie: str, depth: float) -> tuple[Tie, ...]:
+    """Move a tie between its neighbours. They stay, and the curve stretches between them."""
+    at = _tie_index(ties, tie)
+    above = ties[at - 1].depth if at else float("-inf")
+    below = ties[at + 1].depth if at + 1 < len(ties) else float("inf")
+    if not isfinite(depth) or not above < depth < below:
+        raise PickingError("A tie stays between its neighbours.")
+    return (*ties[:at], replace(ties[at], depth=depth), *ties[at + 1 :])
+
+
+def remove_tie(ties: Sequence[Tie], tie: str) -> tuple[Tie, ...]:
+    """Remove a tie. The curve follows the ties that are left."""
+    at = _tie_index(ties, tie)
+    return (*ties[:at], *ties[at + 1 :])
+
+
+def stretches(ties: Sequence[Tie]) -> tuple[float, ...]:
+    """Change of length between neighbouring ties, percent. Positive where the curve got longer."""
+    return tuple(
+        ((below.depth - above.depth) / (below.source - above.source) - 1) * 100
+        for above, below in pairwise(ties)
+    )
+
+
+def core_runs(depths: Sequence[float], gap: float) -> tuple[float, ...]:
+    """First depths of the recovered intervals: a new one starts after more than `gap` metres."""
+    if not isfinite(gap) or gap <= 0:
+        raise PickingError("A gap between cores is a positive number.")
+    ordered = sorted(depths)
+    return tuple(ordered[:1]) + tuple(
+        below for above, below in pairwise(ordered) if below - above > gap + EDGE
+    )
+
+
+def core_run(starts: Sequence[float], depth: float) -> int:
+    """Number of the interval that holds a sample. Everything above the first start joins it."""
+    return max(0, sum(start <= depth + EDGE for start in starts) - 1)
+
+
+@dataclass(frozen=True)
+class Agreement:
+    """Pearson correlation of two series and the number of pairs behind it."""
+
+    r: float | None
+    count: int
+
+
+def agreement(
+    depths: Sequence[float],
+    values: Sequence[float | None],
+    places: Sequence[float],
+    others: Sequence[float | None],
+    reach: float,
+) -> Agreement:
+    """Compare samples at `places` with the nearest recorded samples of another series.
+
+    Nothing is interpolated. A pair needs both values and depths not farther apart than `reach`
+    metres. Of two equally near samples the shallower one is taken. Fewer than three pairs or a
+    series without any change have no correlation. This only describes a match and never makes one.
+    """
+    recorded = sorted(zip(depths, values, strict=True), key=lambda item: item[0])
+    pairs = []
+    for place, other in zip(places, others, strict=True):
+        if other is None or not recorded:
+            continue
+        depth, value = min(recorded, key=lambda item: (abs(item[0] - place), item[0]))
+        if value is not None and abs(depth - place) <= reach + EDGE:
+            pairs.append((value, other))
+    count = len(pairs)
+    if count < 3:
+        return Agreement(None, count)
+    means = [fsum(pair[side] for pair in pairs) / count for side in (0, 1)]
+    away = [(one - means[0], two - means[1]) for one, two in pairs]
+    squares = [fsum(pair[side] ** 2 for pair in away) for side in (0, 1)]
+    if any(
+        square <= (1e-12 * mean) ** 2 * count for square, mean in zip(squares, means, strict=True)
+    ):
+        return Agreement(None, count)
+    r = fsum(one * two for one, two in away) / (squares[0] * squares[1]) ** 0.5
+    return Agreement(max(-1.0, min(1.0, r)), count)

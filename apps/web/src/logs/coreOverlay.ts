@@ -52,6 +52,14 @@ export function corePoints(source:AnalysisSource,link:CoreLink,field:string,rows
   return {points,missing,repeated};
 }
 
+/** Depths of all rows of the well, in the order of the dataset. */
+export function coreDepths(source:AnalysisSource,link:CoreLink){
+  const found=coreFields(source);
+  if(!found)return [];
+  const {scope,depth,factor}=found,{fields,decimal}=scope.schema,well=fields.findIndex(item=>item.ref===link.wellField);
+  return scope.records.flatMap(({cells})=>{const at=well>=0&&cells[well]?.trim()!==link.well?null:numberCell(cells[depth]??'',decimal);return at===null?[]:[at*factor];});
+}
+
 export function coreScale(points:readonly CorePoint[],log:boolean):TrackScale{
   const values=points.map(point=>point.value).filter(value=>!log||value>0);
   if(!values.length)return {left:log?.01:0,right:log?100:1,log};

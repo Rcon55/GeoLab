@@ -11,18 +11,21 @@ import {useKept} from '../visualization/useKept';
 import type {KeptSettings} from '../workspace/chartSettings';
 import {useSession} from '../workspace/dataSession';
 import {bedRange,depthStep,newPlace} from './layering';
+import type {CoreLink} from '../logs/coreOverlay';
+import {matchWithin} from './matching';
+import {useMatching} from './useMatching';
 import {addColumns,allReadings,boundsOf,changeMethod,dropManual,isCore,noReadings,putManual,removeColumn,seriesOf,valueAt} from './readings';
 import type {Division,NewColumn,ReadingColumn,Readings} from './readings';
 
-export type PickingMode='view'|'boundaries'|'readings';
+export type PickingMode='view'|'boundaries'|'readings'|'matching';
 const nothing:Division={...noLayers,readings:noReadings};
 export type Snap={/** Position of the curve in the file. Zero turns snapping off. */position:number;reach:number};
 export type PlaceBoundary=(pointer:number,free:boolean)=>number|null;
 const gammaRay='gamma_ray_gapi';
 
 /** Tools of one panel with tracks. Results belong to the log file, so other panels show them too. */
-export function usePicking({kept,source,sources,cores,tracks,shown,show,interval,full,setInterval,cursor}:{
-  kept:KeptSettings;source:LogSource;/** Files and calculated curves that tracks can show. */sources:readonly LogSource[];cores:readonly AnalysisSource[];tracks:readonly Track[];/** Chosen layering. Empty when none is shown. */shown:string|undefined;show:(id:string)=>void;
+export function usePicking({kept,source,sources,cores,link,tracks,shown,show,interval,full,setInterval,cursor}:{
+  kept:KeptSettings;source:LogSource;/** Files and calculated curves that tracks can show. */sources:readonly LogSource[];cores:readonly AnalysisSource[];/** Core on these tracks. */link:CoreLink|undefined;tracks:readonly Track[];/** Chosen layering. Empty when none is shown. */shown:string|undefined;show:(id:string)=>void;
   interval:Interval;full:Interval;setInterval:(interval:Interval)=>void;cursor:number|null;
 }){
   const {t,language}=useLanguage();
@@ -39,12 +42,13 @@ export function usePicking({kept,source,sources,cores,tracks,shown,show,interval
   const logarithmic=!!curve&&(tracks.flatMap(track=>track.curves).find(view=>view.logId===source.id&&view.position===curve.position)?.scale.log??source.quantities[curve.position]==='resistivity_ohm_m');
   const snapTo=useCallback((depth:number)=>curve?snapDepth(source.logs.depthsM,curve.values,depth,snap.reach,logarithmic):depth,[source,curve,snap.reach,logarithmic]);
 
-  const {readings}=layers,series=useMemo(()=>new Map(readings.columns.map(column=>[column.id,seriesOf(column,sources,cores)])),[readings.columns,sources,cores]);
+  const match=interpretation.matches.find(item=>item.logId===source.id);
+  const {readings}=layers,series=useMemo(()=>new Map(readings.columns.map(column=>[column.id,seriesOf(column,sources,cores,match)])),[readings.columns,sources,cores,match]);
   const results=useMemo(()=>allReadings(layers,series),[layers,series]);
   const [reading,setReading]=useState<{column:number;bed:string}|null>(null);
 
-  const at=useRef({layering,layers,interval,cursor});
-  at.current={layering,layers,interval,cursor};
+  const at=useRef({layering,layers,interval,cursor,series});
+  at.current={layering,layers,interval,cursor,series};
   // An object that is gone cannot stay selected.
   useEffect(()=>{
     if(boundary&&!layers.boundaries.some(item=>item.id===boundary))setBoundary(null);
@@ -95,7 +99,8 @@ export function usePicking({kept,source,sources,cores,tracks,shown,show,interval
   const readByHand=useCallback((column:number,bed:string,value:number)=>{
     const {layers}=at.current,index=layers.beds.findIndex(item=>item.id===bed);
     if(index<0||!Number.isFinite(value))return false;
-    changeReadings(readings=>putManual(readings,{column,bed,value,...boundsOf(layers,index)}));
+    const bounds=boundsOf(layers,index),match=matchWithin(at.current.series.get(column)?.ties??[],bounds.top,bounds.base);
+    changeReadings(readings=>putManual(readings,{column,bed,value,...bounds,...match.length>0&&{match}}));
     return true;
   },[changeReadings]);
   const readBySamples=useCallback((column:number,bed:string)=>changeReadings(readings=>dropManual(readings,column,bed)),[changeReadings]);
@@ -120,8 +125,11 @@ export function usePicking({kept,source,sources,cores,tracks,shown,show,interval
   },[full,setInterval]);
   const enter=useCallback((next:PickingMode)=>{setMode(next);setMessage('');if(next!=='boundaries')setBoundary(null);if(next!=='readings')setReading(null);},[]);
 
+  const {tools:matching,onKey:onMatchKey}=useMatching({source,sources,match,link,cores,active:mode==='matching',interval,full,cursor,reveal,say:setMessage});
+
   /** Keys of the tracks. True when the key belongs to the tool. */
   function onKey(event:KeyboardEvent){
+    if(mode==='matching'&&!event.ctrlKey&&!event.metaKey&&!chosen.length&&onMatchKey(event))return true;
     if(event.key==='Escape'){
       if(chosen.length)clearChosen();
       else if(boundary)setBoundary(null);
@@ -130,7 +138,7 @@ export function usePicking({kept,source,sources,cores,tracks,shown,show,interval
       else return false;
       return true;
     }
-    if(mode==='view'||event.ctrlKey||event.metaKey)return false;
+    if(mode==='view'||mode==='matching'||event.ctrlKey||event.metaKey)return false;
     if(mode==='readings'){
       const column=reading&&readings.columns.find(item=>item.id===reading.column),found=column&&results.get(column.id)?.get(reading!.bed);
       if(!column||!found)return false;
@@ -155,12 +163,13 @@ export function usePicking({kept,source,sources,cores,tracks,shown,show,interval
   /** Undo works anywhere in the panel, except in a field that has its own. */
   function onPanelKey(event:KeyboardEvent){
     if(!(event.ctrlKey||event.metaKey)||event.altKey||event.code!=='KeyZ'&&event.code!=='KeyY'||event.target instanceof HTMLInputElement&&event.target.type!=='checkbox'||event.target instanceof HTMLTextAreaElement)return;
-    if(event.code==='KeyY'||event.shiftKey?redo():undo())event.preventDefault();
+    const {undo:back,redo:forward}=mode==='matching'?matching:{undo,redo};
+    if(event.code==='KeyY'||event.shiftKey?forward():back())event.preventDefault();
   }
   const depthText=useCallback((depth:number)=>depth.toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:3}),[language]);
   const steps=layering&&layerSteps(layering.id),canUndo=!!steps?.past.length,canRedo=!!steps?.future.length;
-  const tools=useMemo(()=>({mode,enter,own,layering,layers,rocks:interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,setBoundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,
-    message,depthText,reveal,readings,series,results,reading,setReading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples}),[mode,enter,own,layering,layers,interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,message,depthText,reveal,readings,series,results,reading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples]);
+  const tools=useMemo(()=>({matching,mode,enter,own,layering,layers,rocks:interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,setBoundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,
+    message,depthText,reveal,readings,series,results,reading,setReading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples}),[matching,mode,enter,own,layering,layers,interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,message,depthText,reveal,readings,series,results,reading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples]);
   return {tools,onKey,onPanelKey};
 }
 export type PickingTools=ReturnType<typeof usePicking>['tools'];

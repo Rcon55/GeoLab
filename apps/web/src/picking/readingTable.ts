@@ -8,6 +8,8 @@ import type {IdentifiedTable} from '../workspace/relations.ts';
 import {pickingSourceId} from '../workspace/screens.ts';
 import {rockName} from './layering.ts';
 import type {Layering,Rock} from './layering.ts';
+import {movesAnything,shiftRange,tieShift} from './matching.ts';
+import type {DepthMatch} from './matching.ts';
 import {allReadings,boundsOf,firstMethod,isCore,methodNames,seriesOf} from './readings.ts';
 import type {AllReadings,Series} from './readings.ts';
 
@@ -17,16 +19,18 @@ export function bedRow(layering:string,bed:string){
   const hex=/^bed-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(bed)?.[1].replaceAll('-','');
   return rowRef(localSourceRef(layering),hex?BigInt('0x1'+hex).toString():'1'+[...bed].map(letter=>String(letter.codePointAt(0)).padStart(7,'0')).join(''));
 }
-/** Numbers of the fields never change, so charts keep their axes. Places 6 to 99 wait for more properties of beds. */
-const own={name:0,rock:1,top:2,base:3,thickness:4,inset:5},valueField=(column:number)=>column*100;
+/** Numbers of the fields never change, so charts keep their axes. Places 7 to 99 wait for more properties of beds. */
+const own={name:0,rock:1,top:2,base:3,thickness:4,inset:5,match:6},valueField=(column:number)=>column*100;
+/** A shift down is positive and says so. */
+export const shiftText=(shift:number,language?:string)=>{const value=Number(shift.toFixed(3)),size=Math.abs(value);return (value>0?'+':value<0?'−':'')+(language?size.toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:3}):size);};
 const text=(value:number|null)=>value===null?'':String(Number(value.toPrecision(10)));
 const named=(name:string,unit:string)=>unit?`${name} [${unit}]`:name;
 
 export type ReadingTable={table:IdentifiedTable;series:ReadonlyMap<number,Series|undefined>;readings:AllReadings;/** Places of the interpreted beds among all beds. */beds:readonly number[]};
 /** A row for every interpreted bed. The way, the number of samples and the value from samples stand beside each value. */
-export function readingTable(layering:Layering,name:string,rocks:readonly Rock[],logs:readonly LogSource[],cores:readonly AnalysisSource[],t:Translate):ReadingTable{
+export function readingTable(layering:Layering,name:string,rocks:readonly Rock[],logs:readonly LogSource[],cores:readonly AnalysisSource[],t:Translate,match?:DepthMatch):ReadingTable{
   const id=pickingSourceId(layering),source=localSourceRef(id),{columns,inset}=layering.readings;
-  const series=new Map(columns.map(column=>[column.id,seriesOf(column,logs,cores)])),readings=allReadings(layering,series),beds=layering.beds.flatMap((bed,index)=>bed.skip?[]:[index]);
+  const series=new Map(columns.map(column=>[column.id,seriesOf(column,logs,cores,match)])),readings=allReadings(layering,series),beds=layering.beds.flatMap((bed,index)=>bed.skip?[]:[index]);
   type Field={number:number;header:string;cell:(index:number)=>string;unit?:{quantity:string;unit:string}};
   const depth={quantity:'depth_m',unit:'m'},rockOf=new Map(rocks.map(rock=>[rock.id,rock]));
   const fields:Field[]=[
@@ -45,6 +49,8 @@ export function readingTable(layering:Layering,name:string,rocks:readonly Rock[]
         {number:first+3,header:named(name+': '+t(methodNames[column.method]).toLocaleLowerCase(),column.unit),cell:index=>text(of(index).taken?.value??null)}];
     }),
     {number:own.inset,header:named(t('Inset'),'m'),cell:()=>text(inset)},
+    // The table says so itself, because it can leave Studio.
+    ...movesAnything(match)?[{number:own.match,header:t('Depth match'),cell:()=>t(match!.on?'applied':'not applied')}]:[],
   ];
   return {series,readings,beds,table:{id,name,decimal:'.',table:{headers:fields.map(field=>field.header),rows:beds.map(index=>fields.map(field=>field.cell(index)))},
     units:Object.fromEntries(fields.flatMap(({unit},index)=>unit?[[index,unit]]:[])),
@@ -55,10 +61,10 @@ export function readingOrigins({readings:{columns,inset},beds,boundaries}:Layeri
   const index=shown[row],bed=beds[index];
   if(!bed)return [];
   return columns.map(column=>{
-    const {taken,manual,value}=readings.get(column.id)!.get(bed.id)!,{source,checksum}=series.get(column.id)??{},edge=isCore(column)?0:inset;
+    const {taken,manual,value}=readings.get(column.id)!.get(bed.id)!,{source,checksum,ties,shifted}=series.get(column.id)??{},range=ties&&shiftRange(ties.map(tieShift)),edge=isCore(column)?0:inset;
     const from=Number((boundaries[index].depth+edge).toFixed(4)),to=Number((boundaries[index+1].depth-edge).toFixed(4));
     return {source:source??t('Not in the session'),locator:taken?.depth!=null?taken.depth+' m':from<=to?from+'–'+to+' m':'',field:column.name,value,unit:column.unit,id:table.identity.rows[row],checksum,
-      context:[t(manual?'By hand':methodNames[column.method]),manual&&taken?.value!=null&&t(methodNames[column.method])+': '+text(taken.value),taken&&t('depth samples')+': '+taken.count].filter(Boolean).join(' · ')};
+      context:[t(manual?'By hand':methodNames[column.method]),manual&&taken?.value!=null&&t(methodNames[column.method])+': '+text(taken.value),taken&&t('depth samples')+': '+taken.count,(range||shifted)&&t('depths after matching')+(range?': '+[...new Set([range.least,range.most].map(shift=>shiftText(shift)))].join('…')+' m':'')].filter(Boolean).join(' · ')};
   });
 }
 

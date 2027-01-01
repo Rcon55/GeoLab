@@ -1,3 +1,4 @@
+import {MatchWarning} from './MatchWarning';
 import type {ReactNode} from 'react';
 import {Button} from '@blueprintjs/core';
 import type {ShaleRelation} from '../adapters/compute/shaleVolume';
@@ -29,7 +30,7 @@ export default function ShalePanel({id,visible,screen}:{id:string;/** The screen
     <input id={id} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={settings[key]} onChange={event=>write(event.target.value)}/>);
   const {range}=prepared,readings=prepared.readings.filter(value=>value!==null).length;
   return <ModelFrame name={chartName(chart,t)} theory={ShaleTheory} charts={shaleCharts} ready={!!result&&!!source} create={create}>
-    <ModelBlock title={t('Data')} number={1}>
+    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId}/>
       <div className="model-fields"><label>{t('Well logs')}<select value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,shale:{...settings,...suggestShale(next),relation:settings.relation}});}}>
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>{t('Gamma ray curve')}<select value={options.some(option=>option.position===settings.curve)?settings.curve:0} onChange={event=>place({curve:Number(event.target.value),from:'',to:''})}>

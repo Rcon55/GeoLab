@@ -464,8 +464,26 @@ async function workflow() {
   const taken = await line('taken'), side = (by, duration = 0) => point('pointerMove', {duration, x: taken.x + by, y: taken.y, origin: 'viewport'});
   await pointer([side(0), down, side(-10, 100), side(-25, 200), up]);
   await until('a reading moved by hand', async () => {const now = await line('manual'); return now && Math.abs(now.x - taken.x + 25) <= 2;});
-  await click('View', own);
   console.log('a reading moved by hand');
+
+  // A tie moves a curve along the well.
+  await click('Depth match', own);
+  await click('GR', own);
+  const tie = () => run(`const path = document.querySelector(arguments[0] + ' .match-tie:not(.match-ghost)'), layer = document.querySelector('[data-testid=match-layer]');
+    if (!layer) return null;
+    layer.scrollIntoView({block: 'center'});
+    const {left, top, width, height} = layer.getBoundingClientRect();
+    return {x: Math.round(left + width * .6), top, height, count: path ? 1 : 0, shift: Number(path?.dataset.shift ?? 0)};`, own);
+  await until('the layer of the match', tie);
+  const area = await tie(), down2 = (share, duration = 0) => point('pointerMove', {duration, x: area.x, y: Math.round(area.top + 8 + share * (area.height - 16)), origin: 'viewport'});
+  await pointer([down2(.4), down, up]);
+  await until('a tie', async () => (await tie()).count === 1);
+  await pointer([down2(.4), down, down2(.44, 100), down2(.5, 200), up]);
+  // A tenth of 199.9 m, as precise as a pixel.
+  await until('a moved tie', async () => Math.abs((await tie()).shift - 20) < 1.5);
+  await until('a label of the shift', async () => (await text(own + ' .track-legend')).includes('Shifted by +'));
+  await click('View', own);
+  console.log('a curve matched by a tie');
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});
