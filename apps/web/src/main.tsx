@@ -27,9 +27,11 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {baseSource,chartName,chartsOf,chartsOn,findChart,findScreen,isModel,screenName,screensWith,setOwner} from './workspace/screens';
-import type {ModelKind} from './workspace/screens';
+import {baseSource,chartName,chartsOf,chartsOn,dependentModels,findChart,findScreen,isModel,screenName,screensWith,setOwner} from './workspace/screens';
+import type {CreateModel} from './models/catalog';
 import {ModelsContext,useModels} from './models/useModels';
+import {LogModelFollowers} from './models/useLogCalculation';
+import {methodCurves,porosityCurves,suggestPorosity} from './models/porosityModel';
 import {gammaRayCurves,suggestShale} from './models/shaleModel';
 import {defaultSettings,suggestRoles} from './models/leverettModel';
 import {emptyLayout,tabsOf} from './workspace/layout';
@@ -63,7 +65,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const t=useTranslation();
   const [page,setPage]=useState<Page|null>(()=>pageAt(location));
   /** A model was asked for before there were data for it. */
-  const [modelWaits,setModelWaits]=useState<ModelKind>();
+  const [modelWaits,setModelWaits]=useState<CreateModel>();
   const [fromRemoved,setFromRemoved]=useState(()=>isRemoved(location));
   const [records,setRecords]=useState<{id:string;section:RecordSection}|null>(null);
   const [datasets,setDatasets]=useState(initial.datasets);
@@ -216,8 +218,10 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     if(action.type==='take-chart')session.closeTab(action.screen,action.id);
     else if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
     else if(action.type==='remove-chart'){
-      const built=chartsOf(charts,action.id).length;
-      if(built&&!window.confirm(fillMessage(t('Charts and tables of the model: {count}. Delete the model together with them?'),{count:built})))return false;
+      const built=chartsOf(charts,action.id).length,dependent=dependentModels(charts,action.id);
+      if(dependent.length&&!window.confirm(fillMessage(t('These models take the result of this one: {names}. They keep their last result, marked as outdated, and need another input. Delete?'),{names:dependent.map(chart=>chartName(chart,t)).join(', ')})
+        +(built?'\n\n'+fillMessage(t('Charts and tables of the model: {count}. They are deleted together with it.'),{count:built}):'')))return false;
+      if(!dependent.length&&built&&!window.confirm(fillMessage(t('Charts and tables of the model: {count}. Delete the model together with them?'),{count:built})))return false;
       session.deleteChart(action.id);
     }
     else if(action.type==='undo'){const back=session.undoDelete();if(back&&!projectShown)showScreen(back);}
@@ -257,13 +261,15 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     return true;
   }
   /** A new model takes the data in front and keeps a set of its own. */
-  function addModel(kind:ModelKind){
-    const sources=(kind==='shale'?[...logs].sort((a,b)=>Number(!gammaRayCurves(a).length)-Number(!gammaRayCurves(b).length)):[...datasets,...publicDatasets]).map(source=>source.id),base=[baseSource(charts,front?.sourceId),...present,...sources].find(id=>id!==undefined&&sources.includes(id));
-    if(base===undefined){setModelWaits(kind);navigate('/import');return;}
+  function addModel(asked:CreateModel){
+    const {kind}=asked,lacking=(log:LogSource)=>asked.kind==='porosity'?methodCurves[asked.method].filter(curve=>!porosityCurves(log,curve).length).length:Number(!gammaRayCurves(log).length);
+    const sources=(kind!=='leverett'?[...logs].sort((a,b)=>lacking(a)-lacking(b)):[...datasets,...publicDatasets]).map(source=>source.id),base=[baseSource(charts,front?.sourceId),...present,...sources].find(id=>id!==undefined&&sources.includes(id));
+    if(base===undefined){setModelWaits(asked);navigate('/import');return;}
     if(!confirmLeaveProject())return;
     setModelWaits(undefined);
     const data=models.dataOf(base),log=logs.find(item=>item.id===base);
-    const target=session.addScreen({alone:true}),id=session.addChart(kind,base,kind==='shale'?{shale:log&&suggestShale(log)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
+    const shales=charts.items.filter(chart=>chart.kind==='shale'&&chart.sourceId===base).map(chart=>chart.id);
+    const target=session.addScreen({alone:true}),id=session.addChart(kind,base,asked.kind==='porosity'?{porosity:suggestPorosity(asked.method,log!,shales)}:kind==='shale'?{shale:log&&suggestShale(log)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
     session.setViews(previous=>detach(previous,{screen:target,panel:id}));
     showScreen(target);session.openTab(target,id);
   }
@@ -348,7 +354,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     toggle:action=>session.setViews(previous=>(action.type==='subset'?toggleSubset:toggleCategory)(previous,target,action.id)),
   };
 
-  return <DataSessionContext.Provider value={session}><ModelsContext.Provider value={models}><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
+  return <DataSessionContext.Provider value={session}><ModelsContext.Provider value={models}><LogModelFollowers/><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
     commands={<ProjectCommands project={project} save={projectShown?project.saveActive:project.saveSession} savable={projectShown||filled}
       name={projectShown?project.active!.source.name:project.name} unsaved={projectShown?unsaved:unsavedSession} session={!projectShown}
       omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
@@ -367,13 +373,13 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
         openSample={()=>{setSamples(count=>count+1);navigate('/import');}}/>
     </div>
     <div className="module-page" hidden={page!=='/capillary'}><CapillaryLab datasets={publicDatasets} openImport={followImport}/></div>
-    <div className="module-page" hidden={page!=='/models'}><ModelCatalog choose={({action})=>{if(action.type==='page')navigate(action.page);else addModel(action.kind);}}/></div>
+    <div className="module-page" hidden={page!=='/models'}><ModelCatalog choose={({action})=>{if(action.type==='page')navigate(action.page);else addModel(action);}}/></div>
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
-      {modelWaits&&<Callout intent="primary" className="model-waits" title={t(modelWaits==='shale'?'Shale volume needs a gamma ray curve':'The J-function needs data')}>
-        <p>{t(modelWaits==='shale'?'Import a LAS file with a gamma ray curve in gAPI below.':'Import a table with the sample name, porosity, permeability, capillary pressure and saturation, and set their units. Or add a published dataset with capillary curves below.')}</p>
-        <Button small intent="primary" disabled={modelWaits==='shale'?!logs.length:!datasets.length&&!publicDatasets.length} onClick={()=>addModel(modelWaits)}>{t('Create the model')}</Button> <Button small onClick={()=>setModelWaits(undefined)}>{t('Close')}</Button></Callout>}
+      {modelWaits&&<Callout intent="primary" className="model-waits" title={t(modelWaits.kind==='porosity'?'Porosity needs well logs':modelWaits.kind==='shale'?'Shale volume needs a gamma ray curve':'The J-function needs data')}>
+        <p>{t(modelWaits.kind==='porosity'?'Import a LAS file with the curves of this model below and check their quantities.':modelWaits.kind==='shale'?'Import a LAS file with a gamma ray curve in gAPI below.':'Import a table with the sample name, porosity, permeability, capillary pressure and saturation, and set their units. Or add a published dataset with capillary curves below.')}</p>
+        <Button small intent="primary" disabled={modelWaits.kind!=='leverett'?!logs.length:!datasets.length&&!publicDatasets.length} onClick={()=>addModel(modelWaits)}>{t('Create the model')}</Button> <Button small onClick={()=>setModelWaits(undefined)}>{t('Close')}</Button></Callout>}
       <LocalImport logs={logs} addLogs={addLogs} addImage={addImage} datasets={datasets} publicDatasets={publicDatasets} samples={samples}
         confirmImport={confirmImport}
         lockedIds={correctedSources} updateUnits={(id,units)=>setDatasets(previous=>previous.map(dataset=>dataset.id===id?{...dataset,units}:dataset))}

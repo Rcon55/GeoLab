@@ -44,6 +44,18 @@
       "display": {"Ω·m": 1},
       "names": ["rt", "rdeep", "rshal", "rxo", "rmll", "msfl", "lld", "lls", "ild", "ilm", "rt10", "rt20", "rt30", "rt60", "rt90"],
       "units": {"ohmm": 1, "ohm.m": 1, "ohm-m": 1, "ohm m": 1}
+    },
+    "shale_volume_fraction": {
+      "label": "Shale volume",
+      "display": {"fraction": 1, "%": 0.01},
+      "names": ["vsh", "vshale", "vshgr", "vcl", "vclay", "кгл"],
+      "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
+    },
+    "porosity_fraction": {
+      "label": "Porosity",
+      "display": {"fraction": 1, "%": 0.01},
+      "names": ["phit", "phie", "phi", "por", "pors", "poro", "кп"],
+      "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
     }
   }
 }

@@ -1,0 +1,43 @@
+import {useEffect,useRef,useSyncExternalStore} from 'react';
+import {calculateLogPorosity} from '../adapters/compute/logPorosity';
+import type {ModelOutcome} from '../adapters/compute/pythonModel';
+import {calculateShaleVolume} from '../adapters/compute/shaleVolume';
+import {useSession} from '../workspace/dataSession';
+import {useCalculation} from './ModelFrame';
+import {keepPorosity} from './porosityModel';
+import {keepShale} from './shaleModel';
+import {useModelContext} from './useModels';
+import type {LogModelState,StoredResult} from './useModels';
+
+/** Models whose page is on screen. A page shows its own calculation, so nothing else starts it. */
+const pages=new Map<string,number>(),listeners=new Set<()=>void>();
+const count=(id:string,change:number)=>{const next=(pages.get(id)??0)+change;if(next)pages.set(id,next);else pages.delete(id);listeners.forEach(listen=>listen());};
+const subscribe=(listen:()=>void)=>{listeners.add(listen);return ()=>{listeners.delete(listen);};};
+
+const kept=<Result,>(reply:ModelOutcome<Result>,keep:(result:Result)=>StoredResult):ModelOutcome<StoredResult>=>reply.status==='success'?{status:'success',result:keep(reply.result)}:reply;
+async function calculate(state:LogModelState,signal:AbortSignal):Promise<ModelOutcome<StoredResult>>{
+  const source=state.source!.id;
+  if(state.kind==='shale')return kept(await calculateShaleVolume(state.prepared.input!,signal),result=>keepShale(state.prepared,result,source,state.settings.curve));
+  return kept(await calculateLogPorosity(state.prepared.input!,signal),result=>keepPorosity(state.prepared,result,source,state.settings));
+}
+function useRun(id:string,state:LogModelState|undefined,wanted:boolean){
+  const session=useSession(),fingerprint=state?.prepared.fingerprint??'';
+  return useCalculation<StoredResult>({visible:wanted,fingerprint,current:!!fingerprint&&state?.stored?.fingerprint===fingerprint,
+    run:signal=>calculate(state!,signal),keep:result=>session.saveResult(id,result)});
+}
+/** The calculation of the page that shows this model. */
+export function usePageCalculation(id:string,visible:boolean){
+  useEffect(()=>{if(!visible)return;count(id,1);return ()=>count(id,-1);},[id,visible]);
+  return useRun(id,useModelContext().logModelOf(id),visible);
+}
+/** Follows a changed input model while the page of this one is closed. An opened project starts nothing on its own. */
+function Follower({id}:{id:string}){
+  const state=useModelContext().logModelOf(id),shown=useSyncExternalStore(subscribe,()=>pages.has(id));
+  const opened=useRef(state?.prepared.fingerprint);
+  useRun(id,state,!shown&&!!state?.outdated&&state.prepared.fingerprint!==opened.current);
+  return null;
+}
+export function LogModelFollowers(){
+  const {logModelOf}=useModelContext();
+  return <>{useSession().charts.items.filter(chart=>logModelOf(chart.id)).map(chart=><Follower key={chart.id} id={chart.id}/>)}</>;
+}

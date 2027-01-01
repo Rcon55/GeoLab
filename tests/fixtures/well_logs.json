@@ -297,6 +297,18 @@
   [
    "PHIT",
    "v/v",
+   "porosity_fraction",
+   1
+  ],
+  [
+   "VSH",
+   "%",
+   "shale_volume_fraction",
+   0.01
+  ],
+  [
+   "PHIE",
+   "ohmm",
    null,
    null
   ],

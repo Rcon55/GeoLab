@@ -329,8 +329,8 @@ async function workflow() {
   console.log('model calculated, drawn and checked on left out samples');
 
   // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
-  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', '~A',
-    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)}`)].join('\n');
+  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', '~A',
+    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)}`)].join('\n');
   await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
   await until('import page again', () => run(`return !!document.querySelector('#local-import input[type=file]')?.closest('#local-import').offsetWidth`));
   await run(`const transfer = new DataTransfer();
@@ -353,6 +353,29 @@ async function workflow() {
   await click('Depth plot', shale);
   await until('depth plot of the model', async () => (await text('.dock-panel[aria-label="Depth plot · Shale volume 1"]')).includes('Calculated by the model: Shale volume 1'));
   console.log('shale volume calculated and drawn');
+
+  // Porosity takes the result of the shale volume model.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('porosity in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Density porosity"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const porosity = '.dock-panel[aria-label="Density porosity 1"]';
+  // Safari leaves the options of a select out of innerText.
+  await until('page of the porosity', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'Model: Shale volume 1')`, porosity));
+  for (const [label, value] of [['Rock', 'sandstone'], ['Fluid', 'fresh'], ['Shale density, g/cm³', '2.45']]) await until(label, () => run(`const [page, name, value] = arguments;
+    const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
+    if (!field) return false;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
+    field.dispatchEvent(new Event(field.matches('select') ? 'change' : 'input', {bubbles: true}));
+    return true;`, porosity, label, value));
+  await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
+    box?.click();
+    return !!box;`, porosity));
+  await until('porosity', () => run(`return document.querySelectorAll(arguments[0] + ' .model-porosity tbody td').length === 8`, porosity), 60000);
+  await click('Depth plot', porosity);
+  await until('depth plot of the porosity', async () => (await text('.dock-panel[aria-label="Depth plot · Density porosity 1"]')).includes('PHIE'));
+  console.log('porosity calculated after shale volume and drawn');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

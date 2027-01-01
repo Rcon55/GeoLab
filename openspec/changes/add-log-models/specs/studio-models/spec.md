@@ -18,15 +18,21 @@ The catalog SHALL offer shale volume from gamma ray, porosity from density, poro
 - **WHEN** the page of the saturation model is open
 - **THEN** the page names the missing curve and leads to its declaration
 
-### Requirement: Offer undeclared gamma ray curves with a mark
+### Requirement: Offer undeclared curves with a mark
 
-The shale volume model SHALL offer a curve in gAPI without a declared quantity with a mark. Choosing it on the page declares it for this model.
+A log model SHALL offer a curve without a declared quantity with a mark when its unit belongs to the needed quantity alone, as gAPI, g/cm³ and µs/ft do. Choosing it on the page declares it for this model. A curve in percent or fractions MUST have a declared quantity.
 
 #### Scenario: A gamma ray curve without a quantity
 
 - **GIVEN** a file whose curve in gAPI has no declared quantity
 - **WHEN** the page of the shale volume model is open
 - **THEN** the curve is offered as not declared and is not chosen for the user
+
+#### Scenario: A neutron curve without a quantity
+
+- **GIVEN** a file whose neutron curve in fractions has no declared quantity
+- **WHEN** the page of the density and neutron porosity is open
+- **THEN** the curve is not offered and the page says that a declared quantity is needed
 
 ### Requirement: Use the result of one model in another
 

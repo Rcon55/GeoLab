@@ -2,9 +2,8 @@ import {logUnitFactor} from '../../../../src/geolab/well_logs.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {ShaleInput,ShaleRelation,ShaleResult} from '../adapters/compute/shaleVolume.ts';
 import type {LogSource} from '../logs/logSource.ts';
-import {nearestSample} from '../logs/trackModel.ts';
 import type {Track,TrackMark} from '../logs/trackModel.ts';
-import {numberCell} from '../data.ts';
+import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts';
 import type {KeptSettings} from '../workspace/chartSettings.ts';
 import type {IdentifiedTable} from '../workspace/relations.ts';
 import {modelSourceId} from '../workspace/screens.ts';
@@ -23,17 +22,9 @@ export type ShaleSettings={
 export const defaultShale:ShaleSettings={curve:0,from:'',to:'',clean:'',shale:'',relation:'linear',confirmed:false};
 
 const quantity='gamma_ray_gapi';
-export type CurveOption={position:number;name:string;unit:string;/** The quantity was confirmed at import. */declared:boolean};
-/** Curves in a unit of gamma ray. Choosing one whose quantity is not declared declares it for this model. */
-export const gammaRayCurves=({logs,quantities}:LogSource):CurveOption[]=>logs.curves.flatMap(({position,name,unit})=>
-  logUnitFactor(quantity,unit)!==undefined&&(!quantities[position]||quantities[position]===quantity)?[{position,name,unit,declared:quantities[position]===quantity}]:[]);
-/** A single declared curve is clear. Otherwise the user chooses. */
-export function suggestShale(source:LogSource):ShaleSettings{
-  const declared=gammaRayCurves(source).filter(option=>option.declared);
-  return {...defaultShale,curve:declared.length===1?declared[0].position:0};
-}
+export const gammaRayCurves=(source:LogSource)=>curveOptions(source,quantity);
+export const suggestShale=(source:LogSource):ShaleSettings=>({...defaultShale,curve:clearCurve(source,quantity)});
 
-const typed=(value:string)=>value.trim()?numberCell(value.replace(',','.'),'.'):null;
 export type PreparedShale={input?:ShaleInput;problem?:string;fingerprint?:string;/** First row of the interval in the file. */start:number;
   /** Readings of the interval in gAPI. */readings:(number|null)[];/** Depths of the interval. */interval?:{from:number;to:number};/** Ends of the curve. */range?:{from:number;to:number}};
 export function prepareShale(source:LogSource|undefined,settings:ShaleSettings):PreparedShale{
@@ -42,19 +33,9 @@ export function prepareShale(source:LogSource|undefined,settings:ShaleSettings):
   const option=gammaRayCurves(source).find(({position})=>position===settings.curve);
   if(!option)return {...none,problem:gammaRayCurves(source).length?'Choose the gamma ray curve.':'This file has no curve in gAPI.'};
   const {values}=source.logs.curves[option.position-1],depths=source.logs.depthsM,factor=logUnitFactor(quantity,option.unit)!;
-  let first=0,last=values.length-1;
-  while(first<=last&&Number.isNaN(values[first]))first++;
-  while(last>first&&Number.isNaN(values[last]))last--;
-  if(first>last)return {...none,problem:'The curve has no readings.'};
-  const ends=[depths[first],depths[last]],range={from:Math.min(...ends),to:Math.max(...ends)};
-  const from=settings.from.trim()?typed(settings.from):range.from,to=settings.to.trim()?typed(settings.to):range.to;
-  if(from===null||to===null||from>=to)return {...none,range,problem:'Enter the interval from the shallower depth to the deeper one.'};
-  const inside=(index:number)=>depths[index]>=from&&depths[index]<=to;
-  const edges=[nearestSample(depths,from),nearestSample(depths,to)].sort((a,b)=>a-b);
-  let [start,end]=edges;
-  while(start<=end&&!inside(start))start++;
-  while(end>=start&&!inside(end))end--;
-  const readings=Array.from(values.subarray(start,end+1),value=>Number.isNaN(value)?null:value*factor),own={start,readings,range,interval:{from,to}};
+  const {start,count,range,interval,problem}=readInterval(depths,[values],settings.from,settings.to);
+  if(problem)return {...none,range,problem};
+  const readings=Array.from(values.subarray(start,start+count),value=>Number.isNaN(value)?null:value*factor),own={start,readings,range,interval};
   if(!readings.some(value=>value!==null))return {...own,problem:'There are no gamma ray readings in the interval.'};
   const clean=typed(settings.clean),shale=typed(settings.shale);
   if(clean===null||shale===null)return {...own,problem:'Enter the clean line and the shale line.'};
@@ -79,8 +60,7 @@ export function lineHint(readings:readonly (number|null)[]){
 export type ShaleStored={fingerprint:string;result:ShaleResult;/** Rows of the file from `start` on. */input:{source:string;curve:number;start:number;clean:number;shale:number;interval:{from:number;to:number}}};
 export const keepShale=({fingerprint,input,start,interval}:PreparedShale,result:ShaleResult,source:string,curve:number):ShaleStored=>({fingerprint:fingerprint!,
   input:{source,curve,start,clean:input!.clean,shale:input!.shale,interval:interval!},
-  // Seven digits are more than the reading has and keep the project file small.
-  result:{...result,shaleVolume:result.shaleVolume.map(value=>value===null?null:Number(value.toPrecision(7)))}});
+  result:{...result,shaleVolume:shorten(result.shaleVolume)}});
 
 type Translate=(text:string)=>string;
 const lineStyles={clean:{color:'#a07400',dash:[6,4]},shale:{color:'#6f7d91',dash:[2,3]}} as const;
@@ -102,7 +82,7 @@ export function shaleTable(model:string,name:string,source:LogSource,{input,resu
 export function shaleLog(model:string,name:string,source:LogSource,{input,result}:ShaleStored,t:Translate):LogSource{
   const values=new Float64Array(source.logs.depthsM.length).fill(NaN);
   result.shaleVolume.forEach((value,index)=>{if(value!==null)values[input.start+index]=value;});
-  return {id:modelSourceId(model,'log'),name,fileName:source.fileName,checksum:'',quantities:{},spectra:[],images:[],
+  return {id:modelSourceId(model,'log'),name,fileName:source.fileName,checksum:'',quantities:{1:'shale_volume_fraction'},spectra:[],images:[],
     logs:{...source.logs,curves:[{position:1,name:'Vsh',unit:'v/v',description:t('Shale volume, calculated'),values,shape:[1],origin:'derived'}]}};
 }
 /** Lines of the model over the gamma ray curve. */
