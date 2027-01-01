@@ -1,19 +1,19 @@
-"""Permeability from nuclear magnetic resonance logs by Timur and Coates.
+"""Permeability from nuclear magnetic resonance logs by Timur and Coates and by SDR.
 
-Bound fluid comes from a curve or from a T2 spectrum with a declared cutoff. Porosity and bound
-fluid are fractions of rock volume, relaxation times are in milliseconds, permeability is returned
+Bound fluid and mean T2 come from curves or from a T2 spectrum. Porosity and bound fluid are fractions of rock volume, relaxation times are in milliseconds, permeability is returned
 in m². Research model: equations and limits are described in docs/science/nmr-permeability.md. Only
 the standard library is used, so the same file runs in native Python and in the browser.
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
-from math import isfinite, log
+from math import exp, isfinite, log
 from typing import Any
 
 FORMULA_VERSION = "nmr-permeability-1"
 MILLIDARCY = 9.869233e-16
 BASES = ("total", "effective")
+EQUATIONS = ("coates", "sdr")
 
 
 def _number(value: Any) -> float | None:
@@ -37,6 +37,15 @@ def timur_coates(
     if not (0 < bound < porosity < 1 and coefficient > 0):
         raise ValueError("Bound fluid must be above zero and below porosity.")
     return (100 * porosity / coefficient) ** m * (free / bound) ** n * MILLIDARCY
+
+
+def sdr(
+    porosity: float, relaxation: float, coefficient: float = 4.0, m: float = 4.0, n: float = 2.0
+) -> float:
+    """Return k in m². The usual form is k[mD] = a porosity^m T2LM[ms]^n, porosity is a fraction."""
+    if not (0 < porosity < 1 and relaxation > 0 and coefficient > 0):
+        raise ValueError("Porosity must be between zero and one, and T2 must be positive.")
+    return coefficient * porosity**m * relaxation**n * MILLIDARCY
 
 
 def shares_below(edges: Sequence[float | None], cutoff: float) -> list[float]:
@@ -79,15 +88,26 @@ def _divided(shares: Sequence[float]) -> int | None:
     return next((index for index, share in enumerate(shares) if 0 < share < 1), None)
 
 
+def _columns(spectrum: Mapping[str, Any]) -> list[list[float | None]]:
+    columns = [[_number(value) for value in column] for column in spectrum.get("columns") or ()]
+    if not columns or not columns[0] or any(len(item) != len(columns[0]) for item in columns):
+        raise ValueError("The spectrum needs bins with the same number of depths.")
+    return columns
+
+
+def _incomplete(bins: Sequence[float | None]) -> str | None:
+    if any(value is None for value in bins):
+        return "missing_spectrum"
+    return "negative_amplitude" if min(bins) < 0 else None
+
+
 def fluids(spectrum: Mapping[str, Any], basis: str) -> dict[str, Any]:
     """Return porosity and bound fluid of every depth, with reasons for depths without them.
 
     ``columns`` hold separate amplitudes as fractions, one list for each bin. Effective porosity
     leaves out the bins below ``clayCutoff`` and needs it.
     """
-    columns = [[_number(value) for value in column] for column in spectrum.get("columns") or ()]
-    if not columns or not columns[0] or any(len(item) != len(columns[0]) for item in columns):
-        raise ValueError("The spectrum needs bins with the same number of depths.")
+    columns = _columns(spectrum)
     edges = _check_edges(spectrum.get("edges"), len(columns))
     cutoff = _positive(spectrum.get("cutoff"), "The cutoff of bound fluid")
     below = shares_below(edges, cutoff)
@@ -101,11 +121,7 @@ def fluids(spectrum: Mapping[str, Any], basis: str) -> dict[str, Any]:
     bound: list[float | None] = []
     problems: list[str | None] = []
     for bins in zip(*columns, strict=True):
-        problem = None
-        if any(value is None for value in bins):
-            problem = "missing_spectrum"
-        elif min(bins) < 0:
-            problem = "negative_amplitude"
+        problem = _incomplete(bins)
         problems.append(problem)
         if problem is not None:
             porosity.append(None)
@@ -121,6 +137,32 @@ def fluids(spectrum: Mapping[str, Any], basis: str) -> dict[str, Any]:
         "dividedBin": _divided(below),
         "dividedClayBin": _divided(clay),
     }
+
+
+def mean_relaxation(spectrum: Mapping[str, Any]) -> dict[str, Any]:
+    """Return total porosity and the logarithmic mean T2 in ms of every depth.
+
+    Every bin stands at the middle of its boundaries on the logarithmic scale. An open first bin
+    has no middle, so ``firstEdge`` must give its lower boundary.
+    """
+    columns = _columns(spectrum)
+    edges = _check_edges(spectrum.get("edges"), len(columns))
+    if edges[0] is None:
+        edges[0] = _positive(spectrum.get("firstEdge"), "The lower boundary of the first bin")
+        if edges[0] >= edges[1]:
+            raise ValueError("The lower boundary of the first bin must be less than the upper one.")
+    middles = [(log(low) + log(high)) / 2 for low, high in pairwise(edges)]
+    porosity: list[float | None] = []
+    relaxation: list[float | None] = []
+    problems: list[str | None] = []
+    for bins in zip(*columns, strict=True):
+        problem = _incomplete(bins)
+        problems.append(problem)
+        total = None if problem is not None else sum(bins)
+        porosity.append(total)
+        weighted = zip(bins, middles, strict=True)
+        relaxation.append(exp(sum(v * t for v, t in weighted) / total) if total else None)
+    return {"porosity": porosity, "relaxation": relaxation, "problems": problems}
 
 
 def _reason(porosity: float | None, bound: float | None) -> str | None:
@@ -155,60 +197,94 @@ def _summary(values: list[float]) -> dict[str, float]:
     }
 
 
+def _sdr_reason(porosity: float | None, relaxation: float | None) -> str | None:
+    if porosity is None:
+        return "missing_porosity"
+    if not 0 < porosity < 1:
+        return "wrong_porosity"
+    if relaxation is None:
+        return "missing_relaxation"
+    return "relaxation_not_positive" if relaxation <= 0 else None
+
+
+def _pair(data: Mapping[str, Any], name: str) -> dict[str, Any]:
+    porosity, other = _curve(data, "porosity"), _curve(data, name)
+    if len(porosity) != len(other):
+        raise ValueError("Curves must have the same number of depths.")
+    return {"porosity": porosity, name: other, "problems": [None] * len(porosity)}
+
+
 def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
     """Calculate permeability for every depth in the order of the input.
 
-    The input has either ``spectrum`` or the curves ``porosity`` and ``bound``. ``basis`` tells
-    whether porosity and bound fluid hold clay water. Every depth gets a value or one reason.
+    ``equation`` is ``coates`` or ``sdr``. The input has either ``spectrum`` or the curve
+    ``porosity`` with ``bound`` for Coates or ``relaxation`` in ms for SDR. ``basis`` tells whether
+    porosity holds clay water. Every depth gets a value or one reason.
     """
-    if data.get("equation") != "coates":
+    equation = data.get("equation")
+    if equation not in EQUATIONS:
         raise ValueError("Unknown equation of NMR permeability.")
     basis, given = data.get("basis"), data.get("parameters") or {}
     if basis not in BASES:
         raise ValueError("Tell whether porosity is total or effective.")
-    coefficient = _positive(given.get("coefficient"), "The coefficient C")
+    coates, spectrum = equation == "coates", data.get("spectrum")
+    name = "The coefficient C" if coates else "The coefficient a"
+    coefficient = _positive(given.get("coefficient"), name)
     m = _positive(given.get("m"), "The exponent m")
     n = _positive(given.get("n"), "The exponent n")
-    if data.get("spectrum") is not None:
-        found = fluids(data["spectrum"], basis)
+    second = "bound" if coates else "relaxation"
+    if spectrum is None:
+        found = _pair(data, second)
+    elif coates:
+        found = fluids(spectrum, basis)
+    elif basis == "effective":
+        raise ValueError("Mean T2 of the whole spectrum belongs to total porosity.")
     else:
-        porosity, bound = _curve(data, "porosity"), _curve(data, "bound")
-        if len(porosity) != len(bound):
-            raise ValueError("Curves must have the same number of depths.")
-        empty = [None] * len(porosity)
-        found = {"porosity": porosity, "bound": bound, "problems": empty}
+        found = mean_relaxation(spectrum)
+    explain, equate = (_reason, timur_coates) if coates else (_sdr_reason, sdr)
     permeability: list[float | None] = []
-    free: list[float | None] = []
     reasons: dict[str, int] = {}
-    depths = zip(found["porosity"], found["bound"], found["problems"], strict=True)
-    for phi, held, problem in depths:
-        reason = problem or _reason(phi, held)
-        known = phi is not None and held is not None
-        free.append(phi - held if known else None)
+    for phi, other, problem in zip(
+        found["porosity"], found[second], found["problems"], strict=True
+    ):
+        reason = problem or explain(phi, other)
         if reason is not None:
             permeability.append(None)
             reasons[reason] = reasons.get(reason, 0) + 1
             continue
-        permeability.append(timur_coates(phi, held, coefficient, m, n))
-    values = [value for value in permeability if value is not None]
-    if not values:
-        raise ValueError("No depth of the interval has both bound and free fluid.")
+        permeability.append(equate(phi, other, coefficient, m, n))
     used = [index for index, value in enumerate(permeability) if value is not None]
-    return {
+    if not used:
+        raise ValueError(
+            "No depth of the interval has both bound and free fluid."
+            if coates
+            else "No depth of the interval has both porosity and mean T2."
+        )
+
+    def chosen(series: Sequence[float | None]) -> dict[str, float]:
+        return _summary([series[index] for index in used])
+
+    result = {
         "version": FORMULA_VERSION,
-        "equation": "coates",
+        "equation": equation,
         "basis": basis,
         "porosity": found["porosity"],
+        "permeability": permeability,
+        "used": len(used),
+        "excludedCounts": reasons,
+        "summary": chosen(permeability),
+    }
+    if not coates:
+        relaxation = found["relaxation"]
+        means = {"porosity": chosen(found["porosity"]), "relaxation": chosen(relaxation)}
+        return {**result, "relaxation": relaxation, "means": means}
+    pairs = zip(found["porosity"], found["bound"], strict=True)
+    free = [None if phi is None or held is None else phi - held for phi, held in pairs]
+    return {
+        **result,
         "bound": found["bound"],
         "free": free,
-        "permeability": permeability,
-        "used": len(values),
         "dividedBin": found.get("dividedBin"),
         "dividedClayBin": found.get("dividedClayBin"),
-        "excludedCounts": reasons,
-        "summary": _summary(values),
-        "fluids": {
-            name: _summary([series[index] for index in used])
-            for name, series in (("bound", found["bound"]), ("free", free))
-        },
+        "fluids": {"bound": chosen(found["bound"]), "free": chosen(free)},
     }

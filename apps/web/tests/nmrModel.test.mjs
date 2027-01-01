@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {defaultNmr,hasNmr,keepNmr,nmrChartSettings,nmrCharts,nmrLog,nmrMarks,nmrParameters,nmrTable,prepareNmr,suggestNmr} from '../src/models/nmrModel.ts';
+import {defaultNmr,hasNmr,keepNmr,nmrChartSettings,nmrCharts,nmrComparison,nmrLog,nmrMarks,nmrParameters,nmrTable,prepareNmr,suggestNmr} from '../src/models/nmrModel.ts';
 import {readNmr,readNmrResult} from '../src/models/modelFile.ts';
 
-const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/nmr_permeability_cases.json',import.meta.url),'utf8')),[curves,total,effective]=cases;
+const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/nmr_permeability_cases.json',import.meta.url),'utf8')),[curves,total,effective,ready,mean]=cases;
 const t=text=>text,MD=9.869233e-16,nan=(values,factor=1)=>Float64Array.from(values,value=>value===null?NaN:value*factor);
 /** The same file holds the two curves in percent or the cumulative spectrum of the fixture. */
 function log(columns,quantities={}){
@@ -13,7 +13,7 @@ function log(columns,quantities={}){
 }
 const curveLog=()=>log([curves.input.porosity,curves.input.bound],{1:'porosity_fraction',2:'bound_fluid_fraction'});
 const spectrumLog=({input:{spectrum:{columns,edges}}},patch)=>{const own=log(columns);return {...own,spectra:[{id:'s',name:'T2',unit:'%',positions:columns.map((_,i)=>i+1),kind:'separate',edgesMs:edges,porosity:null,...patch}]};};
-const values=({input:{parameters:{coefficient,m,n},spectrum}})=>({coefficient:String(coefficient),m:String(m),n:String(n),cutoff:String(spectrum?.cutoff??''),clayCutoff:String(spectrum?.clayCutoff??'3')});
+const values=({input:{parameters:{coefficient,m,n},spectrum}})=>({coefficient:String(coefficient),m:String(m),n:String(n),cutoff:String(spectrum?.cutoff??''),clayCutoff:String(spectrum?.clayCutoff??'3'),firstEdge:String(spectrum?.firstEdge??'')});
 const byCurves=patch=>({...defaultNmr,input:'curves',porosity:1,bound:2,basis:'total',values:values(curves),confirmed:true,...patch});
 const bySpectrum=(given,patch)=>({...defaultNmr,input:'spectrum:s',basis:given.input.basis,values:values(given),confirmed:true,...patch});
 const close=(own,wanted)=>own.forEach((value,i)=>wanted[i]===null?assert.equal(value,null):assert.ok(Math.abs(value-wanted[i])<1e-12));
@@ -74,4 +74,43 @@ test('a project returns the calculation and refuses a damaged one',()=>{
     const broken=copy(value);change(broken);assert.throws(()=>readNmrResult(broken,source),/damaged/);
   }
   for(const patch of [{input:'model:x'},{basis:'dry'},{equation:'x'},{porosity:-1}])assert.throws(()=>readNmr({...copy(own),...patch}),/damaged/);
+});
+
+const timeLog=()=>{const own=log([ready.input.porosity,ready.input.relaxation],{1:'porosity_fraction',2:'relaxation_time_s'});own.logs.curves[1]={...own.logs.curves[1],unit:'s',values:nan(ready.input.relaxation,.001)};return own;};
+const sdr=(given,patch)=>({...defaultNmr,equation:'sdr',basis:given.input.basis,values:values(given),confirmed:true,...given===ready?{input:'curves',porosity:1,relaxation:2}:{input:'spectrum:s'},...patch});
+const sdrStored=()=>{const source=spectrumLog(mean),settings=sdr(mean);return keepNmr(prepareNmr(source,settings),mean.result,source,settings);};
+test('SDR takes a ready mean first and asks for the start of an open bin',()=>{
+  const both={...timeLog(),spectra:spectrumLog(mean).spectra};
+  assert.deepEqual([suggestNmr(both,'sdr').input,suggestNmr(both,'sdr').basis],['curves','']);
+  assert.deepEqual([suggestNmr(spectrumLog(mean),'sdr').input,suggestNmr(spectrumLog(mean),'sdr').basis],['spectrum:s','total']);
+  assert.equal(hasNmr(timeLog()),false);assert.ok(hasNmr(timeLog(),'sdr'));
+  const own=prepareNmr(timeLog(),sdr(ready)).input;close(own.relaxation,ready.input.relaxation);assert.equal(own.bound,undefined);
+  const problem=patch=>prepareNmr(spectrumLog(mean),sdr(mean,patch)).problem;
+  assert.match(problem({values:{...values(mean),firstEdge:''}}),/lower boundary/);assert.match(problem({values:{...values(mean),coefficient:''}}),/coefficient a/);
+  assert.match(prepareNmr(timeLog(),sdr(ready,{relaxation:0})).problem,/curve of mean T2/);
+  const {spectrum}=prepareNmr(spectrumLog(mean),sdr(mean)).input;
+  assert.deepEqual([spectrum.firstEdge,spectrum.cutoff],[mean.input.spectrum.firstEdge,undefined]);
+  // A known boundary asks for nothing.
+  assert.equal(prepareNmr(spectrumLog(mean,{edgesMs:[.2,...mean.input.spectrum.edges.slice(1)]}),sdr(mean,{values:{...values(mean),firstEdge:''}})).problem,undefined);
+});
+test('SDR draws mean T2 over the spectrum and returns from a project',()=>{
+  const own=sdrStored(),source=spectrumLog(mean),copy=value=>JSON.parse(JSON.stringify(value));
+  assert.deepEqual(nmrMarks(own),[]);assert.deepEqual(nmrLog('m','K',source,own,t).logs.curves.map(({name})=>name),['PERM_SDR','T2LM','PHI_NMR']);
+  const [spectrum,pores]=nmrChartSettings('m',nmrCharts[0],source,own).get('tracks');
+  assert.deepEqual([spectrum.curves[0].position,spectrum.curves[0].scale.log,pores.curves[0].position],[2,true,3]);
+  assert.deepEqual(readNmrResult(copy(own),source),copy(own));
+  for(const change of [item=>{delete item.result.relaxation;},item=>{item.input.cutoff=33;},item=>{item.result.basis='effective';},item=>{item.result.means={};}]){
+    const broken=copy(own);change(broken);assert.throws(()=>readNmrResult(broken,source),/damaged/);
+  }
+  // A file saved before SDR has neither of the new fields.
+  const old=copy(bySpectrum(total));delete old.relaxation;delete old.values.firstEdge;assert.deepEqual(readNmr(old),bySpectrum(total));
+});
+test('two models are compared only on the depths of both',()=>{
+  const first=stored(total),second=sdrStored(),{table,lines}=nmrComparison('m','o','K',['A','B'],spectrumLog(total),first,second,t),shared=total.result.permeability.filter((value,i)=>value!==null&&mean.result.permeability[i]!==null).length;
+  assert.equal(table.table.rows.length,shared);assert.deepEqual(table.table.headers.slice(1,3),['A [mD]','B [mD]']);
+  const [depth,a,b,ratio]=table.table.rows[0].map(Number);assert.ok(Math.abs(b/a/ratio-1)<1e-5);assert.ok(depth>=100&&lines[0].points[0][0]>0);
+  const moved={...second,input:{...second.input,start:10},result:{...second.result,permeability:second.result.permeability.slice(10)}};
+  assert.ok(nmrComparison('m','o','K',['A','B'],spectrumLog(total),first,moved,t).table.table.rows.every(([at])=>Number(at)>=110));
+  const kept=nmrChartSettings('m',{title:'x',kind:'crossplot',part:'with-o'},spectrumLog(total),first,undefined,['A','B']);
+  assert.deepEqual([kept.get('axes').logX,kept.get('axisNames').map(({name})=>name)],[true,['A','B']]);
 });

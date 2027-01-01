@@ -358,8 +358,8 @@ async function workflow() {
   console.log('core divided by FZI and drawn');
 
   // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
-  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', 'RT.OHMM : Deep resistivity', 'TPHI.PU : NMR porosity', 'BVI.PU : Bound fluid', '~A',
-    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)} ${(4 + 2 * Math.sin(i / 15)).toFixed(3)} ${(20 + 3 * Math.sin(i / 9)).toFixed(2)} ${(6 + 2 * Math.cos(i / 20)).toFixed(2)}`)].join('\n');
+  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', 'RT.OHMM : Deep resistivity', 'TPHI.PU : NMR porosity', 'BVI.PU : Bound fluid', 'T2LM.MS : Mean T2', '~A',
+    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)} ${(4 + 2 * Math.sin(i / 15)).toFixed(3)} ${(20 + 3 * Math.sin(i / 9)).toFixed(2)} ${(6 + 2 * Math.cos(i / 20)).toFixed(2)} ${(40 + 20 * Math.sin(i / 9)).toFixed(1)}`)].join('\n');
   await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
   await until('import page again', () => run(`return !!document.querySelector('#local-import input[type=file]')?.closest('#local-import').offsetWidth`));
   await run(`const transfer = new DataTransfer();
@@ -439,6 +439,20 @@ async function workflow() {
   await click('Depth plot', nmr);
   await until('depth plot of NMR', async () => (await text('.dock-panel[aria-label="Depth plot · Permeability by Timur and Coates 1"]')).includes('PERM_TC'));
   console.log('permeability by NMR calculated and drawn');
+
+  // SDR reads the same file, and its page compares it with the first model.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('SDR in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Permeability by SDR"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const sdr = '.dock-panel[aria-label="Permeability by SDR 2"]';
+  await until('curve of mean T2', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'T2LM, MS')`, sdr));
+  await fillModel(sdr, [['Which porosity', 'total'], ['Usual values', 'sandstone']]);
+  await until('permeability by SDR', () => run(`return document.querySelectorAll(arguments[0] + ' .model-flow tbody td').length === 12`, sdr), 60000);
+  await click('Compare with: Permeability by Timur and Coates 1', sdr);
+  await until('two permeabilities on one chart', async () => (await text('.dock-panel[aria-label="Compare with: Permeability by Timur and Coates 1 · Permeability by SDR 2"]')).includes('201 rows'));
+  console.log('permeability by SDR calculated and compared');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

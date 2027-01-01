@@ -46,6 +46,7 @@ const customary:Record<string,TrackScale>={
   shale_volume_fraction:{left:0,right:1,log:false},
   porosity_fraction:{left:.5,right:0,log:false},
   bound_fluid_fraction:{left:.5,right:0,log:false},
+  relaxation_time_s:{left:.0003,right:3,log:true},
 };
 
 /** Factor from the unit of the file to the display unit. */

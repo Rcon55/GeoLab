@@ -57,6 +57,12 @@
       "names": ["bvi", "cbvi", "sbvi", "mbvi", "mbvic", "bfv", "t2pm"],
       "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
     },
+    "relaxation_time_s": {
+      "label": "Mean T2 relaxation time",
+      "display": {"ms": 0.001, "s": 1},
+      "names": ["t2lm", "t2gm", "t2lme", "t2lmt", "mt2lm", "t2logm"],
+      "units": {"ms": 0.001, "msec": 0.001, "s": 1, "sec": 1}
+    },
     "porosity_fraction": {
       "label": "Porosity",
       "display": {"fraction": 1, "%": 0.01},

@@ -210,23 +210,26 @@ export function readPermeabilityLogResult(value:unknown,source:LogSource|undefin
 
 const nmrSource=(value:unknown)=>{const input=string(value);return !input||input==='curves'||spectrumId(input)?input:fail();};
 export function readNmr(value:unknown):NmrSettings{
-  const {equation,input,porosity,bound,basis,values,from,to,confirmed,well}=record(value);
+  const {equation,input,porosity,bound,relaxation,basis,values,from,to,confirmed,well}=record(value);
   if(!Object.hasOwn(nmrTitles,string(equation))||basis!==''&&!Object.hasOwn(nmrBases,string(basis)))fail();
-  return {equation:equation as NmrSettings['equation'],input:nmrSource(input),porosity:position(porosity),bound:position(bound),basis:basis as NmrSettings['basis'],
-    values:fields<NmrParameter,string>(defaultNmr.values,values,typedText),from:typedText(from),to:typedText(to),confirmed:flag(confirmed),...coreWell(well)};
+  return {equation:equation as NmrSettings['equation'],input:nmrSource(input),porosity:position(porosity),bound:position(bound),relaxation:position(relaxation??0),basis:basis as NmrSettings['basis'],
+    values:/** Files of the first version have no boundary. */fields<NmrParameter,string>(defaultNmr.values,{firstEdge:'',...record(values)},typedText),from:typedText(from),to:typedText(to),confirmed:flag(confirmed),...coreWell(well)};
 }
 export function readNmrResult(value:unknown,source:LogSource|undefined):NmrStored|undefined{
-  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),parameters=record(input.parameters),reasons=record(result.excludedCounts),fluids=record(result.fluids);
+  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),parameters=record(input.parameters),reasons=record(result.excludedCounts),sdr=result.equation==='sdr',means=record(sdr?result.means:result.fluids);
   if(string(input.source)!==source?.id)return undefined;
   const start=position(input.start),{length}=list(result.permeability),spectrum=spectrumId(nmrSource(input.from))!==undefined,positions=list(input.positions).map(position);
   if(!Object.hasOwn(nmrTitles,string(result.equation))||!Object.hasOwn(nmrBases,string(result.basis))||!input.from||start+length>source.logs.depthsM.length||positions.length<2||!positions.every(item=>item>0&&item<=source.logs.curves.length))fail();
-  for(const series of [result.permeability,result.porosity,result.bound,result.free])numbers(series,length,true);
+  for(const series of [result.permeability,result.porosity,...sdr?[result.relaxation]:[result.bound,result.free]])numbers(series,length,true);
   numbers([interval.from,interval.to,parameters.coefficient,parameters.m,parameters.n,result.used],6);
   const summary=record(result.summary);
-  for(const shares of [summary,record(fluids.bound),record(fluids.free)])numbers([shares.p10,shares.median,shares.p90],3);
+  for(const shares of [summary,...(sdr?['porosity','relaxation']:['bound','free']).map(name=>record(means[name]))])numbers([shares.p10,shares.median,shares.p90],3);
   // The depth plot takes its logarithmic scale from these.
   if(![summary.p10,summary.p90].every(item=>Number(item)>0))fail();
-  if(spectrum){
+  if(sdr){
+    if(spectrum&&result.basis!=='total'||!spectrum&&input.firstEdge!==undefined||input.cutoff!==undefined||input.clayCutoff!==undefined)fail();
+    if(input.firstEdge!==undefined)numbers([input.firstEdge],1);
+  }else if(spectrum){
     numbers([input.cutoff],1);
     if((input.clayCutoff!==undefined)!==(result.basis==='effective'))fail();
     if(input.clayCutoff!==undefined)numbers([input.clayCutoff],1);
