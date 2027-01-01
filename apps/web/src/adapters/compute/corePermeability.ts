@@ -1,0 +1,59 @@
+import source from '../../../../../src/geolab/petrophysics/core_permeability.py?raw';
+import {runModel} from './pythonModel';
+
+// The contract of geolab.petrophysics.core_permeability.run. Permeability is in m², porosity is a
+// fraction, RQI, FZI and limits are in metres.
+export type PermeabilityRows = {
+  sample: (string | null)[];
+  porosity: (number | null)[];
+  permeability: (number | null)[];
+  well?: (string | null)[];
+  condition?: (string | null)[];
+};
+export type PresetInput = {rows: PermeabilityRows; condition?: string};
+export type PermeabilityInput = PresetInput & {limits: number[]};
+/** Standard deviation of log10 k around a line, and the same as a factor. */
+export type Scatter = {deviation: number; factor: number};
+type Line = [porosity: number, permeability: number][];
+export type PermeabilityClass = {
+  /** Null for the first and the last class. */
+  from: number | null;
+  to: number | null;
+  count: number;
+  few: boolean;
+  /** The logarithmic mean. Null when the class is empty. */
+  mean: number | null;
+  scatter: Scatter | null;
+  porosity: [number, number] | null;
+  line: Line;
+};
+export type PermeabilityResult = {
+  version: string;
+  samples: {
+    /** Row number of the input. */
+    row: number;
+    sample: string;
+    well: string | null;
+    porosity: number;
+    permeability: number;
+    rqi: number;
+    normalizedPorosity: number;
+    value: number;
+    /** From zero. */
+    class: number;
+    calculated: number;
+  }[];
+  excludedCounts: Record<string, number>;
+  /** Equal repeats of a sample that are used once. */
+  repeats: number;
+  classes: PermeabilityClass[];
+  scatter: Scatter | null;
+  straight: {a: number; b: number; scatter: Scatter | null; line: Line} | null;
+};
+/** Several discrete rock types make one class when `step` is above one. */
+export type PresetResult = {version: string; limits: number[]; types: [number, number]; step: number};
+
+export const calculatePermeability = (input: PermeabilityInput, signal?: AbortSignal) =>
+  runModel<PermeabilityResult>(source, input, signal);
+export const presetPermeability = (input: PresetInput, signal?: AbortSignal) =>
+  runModel<PresetResult>(source, {...input, task: 'preset'}, signal);

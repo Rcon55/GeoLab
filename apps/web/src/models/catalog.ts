@@ -22,6 +22,8 @@ export const modelCatalog:readonly CatalogGroup[]=[
     needs:'a sonic curve in µs/ft or µs/m',action:{type:'create',kind:'porosity',method:'sonic'}}]},
   {name:'Capillary',models:[{key:'leverett',name:'J-function',what:'One saturation curve for core of different permeability. Four forms of the curve to compare.',
     needs:'porosity, permeability, capillary pressure, saturation',action:{type:'create',kind:'leverett'}}]},
+  {name:'Core',models:[{key:'fzi',name:'Permeability by FZI',what:'Divides core into classes with similar pores. Permeability of every class depends on porosity in its own way.',
+    needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability'}}]},
   {name:'Pressure',models:[{key:'hydrostatic',name:'Hydrostatic pressure',what:'Capillary pressure at a height above the free-water level.',
     needs:'height and density contrast, entered by hand',action:{type:'page',page:'/hydrostatic'}}]},
 ];
