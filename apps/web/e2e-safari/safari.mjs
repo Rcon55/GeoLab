@@ -358,8 +358,8 @@ async function workflow() {
   console.log('core divided by FZI and drawn');
 
   // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
-  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', 'RT.OHMM : Deep resistivity', '~A',
-    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)} ${(4 + 2 * Math.sin(i / 15)).toFixed(3)}`)].join('\n');
+  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', 'RT.OHMM : Deep resistivity', 'TPHI.PU : NMR porosity', 'BVI.PU : Bound fluid', '~A',
+    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)} ${(4 + 2 * Math.sin(i / 15)).toFixed(3)} ${(20 + 3 * Math.sin(i / 9)).toFixed(2)} ${(6 + 2 * Math.cos(i / 20)).toFixed(2)}`)].join('\n');
   await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
   await until('import page again', () => run(`return !!document.querySelector('#local-import input[type=file]')?.closest('#local-import').offsetWidth`));
   await run(`const transfer = new DataTransfer();
@@ -425,6 +425,20 @@ async function workflow() {
   await click('Depth plot', flow);
   await until('depth plot of the permeability', async () => (await text('.dock-panel[aria-label="Depth plot · Permeability along the log 1"]')).includes('PERM_OUT'));
   console.log('permeability along the log calculated and drawn');
+
+  // The NMR curves of the same file give another permeability.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('permeability by NMR in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Permeability by Timur and Coates"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const nmr = '.dock-panel[aria-label="Permeability by Timur and Coates 1"]';
+  await until('curves of NMR', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'BVI, PU')`, nmr));
+  await fillModel(nmr, [['Which porosity', 'total'], ['Usual values', 'sandstone']]);
+  await until('permeability by NMR', () => run(`return document.querySelectorAll(arguments[0] + ' .model-flow tbody td').length === 12`, nmr), 60000);
+  await click('Depth plot', nmr);
+  await until('depth plot of NMR', async () => (await text('.dock-panel[aria-label="Depth plot · Permeability by Timur and Coates 1"]')).includes('PERM_TC'));
+  console.log('permeability by NMR calculated and drawn');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

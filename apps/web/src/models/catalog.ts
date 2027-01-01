@@ -1,10 +1,11 @@
 import type {Page} from '../routes';
 import type {PorosityMethod} from '../adapters/compute/logPorosity';
 import type {PermeabilityEquation} from '../adapters/compute/corePermeability';
+import type {NmrEquation} from '../adapters/compute/nmrPermeability';
 import type {ModelKind} from '../workspace/screens';
 
 /** Porosity and permeability are single kinds of model. The record of the catalog sets the method. */
-export type CreateModel={type:'create';kind:Exclude<ModelKind,'porosity'|'permeability'>}|{type:'create';kind:'permeability';equation:PermeabilityEquation}|{type:'create';kind:'porosity';method:PorosityMethod};
+export type CreateModel={type:'create';kind:Exclude<ModelKind,'porosity'|'permeability'|'nmrPermeability'>}|{type:'create';kind:'nmrPermeability';equation:NmrEquation}|{type:'create';kind:'permeability';equation:PermeabilityEquation}|{type:'create';kind:'porosity';method:PorosityMethod};
 /** `create` makes an object of the session, `page` opens a calculator that keeps nothing in the tree. */
 export type CatalogModel={key:string;name:string;what:string;needs:string;action:CreateModel|{type:'page';page:Page}};
 /** A group is a kind of measurement: a person chooses a model by the data at hand. */
@@ -19,6 +20,8 @@ export const modelCatalog:readonly CatalogGroup[]=[
       needs:'a density curve and a neutron curve with a declared quantity',action:{type:'create',kind:'porosity',method:'density_neutron'}}]},
   {name:'Electrical logs',models:[{key:'saturation',name:'Water saturation',what:'Share of water in the pores by Archie or Simandoux.',
     needs:'a resistivity curve in Ω·m and porosity from a model or the file',action:{type:'create',kind:'saturation'}}]},
+  {name:'Nuclear magnetic resonance',models:[{key:'nmr-coates',name:'Permeability by Timur and Coates',what:'Permeability at every depth from NMR porosity and the share of bound fluid. Core is not needed to start.',
+    needs:'an NMR spectrum with T2 boundaries, or curves of NMR porosity and bound fluid',action:{type:'create',kind:'nmrPermeability',equation:'coates'}}]},
   {name:'Sonic',models:[{key:'sonic-porosity',name:'Sonic porosity',what:'Share of pores from the travel time of sound by the Wyllie equation.',
     needs:'a sonic curve in µs/ft or µs/m',action:{type:'create',kind:'porosity',method:'sonic'}}]},
   {name:'Capillary',models:[{key:'leverett',name:'J-function',what:'One saturation curve for core of different permeability. Four forms of the curve to compare.',

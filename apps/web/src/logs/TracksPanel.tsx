@@ -173,8 +173,9 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
           decimated||=result.decimated;
           return {color:curve.color,line:result.line};
         }),
-        marks:still.flatMap(curve=>marks.filter(mark=>mark.logId===curve.logId&&mark.position===curve.position).map(({value,interval,color,dash})=>
-          ({color,dash,line:[[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.from],[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.to]] as [number,number][]})).filter(({line})=>!Number.isNaN(line[0][0]))),
+        marks:[...item?.axis.times?marks.filter(mark=>mark.spectrum===item.spectrum.id).map(({value,interval,color,dash})=>{const x=trackPosition({...item.axis.times!,log:true})(value);return {color,dash,line:[[x,interval.from],[x,interval.to]] as [number,number][]};}):[],
+          ...still.flatMap(curve=>marks.filter(mark=>!mark.spectrum&&mark.logId===curve.logId&&mark.position===curve.position).map(({value,interval,color,dash})=>
+          ({color,dash,line:[[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.from],[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.to]] as [number,number][]})).filter(({line})=>!Number.isNaN(line[0][0])))],
         points:(movingCore?[]:track.core).map(item=>{
           const place=trackPosition(item.scale);
           return {points:(points.get(item.field)?.points??[]).map(({ref,depth,value})=>({ref,depth,x:place(value),color:categoryOf(ref)?.color??item.color}))
@@ -222,6 +223,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       {rocky>0&&<div className="track-heading"><span>{t('Lithology')}</span></div>}
       {tracks.map((track,index)=><div key={track.id} className="track-heading" role="group" aria-label={t('Track')+' '+(index+1)}>
         {colored.has(track.id)&&(({from,spectrum,view,outside})=><SpectrumHeading source={from} own={from.id===source.id} view={view} spectrum={spectrum} cursor={cursor} outside={outside}/>)(colored.get(track.id)!)}
+        {marks.filter(mark=>mark.spectrum&&mark.spectrum===colored.get(track.id)?.spectrum.id).map(({value,color})=><small key={color} className="track-cutoff" style={{borderColor:color}}>{fillMessage(t('Cutoff: {value} ms'),{value:number(value)})}</small>)}
         {pictured.has(track.id)&&(({from,image,view})=><ImageHeading source={from} own={from.id===source.id} image={image} view={view} raster={rasters.get(track.id)!.raster} cursor={cursor} across={across}/>)(pictured.get(track.id)!)}
         {track.curves.map(curve=>{
           const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;

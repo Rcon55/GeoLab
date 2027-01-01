@@ -54,6 +54,7 @@ import type {ValueLine} from '../models/shaleModel';
 import ModelPanel from '../models/ModelPanel';
 import PorosityPanel from '../models/PorosityPanel';
 import SaturationPanel from '../models/SaturationPanel';
+import NmrPanel from '../models/NmrPanel';
 import PermeabilityLogPanel from '../models/PermeabilityLogPanel';
 import PermeabilityPanel from '../models/PermeabilityPanel';
 import ShalePanel from '../models/ShalePanel';
@@ -146,7 +147,7 @@ function Panel({api}:IDockviewPanelProps){
   if(hidden.current!==undefined&&hidden.current!==print(latest.current))setRevision(previous=>previous+1);
   hidden.current=undefined;
  },[visible]);
- if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:chart.kind==='porosity'?PorosityPanel:chart.kind==='saturation'?SaturationPanel:chart.kind==='permeability'?PermeabilityPanel:chart.kind==='permeabilityLog'?PermeabilityLogPanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
+ if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:chart.kind==='porosity'?PorosityPanel:chart.kind==='saturation'?SaturationPanel:chart.kind==='permeability'?PermeabilityPanel:chart.kind==='permeabilityLog'?PermeabilityLogPanel:chart.kind==='nmrPermeability'?NmrPanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
  return chart?chart.kind==='tracks'?<LogsPanel key={revision} api={api} chart={chart}/>:<ChartPanel key={revision} api={api} chart={chart}/>:null;
 }
 function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
