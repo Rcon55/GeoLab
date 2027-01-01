@@ -112,7 +112,7 @@ test('readings feed charts, a file and the project', async ({page}, info) => {
   await expect(crossplot).toContainText('Taken by beds: Beds 1 · 3 beds');
   await expect(crossplot.locator('canvas').first()).toBeVisible();
   await page.screenshot({path: info.outputPath('crossplot.png')});
-  await own.getByRole('button', {name: 'Table', exact: true}).click();
+  await own.getByRole('button', {name: 'Table of readings'}).click();
   const table = dock.getByTestId('dock-panel-table').filter({visible: true});
   await expect(table).toContainText('GR: way');
   await expect(table).toContainText('By hand');

@@ -59,10 +59,11 @@ import ShalePanel from '../models/ShalePanel';
 import {useModelContext} from '../models/useModels';
 import TracksPanel from '../logs/TracksPanel';
 import type {LogSource} from '../logs/logSource';
+import {hasSampleTable} from '../logs/sampleTable';
 import type {AxisView} from '../visualization/Crossplot';
 
 export type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string;original?:IdentifiedTable;revision?:string;corrections?:CorrectionControls;versions?:string[];resolveRevision?:(revision:string)=>{local:IdentifiedTable;scientific?:QueryInput};
- /** The rows are calculated by a model. */model?:{id:string;outdated:boolean;lines:readonly PlotLine[];/** Constants of the model over a histogram. */marks?:readonly ValueLine[];describe?:object;origins?:(row:number)=>OriginRecord[];/** The rows are beds and their readings. */picked?:boolean}};
+ /** The rows are calculated by a model. */model?:{id:string;outdated:boolean;lines:readonly PlotLine[];/** Constants of the model over a histogram. */marks?:readonly ValueLine[];describe?:object;origins?:(row:number)=>OriginRecord[];/** Rows that no model made: beds with their readings, or samples of a log file. */origin?:'beds'|'samples';note?:string}};
 /** A screen and everything its charts can take data from. */
 type ScreenData={screen:Screen;visible:boolean;sourceOf:(id:string)=>PanelSource|undefined;sources:AnalysisSources;logs:readonly LogSource[];/** Its charts show more than one dataset. */several:boolean};
 const ScreenContext=createContext<ScreenData|null>(null);
@@ -257,7 +258,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
  <div className="dock-panel-frame">
  <div className="dock-panel-content">
  {several&&!calculated&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
- {calculated?<div className="panel-data"><span className="note" role="status">{t(calculated.picked?'Taken by beds':'Calculated by the model')}: {currentSource!.name} · {source?.rowIds.length??0} {countLabel(language,calculated.picked?'beds':'rows',source?.rowIds.length??0)}</span>
+ {calculated?<div className="panel-data"><span className="note" role="status">{t(calculated.origin==='beds'?'Taken by beds':calculated.origin==='samples'?'Samples of the log file':'Calculated by the model')}: {currentSource!.name} · {source?.rowIds.length??0} {countLabel(language,calculated.origin==='beds'?'beds':'rows',source?.rowIds.length??0)}{calculated.note&&'. '+calculated.note}</span>
   {calculated.outdated&&<Tag minimal intent="warning">{t('Outdated')}</Tag>}<span className="panel-data-spacer"/>{kind!=='table'&&<ChartSettingsButton id={api.id}/>}</div>:<PanelDataBar target={target} sourceId={sourceId} series={choices} shown={members?members.ids.size:sourceRows(baseSource)} total={members?.total??sourceRows(baseSource)}
   union={checked.length>1&&kind!=='crossplot'} addable={kind==='crossplot'&&!!axes}>
   {kind!=='table'&&<ChartSettingsButton id={api.id}/>}
@@ -322,6 +323,11 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const createChart=useCallback((layering:Layering,kind:ReadingChart,settings:KeptSettings)=>{
   if(hasRoom(screen.id))openTab(screen.id,addChart(kind,pickingSourceId(layering),{name:t(chartTitles[kind])+' · '+layeringName(layering,t),settings}),api.id,true);
  },[hasRoom,openTab,addChart,screen.id,api.id,t]);
+ /** A table that is on the screen comes forward, and no second one is made. */
+ const showTable=useCallback((sourceId:string,name:string)=>{
+  const shown=chartsOn(screen).find(id=>{const item=findChart(charts,id);return item?.kind==='table'&&item.sourceId===sourceId;});
+  if(shown)openTab(screen.id,shown);else if(hasRoom(screen.id))openTab(screen.id,addChart('table',sourceId,{name:t(chartTitles.table)+' · '+name}),api.id,true);
+ },[screen,charts,hasRoom,openTab,addChart,api.id,t]);
  const showLayering=useCallback((layering:string)=>updateChart(api.id,{layering}),[updateChart,api.id]);
  const view=viewOf(views,{screen:screen.id,panel:owner}),coreId=cores[api.id];
  // Checked subsets narrow core points. Log curves have no rows of the dataset.
@@ -340,7 +346,7 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
   </div>
   {members?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
   {coreId&&<SelectionActions/>}
-  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label} layering={chart.layering} showLayering={showLayering} ownLogs={ownLogs} createChart={createChart}/>
+  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label} layering={chart.layering} showLayering={showLayering} ownLogs={ownLogs} createChart={createChart} showTable={model?undefined:showTable}/>
    :<Callout intent="warning">{t('No compatible source data.')}</Callout>}
  </div><ChartSettingsBlock id={api.id}/></div></section></CategoriesOffContext.Provider>;
 }
@@ -459,7 +465,7 @@ export default function DockWorkspace({screen,visible,sourceOf,sources,logs,rela
  const [dark,setDark]=useState(()=>document.documentElement.dataset.theme==='dark');
  useEffect(()=>{const root=document.documentElement;const update=()=>setDark(root.dataset.theme==='dark');const observer=new MutationObserver(update);observer.observe(root,{attributes:true,attributeFilter:['data-theme']});update();return()=>observer.disconnect();},[]);
  const isLog=(id:string|undefined)=>logs.some(item=>item.id===id);
- const available=(kind:Kind,id:string)=>kind==='tracks'?logs.length>0:!isLog(id)&&canShow(kind,sourceOf(id));
+ const available=(kind:Kind,id:string)=>kind==='tracks'?logs.length>0:isLog(id)?kind==='table'&&hasSampleTable(logs.find(item=>item.id===id)!):canShow(kind,sourceOf(id));
  function add(kind:Kind,sourceId:string,beside?:string){
   if(!available(kind,sourceId))return;
   // A full screen refuses before the chart is made.
@@ -549,11 +555,11 @@ export default function DockWorkspace({screen,visible,sourceOf,sources,logs,rela
  const tabs=chartsOn(screen);
  const present=[...new Set(tabs.flatMap(id=>baseSource(charts,findChart(charts,id)?.sourceId)??[]))];
  const takingPart=JSON.stringify([...new Set([...present,...chartSeries(views,tabs).map(item=>item.sourceId),...tabs.flatMap(id=>cores[id]??[])])].sort());
- const tableIds=JSON.stringify([...new Set(tabs.flatMap(id=>findChart(charts,id)?.sourceId??[]))].sort());
+ const tableIds=JSON.stringify([...new Set(tabs.flatMap(id=>{const chart=findChart(charts,id);return chart&&chart.kind!=='tracks'?chart.sourceId:[];}))].sort());
  const scopeRows=useMemo(()=>{
   const ids=new Set<string>(JSON.parse(takingPart));
   // Tables of models made from a log have rows of their own: the depths of the log.
-  const calculated=(JSON.parse(tableIds) as string[]).flatMap(id=>{const source=isLog(id)?undefined:sourceOf(id);return source?.model?source.rowIds??[]:[];});
+  const calculated=(JSON.parse(tableIds) as string[]).flatMap(id=>{const source=sourceOf(id);return source?.model?source.rowIds??[]:[];});
   return calculated.concat(sources.filter(item=>ids.has(item.id)).flatMap(item=>item.local?item.local.identity.rows:item.scientific?.samples.map(sampleIdentity)??[]));
  },[takingPart,tableIds,sourceOf,sources]);
  const several=present.length>1;

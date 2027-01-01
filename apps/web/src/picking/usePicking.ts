@@ -45,6 +45,7 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
 
   const match=interpretation.matches.find(item=>item.logId===source.id);
   const {readings}=layers,series=useMemo(()=>new Map(readings.columns.map(column=>[column.id,seriesOf(column,sources,cores,match)])),[readings.columns,sources,cores,match]);
+  const [readingsShown,setReadingsShown]=useKept(kept,'readingLines',()=>true);
   const results=useMemo(()=>allReadings(layers,series),[layers,series]);
   const [reading,setReading]=useState<{column:number;bed:string}|null>(null);
 
@@ -92,8 +93,12 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
   const remove=useCallback((id:string)=>{change(layers=>removeBoundary(layers,id));setBoundary(null);},[change]);
   const edit=useCallback((ids:readonly string[],patch:Partial<Omit<Bed,'id'>>)=>change(layers=>({...layers,beds:layers.beds.map(bed=>ids.includes(bed.id)?{...bed,...patch}:bed)})),[change]);
   const changeReadings=useCallback((edit:(readings:Readings)=>Readings)=>change(layers=>({...layers,readings:edit(layers.readings)})),[change]);
-  const readCurves=useCallback((added:readonly NewColumn[])=>changeReadings(readings=>addColumns(readings,added)),[changeReadings]);
-  const dropColumn=useCallback((id:number)=>changeReadings(readings=>removeColumn(readings,id)),[changeReadings]);
+  const readCurves=useCallback((added:readonly NewColumn[])=>{setReadingsShown(true);changeReadings(readings=>addColumns(readings,added));},[changeReadings,setReadingsShown]);
+  const dropColumn=useCallback((id:number)=>{
+    const {readings}=at.current.layers,name=readings.columns.find(column=>column.id===id)?.name??'',count=readings.manual.filter(item=>item.column===id).length;
+    changeReadings(readings=>removeColumn(readings,id));
+    if(count)setMessage(fillMessage(t('Readings of {name} are removed, set by hand: {count}. Undo brings them back.'),{name,count}));
+  },[changeReadings,t]);
   const setMethod=useCallback((id:number,method:ReadingMethod)=>changeReadings(readings=>changeMethod(readings,id,method)),[changeReadings]);
   const setInset=useCallback((inset:number)=>changeReadings(readings=>readings.inset===inset?readings:{...readings,inset}),[changeReadings]);
   /** The value stays until the person changes it, whatever happens to the curve. */
@@ -142,6 +147,7 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
       return true;
     }
     if(mode==='view'||mode==='matching'||mode==='stratigraphy'||event.ctrlKey||event.metaKey)return false;
+    if(mode==='readings'&&!readingsShown)return false;
     if(mode==='readings'){
       const column=reading&&readings.columns.find(item=>item.id===reading.column),found=column&&results.get(column.id)?.get(reading!.bed);
       if(!column||!found)return false;
@@ -172,7 +178,7 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
   const depthText=useCallback((depth:number)=>depth.toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:3}),[language]);
   const steps=layering&&layerSteps(layering.id),canUndo=!!steps?.past.length,canRedo=!!steps?.future.length;
   const tools=useMemo(()=>({matching,stratigraphy,mode,enter,own,layering,layers,rocks:interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,setBoundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,
-    message,depthText,reveal,readings,series,results,reading,setReading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples}),[matching,stratigraphy,mode,enter,own,layering,layers,interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,message,depthText,reveal,readings,series,results,reading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples]);
+    message,depthText,reveal,readings,readingsShown,setReadingsShown,series,results,reading,setReading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples}),[matching,stratigraphy,mode,enter,own,layering,layers,interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,message,depthText,reveal,readings,readingsShown,setReadingsShown,series,results,reading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples]);
   return {tools,onKey,onPanelKey};
 }
 export type PickingTools=ReturnType<typeof usePicking>['tools'];

@@ -38,7 +38,10 @@ import type {ReadingChart} from '../picking/readingTable';
 import {findColumn,firstMethod,maxColumns} from '../picking/readings';
 import type {NewColumn} from '../picking/readings';
 import {usePicking} from '../picking/usePicking';
+import {layeringName} from '../picking/layering';
 import type {Layering} from '../picking/layering';
+import {pickingSourceId} from '../workspace/screens';
+import {hasSampleTable} from './sampleTable';
 import './logs.css';
 import '../picking/picking.css';
 
@@ -57,7 +60,7 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label,layering,showLayering,ownLogs,createChart}:{
+export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label,layering,showLayering,ownLogs,createChart,showTable}:{
   kept:KeptSettings;source:LogSource;sources:readonly LogSource[];/** Constants of a model over the curves it reads. */marks?:readonly TrackMark[];cores:readonly AnalysisSource[];
   /** Datasets that are not loaded. A link to them is kept. */
   missing:readonly {id:string}[];
@@ -70,6 +73,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   /** Division into beds chosen for this chart. */layering:string|undefined;showLayering:(id:string)=>void;
   /** This file and everything calculated from it. Any other file needs the word of a person that it is the same well. */ownLogs:ReadonlySet<string>;
   /** Opens a chart of readings beside the tracks. */createChart:(layering:Layering,kind:ReadingChart,settings:KeptSettings)=>void;
+  /** Opens the table of a source beside the tracks. */showTable?:(sourceId:string,name:string)=>void;
 }){
   const {t,language}=useLanguage();
   const [stored,setTracks]=useKept<Track[]>(kept,'tracks',()=>defaultTracks(source));
@@ -207,6 +211,8 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       <Button small icon="zoom-in" aria-label={t('Zoom in')} title={t('Zoom in')} onClick={()=>setInterval(zoomInterval(interval,.5,(interval.from+interval.to)/2,full))}/>
       <Button small icon="zoom-out" aria-label={t('Zoom out')} title={t('Zoom out')} onClick={()=>setInterval(zoomInterval(interval,2,(interval.from+interval.to)/2,full))}/>
       <Button small onClick={()=>setInterval(full)}>{t('Whole well')}</Button>
+      {showTable&&<><Button small icon="th" disabled={!hasSampleTable(source)} title={t('Every curve of the file by depth')} onClick={()=>showTable(source.id,source.name)}>{t('Log table')}</Button>
+        <Button small icon="th-derived" disabled={!tools.layering||!tools.readings.columns.length} title={t(tools.readings.columns.length?'Readings of the beds, a row for every bed':'There are no readings yet. Take them with the Readings tool.')} onClick={()=>tools.layering&&showTable(pickingSourceId(tools.layering),layeringName(tools.layering,t))}>{t('Table of readings')}</Button></>}
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
@@ -250,7 +256,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       moveAcross={by=>{const points=[...pictured.values()][0]?.image.parts.manifest.points??1;setAcross((Math.min(points-1,Math.max(0,Math.floor(across*points)+by))+.5)/points);}} onHeight={setHeight}
       selected={selection?.selected} selectedDepths={chosenDepths} onPoint={ref=>selection?.toggleRow(ref)}
       label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='boundaries'?' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'):taking?' '+t('Left and right arrows move the chosen reading, Delete returns the value from samples.'):matching?' '+t('Enter adds a tie at the cursor, arrows move the chosen tie or core interval, Delete removes the tie.'):dating?' '+t('Enter puts the top of the chosen horizon at the cursor, arrows move it, Delete removes it.'):'')} columns={side} onKey={onKey}>
-      <ReadingLayer tools={tools} tracks={tracks} sources={sources} interval={interval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>
+      {tools.readingsShown&&<ReadingLayer tools={tools} tracks={tracks} sources={sources} interval={interval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>}
       {matching&&<MatchLayer tools={tools} tracks={tracks} sources={sources} points={samples} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>}
       <PickingOverlay tools={tools} linked={linked} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth+aged} editRocks={editRocks}/>
       {aged>0&&<StrataLayer tools={tools} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth}/>}</TrackChart>
