@@ -50,6 +50,7 @@ import type {PlotLine} from '../models/modelTables';
 import type {ValueLine} from '../models/shaleModel';
 import ModelPanel from '../models/ModelPanel';
 import PorosityPanel from '../models/PorosityPanel';
+import SaturationPanel from '../models/SaturationPanel';
 import ShalePanel from '../models/ShalePanel';
 import {useModelContext} from '../models/useModels';
 import TracksPanel from '../logs/TracksPanel';
@@ -140,7 +141,7 @@ function Panel({api}:IDockviewPanelProps){
   if(hidden.current!==undefined&&hidden.current!==print(latest.current))setRevision(previous=>previous+1);
   hidden.current=undefined;
  },[visible]);
- if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:chart.kind==='porosity'?PorosityPanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
+ if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:chart.kind==='porosity'?PorosityPanel:chart.kind==='saturation'?SaturationPanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
  return chart?chart.kind==='tracks'?<LogsPanel key={revision} api={api} chart={chart}/>:<ChartPanel key={revision} api={api} chart={chart}/>:null;
 }
 function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
@@ -539,10 +540,13 @@ export default function DockWorkspace({screen,visible,sourceOf,sources,logs,rela
  const tabs=chartsOn(screen);
  const present=[...new Set(tabs.flatMap(id=>baseSource(charts,findChart(charts,id)?.sourceId)??[]))];
  const takingPart=JSON.stringify([...new Set([...present,...chartSeries(views,tabs).map(item=>item.sourceId),...tabs.flatMap(id=>cores[id]??[])])].sort());
+ const tableIds=JSON.stringify([...new Set(tabs.flatMap(id=>findChart(charts,id)?.sourceId??[]))].sort());
  const scopeRows=useMemo(()=>{
   const ids=new Set<string>(JSON.parse(takingPart));
-  return sources.filter(item=>ids.has(item.id)).flatMap(item=>item.local?item.local.identity.rows:item.scientific?.samples.map(sampleIdentity)??[]);
- },[takingPart,sources]);
+  // Tables of models made from a log have rows of their own: the depths of the log.
+  const calculated=(JSON.parse(tableIds) as string[]).flatMap(id=>{const source=isLog(id)?undefined:sourceOf(id);return source?.model?source.rowIds??[]:[];});
+  return calculated.concat(sources.filter(item=>ids.has(item.id)).flatMap(item=>item.local?item.local.identity.rows:item.scientific?.samples.map(sampleIdentity)??[]));
+ },[takingPart,tableIds,sourceOf,sources]);
  const several=present.length>1;
  const data=useMemo(()=>({screen,visible,sourceOf,sources,logs,several}),[screen,visible,sourceOf,sources,logs,several]);
  const menu={add,available,narrow,follow:(tab:string)=>{moving.current=tab;}};

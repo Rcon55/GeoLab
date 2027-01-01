@@ -329,8 +329,8 @@ async function workflow() {
   console.log('model calculated, drawn and checked on left out samples');
 
   // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
-  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', '~A',
-    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)}`)].join('\n');
+  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', 'RT.OHMM : Deep resistivity', '~A',
+    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)} ${(4 + 2 * Math.sin(i / 15)).toFixed(3)}`)].join('\n');
   await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
   await until('import page again', () => run(`return !!document.querySelector('#local-import input[type=file]')?.closest('#local-import').offsetWidth`));
   await run(`const transfer = new DataTransfer();
@@ -363,19 +363,36 @@ async function workflow() {
   const porosity = '.dock-panel[aria-label="Density porosity 1"]';
   // Safari leaves the options of a select out of innerText.
   await until('page of the porosity', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'Model: Shale volume 1')`, porosity));
-  for (const [label, value] of [['Rock', 'sandstone'], ['Fluid', 'fresh'], ['Shale density, g/cm³', '2.45']]) await until(label, () => run(`const [page, name, value] = arguments;
-    const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
-    if (!field) return false;
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
-    field.dispatchEvent(new Event(field.matches('select') ? 'change' : 'input', {bubbles: true}));
-    return true;`, porosity, label, value));
-  await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
-    box?.click();
-    return !!box;`, porosity));
+  const fillModel = async (page, fields) => {
+    for (const [label, value] of fields) await until(label, () => run(`const [page, name, value] = arguments;
+      const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
+      if (!field) return false;
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
+      field.dispatchEvent(new Event(field.matches('select') ? 'change' : 'input', {bubbles: true}));
+      return true;`, page, label, value));
+    await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
+      box?.click();
+      return !!box;`, page));
+  };
+  await fillModel(porosity, [['Rock', 'sandstone'], ['Fluid', 'fresh'], ['Shale density, g/cm³', '2.45']]);
   await until('porosity', () => run(`return document.querySelectorAll(arguments[0] + ' .model-porosity tbody td').length === 8`, porosity), 60000);
   await click('Depth plot', porosity);
   await until('depth plot of the porosity', async () => (await text('.dock-panel[aria-label="Depth plot · Density porosity 1"]')).includes('PHIE'));
   console.log('porosity calculated after shale volume and drawn');
+
+  // Water saturation takes both results.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('water saturation in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Water saturation"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const saturation = '.dock-panel[aria-label="Water saturation 1"]';
+  await until('page of the saturation', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'Model: Density porosity 1')`, saturation));
+  await fillModel(saturation, [['Equation', 'simandoux'], ['Water resistivity Rw, Ω·m', '0.07'], ['Shale resistivity, Ω·m', '3']]);
+  await until('saturation', () => run(`return document.querySelectorAll(arguments[0] + ' .model-saturation tbody td').length === 4`, saturation), 60000);
+  await click('Pickett plot', saturation);
+  await until('Pickett plot', () => run(`return !!document.querySelector('.dock-panel[aria-label="Pickett plot · Water saturation 1"] canvas')`));
+  console.log('saturation calculated after porosity and drawn');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

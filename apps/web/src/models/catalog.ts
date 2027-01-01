@@ -16,6 +16,8 @@ export const modelCatalog:readonly CatalogGroup[]=[
       needs:'a density curve in g/cm³ or kg/m³',action:{type:'create',kind:'porosity',method:'density'}},
     {key:'density-neutron-porosity',name:'Density and neutron porosity',what:'Average of density and neutron porosity. Depends less on the type of the rock.',
       needs:'a density curve and a neutron curve with a declared quantity',action:{type:'create',kind:'porosity',method:'density_neutron'}}]},
+  {name:'Electrical logs',models:[{key:'saturation',name:'Water saturation',what:'Share of water in the pores by Archie or Simandoux.',
+    needs:'a resistivity curve in Ω·m and porosity from a model or the file',action:{type:'create',kind:'saturation'}}]},
   {name:'Sonic',models:[{key:'sonic-porosity',name:'Sonic porosity',what:'Share of pores from the travel time of sound by the Wyllie equation.',
     needs:'a sonic curve in µs/ft or µs/m',action:{type:'create',kind:'porosity',method:'sonic'}}]},
   {name:'Capillary',models:[{key:'leverett',name:'J-function',what:'One saturation curve for core of different permeability. Four forms of the curve to compare.',

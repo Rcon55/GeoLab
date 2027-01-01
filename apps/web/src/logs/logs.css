@@ -13,12 +13,15 @@
 .track-heading{display:grid;gap:4px;min-width:0;padding:0 6px 4px 0;font-size:12px}
 .track-heading>span{color:var(--studio-muted)}
 .track-heading output{white-space:nowrap;overflow:hidden;min-height:1.5em;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
-.track-legend{min-width:0;border-bottom:3px solid;display:grid}
+.track-legend{min-width:0;border-bottom:3px solid;display:grid;grid-template-columns:minmax(0,1fr)}
 .track-core{border-bottom-style:dotted}
 .track-name{display:flex;flex-wrap:wrap;gap:0 6px;justify-content:space-between;min-width:0}
 .track-name strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-name small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .track-heading output small{font-size:11px}
 .track-scale-text{display:flex;justify-content:space-between;gap:4px;color:var(--studio-muted)}
+.track-scale-text span{white-space:nowrap}
+.track-scale-text span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis}
 .track-plot{position:relative;flex:1;min-height:260px;touch-action:pan-x;user-select:none;cursor:crosshair}
 .track-plot:focus-visible{outline:2px solid var(--studio-link)}
 .track-canvas{position:absolute;inset:0}
