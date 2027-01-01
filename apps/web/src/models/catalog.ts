@@ -26,7 +26,9 @@ export const modelCatalog:readonly CatalogGroup[]=[
   {name:'Core',models:[{key:'fzi',name:'Permeability by FZI',what:'Divides core into classes with similar pores. Permeability of every class depends on porosity in its own way.',
     needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability',equation:'fzi'}},
     {key:'r35',name:'Permeability by R35',what:'Divides core into classes by the size of pore throats with the Winland equation.',
-      needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability',equation:'r35'}}]},
+      needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability',equation:'r35'}},
+    {key:'permeability-log',name:'Permeability along the log',what:'Permeability at every depth from porosity and one class of core that you choose.',
+      needs:'a calculated FZI or R35 model and porosity from a model or the file',action:{type:'create',kind:'permeabilityLog'}}]},
   {name:'Pressure',models:[{key:'hydrostatic',name:'Hydrostatic pressure',what:'Capillary pressure at a height above the free-water level.',
     needs:'height and density contrast, entered by hand',action:{type:'page',page:'/hydrostatic'}}]},
 ];

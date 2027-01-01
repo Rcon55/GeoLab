@@ -173,6 +173,34 @@ def test_r35_classes_name_the_kind_of_permeability():
             calculate(rows, **wrong)
 
 
+def test_curve_on_the_line_of_one_class():
+    """Hand check: FZI 2.81 um at 20 % gives 100 mD. At 10 % k is 1/8 * (0.8/0.9)^2 of that."""
+    mean = flow_zone_indicator(100 * MD, 0.2)
+    curve = {"task": "curve", "mean": mean, "classPorosity": [0.15, 0.2]}
+    result = run({**curve, "porosity": [0.2, 0.1, None, 0.0, 1.2, 0.25]})
+    k = result["permeability"]
+    assert k[0] == pytest.approx(100 * MD)
+    assert k[1] == pytest.approx(100 * MD / 8 * (0.8 / 0.9) ** 2)
+    assert k[2:5] == [None] * 3
+    assert (result["used"], result["belowClass"], result["aboveClass"]) == (3, 1, 1)
+    assert result["excludedCounts"] == {"missing_porosity": 1, "wrong_porosity": 2}
+    assert result["summary"]["median"] == pytest.approx(100 * MD)
+    r35 = winland_r35(100 * MD, 0.2)
+    back = run({**curve, "equation": "r35", "mean": r35, "porosity": [0.2]})
+    assert back["permeability"] == [pytest.approx(100 * MD)]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"mean": None}, {"mean": 0}, {"classPorosity": None}, {"classPorosity": [0.3, 0.2]}]
+    + [{"porosity": []}, {"porosity": [None, 0]}, {"equation": "kozeny"}],
+)
+def test_curve_without_a_class_or_porosity_is_refused(change):
+    data = {"task": "curve", "mean": 1e-6, "classPorosity": [0.1, 0.2], "porosity": [0.1]}
+    with pytest.raises(ValueError):
+        run(data | change)
+
+
 def test_shared_fixture():
     for case in json.loads(FIXTURE.read_text())["cases"]:
         assert json.loads(json.dumps(run(case["input"]))) == case["result"]

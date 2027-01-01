@@ -13,6 +13,8 @@ import PermeabilityTheory,{R35Theory} from './PermeabilityTheory';
 import {classColors,classRange,classSubsets,compareSubsets,flowKinds,keepPermeability,micrometres,permeabilityCharts,permeabilityChartSettings,permeabilityOptions,permeabilityRoles,suggestFlow,suggestPermeability,throatLimits,valueNames} from './permeabilityModel';
 import type {PermeabilityChart,PermeabilityRole,PermeabilitySettings} from './permeabilityModel';
 import {useModelContext} from './useModels';
+import {suggestPermeabilityLog} from './permeabilityLogModel';
+import {detach} from '../workspace/viewSets';
 
 const roleTitles:Record<PermeabilityRole,string>={sample:'Sample name',porosity:'Porosity',permeability:'Permeability',well:'Well',depth:'Depth',condition:'Test condition'};
 const reasons:Record<string,string>={missing_sample:'no sample name',other_condition:'another test condition',missing_porosity:'no porosity',invalid_porosity:'porosity is outside 0–100%',missing_permeability:'no permeability',
@@ -42,7 +44,7 @@ function usePreset(data:PresetInput|undefined,rows:object|undefined,condition:st
 /** The page of a permeability model for core. */
 export default function PermeabilityPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage();
-  const session=useSession(),chart=findChart(session.charts,id),{sources,permeabilityOf}=useModelContext(),state=permeabilityOf(id);
+  const session=useSession(),chart=findChart(session.charts,id),{sources,logs,permeabilityOf}=useModelContext(),state=permeabilityOf(id);
   const prepared=state?.prepared,stored=state?.stored,fingerprint=prepared?.fingerprint??'',current=!!fingerprint&&stored?.fingerprint===fingerprint;
   const calculation=useCalculation({visible,fingerprint,current,run:signal=>calculatePermeability(prepared!.input!,signal),keep:result=>session.saveResult(id,keepPermeability(prepared!,result))});
   const create=useModelCharts<PermeabilityChart>(id,screen,chart?chartName(chart,t):'',spec=>permeabilityChartSettings(id,spec));
@@ -86,6 +88,16 @@ export default function PermeabilityPanel({id,visible,screen}:{id:string;/** The
     for(const subset of before!.subsets)session.saveSubset(subset,subset.color);
     change({subsets:before!.made});setBefore(undefined);
   }
+  /** The curve is a model of its own: one for every interval with its class. */
+  function createCurve(){
+    const [log]=logs;
+    if(!log||!session.hasRoom(screen))return;
+    const pores=session.charts.items.filter(item=>item.kind==='porosity'),best=logs.find(item=>pores.some(model=>model.sourceId===item.id))??log;
+    const created=session.addChart('permeabilityLog',best.id,{permeabilityLog:suggestPermeabilityLog([id],pores.filter(model=>model.sourceId===best.id).map(model=>model.id))});
+    session.setViews(previous=>detach(previous,{screen,panel:created}));
+    // It takes the place of this page, so its depth plot gets half of the screen.
+    session.openTab(screen,created,id);
+  }
   return <ModelFrame name={chartName(chart,t)} theory={r35?R35Theory:PermeabilityTheory} charts={permeabilityCharts[settings.equation]} ready={!!result} create={create}>
     <ModelBlock title={t('Data')} number={1}>
       <div className="model-fields"><label>{t('Table')}<select value={chart.sourceId} onChange={event=>{const next=sources.find(item=>item.id===event.target.value);if(next){setBefore(undefined);session.updateChart(id,{sourceId:next.id,permeability:{...suggestPermeability(next,settings.equation),limits:settings.limits}});}}}>{sources.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -119,5 +131,8 @@ export default function PermeabilityPanel({id,visible,screen}:{id:string;/** The
         <p className="note" role="status">{t(made==='different'?'The subsets made before no longer match the classes.':made==='same'?'The subsets match the classes. They are in the object panel under the table.':'Every class becomes an ordinary subset of the table. It can be used on any chart, and it stays as it is when the limits change.')}</p>
         <Button small disabled={outdated||made==='same'} title={outdated?t('Wait for the calculation.'):undefined} onClick={makeSubsets}>{t(made==='different'?'Make the subsets again':'Make subsets by classes')}</Button>
         {before&&<> <Button small minimal icon="undo" onClick={returnSubsets}>{t('Undo')}</Button></>}</>}</ModelBlock>}
+    {result&&<ModelBlock title={t('Permeability along the log')} number={classes?5:4}>
+      <p className="note">{t(logs.length?'Porosity of a log and one of these classes give permeability at every depth. The calculation opens as a separate model, one for each interval.':'Import a LAS file with porosity, or with curves to calculate it, to get permeability at every depth.')}</p>
+      <Button small disabled={!logs.length} onClick={createCurve}>{t('Calculate along the log')}</Button></ModelBlock>}
   </ModelFrame>;
 }

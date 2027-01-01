@@ -5,10 +5,11 @@ import {gammaRayCurves,shaleRelations} from './shaleModel.ts';
 import type {ShaleSettings,ShaleStored} from './shaleModel.ts';
 import {defaultPorosity,methodCurves,porosityCurves,porosityTitles} from './porosityModel.ts';
 import type {PorosityCurve,PorosityParameter,PorositySettings,PorosityStored} from './porosityModel.ts';
-import {equationTitles,defaultSaturation,parametersOf,resistivityCurves} from './saturationModel.ts';
+import {equationTitles,defaultSaturation,parametersOf,readyPorosity,resistivityCurves} from './saturationModel.ts';
 import type {SaturationParameter,SaturationSettings,SaturationStored} from './saturationModel.ts';
 import {MAX_LIMITS,defaultPermeability,equationTitles as permeabilityTitles,flowKinds} from './permeabilityModel.ts';
 import type {PermeabilityRole,PermeabilitySettings,PermeabilityStored} from './permeabilityModel.ts';
+import type {PermeabilityLogSettings,PermeabilityLogStored} from './permeabilityLogModel.ts';
 import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
 import type {LogSource} from '../logs/logSource.ts';
@@ -177,4 +178,28 @@ export function readPermeabilityResult(value:unknown,equation:PermeabilitySettin
   const reasons=record(result.excludedCounts);
   numbers(Object.values(reasons),Object.keys(reasons).length);
   return {fingerprint:string(fingerprint,100),refs:names,depths:depths as PermeabilityStored['depths'],result:result as unknown as PermeabilityStored['result']};
+}
+
+const classLimits=(value:unknown)=>{
+  const {from,to}=record(value),given=[from,to].filter(item=>item!==null);
+  numbers(given,given.length);
+  return given.length?{from:from as number|null,to:to as number|null}:fail();
+};
+const porosityKind=(value:unknown)=>value==='effective'||value==='total'?value:fail();
+export function readPermeabilityLog(value:unknown):PermeabilityLogSettings{
+  const {core,class:limits,porosity,pores,from,to,confirmed,well}=record(value),link=well===undefined?undefined:record(well);
+  return {core:modelSource(core),class:limits===null?null:classLimits(limits),porosity:modelSource(porosity),pores:porosityKind(pores),from:typedText(from),to:typedText(to),confirmed:flag(confirmed),
+    ...link&&{well:{sourceId:string(link.sourceId),wellField:string(link.wellField),well:string(link.well)}}};
+}
+export function readPermeabilityLogResult(value:unknown,source:LogSource|undefined):PermeabilityLogStored|undefined{
+  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),reasons=record(result.excludedCounts);
+  if(string(input.source)!==source?.id)return undefined;
+  const start=position(input.start),{length}=list(result.permeability),porosity=modelSource(input.porosity),curve=/^curve:(\d+)$/.exec(porosity);
+  if(!Object.hasOwn(permeabilityTitles,string(result.equation))||start+length>source.logs.depthsM.length||curve&&!readyPorosity(source).some(option=>option.position===Number(curve[1]))||!porosity||porosity==='none'||position(input.number)>MAX_LIMITS)fail();
+  numbers(result.permeability,length,true);numbers(input.porosityValues,length,true);numbers(input.classPorosity,2);classLimits(input.class);porosityKind(input.pores);modelSource(input.core);
+  numbers([interval.from,interval.to,input.mean,result.used,result.belowClass,result.aboveClass,summary.p10,summary.median,summary.p90],9);
+  // The depth plot takes its logarithmic scale from these.
+  if(![summary.p10,summary.p90].every(item=>Number(item)>0))fail();
+  numbers(Object.values(reasons),Object.keys(reasons).length);string(result.version);
+  return {fingerprint:string(fingerprint,100),input:input as unknown as PermeabilityLogStored['input'],result:result as unknown as PermeabilityLogStored['result']};
 }

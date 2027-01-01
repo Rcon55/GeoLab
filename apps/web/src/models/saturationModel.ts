@@ -39,7 +39,7 @@ export const parametersOf=(equation:SaturationEquation):SaturationParameter[]=>[
 
 type Supplied={fingerprint:string;values:Float64Array}|{problem:string};
 /** A curve of the file or the result of another model, as fractions on the depths of the file. */
-function origin(source:LogSource,setting:string,what:'total'|'effective'|'shale',supply:ModelSupply):Supplied{
+export function inputCurve(source:LogSource,setting:string,what:'total'|'effective'|'shale',supply:ModelSupply):Supplied{
   const model=inputModel(setting);
   if(model!==undefined)return supply(model,what);
   const option=(what==='shale'?shaleCurves:readyPorosity)(source).find(({position})=>'curve:'+position===setting);
@@ -55,9 +55,9 @@ export function prepareSaturation(source:LogSource|undefined,settings:Saturation
   if(!source)return {...none,problem:'The data of the model are not loaded.'};
   const options=resistivityCurves(source),option=options.find(({position})=>position===resistivity);
   if(!option)return {...none,problem:options.length?'Choose the resistivity curve.':'This file has no resistivity curve in Ω·m.'};
-  const {values}=source.logs.curves[option.position-1],pores=origin(source,porosity,shaly?'effective':'total',supply);
+  const {values}=source.logs.curves[option.position-1],pores=inputCurve(source,porosity,shaly?'effective':'total',supply);
   if('problem' in pores)return {...none,problem:pores.problem};
-  const volumes=shaly?origin(source,shale,'shale',supply):undefined;
+  const volumes=shaly?inputCurve(source,shale,'shale',supply):undefined;
   if(volumes&&'problem' in volumes)return {...none,problem:volumes.problem};
   const rows=readInterval(source.logs.depthsM,[values,pores.values,...volumes?[volumes.values]:[]],from,to),{start,count,interval}=rows;
   if(rows.problem)return rows;
@@ -79,9 +79,9 @@ export function prepareWater(source:LogSource,settings:SaturationSettings,supply
   const {water,values}=settings,option=resistivityCurves(source).find(({position})=>position===settings.resistivity);
   if(!option)return {problem:'Choose the resistivity curve.'};
   if(!water.from.trim()||!water.to.trim())return {problem:'Enter both depths of the water-bearing interval.'};
-  const pores=origin(source,settings.porosity,'total',supply);
+  const pores=inputCurve(source,settings.porosity,'total',supply);
   if('problem' in pores)return pores;
-  const chosen=waterShale(settings,shaleOfPorosity),volumes=chosen?origin(source,chosen,'shale',supply):undefined;
+  const chosen=waterShale(settings,shaleOfPorosity),volumes=chosen?inputCurve(source,chosen,'shale',supply):undefined;
   if(volumes&&'problem' in volumes)return volumes;
   const curve=source.logs.curves[option.position-1].values,rows=readInterval(source.logs.depthsM,[curve,pores.values],water.from,water.to);
   if(rows.problem)return {problem:rows.problem};

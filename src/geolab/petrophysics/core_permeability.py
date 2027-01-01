@@ -222,18 +222,76 @@ def preset_limits(samples: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _percentile(values: Sequence[float], share: float) -> float:
+    """Return a percentile of sorted values with linear interpolation between neighbors."""
+    place = (len(values) - 1) * share
+    low = floor(place)
+    high = min(low + 1, len(values) - 1)
+    return values[low] + (values[high] - values[low]) * (place - low)
+
+
+def permeability_curve(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Calculate permeability at every depth on the line of one class named by the user.
+
+    ``mean`` is the logarithmic mean of the class, ``classPorosity`` the porosity of its samples and
+    ``porosity`` the curve. Depths outside the porosity of the class are calculated and counted:
+    there the line continues beyond the core it was made from.
+    """
+    equation, mean = data["equation"], _number(data.get("mean"))
+    back = permeability_from_fzi if equation == "fzi" else permeability_from_r35
+    if mean is None or mean <= 0:
+        raise ValueError("The class has no samples.")
+    known = [_number(value) for value in data.get("classPorosity") or ()]
+    if len(known) != 2 or None in known or not 0 < known[0] <= known[1] < 1:
+        raise ValueError("The class has no range of porosity.")
+    low, high = known
+    curve = [_number(value) for value in data.get("porosity") or ()]
+    permeability: list[float | None] = []
+    reasons: dict[str, int] = {}
+    below = above = 0
+    for value in curve:
+        if value is None or not 0 < value < 1:
+            reason = "missing_porosity" if value is None else "wrong_porosity"
+            reasons[reason] = reasons.get(reason, 0) + 1
+            permeability.append(None)
+            continue
+        permeability.append(back(mean, value))
+        below += value < low
+        above += value > high
+    used = sorted(value for value in permeability if value is not None)
+    if not used:
+        raise ValueError("No depth has porosity between 0 and 1.")
+    return {
+        "version": FORMULA_VERSION,
+        "equation": equation,
+        "permeability": permeability,
+        "used": len(used),
+        "belowClass": below,
+        "aboveClass": above,
+        "excludedCounts": reasons,
+        "summary": {
+            "p10": _percentile(used, 0.1),
+            "median": _percentile(used, 0.5),
+            "p90": _percentile(used, 0.9),
+        },
+    }
+
+
 def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
     """Divide samples into classes by declared limits of FZI or R35 and describe every class.
 
     ``equation`` is ``fzi`` or ``r35``. R35 also needs the declared ``permeabilityKind``, which the
     result repeats: nothing is converted. ``rows`` holds columns ``sample``, ``porosity``, ``permeability`` and optional ``well`` and
     ``condition``. ``task`` set to ``preset`` returns limits by discrete rock types of FZI
-    instead and divides nothing. Classes are made from measured permeability, so the scatter inside a class is
+    instead and divides nothing, ``curve`` calculates permeability along a log for one class and
+    reads the input of ``permeability_curve``. Classes are made from measured permeability, so the scatter inside a class is
     not an error of prediction.
     """
     equation, kind = data.get("equation", "fzi"), data.get("permeabilityKind")
     if equation not in EQUATIONS:
         raise ValueError("Unknown equation of permeability.")
+    if data.get("task") == "curve":
+        return permeability_curve({**data, "equation": equation})
     if equation == "r35" and kind not in PERMEABILITY_KINDS:
         raise ValueError("Choose the kind of permeability.")
     back = permeability_from_fzi if equation == "fzi" else permeability_from_r35
