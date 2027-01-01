@@ -19,6 +19,8 @@ const processes = [
   spawn('safaridriver', ['-p', '4445'], {stdio: 'inherit'}),
 ];
 let session;
+/** What the page received from the pointer, for a failed step. */
+const gestures = [];
 
 async function until(label, check, timeout = 30000) {
   const end = Date.now() + timeout;
@@ -435,7 +437,24 @@ async function workflow() {
     const {left, top, width, height} = plot.getBoundingClientRect();
     return {x: Math.round(left + width * .6), column: Math.round(left + 100), top, height};`, own);
   const point = (type, rest = {}) => ({type, ...rest}), to = (x, share, duration = 0) => point('pointerMove', {duration, x, y: Math.round(box.top + 8 + share * (box.height - 16)), origin: 'viewport'});
-  const pointer = actions => command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions}]});
+  /** Safari sometimes stands still for about 16 s, and a gesture can be lost then. It is repeated only when the page did not receive it. */
+  const pointer = async actions => {
+    const last = actions.findLast(({type}) => type === 'pointerMove');
+    for (let attempt = 1; ; attempt++) {
+      await run(`window.gesture = [];
+        window.noteGesture ??= ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => window.addEventListener(type,
+          event => window.gesture.push([type, Math.round(event.clientX), Math.round(event.clientY), event.buttons, event.target.closest?.('[data-testid]')?.dataset.testid]), true)) ?? true;`);
+      const start = Date.now();
+      await command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions}]});
+      const seen = await run('return window.gesture'), time = Date.now() - start;
+      const whole = seen.some(([type]) => type === 'pointerdown') && seen.some(([type, x, y]) => type === 'pointerup' && Math.abs(x - last.x) <= 1 && Math.abs(y - last.y) <= 1);
+      if (time > 3000 || !whole) console.log('gesture', {time, whole, attempt, seen: JSON.stringify(seen)});
+      gestures.push(JSON.stringify(seen));
+      if (whole) return;
+      await command('DELETE', session + '/actions');
+      if (attempt === 3) throw new Error('Safari did not deliver a gesture to the page.');
+    }
+  };
   const down = point('pointerDown', {button: 0}), up = point('pointerUp', {button: 0});
   const boundaries = () => run(`return [...document.querySelectorAll(arguments[0] + ' .pick-line:not(.pick-ghost)')].map(line => Number(line.dataset.depth))`, own);
   for (const share of [.2, .5, .8]) await pointer([to(box.x, share), down, up]);
@@ -507,6 +526,7 @@ try {
   console.error(error);
   process.exitCode = 1;
   await crashReports();
+  console.error('Last gestures:', gestures.slice(-3).join('\n'));
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
     for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]']) console.error(part, JSON.stringify(await text(part).catch(String)));
