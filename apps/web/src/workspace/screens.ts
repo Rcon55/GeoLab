@@ -7,10 +7,11 @@ import type {ShaleSettings} from '../models/shaleModel.ts';
 import {inputModel,porosityTitles} from '../models/porosityModel.ts';
 import type {PorositySettings} from '../models/porosityModel.ts';
 import type {SaturationSettings} from '../models/saturationModel.ts';
+import {equationTitles} from '../models/permeabilityModel.ts';
 import type {PermeabilitySettings} from '../models/permeabilityModel.ts';
 
 export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks'|'leverett'|'shale'|'porosity'|'saturation'|'permeability';
-export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function',shale:'Shale volume',porosity:'Porosity',saturation:'Water saturation',permeability:'Permeability by FZI'};
+export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function',shale:'Shale volume',porosity:'Porosity',saturation:'Water saturation',permeability:'Permeability'};
 export type ModelKind=Extract<ChartKind,'leverett'|'shale'|'porosity'|'saturation'|'permeability'>;
 export const modelKinds:readonly ModelKind[]=['leverett','shale','porosity','saturation','permeability'];
 /** Kinds that calculate. They stand in their own section of the tree. */
@@ -40,9 +41,9 @@ export type Charts={items:readonly ChartObject[];last:Readonly<Partial<Record<Ch
 export const noCharts:Charts={items:[],last:{}};
 
 export const findChart=(charts:Charts,id:string|undefined)=>charts.items.find(chart=>chart.id===id);
-/** The default name before its number. A porosity is named by its method. */
-export const defaultTitle=({kind,porosity}:Pick<ChartObject,'kind'|'porosity'>)=>porosity?porosityTitles[porosity.method]:chartTitles[kind];
-export const chartName=(chart:Pick<ChartObject,'name'|'kind'|'number'|'porosity'>,t:(text:string)=>string)=>chart.name||t(defaultTitle(chart))+' '+chart.number;
+/** The default name before its number. A porosity is named by its method, a permeability by its equation. */
+export const defaultTitle=({kind,porosity,permeability}:Pick<ChartObject,'kind'|'porosity'|'permeability'>)=>porosity?porosityTitles[porosity.method]:permeability?equationTitles[permeability.equation]:chartTitles[kind];
+export const chartName=(chart:Pick<ChartObject,'name'|'kind'|'number'|'porosity'|'permeability'>,t:(text:string)=>string)=>chart.name||t(defaultTitle(chart))+' '+chart.number;
 
 export function createChart(charts:Charts,chart:Omit<ChartObject,'number'|'name'|'settings'>&{name?:string;settings?:KeptSettings}):Charts{
   const number=(charts.last[chart.kind]??0)+1;

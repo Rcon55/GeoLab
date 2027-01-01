@@ -2,7 +2,7 @@ import source from '../../../../../src/geolab/petrophysics/core_permeability.py?
 import {runModel} from './pythonModel';
 
 // The contract of geolab.petrophysics.core_permeability.run. Permeability is in m², porosity is a
-// fraction, RQI, FZI and limits are in metres.
+// fraction, RQI, FZI, R35 and limits are in metres.
 export type PermeabilityRows = {
   sample: (string | null)[];
   porosity: (number | null)[];
@@ -11,7 +11,10 @@ export type PermeabilityRows = {
   condition?: (string | null)[];
 };
 export type PresetInput = {rows: PermeabilityRows; condition?: string};
-export type PermeabilityInput = PresetInput & {limits: number[]};
+export type PermeabilityEquation = 'fzi' | 'r35';
+/** Air is permeability to gas without correction. The equation of Winland is made for it. */
+export type PermeabilityKind = 'air' | 'klinkenberg' | 'other';
+export type PermeabilityInput = PresetInput & {limits: number[]; equation: PermeabilityEquation; permeabilityKind?: PermeabilityKind};
 /** Standard deviation of log10 k around a line, and the same as a factor. */
 export type Scatter = {deviation: number; factor: number};
 type Line = [porosity: number, permeability: number][];
@@ -29,6 +32,9 @@ export type PermeabilityClass = {
 };
 export type PermeabilityResult = {
   version: string;
+  /** Files of the first release have neither of the two. */
+  equation?: PermeabilityEquation;
+  permeabilityKind?: PermeabilityKind | null;
   samples: {
     /** Row number of the input. */
     row: number;
@@ -36,8 +42,10 @@ export type PermeabilityResult = {
     well: string | null;
     porosity: number;
     permeability: number;
-    rqi: number;
-    normalizedPorosity: number;
+    /** Only for FZI. */
+    rqi?: number;
+    normalizedPorosity?: number;
+    /** FZI or R35. */
     value: number;
     /** From zero. */
     class: number;

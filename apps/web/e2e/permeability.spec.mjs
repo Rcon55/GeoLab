@@ -149,3 +149,34 @@ test('classes become subsets that stay, and making them can be undone',async({pa
   for(const name of names)await expect(subset(name)).toBeVisible();
   await expect(own).toContainText('no longer match the classes');
 });
+
+test('R35 waits for the kind of permeability, warns about it and stays beside FZI',async({page})=>{
+  const problems=[];page.on('pageerror',error=>problems.push(error.message));
+  await start(page);
+  await openCatalog(page);
+  await page.getByRole('button',{name:'Create: Permeability by R35',exact:true}).click();
+  const own=model(page);
+  await expect(own.getByRole('heading',{name:'Permeability by R35 1',exact:true})).toBeVisible();
+  await expect(own.getByRole('button',{name:'RQI and φz'})).toHaveCount(0);
+  await field(page,'Use the condition').selectOption('800 psi');
+  await expect(own).toContainText('Choose the kind of permeability.');
+  await field(page,'Kind of permeability').selectOption('klinkenberg');
+  await expect(own).toContainText('The coefficients of Winland were found for permeability to air');
+  await field(page,'Kind of permeability').selectOption('air');
+  await expect(own).not.toContainText('The coefficients of Winland were found');
+  await own.getByRole('button',{name:'Take usual pore throat sizes'}).click();
+  await expect(field(page,'Limits of R35, µm')).toHaveValue('0.1; 0.5; 2; 10');
+  await field(page,'The limits fit my rock').check();
+  await expect(classes(page)).toHaveCount(7,{timeout:60000});
+  expect((await counts(page)).map(text=>parseInt(text)).reduce((sum,count)=>sum+count)).toBe(25);
+  for(const title of ['Permeability and porosity','R35 histogram','Line of the class and measured']){
+    await object(page,'Permeability by R35 1').click();
+    await model(page).getByRole('button',{name:title,exact:true}).click();
+    await expect(chart(page,title+' · Permeability by R35 1').getByRole('img').locator('canvas').first()).toBeVisible();
+    await expect(chart(page,title+' · Permeability by R35 1').getByRole('alert')).toHaveCount(0);
+  }
+  await object(page,'Permeability by R35 1').click();
+  await model(page).getByRole('button',{name:'Theory',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('R35 = 6.08 µm');
+  expect(problems).toEqual([]);
+});

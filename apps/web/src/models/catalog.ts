@@ -1,9 +1,10 @@
 import type {Page} from '../routes';
 import type {PorosityMethod} from '../adapters/compute/logPorosity';
+import type {PermeabilityEquation} from '../adapters/compute/corePermeability';
 import type {ModelKind} from '../workspace/screens';
 
-/** Porosity is one kind of model. The record of the catalog sets its method. */
-export type CreateModel={type:'create';kind:Exclude<ModelKind,'porosity'>}|{type:'create';kind:'porosity';method:PorosityMethod};
+/** Porosity and permeability are single kinds of model. The record of the catalog sets the method. */
+export type CreateModel={type:'create';kind:Exclude<ModelKind,'porosity'|'permeability'>}|{type:'create';kind:'permeability';equation:PermeabilityEquation}|{type:'create';kind:'porosity';method:PorosityMethod};
 /** `create` makes an object of the session, `page` opens a calculator that keeps nothing in the tree. */
 export type CatalogModel={key:string;name:string;what:string;needs:string;action:CreateModel|{type:'page';page:Page}};
 /** A group is a kind of measurement: a person chooses a model by the data at hand. */
@@ -23,7 +24,9 @@ export const modelCatalog:readonly CatalogGroup[]=[
   {name:'Capillary',models:[{key:'leverett',name:'J-function',what:'One saturation curve for core of different permeability. Four forms of the curve to compare.',
     needs:'porosity, permeability, capillary pressure, saturation',action:{type:'create',kind:'leverett'}}]},
   {name:'Core',models:[{key:'fzi',name:'Permeability by FZI',what:'Divides core into classes with similar pores. Permeability of every class depends on porosity in its own way.',
-    needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability'}}]},
+    needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability',equation:'fzi'}},
+    {key:'r35',name:'Permeability by R35',what:'Divides core into classes by the size of pore throats with the Winland equation.',
+      needs:'porosity and permeability of samples',action:{type:'create',kind:'permeability',equation:'r35'}}]},
   {name:'Pressure',models:[{key:'hydrostatic',name:'Hydrostatic pressure',what:'Capillary pressure at a height above the free-water level.',
     needs:'height and density contrast, entered by hand',action:{type:'page',page:'/hydrostatic'}}]},
 ];

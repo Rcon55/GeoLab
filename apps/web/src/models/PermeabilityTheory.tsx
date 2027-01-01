@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {Button,Dialog,DialogBody,DialogFooter} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
 import {Formula,frac,i,n,o,root,row,sub,sup} from './formula';
@@ -28,6 +29,33 @@ export default function PermeabilityTheory({close}:{close:()=>void}){
     <h3>{t('References')}</h3>
     <ul>
       <li>Amaefule et al. (1993), Enhanced Reservoir Description: Using Core and Log Data to Identify Hydraulic (Flow) Units and Predict Permeability in Uncored Intervals/Wells, SPE 26436</li>
+      <li>GeoLab, <a href="https://github.com/Rcon55/GeoLab/blob/main/docs/science/core-permeability.md" target="_blank" rel="noreferrer">{t('formulas and limits of this model')}</a></li>
+    </ul>
+  </DialogBody><DialogFooter actions={<Button onClick={close}>{t('Close')}</Button>}/></Dialog>;
+}
+
+const R35=sub(i('R'),n('35')),log=(value:ReactNode)=>row(i('log'),o('\u2061'),value);
+export function R35Theory({close}:{close:()=>void}){
+  const t=useTranslation();
+  return <Dialog isOpen onClose={close} title={t('Theory: permeability by pore throat size')} className="model-theory"><DialogBody>
+    <h3>{t('When to use it')}</h3>
+    <p>{t('Narrow throats between pores hold the flow back more than the pores themselves. R35 is the radius of the throats through which mercury has entered when it fills 35% of the pores. Winland found how to estimate it from porosity and permeability, without a mercury test. Samples with close R35 make one class.')}</p>
+    <h3>{t('Equations')}</h3>
+    <dl>
+      <dt>{t('Winland equation')}</dt><dd><Formula label="log R35 = 0.732 + 0.588 log k − 0.864 log φ">{row(log(R35),o('='),n('0.732'),o('+'),n('0.588'),o('·'),log(i('k')),o('−'),n('0.864'),o('·'),log(phi))}</Formula><p>{t('R35 is in µm, k is permeability to air in mD without correction, and φ is porosity in percent. Logarithms are decimal.')}</p></dd>
+      <dt>{t('Permeability back from R35')}</dt><dd><Formula label="log k = (log R35 − 0.732 + 0.864 log φ) / 0.588">{row(log(i('k')),o('='),frac(row(log(R35),o('−'),n('0.732'),o('+'),n('0.864'),o('·'),log(phi)),n('0.588')))}</Formula><p>{t('The line of a class uses the logarithmic mean of R35 of its samples. It is drawn only inside the porosity of these samples.')}</p></dd>
+    </dl>
+    <h3>{t('Example')}</h3>
+    <p>{t('Permeability of 100 mD and porosity of 20% give R35 = 6.08 µm. This is a macroporous rock.')}</p>
+    <h3>{t('Where the limits come from')}</h3>
+    <p>{t('The button takes usual sizes of pore throats: less than 0.1 µm is nanopores, 0.1–0.5 micropores, 0.5–2 mesopores, 2–10 macropores, and more than 10 megapores. They are the same for any field. Move them when the histogram of R35 or description of core shows other groups.')}</p>
+    <h3>{t('How to read the scatter')}</h3>
+    <p>{t('Scatter of 2 times means that permeability usually is up to two times above or below the line. The straight line of log k and porosity is there to compare. Classes are made from the measured permeability, so they win even when there is no geology behind them. To predict permeability in a well without core, the class must be known from something else, for example from logs.')}</p>
+    <h3>{t('Limits of the method')}</h3>
+    <p>{t('The coefficients were fitted to one set of samples and may not suit your rock. In carbonates with vugs and fractures the equation works worse. Permeability corrected by Klinkenberg gives a smaller R35 than permeability to air. Porosity and permeability must be measured at one pressure. R35 here is an estimate, not a mercury measurement. The model is for research and has not been reviewed by an expert.')}</p>
+    <h3>{t('References')}</h3>
+    <ul>
+      <li>Kolodzie (1980), Analysis of Pore Throat Size and Use of the Waxman-Smits Equation to Determine OOIP in Spindle Field, Colorado, SPE 9382</li>
       <li>GeoLab, <a href="https://github.com/Rcon55/GeoLab/blob/main/docs/science/core-permeability.md" target="_blank" rel="noreferrer">{t('formulas and limits of this model')}</a></li>
     </ul>
   </DialogBody><DialogFooter actions={<Button onClick={close}>{t('Close')}</Button>}/></Dialog>;

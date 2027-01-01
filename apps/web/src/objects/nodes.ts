@@ -93,7 +93,7 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
   if(categories.length)chosen.push({id:categorySection,kind:'section',name:'Categories',translated:true,children:categories.map(({id,name,color})=>
     ({id:categoryNode(id),kind:'category',name,color,count:rows.get(id)??0,children:[],action:{type:'category',id}}))});
   const all={items:charts,last:{}};
-  const chartFields=({kind,number,name,sourceId,porosity}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:defaultTitle({kind,porosity}),number,translated:true}),
+  const chartFields=({kind,number,name,sourceId,...chart}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:defaultTitle({kind,...chart}),number,translated:true}),
     source:sources.find(source=>source.id===baseSource(all,sourceId))?.name,children:[]});
   const chartNodes=(items:readonly ChartObject[])=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),...uncalculated?.has(chart.id)&&{uncalculated:true},action:{type:'chart',id:chart.id}}));
   const models=charts.filter(isModel),drawn=charts.filter(chart=>!isModel(chart));

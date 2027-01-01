@@ -10,8 +10,10 @@ from geolab.petrophysics.core_permeability import (
     flow_zone_indicator,
     normalized_porosity,
     permeability_from_fzi,
+    permeability_from_r35,
     rock_quality_index,
     run,
+    winland_r35,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "core_permeability_cases.json"
@@ -138,6 +140,37 @@ def test_preset_takes_wider_steps_for_many_types():
     assert 1 <= len(preset["limits"]) <= 7
     one = calculate(rows[:1], task="preset")
     assert one["limits"] == []
+
+
+def test_winland_reference_sample():
+    # 0.732 + 0.588 * 2 - 0.864 * 1.30103 = 0.7839; 10 ** 0.7839 = 6.08.
+    r35 = winland_r35(100 * MD, 0.2)
+    assert r35 == pytest.approx(6.08 * UM, rel=1e-3)
+    assert permeability_from_r35(r35, 0.2) == pytest.approx(100 * MD, rel=1e-12)
+    with pytest.raises(ValueError):
+        winland_r35(0, 0.2)
+    with pytest.raises(ValueError):
+        permeability_from_r35(-1, 0.2)
+
+
+def test_r35_classes_name_the_kind_of_permeability():
+    rows = [
+        (name, porosity, permeability_from_r35(r35 * UM, porosity) / MD)
+        for name, r35, porosity in [("a", 1, 0.1), ("b", 1, 0.2), ("c", 2.0001, 0.2), ("d", 8, 0.1)]
+    ]
+    result = calculate(rows, [0.5 * UM, 2 * UM], equation="r35", permeabilityKind="klinkenberg")
+    assert (result["equation"], result["permeabilityKind"]) == ("r35", "klinkenberg")
+    assert [item["class"] for item in result["samples"]] == [1, 1, 2, 2]
+    assert result["classes"][1]["mean"] == pytest.approx(1 * UM)
+    assert result["classes"][1]["scatter"]["deviation"] == pytest.approx(0, abs=1e-12)
+    assert result["classes"][1]["line"][-1][1] == pytest.approx(rows[1][2] * MD)
+    for wrong in [
+        {"equation": "r35"},
+        {"equation": "pittman"},
+        {"equation": "r35", "permeabilityKind": "air", "task": "preset"},
+    ]:
+        with pytest.raises(ValueError):
+            calculate(rows, **wrong)
 
 
 def test_shared_fixture():

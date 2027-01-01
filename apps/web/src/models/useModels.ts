@@ -234,7 +234,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
         const {stored,outdated,settings}=core,name=chartName(model,t),made=stored&&permeabilityTable(model.id,name,stored,t),table=made?.table,base=core.source?.local;
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
           model:{id:model.id,outdated,lines:made?.lines??[],marks:made?.marks,
-            describe:stored&&{model:'core-permeability',formulas:stored.result.version,equation:settings.equation,condition:settings.condition||undefined,classes:stored.result.classes.map(({line:_,...item})=>item),outdated},
+            describe:stored&&{model:'core-permeability',formulas:stored.result.version,equation:settings.equation,permeabilityKind:stored.result.permeabilityKind??undefined,condition:settings.condition||undefined,classes:stored.result.classes.map(({line:_,...item})=>item),outdated},
             ...base&&{origins:row=>localOrigins(core.source!.original??base,base.identity.rows.indexOf(table!.identity.rows[row]),(['porosity','permeability'] as const).map(role=>base.identity.fields.indexOf(settings.roles[role])).filter(column=>column>=0))}}};
       }
       drawn.set(id,source);

@@ -253,7 +253,7 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   const results=new Map<string,StoredResult>();
   for(const value of bodies('model-result')){
     const model=models.get(value.id)??fail(),log=logs.find(log=>log.id===model.sourceId);
-    const result=model.kind==='shale'?readShaleResult(value,log):model.kind==='porosity'?readPorosityResult(value,log,items.find(item=>item.id===value.id)!.porosity!.method):model.kind==='saturation'?readSaturationResult(value,log):model.kind==='permeability'?readPermeabilityResult(value):readResult(value);
+    const result=model.kind==='shale'?readShaleResult(value,log):model.kind==='porosity'?readPorosityResult(value,log,items.find(item=>item.id===value.id)!.porosity!.method):model.kind==='saturation'?readSaturationResult(value,log):model.kind==='permeability'?readPermeabilityResult(value,items.find(item=>item.id===value.id)!.permeability!.equation):readResult(value);
     if(result)results.set(value.id,result);
   }
   const own=Object.fromEntries(bodies('own-set').map((value):[string,OwnSet]=>charts.has(value.id)?[value.id,{...set(value),detached:flag(value.detached),series:array(value.series).map((item):SeriesChoice=>{
