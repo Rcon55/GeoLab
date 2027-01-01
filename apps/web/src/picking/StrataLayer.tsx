@@ -4,6 +4,7 @@ import {horizons} from '../../../../src/geolab/log_picking.ts';
 import {useLanguage} from '../i18n';
 import type {Interval} from '../logs/trackModel';
 import {unitLabel,unitName} from './stratigraphy';
+import {useDrag} from './useDrag';
 import {useDragEdges} from './useDragEdges';
 import type {PickingTools} from './usePicking';
 
@@ -16,7 +17,7 @@ function StrataLayer({tools,interval,full,setInterval,margin,axis}:{tools:Pickin
   const {t}=useLanguage();
   const {mode,stratigraphy,depthText}=tools,{strata,units,unit,choose,place,put,add}=stratigraphy,active=mode==='stratigraphy';
   const area=useRef<HTMLDivElement>(null),press=useRef<Press|null>(null),pointer=useRef({y:0,free:false});
-  const [height,setHeight]=useState(1),[drag,setDrag]=useState<{id:string;depth:number}|null>(null),[hover,setHover]=useState<{id?:string;depth?:number}>({});
+  const [height,setHeight]=useState(1),{drag,setDrag,dragged}=useDrag<{id:string;depth:number}>(),[hover,setHover]=useState<{id?:string;depth?:number}>({});
   useLayoutEffect(()=>{
     const measure=()=>{if(area.current?.clientHeight)setHeight(Math.max(1,area.current.clientHeight-2*margin));};
     measure();
@@ -65,6 +66,7 @@ function StrataLayer({tools,interval,full,setInterval,margin,axis}:{tools:Pickin
   const onUp=(event:PointerEvent<HTMLDivElement>)=>{
     const start=press.current,y=local(event);
     if(!start)return;
+    const drag=dragged.current;
     cancel();
     if(drag)put(drag.id,drag.depth);
     else if(!start.id&&Math.abs(y-start.y)<join&&y>=margin&&y<=height+margin)add(unit,depthAt(y),event.altKey);

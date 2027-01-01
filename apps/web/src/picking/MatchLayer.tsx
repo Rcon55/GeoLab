@@ -11,6 +11,7 @@ import {dragPlace,roundDepth} from './layering';
 import type {DragPlace} from './layering';
 import {coreShift,matchedDepths,moves,runAt,sameCurve,tieShift,tiesOf} from './matching';
 import {shiftText} from './readingTable';
+import {useDrag} from './useDrag';
 import {useDragEdges} from './useDragEdges';
 import type {PickingTools} from './usePicking';
 
@@ -26,7 +27,7 @@ function MatchLayer({tools,tracks,sources,points,interval,full,setInterval,margi
   const {t,language}=useLanguage();
   const {mode,matching,step,depthText}=tools,{match,on,set,ties,runs,depths,coreMoves,chosen,setChosen,tie,moveTo,untie,shiftTo,refusal,link}=matching,active=mode==='matching';
   const area=useRef<HTMLDivElement>(null),canvas=useRef<HTMLCanvasElement>(null),press=useRef<Press|null>(null),pointer=useRef(0);
-  const [size,setSize]=useState({width:1,height:1}),[drag,setDrag]=useState<Drag|null>(null),[hover,setHover]=useState<{id?:string;depth?:number}>({});
+  const [size,setSize]=useState({width:1,height:1}),{drag,setDrag,dragged}=useDrag<Drag>(),[hover,setHover]=useState<{id?:string;depth?:number}>({});
   useLayoutEffect(()=>{
     const measure=()=>{const box=area.current;if(box?.clientHeight)setSize({width:box.clientWidth,height:Math.max(1,box.clientHeight-2*margin)});};
     measure();
@@ -129,6 +130,7 @@ function MatchLayer({tools,tracks,sources,points,interval,full,setInterval,margi
   const onUp=(event:PointerEvent<HTMLDivElement>)=>{
     const start=press.current,y=local(event);
     if(!start)return;
+    const drag=dragged.current;
     cancel();
     if(drag&&'shift' in drag)shiftTo(drag.id,drag.shift);
     else if(drag&&'depth' in drag){if(drag.target)untie(drag.id);else moveTo(drag.id,drag.depth);}

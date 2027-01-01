@@ -1,6 +1,6 @@
 import {Button,Dialog,DialogBody,DialogFooter} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
-import {Formula,frac,i,n,o,row,sup} from './formula';
+import {Formula,frac,i,n,o,row,sub,sup} from './formula';
 
 const phi=i('φ'),bvi=i('BVI'),ffi=i('FFI');
 
@@ -29,6 +29,34 @@ export default function NmrTheory({close}:{close:()=>void}){
     <ul>
       <li>Coates, Xiao &amp; Prammer (1999), NMR Logging: Principles and Applications, Halliburton</li>
       <li>Energies (2022), 15, 518, <a href="https://www.mdpi.com/1996-1073/15/2/518" target="_blank" rel="noreferrer">doi 10.3390/en15020518</a></li>
+      <li>GeoLab, <a href="https://github.com/Rcon55/GeoLab/blob/main/docs/science/nmr-permeability.md" target="_blank" rel="noreferrer">{t('formulas and limits of this model')}</a></li>
+    </ul>
+  </DialogBody><DialogFooter actions={<Button onClick={close}>{t('Close')}</Button>}/></Dialog>;
+}
+
+const mean=sub(i('T'),n('2LM'));
+export function SdrTheory({close}:{close:()=>void}){
+  const t=useTranslation();
+  return <Dialog isOpen onClose={close} title={t('Theory: permeability by SDR')} className="model-theory"><DialogBody>
+    <h3>{t('When to use it')}</h3>
+    <p>{t('In rock filled with water the time T2 follows the size of pores: large pores relax slowly. So mean T2 stands for the mean pore size, and together with porosity it gives permeability. No cutoff is needed.')}</p>
+    <h3>{t('Equations')}</h3>
+    <dl>
+      <dt>{t('SDR equation')}</dt><dd><Formula label="k = a · φ^m · T2LM^n">{row(i('k'),o('='),i('a'),o('·'),sup(phi,i('m')),o('·'),sup(mean,i('n')))}</Formula><p>{t('k is in mD, porosity φ is a fraction and mean T2 is in ms, so a is in mD/ms². The usual exponents are m = 4 and n = 2.')}</p></dd>
+      <dt>{t('Mean T2')}</dt><dd><Formula label="T2LM = exp( Σ φi ln T2i / Σ φi )">{row(mean,o('='),i('exp'),o('('),frac(row(o('∑'),sub(phi,i('i')),i('ln'),sub(i('T'),n('2,i'))),row(o('∑'),sub(phi,i('i')))),o(')'))}</Formula><p>{t('φi is porosity of a bin, and T2i is its middle on the logarithmic scale. When a file keeps only a few wide bins, this mean is rougher than a ready curve of mean T2.')}</p></dd>
+    </dl>
+    <h3>{t('Example')}</h3>
+    <p>{t('Porosity of 20%, mean T2 of 50 ms and a = 4 give 4 · 0.2⁴ · 50² = 16 mD. The equation of Timur and Coates with its usual coefficient and 5% of bound fluid gives 144 mD for the same porosity. Such a difference is ordinary before the coefficient is fitted to core.')}</p>
+    <h3>{t('First bin without a lower boundary')}</h3>
+    <p>{t('The middle of such a bin is not known, so the page asks for its boundary and never makes it up. Try two values: if permeability changes much, the result depends on this guess.')}</p>
+    <h3>{t('Limits of the method')}</h3>
+    <p>{t('Oil and oil filtrate relax in their own time and not by the pore size, so mean T2 no longer describes the rock and permeability usually comes out too high. In gas it comes out too low. This cannot be corrected by the coefficient. Fractures and vugs are not described. The model is for research and has not been reviewed by an expert.')}</p>
+    <h3>{t('Comparison with Timur and Coates')}</h3>
+    <p>{t('When both models are made for one file, each page has a button that puts one permeability against the other. Where they part, look for oil, gas or a wrong cutoff. Agreement does not prove that the values are right.')}</p>
+    <h3>{t('References')}</h3>
+    <ul>
+      <li>Energies (2022), 15, 518, <a href="https://www.mdpi.com/1996-1073/15/2/518" target="_blank" rel="noreferrer">doi 10.3390/en15020518</a></li>
+      <li>PetroWiki, <a href="https://petrowiki.spe.org/Permeability_estimation_with_NMR_logging" target="_blank" rel="noreferrer">Permeability estimation with NMR logging</a></li>
       <li>GeoLab, <a href="https://github.com/Rcon55/GeoLab/blob/main/docs/science/nmr-permeability.md" target="_blank" rel="noreferrer">{t('formulas and limits of this model')}</a></li>
     </ul>
   </DialogBody><DialogFooter actions={<Button onClick={close}>{t('Close')}</Button>}/></Dialog>;

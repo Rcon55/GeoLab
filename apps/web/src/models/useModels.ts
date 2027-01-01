@@ -27,7 +27,7 @@ import type {PreparedSaturation,SaturationSettings,SaturationStored} from './sat
 import {defaultPermeability,noCoreRows,permeabilityTable,preparePermeability,readCore} from './permeabilityModel';
 import type {CoreRows,PermeabilitySettings,PermeabilityStored,PreparedPermeability} from './permeabilityModel';
 
-import {defaultNmr,nmrLog,nmrMarks,nmrTable,prepareNmr} from './nmrModel';
+import {comparedModel,defaultNmr,nmrComparison,nmrLog,nmrMarks,nmrTable,prepareNmr} from './nmrModel';
 import type {NmrSettings,NmrStored,PreparedNmr} from './nmrModel';
 import {defaultPermeabilityLog,permeabilityLog,permeabilityLogTable,preparePermeabilityLog} from './permeabilityLogModel';
 import type {ClassSupply,PermeabilityLogSettings,PermeabilityLogStored,PreparedPermeabilityLog} from './permeabilityLogModel';
@@ -308,11 +308,13 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       }
       const resonance=nmrOf(found.model);
       if(model&&resonance){
-        const {stored,source:log,outdated}=resonance,name=chartName(model,t),table=stored&&log&&nmrTable(model.id,name,log,stored,t);
+        const {stored,source:log,outdated}=resonance,name=chartName(model,t),other=comparedModel(found.part),against=other===undefined?undefined:nmrOf(other),second=against?.source===log?against?.stored:undefined;
+        const compared=other!==undefined&&stored&&log&&second?nmrComparison(model.id,other,name,[name,chartName(findChart(charts,other)!,t)],log,stored,second,t):undefined,table=other!==undefined?compared?.table:stored&&log&&nmrTable(model.id,name,log,stored,t);
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
-          model:{id:model.id,outdated,lines:[],describe:stored&&{model:'nmr-permeability',formulas:stored.result.version,equation:stored.result.equation,basis:stored.result.basis,...stored.input,outdated},
-            origins:row=>!log||!stored?[]:stored.input.positions.map(position=>{
-              const {name:field,unit,values}=log.logs.curves[position-1],at=stored.input.start+row;
+          model:{id:model.id,outdated:outdated||!!second&&against!.outdated,lines:compared?.lines??[],describe:stored&&{model:'nmr-permeability',formulas:stored.result.version,equation:stored.result.equation,basis:stored.result.basis,...stored.input,outdated,
+              ...second&&{against:{equation:second.result.equation,basis:second.result.basis,...second.input,outdated:against!.outdated}}},
+            origins:row=>!log||!stored?[]:[...new Set([...stored.input.positions,...second?.input.positions??[]])].map(position=>{
+              const {name:field,unit,values}=log.logs.curves[position-1],at=Number(table!.identity.ordinals[row])-1;
               return {source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null};
             })}};
       }

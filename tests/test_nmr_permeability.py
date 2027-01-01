@@ -1,14 +1,15 @@
 import json
-from math import log2
+from math import log2, sqrt
 from pathlib import Path
 
 import pytest
 
 from geolab.petrophysics.nmr_permeability import MILLIDARCY as MD
-from geolab.petrophysics.nmr_permeability import run, shares_below, timur_coates
+from geolab.petrophysics.nmr_permeability import run, sdr, shares_below, timur_coates
 
 CASES = Path(__file__).parent / "fixtures" / "nmr_permeability_cases.json"
 PARAMETERS = {"coefficient": 10, "m": 4, "n": 2}
+SDR = {"coefficient": 4, "m": 4, "n": 2}
 
 
 def curves(porosity, bound, **change):
@@ -117,3 +118,48 @@ def test_incomplete_input_is_refused(change):
 def test_fixture_matches():
     for case in json.loads(CASES.read_text())["cases"]:
         assert run(case["input"]) == case["result"]
+
+
+def sdr_run(**data):
+    return run({"equation": "sdr", "basis": "total", "parameters": SDR, **data})
+
+
+def test_sdr_reference_depth_and_reasons():
+    # 4 * 0.2^4 * 50^2 = 4 * 0.0016 * 2500.
+    assert sdr(0.20, 50) == pytest.approx(16 * MD)
+    result = sdr_run(porosity=[0.2, None, 1.2, 0.2, 0.2], relaxation=[50, 50, 50, None, 0])
+    assert result["permeability"] == [pytest.approx(16 * MD)] + [None] * 4
+    assert result["excludedCounts"] == {
+        "missing_porosity": 1, "wrong_porosity": 1, "missing_relaxation": 1,
+        "relaxation_not_positive": 1,
+    }  # fmt: skip
+    assert result["means"]["relaxation"]["median"] == 50
+
+
+def test_mean_relaxation_of_a_spectrum():
+    # Middles of the bins are 2, 8 and 32 ms. Equal amplitudes give 8 ms.
+    edges = [1, 4, 16, 64]
+    result = sdr_run(spectrum={"columns": [[0.05, 0.0], [0.05, 0.0], [0.05, 0.1]], "edges": edges})
+    assert result["relaxation"] == [pytest.approx(8), pytest.approx(32)]
+    assert result["porosity"] == [pytest.approx(0.15), pytest.approx(0.1)]
+    assert result["permeability"][1] == pytest.approx(4 * 1e-4 * 1024 * MD)
+
+
+def test_open_first_bin_needs_its_boundary():
+    given = {"columns": [[0.1], [0.1]], "edges": [None, 4, 16]}
+    with pytest.raises(ValueError, match="lower boundary"):
+        sdr_run(spectrum=given)
+    with pytest.raises(ValueError, match="less than"):
+        sdr_run(spectrum={**given, "firstEdge": 4})
+    assert sdr_run(spectrum={**given, "firstEdge": 1})["relaxation"] == [pytest.approx(sqrt(2 * 8))]
+
+
+def test_an_empty_spectrum_has_no_mean():
+    given = {"columns": [[0.0, 0.1, None], [0.0, 0.1, 0.1]], "edges": [1, 4, 16]}
+    result = sdr_run(spectrum=given)
+    assert result["relaxation"][0] is None
+    assert result["excludedCounts"] == {"wrong_porosity": 1, "missing_spectrum": 1}
+    with pytest.raises(ValueError, match="total porosity"):
+        sdr_run(spectrum=given, basis="effective")
+    with pytest.raises(ValueError, match="mean T2"):
+        sdr_run(porosity=[0.2], relaxation=[None])
