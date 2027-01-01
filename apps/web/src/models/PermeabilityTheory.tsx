@@ -60,3 +60,26 @@ export function R35Theory({close}:{close:()=>void}){
     </ul>
   </DialogBody><DialogFooter actions={<Button onClick={close}>{t('Close')}</Button>}/></Dialog>;
 }
+
+/** Permeability along a log uses the line that core gave to one class. */
+export function PermeabilityLogTheory({close}:{close:()=>void}){
+  const t=useTranslation();
+  return <Dialog isOpen onClose={close} title={t('Theory: permeability along the log')} className="model-theory"><DialogBody>
+    <h3>{t('When to use it')}</h3>
+    <p>{t('Logs give porosity at every depth, and core gives permeability only where samples were taken. Inside one class of rock permeability follows porosity along one line, so porosity of the log can be turned into permeability.')}</p>
+    <h3>{t('Equations')}</h3>
+    <dl>
+      <dt>{t('Line of an FZI class')}</dt><dd><Formula label="k = FZI² · φ³ / (1 − φ)²">{row(i('k'),o('='),sup(i('FZI'),n('2')),o('·'),frac(sup(phi,n('3')),sup(row(o('('),rest,o(')')),n('2'))))}</Formula></dd>
+      <dt>{t('Line of an R35 class')}</dt><dd><Formula label="log k = (log R35 − 0.732 + 0.864 log φ) / 0.588">{row(log(i('k')),o('='),frac(row(log(R35),o('−'),n('0.732'),o('+'),n('0.864'),o('·'),log(phi)),n('0.588')))}</Formula></dd>
+    </dl>
+    <p>{t('FZI or R35 is the logarithmic mean of the class. Porosity comes from the log.')}</p>
+    <h3>{t('Example')}</h3>
+    <p>{t('A class has FZI = 2.81 µm. At porosity of 20% permeability is 100 mD, at 10% it is 9.9 mD.')}</p>
+    <h3>{t('Why you choose the class')}</h3>
+    <p>{t('One porosity fits every class, and permeability of the classes can differ a thousand times. The class is known only from core of this interval or from other logs. So one calculation covers one interval of one class. For other rock make a copy with another interval and class.')}</p>
+    <h3>{t('Limits of the method')}</h3>
+    <p>{t('The curve can be no better than porosity of the log: at 20% a mistake of 2 points changes permeability about 1.4 times. Outside the porosity of the samples the line is not supported by core. The scatter of the class on the page of the core model shows how far single samples stand from the line. Fractures are not taken into account. The model is for research and has not been reviewed by an expert.')}</p>
+    <h3>{t('References')}</h3>
+    <ul><li>GeoLab, <a href="https://github.com/Rcon55/GeoLab/blob/main/docs/science/core-permeability.md" target="_blank" rel="noreferrer">{t('formulas and limits of this model')}</a></li></ul>
+  </DialogBody><DialogFooter actions={<Button onClick={close}>{t('Close')}</Button>}/></Dialog>;
+}

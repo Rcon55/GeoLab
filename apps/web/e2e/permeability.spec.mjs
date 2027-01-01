@@ -20,14 +20,14 @@ const painted=(scope,color)=>canvas(scope).evaluate((canvas,color)=>{
   for(let i=0;i<data.length;i+=4)if(data[i+3]>200&&wanted.every((value,channel)=>Math.abs(data[i+channel]-value)<3))count++;
   return count;
 },color);
-async function start(page){
+async function start(page,text=csv,more=[]){
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/import');
   await replaceDialog(page);
   await openImport(page);
   const importer=page.locator('#local-import');
-  await importer.getByLabel('Local data file').setInputFiles({name:'core.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
-  for(const [header,quantity,unit] of [['phi','porosity_fraction','%'],['k','absolute_permeability_m2','mD']]){
+  await importer.getByLabel('Local data file').setInputFiles({name:'core.csv',mimeType:'text/csv',buffer:Buffer.from(text)});
+  for(const [header,quantity,unit] of [['phi','porosity_fraction','%'],['k','absolute_permeability_m2','mD'],...more]){
     await importer.getByLabel(header+' quantity',{exact:true}).selectOption(quantity);
     await importer.getByLabel(header+' source unit',{exact:true}).selectOption(unit);
   }
@@ -179,4 +179,77 @@ test('R35 waits for the kind of permeability, warns about it and stays beside FZ
   await model(page).getByRole('button',{name:'Theory',exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('R35 = 6.08 µm');
   expect(problems).toEqual([]);
+});
+
+/** 201 depths, porosity from 5 to 35%. Core of two rocks stands on the same depths. */
+const pores=i=>.2+.15*Math.sin(i/32),las=['~Version','VERS. 2.0 : version','WRAP. NO : one line','~Well','NULL. -999.25 : null','WELL. Synthetic 1 : well','~Curve','DEPT.M : Measured depth','RHOB.G/CC : Bulk density','PHIT.V/V : Total porosity','~A',
+  ...Array.from({length:201},(_,i)=>[(1000+i/10).toFixed(1),(2.65-1.65*pores(i)).toFixed(4),pores(i).toFixed(4)].join(' '))].join('\n');
+const rock=(fzi,phi)=>.0314**-2*fzi**2*phi**3/(1-phi)**2;
+const plugs='sample;depth;phi;k\n'+Array.from({length:10},(_,i)=>{const at=5+i*19,phi=Math.min(.3,Math.max(.1,pores(at)));return [`P${i}`,(1000+at/10).toFixed(1),(phi*100).toFixed(2),rock(i%2?3:.5,phi).toPrecision(5)].join(';');}).join('\n');
+test('porosity of a log and a class of core give permeability, which follows the porosity model',async({page,browser})=>{
+  const problems=[];page.on('pageerror',error=>problems.push(error.message));
+  await start(page,plugs,[['depth','depth_m','m']]);
+  await create(page);
+  await field(page,'Limits of FZI, µm').fill('1.2');await field(page,'The limits fit my rock').check();
+  await expect(classes(page)).toHaveCount(4,{timeout:60000});
+  await expect(model(page).getByRole('button',{name:'Calculate along the log'})).toBeDisabled();
+  await openImport(page);
+  await page.locator('#local-import input[type=file]').setInputFiles({name:'well.las',mimeType:'application/octet-stream',buffer:Buffer.from(las)});
+  await page.getByTestId('las-import').getByRole('button',{name:'Add and open the logs'}).click();
+  await openCatalog(page);
+  await page.getByRole('button',{name:'Create: Density porosity',exact:true}).click();
+  await field(page,'Rock').selectOption('sandstone');await field(page,'Fluid').selectOption('fresh');await field(page,'Shale volume from').selectOption('none');await field(page,'The values fit this interval').check();
+  await expect(model(page).locator('.model-porosity tbody td').first()).toBeVisible({timeout:60000});
+  await object(page,'Permeability by FZI 1').click();
+  await model(page).getByRole('button',{name:'Calculate along the log'}).click();
+  const own=model(page).filter({hasText:'Rock class from core'}),pick=name=>own.getByLabel(name,{exact:true}),cells=own.locator('.model-flow tbody td');
+  await expect(own.getByRole('heading',{name:'Permeability along the log 1',exact:true})).toBeVisible();
+  await expect(pick('Permeability model for core').locator('option:checked')).toHaveText('Permeability by FZI 1');
+  await expect(pick('Porosity from').locator('option:checked')).toHaveText('Model: Density porosity 1');
+  await expect(own).toContainText('Choose the class of the rock.');
+  await pick('Class of the rock').selectOption({label:'FZI 2: ≥1.2 µm, samples: 5'});
+  await expect(own).toContainText('Confirm that the interval is rock of this class.');
+  await pick('The interval is rock of this class').check();
+  await expect(cells).toHaveCount(4,{timeout:60000});
+  await expect(cells.nth(3)).toHaveText('201');
+  // FZI of 3 µm at the median porosity of the log.
+  const median=Number((await cells.nth(1).textContent()).replace(',',''));
+  expect(median).toBeGreaterThan(90);expect(median).toBeLessThan(160);
+  await expect(own.locator('.model-beyond')).toContainText('Porosity is outside the samples of the class');
+  await own.getByRole('button',{name:'Choose core',exact:true}).click();
+  await own.getByLabel('Well column').selectOption('');
+  await own.getByRole('button',{name:'Confirm and show core'}).click();
+  await own.getByRole('button',{name:'Depth plot',exact:true}).click();
+  const plot=chart(page,'Depth plot · Permeability along the log 1');
+  await expect(plot).toBeVisible();await expect(plot).toContainText('PERM_OUT');
+  await expect(plot.getByRole('alert')).toHaveCount(0);
+
+  // Another matrix density changes porosity, and the curve follows while its page is closed.
+  await object(page,'Density porosity 1').click();
+  await field(page,'Matrix density, g/cm³').fill('2.71');await field(page,'The values fit this interval').check();
+  await object(page,'Permeability along the log 1').click();
+  await expect.poll(async()=>Number((await cells.nth(1).textContent()).replace(',','')),{timeout:60000}).toBeGreaterThan(median*1.2);
+  await expect(outdated(own)).toHaveCount(0);
+  await saveSession(page);
+  const saved=await chosenFile(page),shown=await cells.allTextContents();
+  // A moved limit is another rock: nothing is calculated until the class is chosen again.
+  await object(page,'Permeability by FZI 1').click();
+  await field(page,'Limits of FZI, µm').fill('1');await field(page,'The limits fit my rock').check();
+  await object(page,'Permeability along the log 1').click();
+  await expect(own).toContainText('The core model has no such class any more.',{timeout:30000});
+  await expect(outdated(own)).toBeVisible();
+  expect(problems).toEqual([]);
+
+  const other=await browser.newContext(),next=await other.newPage();
+  await other.route('**/pyodide.mjs',route=>route.abort());
+  await next.setViewportSize({width:1440,height:900});
+  await next.goto('/import');
+  await expect(next.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  await openFile(next,saved);
+  await object(next,'Permeability along the log 1').click({timeout:30000});
+  expect(await model(next).locator('.model-flow tbody td').allTextContents()).toEqual(shown);
+  await expect(outdated(model(next))).toHaveCount(0);
+  await object(next,'Depth plot · Permeability along the log 1').click();
+  await expect(chart(next,'Depth plot · Permeability along the log 1')).toContainText('PERM');
+  await other.close();
 });

@@ -61,6 +61,22 @@ export type PermeabilityResult = {
 /** Several discrete rock types make one class when `step` is above one. */
 export type PresetResult = {version: string; limits: number[]; types: [number, number]; step: number};
 
+/** One class with samples, and porosity along a log. */
+export type CurveInput = {equation: PermeabilityEquation; mean: number; classPorosity: [number, number]; porosity: (number | null)[]};
+export type CurveResult = {
+  version: string;
+  equation: PermeabilityEquation;
+  permeability: (number | null)[];
+  used: number;
+  /** Depths where the line goes beyond the porosity of the class. */
+  belowClass: number;
+  aboveClass: number;
+  excludedCounts: Record<string, number>;
+  summary: {p10: number; median: number; p90: number};
+};
+
+export const calculatePermeabilityCurve = (input: CurveInput, signal?: AbortSignal) =>
+  runModel<CurveResult>(source, {...input, task: 'curve'}, signal);
 export const calculatePermeability = (input: PermeabilityInput, signal?: AbortSignal) =>
   runModel<PermeabilityResult>(source, input, signal);
 export const presetPermeability = (input: PresetInput, signal?: AbortSignal) =>
