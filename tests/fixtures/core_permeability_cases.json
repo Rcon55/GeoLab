@@ -4464,6 +4464,112 @@
      ]
     }
    }
+  },
+  {
+   "input": {
+    "task": "curve",
+    "equation": "fzi",
+    "mean": 1.1e-06,
+    "classPorosity": [
+     0.08,
+     0.24
+    ],
+    "porosity": [
+     0.02,
+     0.05,
+     0.08,
+     null,
+     0.12,
+     0.15,
+     0.0,
+     0.2,
+     0.24,
+     0.31,
+     1.0
+    ]
+   },
+   "result": {
+    "version": "core-permeability-1",
+    "equation": "fzi",
+    "permeability": [
+     1.0079133694294047e-17,
+     1.6759002770083107e-16,
+     7.319470699432894e-16,
+     null,
+     2.6999999999999997e-15,
+     5.652249134948097e-15,
+     null,
+     1.5125000000000002e-14,
+     2.89595567867036e-14,
+     7.571331653014074e-14,
+     null
+    ],
+    "used": 8,
+    "belowClass": 2,
+    "aboveClass": 1,
+    "excludedCounts": {
+     "missing_porosity": 1,
+     "wrong_porosity": 2
+    },
+    "summary": {
+     "p10": 1.2033675949886996e-16,
+     "median": 4.176124567474048e-15,
+     "p90": 4.298568470973473e-14
+    }
+   }
+  },
+  {
+   "input": {
+    "task": "curve",
+    "equation": "r35",
+    "mean": 2e-06,
+    "classPorosity": [
+     0.08,
+     0.24
+    ],
+    "porosity": [
+     0.02,
+     0.05,
+     0.08,
+     null,
+     0.12,
+     0.15,
+     0.0,
+     0.2,
+     0.24,
+     0.31,
+     1.0
+    ]
+   },
+   "result": {
+    "version": "core-permeability-1",
+    "equation": "r35",
+    "permeability": [
+     5.05441628154506e-16,
+     1.9426706708810613e-15,
+     3.8755253915270305e-15,
+     null,
+     7.0319686592692505e-15,
+     9.760572977677247e-15,
+     null,
+     1.489562610793297e-14,
+     1.9471827612286395e-14,
+     2.836154133736593e-14,
+     null
+    ],
+    "used": 8,
+    "belowClass": 2,
+    "aboveClass": 1,
+    "excludedCounts": {
+     "missing_porosity": 1,
+     "wrong_porosity": 2
+    },
+    "summary": {
+     "p10": 1.511501958063095e-15,
+     "median": 8.396270818473248e-15,
+     "p90": 2.2138741729810255e-14
+    }
+   }
   }
  ]
 }

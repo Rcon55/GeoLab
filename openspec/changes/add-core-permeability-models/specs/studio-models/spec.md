@@ -35,7 +35,7 @@ On request Studio SHALL create one subset of the source table for each class tha
 
 ### Requirement: Calculate a permeability curve
 
-A permeability model SHALL calculate permeability along an interval of one open log file from a porosity model or curve and one class named by the user. Depths whose porosity is outside the range of the class SHALL be marked and counted. The curve MUST be labeled as calculated and MUST NOT appear among source data.
+The classes of a permeability model SHALL feed separate models that calculate permeability along an interval of one open log file from a porosity model or curve and one class named by the user. Depths whose porosity is outside the range of the class SHALL be marked and counted. The curve MUST be labeled as calculated and MUST NOT appear among source data. When the limits of the chosen class move, the calculation MUST wait until the user chooses the class again.
 
 #### Scenario: One class in an interval
 

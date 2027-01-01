@@ -411,6 +411,20 @@ async function workflow() {
   await click('Pickett plot', saturation);
   await until('Pickett plot', () => run(`return !!document.querySelector('.dock-panel[aria-label="Pickett plot · Water saturation 1"] canvas')`));
   console.log('saturation calculated after porosity and drawn');
+
+  // Permeability along the log takes a class of core and the same porosity.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('permeability along the log in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Permeability along the log"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const flow = '.dock-panel[aria-label="Permeability along the log 1"]';
+  const rock = await until('classes of core', () => run(`return [...document.querySelectorAll(arguments[0] + ' option')].find(option => option.textContent.startsWith('FZI '))?.value`, flow));
+  await fillModel(flow, [['Class of the rock', rock]]);
+  await until('permeability', () => run(`return document.querySelectorAll(arguments[0] + ' .model-flow tbody td').length === 4`, flow), 60000);
+  await click('Depth plot', flow);
+  await until('depth plot of the permeability', async () => (await text('.dock-panel[aria-label="Depth plot · Permeability along the log 1"]')).includes('PERM_OUT'));
+  console.log('permeability along the log calculated and drawn');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

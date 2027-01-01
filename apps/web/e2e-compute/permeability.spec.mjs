@@ -3,8 +3,8 @@ import {expect, test} from '@playwright/test';
 
 const {cases} = JSON.parse(readFileSync(new URL('../../../tests/fixtures/core_permeability_cases.json', import.meta.url), 'utf8'));
 const calculate = (page, {task, ...input}) => page.evaluate(async ([task, input]) => {
-  const {calculatePermeability, presetPermeability} = await import('/src/adapters/compute/corePermeability.ts');
-  const start = performance.now(), reply = await (task ? presetPermeability : calculatePermeability)(input);
+  const {calculatePermeability, calculatePermeabilityCurve, presetPermeability} = await import('/src/adapters/compute/corePermeability.ts');
+  const start = performance.now(), reply = await ({preset: presetPermeability, curve: calculatePermeabilityCurve}[task] ?? calculatePermeability)(input);
   return {...reply, time: Math.round(performance.now() - start)};
 }, [task, input]);
 /** Numbers agree to twelve digits, everything else is equal. */
