@@ -17,6 +17,9 @@
 .model-excluded{margin:4px 0;padding-left:18px;font-size:12px}
 .model-running{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .model-result{width:100%}
+.model-fit{width:auto}
+.model-fit th,.model-fit td{padding:3px 24px 3px 0;text-align:left;font-variant-numeric:tabular-nums}
+.model-fit th{font-weight:400}
 .model-result td,.model-result th{vertical-align:top}
 .model-help{max-width:300px;padding:10px 12px}
 .model-help p{margin:0}

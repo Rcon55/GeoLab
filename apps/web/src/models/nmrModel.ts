@@ -12,6 +12,8 @@ import type {IdentifiedTable} from '../workspace/relations.ts';
 import {modelSourceId} from '../workspace/screens.ts';
 import type {ChartKind} from '../workspace/screens.ts';
 import {hash} from './leverettModel.ts';
+import {keepFit,nmrCoreFields} from './nmrCore.ts';
+import type {CoreFitSettings,FittedCoefficient,NmrCore,StoredFit} from './nmrCore.ts';
 import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts';
 import {cellText,makeTable,placeValues} from './logTable.ts';
 import type {Translate} from './logTable.ts';
@@ -28,7 +30,7 @@ export type NmrSettings={
   /** Whether porosity and bound fluid hold clay water. Only the person knows it. */basis:NmrBasis|'';
   values:Readonly<Record<NmrParameter,string>>;from:string;to:string;
   /** The user has checked the values for this interval. */confirmed:boolean;
-  /** Core of the well for the depth plot. Chosen only by the person. */well?:CoreLink;
+  /** Core of the well for the depth plot. Chosen only by the person. */well?:CoreLink;/** How the coefficient is fitted to it. */fit?:CoreFitSettings;fitted?:FittedCoefficient;
 };
 export const defaultNmr:NmrSettings={equation:'coates',input:'',porosity:0,bound:0,relaxation:0,basis:'',values:{coefficient:'',m:'4',n:'2',cutoff:'',clayCutoff:'3',firstEdge:''},from:'',to:'',confirmed:false};
 /** Usual values. They only fill the fields. Published coefficients of carbonates differ too much to give one. */
@@ -78,8 +80,11 @@ function columnsOf(source:LogSource,spectrum:SourceSpectrum){
 }
 const slice=(values:Float64Array,start:number,count:number,factor=1)=>Array.from(values.subarray(start,start+count),value=>Number.isNaN(value)?null:value*factor);
 
-export type PreparedNmr=Omit<PreparedSaturation,'input'>&{input?:NmrInput};
-export function prepareNmr(source:LogSource|undefined,settings:NmrSettings):PreparedNmr{
+/** The coefficient in use is the one that was fitted. Another number or exponent is the person's own. */
+export const fromCore=({fitted,values}:NmrSettings)=>fitted&&fitted.value===values.coefficient&&fitted.m===values.m&&fitted.n===values.n?fitted:undefined;
+/** `core` is what `readNmrCore` has found. Core never stops the calculation of the curve. */
+export type PreparedNmr=Omit<PreparedSaturation,'input'>&{input?:NmrInput;core?:NmrCore};
+export function prepareNmr(source:LogSource|undefined,settings:NmrSettings,given?:NmrCore):PreparedNmr{
   const none={start:0,count:0},{basis,values,input,equation}=settings,chosen=spectrumId(input);
   if(!source)return {...none,problem:'The data of the model are not loaded.'};
   if(!input)return {...none,problem:equation==='sdr'?hasNmr(source,equation)?'Choose where mean T2 comes from.':'This file has no NMR spectrum in units of porosity and no curves of NMR porosity and mean T2.':hasNmr(source)?'Choose where bound fluid comes from.':'This file has no NMR spectrum in units of porosity and no curves of NMR porosity and bound fluid.'};
@@ -112,18 +117,18 @@ export function prepareNmr(source:LogSource|undefined,settings:NmrSettings):Prep
     numbers[name]=value;
   }
   if(!settings.confirmed)return {...rows,problem:'Confirm that the values fit this interval. The calculation starts after that.'};
-  const {coefficient,m,n,cutoff,clayCutoff,firstEdge}=numbers,parameters={coefficient:coefficient!,m:m!,n:n!};
-  return {...rows,interval,input:{equation,basis,parameters,...edges?{spectrum:{columns:series,edges,...cutoff!==undefined&&{cutoff},...clayCutoff!==undefined&&{clayCutoff},...firstEdge!==undefined&&{firstEdge}}}:equation==='sdr'?{porosity:series[0],relaxation:series[1]}:{porosity:series[0],bound:series[1]}},
-    fingerprint:hash(JSON.stringify(['nmr-permeability-1',source.id,source.checksum,equation,basis,key,start,count,asked.map(name=>numbers[name])]))};
+  const {coefficient,m,n,cutoff,clayCutoff,firstEdge}=numbers,parameters={coefficient:coefficient!,m:m!,n:n!},window=typed(settings.fit?.window??''),core=window!==null&&window>0?given:undefined;
+  return {...rows,interval,...core&&{core},input:{equation,basis,parameters,...core&&{core:{depths:Array.from(source.logs.depthsM.subarray(start,start+count)),window:window!,samples:core.samples.map(({logDepth,core})=>({depth:logDepth,permeability:core}))}},...edges?{spectrum:{columns:series,edges,...cutoff!==undefined&&{cutoff},...clayCutoff!==undefined&&{clayCutoff},...firstEdge!==undefined&&{firstEdge}}}:equation==='sdr'?{porosity:series[0],relaxation:series[1]}:{porosity:series[0],bound:series[1]}},
+    fingerprint:hash(JSON.stringify(['nmr-permeability-1',source.id,source.checksum,equation,basis,key,start,count,asked.map(name=>numbers[name]),...core?[window,core]:[]]))};
 }
 
 /** A finished calculation with what it was made from. It is enough to draw the charts without Python. */
-export type NmrStored={fingerprint:string;result:NmrResult;input:{source:string;start:number;interval:Interval;
+export type NmrStored={fingerprint:string;result:NmrResult;/** Only when core was chosen. */fit?:StoredFit;input:{source:string;start:number;interval:Interval;
   /** Settings that named the source. */from:string;/** Columns of the file, one or more of the spectrum or the two curves. */positions:number[];
   parameters:NmrInput['parameters'];/** Only for a spectrum, ms. */cutoff?:number;clayCutoff?:number;firstEdge?:number}};
-export function keepNmr({fingerprint,input,start,interval}:PreparedNmr,result:NmrResult,source:LogSource,settings:NmrSettings):NmrStored{
+export function keepNmr({fingerprint,input,start,interval,core}:PreparedNmr,{fit,...result}:NmrResult,source:LogSource,settings:NmrSettings):NmrStored{
   const spectrum=source.spectra.find(({id})=>id===spectrumId(settings.input)),given=input!;
-  return {fingerprint:fingerprint!,input:{source:source.id,start,interval:interval!,from:settings.input,positions:spectrum?[...spectrum.positions]:[settings.porosity,settings.equation==='sdr'?settings.relaxation:settings.bound],parameters:given.parameters,
+  return {fingerprint:fingerprint!,...fit&&core&&{fit:keepFit(fit,core)},input:{source:source.id,start,interval:interval!,from:settings.input,positions:spectrum?[...spectrum.positions]:[settings.porosity,settings.equation==='sdr'?settings.relaxation:settings.bound],parameters:given.parameters,
       ...'spectrum' in given&&Object.fromEntries((['cutoff','clayCutoff','firstEdge'] as const).flatMap(name=>given.spectrum[name]===undefined?[]:[[name,given.spectrum[name]]]))},
     result:{...result,porosity:shorten(result.porosity),permeability:shorten(result.permeability),...result.equation==='sdr'?{relaxation:shorten(result.relaxation)}:{bound:shorten(result.bound),free:shorten(result.free)}} as NmrResult};
 }
@@ -167,12 +172,12 @@ export function nmrMarks({input}:NmrStored):TrackMark[]{
 /** `with-<model>` puts this permeability against another one. */
 export type NmrChart={title:string;kind:ChartKind;part:string};
 export const comparedModel=(part:string)=>part.startsWith('with-')?part.slice('with-'.length):undefined;
-export const nmrCharts:readonly NmrChart[]=[{title:'Depth plot',kind:'tracks',part:'log'},{title:'Table of values',kind:'table',part:'curves'}];
+export const nmrCharts:readonly NmrChart[]=[{title:'Depth plot',kind:'tracks',part:'log'},{title:'Permeability and core',kind:'crossplot',part:'core'},{title:'Table of values',kind:'table',part:'curves'}];
 /** An ordinary chart that starts with these settings. The user changes them as in any other chart. */
 export function nmrChartSettings(model:string,{kind,part}:NmrChart,source:LogSource,{input,result}:NmrStored,core?:{link:CoreLink;overlay:NonNullable<ReturnType<typeof coreOverlay>>},/** Names of the two models. */compared:readonly string[]=[]):KeptSettings{
   const kept:KeptSettings=new Map();
-  if(comparedModel(part)!==undefined){
-    const own=localSourceRef(modelSourceId(model,part)),[x,y]=[1,2].map(index=>({field:fieldRef(own,index),name:compared[index-1]??''}));
+  if(kind==='crossplot'){
+    const own=localSourceRef(modelSourceId(model,part)),[x,y]=part==='core'?[2,3].map(index=>({field:fieldRef(own,index),name:nmrCoreFields[index]})):[1,2].map(index=>({field:fieldRef(own,index),name:compared[index-1]??''}));
     for(const [key,value] of Object.entries({axes:{x:x.field,y:y.field,logX:true,logY:true},axisNames:[x,y],histX:false,histY:false,scaleChosen:true}))kept.set(key,value);
     return kept;
   }

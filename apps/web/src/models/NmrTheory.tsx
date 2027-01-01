@@ -1,5 +1,5 @@
 import {Button,Dialog,DialogBody,DialogFooter} from '@blueprintjs/core';
-import {useTranslation} from '../i18n';
+import {fillMessage,useTranslation} from '../i18n';
 import {Formula,frac,i,n,o,row,sub,sup} from './formula';
 
 const phi=i('φ'),bvi=i('BVI'),ffi=i('FFI');
@@ -23,6 +23,7 @@ export default function NmrTheory({close}:{close:()=>void}){
     <p>{t('Porosity of 20% with 5% of bound fluid and C = 10 gives (20 / 10)⁴ · (15 / 5)² = 144 mD. Another common equation, SDR, with its usual coefficient and a mean T2 of 50 ms gives 16 mD for the same porosity. Such a difference is ordinary before the coefficient is fitted to core.')}</p>
     <h3>{t('Depths without a value')}</h3>
     <p>{t('Without bound fluid the equation gives infinity, and without free fluid it says nothing about flow. Such depths stay empty and are counted with their reason. Values are never clipped.')}</p>
+    <FitTheory/>
     <h3>{t('Limits of the method')}</h3>
     <p>{t('Gas has few hydrogen atoms, so NMR porosity and permeability come out too low. Heavy oil relaxes fast and looks like bound fluid. Fractures and vugs are not described by the equation. C changes from field to field: with the exponent of 4, C twice as large gives permeability 16 times smaller. The model is for research and has not been reviewed by an expert.')}</p>
     <h3>{t('References')}</h3>
@@ -35,6 +36,15 @@ export default function NmrTheory({close}:{close:()=>void}){
 }
 
 const mean=sub(i('T'),n('2LM'));
+/** The same way for both equations. Only the place of the coefficient differs. */
+function FitTheory({sdr=false}:{sdr?:boolean}){
+  const t=useTranslation(),shift=i('Δ'),name=sdr?'a':'C';
+  return <><h3>{t('Coefficient by core')}</h3>
+    <p>{t('Every sample is compared with the mean of the curve, by logarithm, in a window around its depth. The median of the differences gives the coefficient, so one fractured sample does not move it. The exponents stay as they are.')}</p>
+    <Formula label={sdr?'a by core = a · 10^Δ, Δ = median of log10(k core / k calculated)':'C by core = C · 10^(−Δ/m), Δ = median of log10(k core / k calculated)'}>{row(sub(i(name),n('0')),o('='),i(name),o('·'),sup(n('10'),sdr?shift:row(o('−'),shift,o('/'),i('m'))))}</Formula>
+    <p>{fillMessage(t('{coefficient}₀ is the new coefficient, and Δ is the median of log₁₀(core permeability / calculated permeability). It does not depend on the coefficient that you started with.'),{coefficient:name})}</p>
+    <p>{t('Samples from at least five depths are needed: one plug measured at several pressures is one place. When the correlation of logarithms is below 0.5, the page asks to match depths first. Both limits are our choice and not a standard.')}</p></>;
+}
 export function SdrTheory({close}:{close:()=>void}){
   const t=useTranslation();
   return <Dialog isOpen onClose={close} title={t('Theory: permeability by SDR')} className="model-theory"><DialogBody>
@@ -49,6 +59,7 @@ export function SdrTheory({close}:{close:()=>void}){
     <p>{t('Porosity of 20%, mean T2 of 50 ms and a = 4 give 4 · 0.2⁴ · 50² = 16 mD. The equation of Timur and Coates with its usual coefficient and 5% of bound fluid gives 144 mD for the same porosity. Such a difference is ordinary before the coefficient is fitted to core.')}</p>
     <h3>{t('First bin without a lower boundary')}</h3>
     <p>{t('The middle of such a bin is not known, so the page asks for its boundary and never makes it up. Try two values: if permeability changes much, the result depends on this guess.')}</p>
+    <FitTheory sdr/>
     <h3>{t('Limits of the method')}</h3>
     <p>{t('Oil and oil filtrate relax in their own time and not by the pore size, so mean T2 no longer describes the rock and permeability usually comes out too high. In gas it comes out too low. This cannot be corrected by the coefficient. Fractures and vugs are not described. The model is for research and has not been reviewed by an expert.')}</p>
     <h3>{t('Comparison with Timur and Coates')}</h3>

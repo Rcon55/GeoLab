@@ -302,7 +302,7 @@ async function workflow() {
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));`, samples);
   const select = (label, value, scope) => until('choice ' + label, () => run(`const node = [...document.querySelectorAll(arguments[2] + ' select')].find(node => node.offsetWidth &&
-      (node.getAttribute('aria-label') ?? document.querySelector('label[for="' + node.id + '"]')?.innerText) === arguments[0]);
+      (node.getAttribute('aria-label') ?? document.querySelector('label[for="' + node.id + '"]')?.innerText ?? node.closest('label')?.firstChild.textContent) === arguments[0]);
     if (![...node?.options ?? []].some(option => option.value === arguments[1])) return false;
     node.value = arguments[1];
     node.dispatchEvent(new Event('change', {bubbles: true}));
@@ -453,6 +453,35 @@ async function workflow() {
   await click('Compare with: Permeability by Timur and Coates 1', sdr);
   await until('two permeabilities on one chart', async () => (await text('.dock-panel[aria-label="Compare with: Permeability by Timur and Coates 1 · Permeability by SDR 2"]')).includes('201 rows'));
   console.log('permeability by SDR calculated and compared');
+
+  // Core of a rock with C of 20 gives this number back.
+  const plugs = ['depth;k', ...Array.from({length: 8}, (_, index) => {
+    const i = 10 + index * 25, porosity = Number((20 + 3 * Math.sin(i / 9)).toFixed(2)), bound = Number((6 + 2 * Math.cos(i / 20)).toFixed(2));
+    return `${1000 + i / 2};${((porosity / 20) ** 4 * ((porosity - bound) / bound) ** 2).toPrecision(5)}`;
+  })].join('\n');
+  await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
+  await until('import page for core', () => run(`return !!document.querySelector('#local-import')?.offsetWidth`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'plugs.csv'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, plugs);
+  for (const [column, quantity, unit] of [['depth', 'depth_m', 'm'], ['k', 'absolute_permeability_m2', 'mD']]) {
+    await select(column + ' quantity', quantity, '#local-import');
+    await select(column + ' source unit', unit, '#local-import');
+  }
+  await click('Confirm and build chart', '#local-import');
+  await until('core in the tree', () => run(`return !!${treeitem}`, 'plugs.csv'));
+  await openNode('Permeability by Timur and Coates 1');
+  await click('Choose core', nmr);
+  await select('Core dataset', await until('core for the model', () => run(`return [...document.querySelectorAll(arguments[0] + ' .track-link option')].find(option => option.textContent === 'plugs.csv')?.value`, nmr)), nmr + ' .track-link');
+  await select('Well column', '', nmr + ' .track-link');
+  await click('Confirm and show core', nmr);
+  await click('Apply C = 20', nmr);
+  await until('coefficient from core', async () => (await text(nmr)).includes('C is fitted to core: plugs.csv, samples: 8.'));
+  await click('Permeability and core', nmr);
+  await until('core against the curve', async () => (await text('.dock-panel[aria-label="Permeability and core · Permeability by Timur and Coates 1"]')).includes('8 rows'));
+  console.log('coefficient fitted to core and applied');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 

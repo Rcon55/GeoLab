@@ -51,7 +51,13 @@ A depth without an input, with nonpositive bound fluid, with bound fluid not les
 
 ### Requirement: Fit the coefficient to core
 
-Core SHALL find the coefficient from the median logarithmic ratio of core and calculated permeability with fixed exponents, and report the number of pairs, the scatter and the correlation of logarithms. Fewer than five pairs MUST NOT give a coefficient that can be applied. The scatter MUST NOT be called an error of prediction.
+Core SHALL find the coefficient from the median logarithmic ratio of core and calculated permeability with fixed exponents, and report the number of pairs and of their different depths, the scatter and the correlation of logarithms. Pairs at fewer than five depths MUST NOT give a coefficient that can be applied. The scatter MUST NOT be called an error of prediction.
+
+#### Scenario: One plug measured at several pressures
+
+- **GIVEN** six measurements of one plug and no other core
+- **WHEN** the coefficient is fitted
+- **THEN** the result has six pairs at one depth and no coefficient
 
 #### Scenario: Core without a relation to the log
 

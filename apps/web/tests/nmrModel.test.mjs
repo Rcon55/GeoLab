@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {defaultNmr,hasNmr,keepNmr,nmrChartSettings,nmrCharts,nmrComparison,nmrLog,nmrMarks,nmrParameters,nmrTable,prepareNmr,suggestNmr} from '../src/models/nmrModel.ts';
+import {defaultNmr,fromCore,hasNmr,keepNmr,nmrChartSettings,nmrCharts,nmrComparison,nmrLog,nmrMarks,nmrParameters,nmrTable,prepareNmr,suggestNmr} from '../src/models/nmrModel.ts';
 import {readNmr,readNmrResult} from '../src/models/modelFile.ts';
+import {corePermeabilities,fittedText,nmrCoreTable,readNmrCore} from '../src/models/nmrCore.ts';
+import {sourceIdentity} from '../src/explorerData.ts';
 
-const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/nmr_permeability_cases.json',import.meta.url),'utf8')),[curves,total,effective,ready,mean]=cases;
+const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/nmr_permeability_cases.json',import.meta.url),'utf8')),[curves,total,effective,ready,mean,cored]=cases;
 const t=text=>text,MD=9.869233e-16,nan=(values,factor=1)=>Float64Array.from(values,value=>value===null?NaN:value*factor);
 /** The same file holds the two curves in percent or the cumulative spectrum of the fixture. */
 function log(columns,quantities={}){
@@ -113,4 +115,48 @@ test('two models are compared only on the depths of both',()=>{
   assert.ok(nmrComparison('m','o','K',['A','B'],spectrumLog(total),first,moved,t).table.table.rows.every(([at])=>Number(at)>=110));
   const kept=nmrChartSettings('m',{title:'x',kind:'crossplot',part:'with-o'},spectrumLog(total),first,undefined,['A','B']);
   assert.deepEqual([kept.get('axes').logX,kept.get('axisNames').map(({name})=>name)],[true,['A','B']]);
+});
+
+/** Samples of the fixture as a table of core, two metres higher than in the log. */
+const coreSource=({input:{core:{samples}}})=>{
+  const table={headers:['Well','Depth','K','Other'],rows:[...samples.map(({depth,permeability})=>['W',String(depth-2),String(permeability/MD),'1']),['V','101','30','1'],['W','','3','1']]};
+  return {id:'core-1',name:'Core',kind:'local',local:{id:'core-1',name:'Core',table,decimal:'.',units:{1:{quantity:'depth_m',unit:'m'},2:{quantity:'absolute_permeability_m2',unit:'mD'}},identity:sourceIdentity('core-1',table,null,{})}};
+};
+const coreOf=(given,window='0.5')=>{const source=coreSource(given),[field]=corePermeabilities(source),well={sourceId:'core-1',wellField:source.local.identity.fields[0],well:'W'},fit={field:field.ref,window};return {source,well,fit,core:readNmrCore(source,well,fit,depth=>depth+2)};};
+const coredStored=()=>{const {well,fit,core}=coreOf(cored),source=spectrumLog(cored),settings=bySpectrum(cored,{well,fit});return keepNmr(prepareNmr(source,settings,core),cored.result,source,settings);};
+test('Core gets the samples of one well at the depths of the log, in m²',()=>{
+  const {core}=coreOf(cored),{depths,window,samples}=prepareNmr(spectrumLog(cored),bySpectrum(cored,coreOf(cored)),core).input.core,wanted=cored.input.core;
+  assert.deepEqual([depths,window,samples.length,core.unread],[wanted.depths,.5,wanted.samples.length,1]);
+  samples.forEach(({depth,permeability},index)=>{assert.ok(Math.abs(depth-wanted.samples[index].depth)<1e-9);assert.ok(Math.abs(permeability-wanted.samples[index].permeability)<=1e-9*permeability);});
+  // Nothing is fitted until the person asks, and a wrong window does not stop the curve.
+  assert.equal(readNmrCore(coreSource(cored),coreOf(cored).well,undefined),undefined);assert.equal(readNmrCore(undefined,coreOf(cored).well,coreOf(cored).fit),undefined);
+  const wrong=prepareNmr(spectrumLog(cored),bySpectrum(cored,coreOf(cored,'0')),core);assert.deepEqual([wrong.problem,wrong.input.core],[undefined,undefined]);
+});
+test('the calculation follows core and its shift, and without core it is the old one',()=>{
+  const print=(fit,place)=>{const {source,well}=coreOf(cored);return prepareNmr(spectrumLog(cored),bySpectrum(cored,{well,fit}),readNmrCore(source,well,fit,place)).fingerprint;},{fit}=coreOf(cored);
+  const all=[print(fit),print({...fit,window:'1'}),print(fit,depth=>depth+1),print(undefined)];
+  assert.equal(new Set(all).size,4);assert.equal(all[3],prepareNmr(spectrumLog(cored),bySpectrum(cored)).fingerprint);
+});
+test('the fit is kept with its samples and drawn against core',()=>{
+  const own=coredStored(),{result:{fit}}=cored,{table,lines}=nmrCoreTable('m','K',own.fit,t),source=coreOf(cored).source;
+  assert.equal(own.result.fit,undefined);assert.deepEqual([own.fit.coefficient,own.fit.pairs.length,own.fit.unread],[fit.coefficient,fit.pairs.length,1]);
+  const [core,log,measured,calculated,ratio,count]=table.table.rows[0].map(Number),{sample}=fit.pairs[0];
+  assert.ok(Math.abs(log-core-2)<1e-9);assert.ok(Math.abs(calculated/measured/ratio-1)<1e-5);assert.equal(count,1);
+  assert.equal(table.identity.rows[0],source.local.identity.rows[sample]);assert.ok(lines[0].points[0][0]>0);
+  const kept=nmrChartSettings('m',nmrCharts.find(({part})=>part==='core'),spectrumLog(cored),own);
+  assert.deepEqual([kept.get('axes').logX,kept.get('axes').logY,kept.get('axes').x,kept.get('axes').y],[true,true,table.identity.fields[2],table.identity.fields[3]]);
+  assert.deepEqual([fittedText(7.60034),fittedText(0.0123456),fittedText(1234.5)],['7.6','0.0123','1230']);
+});
+test('the coefficient belongs to core only while nothing is typed over it',()=>{
+  const own=bySpectrum(cored),fitted={before:'10',value:'7.6',m:'4',n:'2',core:'Core',pairs:20},used={...own,fitted,values:{...own.values,coefficient:'7.6'}};
+  assert.equal(fromCore(used),fitted);assert.equal(fromCore(own),undefined);
+  for(const patch of [{coefficient:'8'},{m:'3'},{n:'3'}])assert.equal(fromCore({...used,values:{...used.values,...patch}}),undefined);
+  assert.deepEqual(readNmr(JSON.parse(JSON.stringify(used))),used);assert.throws(()=>readNmr({...used,fitted:{...fitted,pairs:-1}}),/damaged/);
+});
+test('a project returns the fit and refuses a damaged one',()=>{
+  const own=coredStored(),source=spectrumLog(cored),copy=value=>JSON.parse(JSON.stringify(value));
+  assert.deepEqual(readNmrResult(copy(own),source),copy(own));
+  for(const change of [fit=>{fit.coefficient=-1;},fit=>{fit.coefficient=null;},fit=>{fit.places=4;},fit=>{fit.places=99;},fit=>{fit.correlation=2;},fit=>{fit.pairs[0].core=0;},fit=>{fit.pairs=fit.pairs.slice(0,3);},fit=>{fit.window='x';},fit=>{delete fit.field;},fit=>{fit.weak=1;}]){
+    const broken=copy(own);change(broken.fit);assert.throws(()=>readNmrResult(broken,source),/damaged/);
+  }
 });
