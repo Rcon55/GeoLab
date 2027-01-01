@@ -27,7 +27,7 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,screenName,screensWith,setOwner} from './workspace/screens';
+import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,pickingSourceId,screenName,screensWith,setOwner} from './workspace/screens';
 import type {CreateModel} from './models/catalog';
 import {ModelsContext,useModels} from './models/useModels';
 import {LogModelFollowers} from './models/useLogCalculation';
@@ -208,6 +208,14 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     session.openTab(target,chart);
     return chart;
   }
+  /** A table that exists comes forward. A new one stands beside the tracks of its well. */
+  function openTable(sourceId:string,name:string,logId:string){
+    if(!confirmLeaveProject())return;
+    const shown=charts.items.filter(chart=>chart.kind==='table'&&chart.sourceId===sourceId).at(-1);
+    if(shown){openChart(shown.id);return;}
+    const tracks=openData(logId),target=tracks&&(screen&&chartsOn(screen).includes(tracks)?screen.id:screensWith(session.screens,tracks)[0]?.id);
+    if(target&&session.hasRoom(target))session.openTab(target,session.addChart('table',sourceId,{name:t('Table')+' · '+name}),tracks,true);
+  }
   function removeSubset(id:string){
     const used=charts.items.filter(({id:panel,screen,sourceId,settings})=>
       panelSeries(views,{screen:screen??'',panel},(settings.get('link') as CoreLink|undefined)?.sourceId??sourceId,subsets).some(item=>item.subsetId===id)).length;
@@ -228,6 +236,8 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     if(action.type==='remove-category')return removeCategory(action.id);
     if(action.type==='remove-spectrum'){setLogs(previous=>previous.map(source=>({...source,spectra:source.spectra.filter(({id})=>id!==action.id)})));return true;}
     if(action.type==='remove-image'){setLogs(previous=>previous.map(source=>({...source,images:source.images.filter(({id})=>id!==action.id)})));return true;}
+    if(action.type==='table-of-log'){openTable(action.id,sourceName(action.id)??'',action.id);return true;}
+    if(action.type==='table-of-layering'){const layering=session.interpretation.layerings.find(item=>item.id===action.id);if(layering)openTable(pickingSourceId(layering),layeringName(layering,t),layering.logId);return true;}
     if(action.type==='remove-screen')return removeScreen(action.id);
     if(action.type==='take-chart')session.closeTab(action.screen,action.id);
     else if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
