@@ -1,0 +1,1798 @@
+{
+ "edits": [
+  {
+   "name": "first boundary makes no bed",
+   "layers": {
+    "boundaries": [],
+    "beds": []
+   },
+   "do": [
+    "add",
+    1400,
+    "x",
+    "n"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "x",
+      "depth": 1400
+     }
+    ],
+    "beds": []
+   }
+  },
+  {
+   "name": "second boundary makes a bed",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "x",
+      "depth": 1400
+     }
+    ],
+    "beds": []
+   },
+   "do": [
+    "add",
+    1390,
+    "y",
+    "n"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "y",
+      "depth": 1390
+     },
+     {
+      "id": "x",
+      "depth": 1400
+     }
+    ],
+    "beds": [
+     {
+      "id": "n",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "the upper part keeps the bed, the lower takes the lithology",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "add",
+    1410,
+    "x",
+    "n"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "x",
+      "depth": 1410
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     },
+     {
+      "id": "n",
+      "name": "",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "above the first boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "add",
+    1390,
+    "x",
+    "n"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "x",
+      "depth": 1390
+     },
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     }
+    ],
+    "beds": [
+     {
+      "id": "n",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "below the last boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "add",
+    1430,
+    "x",
+    "n"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     },
+     {
+      "id": "x",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     },
+     {
+      "id": "n",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "a left out bed stays left out in both parts",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 0
+     },
+     {
+      "id": "b",
+      "depth": 2
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": true
+     }
+    ]
+   },
+   "do": [
+    "add",
+    1,
+    "x",
+    "n"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 0
+     },
+     {
+      "id": "x",
+      "depth": 1
+     },
+     {
+      "id": "b",
+      "depth": 2
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": true
+     },
+     {
+      "id": "n",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "same depth",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "t",
+      "depth": 1400
+     },
+     {
+      "id": "b",
+      "depth": 1420
+     }
+    ],
+    "beds": [
+     {
+      "id": "A",
+      "name": "A",
+      "rock": "sandstone",
+      "note": "core",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "add",
+    1400,
+    "x",
+    "n"
+   ],
+   "error": "There is a boundary at this depth."
+  },
+  {
+   "name": "move",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "move",
+    "2",
+    1412.5
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1412.5
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "move onto a neighbour",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "move",
+    "2",
+    1415
+   ],
+   "error": "A boundary stays between its neighbours."
+  },
+  {
+   "name": "move past a neighbour",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "move",
+    "3",
+    1405
+   ],
+   "error": "A boundary stays between its neighbours."
+  },
+  {
+   "name": "remove an inner boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "remove",
+    "2"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove the first boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "remove",
+    "1"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove the last boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "remove",
+    "4"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "remove the only boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "x",
+      "depth": 1
+     }
+    ],
+    "beds": []
+   },
+   "do": [
+    "remove",
+    "x"
+   ],
+   "result": {
+    "boundaries": [],
+    "beds": []
+   }
+  },
+  {
+   "name": "merge down: the bed below keeps its properties",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "merge",
+    "2",
+    "3"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "merge up: the bed above keeps its properties",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "merge",
+    "3",
+    "2"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "merge the first boundary down",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "merge",
+    "1",
+    "2"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "merge the last boundary up",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "merge",
+    "4",
+    "3"
+   ],
+   "result": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     }
+    ]
+   }
+  },
+  {
+   "name": "merge with a distant boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "merge",
+    "1",
+    "3"
+   ],
+   "error": "Only neighbouring boundaries merge."
+  },
+  {
+   "name": "unknown boundary",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "1",
+      "depth": 1400
+     },
+     {
+      "id": "2",
+      "depth": 1410
+     },
+     {
+      "id": "3",
+      "depth": 1415
+     },
+     {
+      "id": "4",
+      "depth": 1430
+     }
+    ],
+    "beds": [
+     {
+      "id": "a",
+      "name": "Upper",
+      "rock": "clay",
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "m",
+      "name": "Middle",
+      "rock": "coal",
+      "note": "thin",
+      "skip": false
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "rock": "sandstone",
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "do": [
+    "remove",
+    "9"
+   ],
+   "error": "There is no such boundary."
+  }
+ ],
+ "checks": [
+  {
+   "name": "wrong count",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "a",
+      "depth": 1
+     },
+     {
+      "id": "b",
+      "depth": 2
+     }
+    ],
+    "beds": []
+   },
+   "error": "Every two neighbouring boundaries hold one bed."
+  },
+  {
+   "name": "wrong order",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "a",
+      "depth": 2
+     },
+     {
+      "id": "b",
+      "depth": 1
+     }
+    ],
+    "beds": [
+     {
+      "id": "x",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "error": "Boundaries go down without repeated depths."
+  },
+  {
+   "name": "one depth twice",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "a",
+      "depth": 1
+     },
+     {
+      "id": "b",
+      "depth": 1
+     }
+    ],
+    "beds": [
+     {
+      "id": "x",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "error": "Boundaries go down without repeated depths."
+  },
+  {
+   "name": "one boundary twice",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "a",
+      "depth": 1
+     },
+     {
+      "id": "a",
+      "depth": 2
+     }
+    ],
+    "beds": [
+     {
+      "id": "x",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "error": "Two boundaries or two beds share one identity."
+  },
+  {
+   "name": "one bed twice",
+   "layers": {
+    "boundaries": [
+     {
+      "id": "a",
+      "depth": 1
+     },
+     {
+      "id": "b",
+      "depth": 2
+     },
+     {
+      "id": "c",
+      "depth": 3
+     }
+    ],
+    "beds": [
+     {
+      "id": "x",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     },
+     {
+      "id": "x",
+      "name": "",
+      "rock": null,
+      "note": "",
+      "skip": false
+     }
+    ]
+   },
+   "error": "Two boundaries or two beds share one identity."
+  }
+ ],
+ "snaps": [
+  {
+   "name": "a step",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    40,
+    40,
+    40,
+    40,
+    40,
+    120,
+    120,
+    120,
+    120
+   ],
+   "depth": 1440.7,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1441.125
+  },
+  {
+   "name": "descending depths give the same place",
+   "depths": [
+    1442.0,
+    1441.75,
+    1441.5,
+    1441.25,
+    1441.0,
+    1440.75,
+    1440.5,
+    1440.25,
+    1440.0
+   ],
+   "values": [
+    120,
+    120,
+    120,
+    120,
+    40,
+    40,
+    40,
+    40,
+    40
+   ],
+   "depth": 1440.7,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1441.125
+  },
+  {
+   "name": "the step is out of reach",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    40,
+    40,
+    40,
+    40,
+    40,
+    120,
+    120,
+    120,
+    120
+   ],
+   "depth": 1440.5,
+   "reach": 0.25,
+   "logarithmic": false,
+   "result": 1440.5
+  },
+  {
+   "name": "a constant curve",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5
+   ],
+   "depth": 1440.9,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.9
+  },
+  {
+   "name": "equal changes: the nearer place",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    0,
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80
+   ],
+   "depth": 1440.9,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.875
+  },
+  {
+   "name": "equal changes at equal distance: the shallower place",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    0,
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.875
+  },
+  {
+   "name": "equal changes at equal distance, descending depths",
+   "depths": [
+    1442.0,
+    1441.75,
+    1441.5,
+    1441.25,
+    1441.0,
+    1440.75,
+    1440.5,
+    1440.25,
+    1440.0
+   ],
+   "values": [
+    80,
+    70,
+    60,
+    50,
+    40,
+    30,
+    20,
+    10,
+    0
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.875
+  },
+  {
+   "name": "a gap at the step",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    40,
+    40,
+    40,
+    40,
+    null,
+    120,
+    120,
+    120,
+    120
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1441
+  },
+  {
+   "name": "a gap far from a smaller step",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    40,
+    40,
+    45,
+    45,
+    45,
+    null,
+    120,
+    120,
+    120
+   ],
+   "depth": 1440.9,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.375
+  },
+  {
+   "name": "no samples",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1441
+  },
+  {
+   "name": "three samples are not enough",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5
+   ],
+   "values": [
+    1,
+    2,
+    3
+   ],
+   "depth": 1440.3,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.3
+  },
+  {
+   "name": "linear scale follows the larger difference",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    1,
+    1,
+    10,
+    10,
+    10,
+    10,
+    30,
+    30,
+    30
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1441.375
+  },
+  {
+   "name": "logarithmic scale follows the larger ratio",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    1,
+    1,
+    10,
+    10,
+    10,
+    10,
+    30,
+    30,
+    30
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": true,
+   "result": 1440.375
+  },
+  {
+   "name": "a zero on a logarithmic scale",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    1,
+    0,
+    10,
+    10,
+    10,
+    10,
+    30,
+    30,
+    30
+   ],
+   "depth": 1441,
+   "reach": 1,
+   "logarithmic": true,
+   "result": 1441.375
+  },
+  {
+   "name": "a falling curve",
+   "depths": [
+    1440.0,
+    1440.25,
+    1440.5,
+    1440.75,
+    1441.0,
+    1441.25,
+    1441.5,
+    1441.75,
+    1442.0
+   ],
+   "values": [
+    120,
+    120,
+    120,
+    120,
+    40,
+    40,
+    40,
+    40,
+    40
+   ],
+   "depth": 1440.7,
+   "reach": 1,
+   "logarithmic": false,
+   "result": 1440.875
+  }
+ ]
+}

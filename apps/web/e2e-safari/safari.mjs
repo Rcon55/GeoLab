@@ -409,6 +409,32 @@ async function workflow() {
   await until('cursor reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('79 @ 1,101.9'));
   if (!(await text('[data-testid=dock-panel-tracks]')).includes('RT')) throw new Error('The resistivity track is missing.');
   console.log('LAS file imported and read at the cursor');
+
+  // Bed boundaries are added, dragged and merged by a real pointer.
+  const own = '[data-testid=dock-panel-tracks]';
+  await click('Bed boundaries', own);
+  const box = await run(`const plot = document.querySelector(arguments[0] + ' .track-plot');
+    plot.scrollIntoView({block: 'center'});
+    const {left, top, width, height} = plot.getBoundingClientRect();
+    return {x: Math.round(left + width * .6), column: Math.round(left + 100), top, height};`, own);
+  const point = (type, rest = {}) => ({type, ...rest}), to = (x, share, duration = 0) => point('pointerMove', {duration, x, y: Math.round(box.top + 8 + share * (box.height - 16)), origin: 'viewport'});
+  const pointer = actions => command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions}]});
+  const down = point('pointerDown', {button: 0}), up = point('pointerUp', {button: 0});
+  const boundaries = () => run(`return [...document.querySelectorAll(arguments[0] + ' .pick-line:not(.pick-ghost)')].map(line => Number(line.dataset.depth))`, own);
+  for (const share of [.2, .5, .8]) await pointer([to(box.x, share), down, up]);
+  await until('three boundaries', async () => (await boundaries()).length === 3);
+  const placeOf = depth => (depth - 1000) / 199.9, [upper, middle, lower] = await boundaries();
+  await pointer([to(box.x, placeOf(middle)), down, to(box.x, placeOf(middle) - .05, 100), to(box.x, placeOf(middle) - .12, 200), up]);
+  await until('a moved boundary', async () => {const now = await boundaries(); return now[0] === upper && now[2] === lower && middle - now[1] > 10;});
+  const moved = (await boundaries())[1];
+  await pointer([to(box.column, placeOf((upper + moved) / 2)), down, up]);
+  await until('the list of rocks', () => run('return !!document.querySelector(".rock-list")'));
+  await run(`[...document.querySelectorAll('.rock-list [role=option] > *')].find(item => item.textContent === 'Sandstone').click()`);
+  await until('a rock in the column', () => run(`return document.querySelector(arguments[0] + ' .pick-bed')?.dataset.rock === 'sandstone'`, own));
+  await pointer([to(box.x, placeOf(moved)), down, to(box.x, placeOf(moved) + .1, 100), to(box.x, placeOf(lower), 200), up]);
+  await until('merged boundaries', async () => (await boundaries()).length === 2);
+  await click('View', own);
+  console.log('bed boundaries added, dragged and merged');
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});

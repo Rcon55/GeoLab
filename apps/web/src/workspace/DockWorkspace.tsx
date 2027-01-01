@@ -313,6 +313,7 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const source=logs.find(item=>item.id===baseSource(charts,chart.sourceId)),all=useMemo(()=>[...logs,...calculatedLogs],[logs,calculatedLogs]);
  const marks=useMemo(()=>marksOf(chart.sourceId),[marksOf,chart.sourceId]);
  const onCore=useCallback((sourceId:string|null)=>chooseCore(api.id,sourceId),[chooseCore,api.id]);
+ const showLayering=useCallback((layering:string)=>updateChart(api.id,{layering}),[updateChart,api.id]);
  const view=viewOf(views,{screen:screen.id,panel:owner}),coreId=cores[api.id];
  // Checked subsets narrow core points. Log curves have no rows of the dataset.
  const checked=useMemo(()=>subsets.filter(subset=>subset.sourceId===coreId&&view.subsets.includes(subset.id)),[subsets,coreId,view.subsets]);
@@ -323,14 +324,14 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  return <CategoriesOffContext.Provider value={view.off}><section className="dock-panel" data-testid="dock-panel-tracks" aria-label={label}><div className="dock-panel-frame"><div className="dock-panel-content">
   <div className="panel-data">
    {model&&<span className="note" role="status">{t('Calculated by the model')}: {chartName(findChart(charts,model)!,t)}</span>}{model&&logModelOf(model)?.outdated&&<Tag minimal intent="warning">{t('Outdated')}</Tag>}
-   {!model&&several&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+   {!model&&several&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value,layering:undefined});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
    {!model&&several&&logs.length===1&&<span className="note panel-source">{t('Source')}: {source?.name}</span>}
    {members&&<span className="note" role="status">{t('Core')}: {checked.map(subset=>subset.name).join(', ')}</span>}
    <span className="panel-data-spacer"/><ChartSettingsButton id={api.id}/>
   </div>
   {members?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
   {coreId&&<SelectionActions/>}
-  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
+  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label} layering={chart.layering} showLayering={showLayering}/>
    :<Callout intent="warning">{t('No compatible source data.')}</Callout>}
  </div><ChartSettingsBlock id={api.id}/></div></section></CategoriesOffContext.Provider>;
 }
