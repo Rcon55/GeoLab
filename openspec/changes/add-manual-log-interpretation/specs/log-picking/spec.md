@@ -111,10 +111,10 @@ Studio SHALL снимать значение кривой в пласте как
 
 #### Scenario: The button comes up before the page draws the move
 
-- **GIVEN** a line that is dragged while the browser draws late
-- **WHEN** the person releases the button before the last move is drawn
-- **THEN** the value of the last move MUST be kept
-- **AND** a dragged boundary, tie or top MUST follow the same rule
+- **GIVEN** пользователь тянет линию отсчёта, а браузер рисует с опозданием
+- **WHEN** кнопка отпущена раньше, чем нарисован последний сдвиг
+- **THEN** сохраняется значение последнего сдвига
+- **AND** граница пласта, граница увязки и кровля ведут себя так же
 
 #### Scenario: The boundary moves later
 
