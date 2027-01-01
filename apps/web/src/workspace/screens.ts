@@ -76,6 +76,8 @@ export const chartsOf=(charts:Charts,model:string)=>charts.items.filter(chart=>r
 export const chartsOfLayering=(charts:Charts,layering:string)=>charts.items.filter(chart=>readPickingSource(chart.sourceId)?.layering===layering);
 /** Models that take the result of this one. */
 export const dependentModels=(charts:Charts,model:string)=>charts.items.filter(({porosity,saturation,permeabilityLog})=>[porosity?.shale,permeabilityLog?.core,permeabilityLog?.porosity,saturation?.porosity,saturation?.equation==='simandoux'?saturation.shale:undefined].some(input=>input!==undefined&&inputModel(input)===model));
+/** Models that read beds of this division. */
+export const modelsOfLayering=(charts:Charts,layering:string)=>charts.items.filter(({shale,porosity,saturation})=>(shale??porosity??saturation)?.beds===layering);
 export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>baseSource(charts,chart.sourceId)!==sourceId)});
 
 /** Named tabs with their arrangement. One chart can stand on several screens. */

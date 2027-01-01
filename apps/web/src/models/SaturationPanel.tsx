@@ -1,3 +1,4 @@
+import {BedChoice,BedNotes,OtherModels} from './BedChoice';
 import {MatchWarning} from './MatchWarning';
 import {useEffect,useRef,useState} from 'react';
 import {Button,Callout,Spinner} from '@blueprintjs/core';
@@ -44,15 +45,15 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
   const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,saturationOf,porosityOf,shaleOf,supplyFor}=useModelContext(),state=saturationOf(id);
   const prepared=state?.prepared,stored=state?.stored,calculation=usePageCalculation(id,visible);
   const chosenPorosity=inputModel(state?.settings.porosity??''),porosityModel=chosenPorosity===undefined?undefined:porosityOf(chosenPorosity),shaleOfPorosity=porosityModel?.settings.shale;
-  const water=visible&&state?.source?prepareWater(state.source,state.settings,supplyFor(state.source.id),shaleOfPorosity):undefined,waterInput=water&&'input' in water?water.input:undefined,estimate=useEstimate(waterInput);
+  const water=visible&&state?.source?prepareWater(state.source,state.settings,supplyFor(state.source.id,state.settings.beds),shaleOfPorosity):undefined,waterInput=water&&'input' in water?water.input:undefined,estimate=useEstimate(waterInput);
   const create=useModelCharts<SaturationChart>(id,screen,chart?chartName(chart,t):'',spec=>{
     const from=stored!.input,porosityId=inputModel(from.porosity),porosity=porosityId===undefined?undefined:porosityOf(porosityId)?.stored,volume=from.shale!=='none'?from.shale:porosity?.input.shale??'none',shaleId=inputModel(volume),shale=shaleId===undefined?undefined:shaleOf(shaleId)?.stored;
     const chain:Chain={...porosity&&{porosity:{id:porosityId!,stored:porosity}},...shale&&{shale:{id:shaleId!,stored:shale}}};
-    return saturationChartSettings(id,spec,state!.source!,stored!,chain);
+    return saturationChartSettings(id,spec,logs.find(item=>item.id===chart!.sourceId)!,stored!,chain);
   });
   if(!chart||!state||!prepared)return null;
-  const {settings,source,outdated}=state,{equation,values}=settings,shaly=equation==='simandoux',result=stored?.result,options=source?resistivityCurves(source):[];
-  const models=(kind:'porosity'|'shale',sourceId=chart.sourceId)=>charts.items.filter(item=>item.kind===kind&&item.sourceId===sourceId);
+  const {settings,source,outdated}=state,{equation,values}=settings,shaly=equation==='simandoux',result=stored?.result,options=source?resistivityCurves(source):[],made=!!stored?.input.beds;
+  const models=(kind:'porosity'|'shale',sourceId=chart.sourceId,/** Null means by depth. */beds:string|null=settings.beds??null)=>charts.items.filter(item=>item.kind===kind&&item.sourceId===sourceId&&(item[kind]?.beds??null)===beds);
   const change=(patch:Partial<SaturationSettings>)=>session.updateChart(id,{saturation:{...settings,...patch}});
   /** Other readings can belong to another rock, so the user checks the values again. */
   const place=(patch:Partial<SaturationSettings>)=>change({confirmed:false,...patch});
@@ -71,9 +72,13 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
   const nothing=source&&(!models('porosity').length&&!readyPorosity(source).length?'This file has no porosity yet. Create a porosity model in the catalog first.':shaly&&!models('shale').length&&!shaleCurves(source).length?'This file has no shale volume yet. Create the shale volume model in the catalog first, or choose Archie.':undefined);
   const mixed=shaly&&!!shaleOfPorosity&&!!settings.shale&&shaleOfPorosity!==settings.shale;
   return <ModelFrame name={chartName(chart,t)} theory={SaturationTheory} charts={saturationCharts} ready={!!result&&!!source} create={create}>
-    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId}/>
-      <div className="model-fields"><label>{t('Well logs')}<select value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,saturation:{...suggestSaturation(next,models('porosity',next.id).map(item=>item.id),models('shale',next.id).map(item=>item.id)),equation,values}});}}>
+    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/>
+      <div className="model-fields"><label>{t('Well logs')}<select value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,saturation:{...suggestSaturation(next,models('porosity',next.id,null).map(item=>item.id),models('shale',next.id,null).map(item=>item.id)),equation,values}});}}>
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <BedChoice id={id} logId={chart.sourceId} beds={settings.beds} choose={beds=>{
+          /** A model that reads other values cannot stay the input. */
+          const fit=(kind:'porosity'|'shale')=>{const same=models(kind,chart.sourceId,beds??null);return inputModel(settings[kind])===undefined?{}:{[kind]:same.length===1?'model:'+same[0].id:''};};
+          place({beds,...fit('porosity'),...fit('shale')});}}/>
         <ModelField id={id+'equation'} label={t('Equation')} help={t('Archie is for clean rock and reads total porosity. Simandoux takes the current through shale into account and reads effective porosity, shale volume and shale resistivity. In shaly rock Archie gives too much water.')}>{fieldId=>
           <select id={fieldId} value={equation} onChange={event=>place({equation:event.target.value as SaturationEquation})}>{Object.entries(equationTitles).map(([key,title])=><option key={key} value={key}>{t(title)}</option>)}</select>}</ModelField>
         <ModelField id={id+'resistivity'} label={t('Resistivity curve')} help={t('Resistivity of rock that the mud has not changed: a deep laterolog or induction curve. Shallow curves read the zone with mud filtrate and give a wrong saturation.')}>{fieldId=>
@@ -83,8 +88,8 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
         {shaly&&from('shale','Shale volume from','Shale conducts current, so a part of low resistivity belongs to it and not to water. The result of another model follows its changes.')}
         {input('from','Interval from, m','Depth in the file where the interval starts. Choose an interval of one type of rock with one formation water: the values act on all of it. For another layer make a copy of the model.',settings.from,from=>place({from}),range&&number(range.from,2))}
         {input('to','Interval to, m','Depth in the file where the interval ends. An empty field means the end of the curves.',settings.to,to=>place({to}),range&&number(range.to,2))}</div>
-      {prepared.count>0&&<p className="note" role="status">{fillMessage(t('Depths in the interval: {count}'),{count:number(prepared.count)})}</p>}
-      {nothing&&<p className="note">{t(nothing)}</p>}
+      {settings.beds!==undefined?<><BedNotes source={source} count={prepared.count} start={prepared.start} positions={[settings.resistivity,...[settings.porosity,...shaly?[settings.shale]:[]].filter(item=>item.startsWith('curve:')).map(item=>Number(item.slice('curve:'.length)))]}/><OtherModels kind="porosity" logId={chart.sourceId} beds={settings.beds}/></>:prepared.count>0&&<p className="note" role="status">{fillMessage(t('Depths in the interval: {count}'),{count:number(prepared.count)})}</p>}
+      {settings.beds===undefined&&nothing&&<p className="note">{t(nothing)}</p>}
       {mixed&&<Callout compact intent="warning">{t('The porosity model takes shale volume from another source than this model. The two corrections for shale do not agree.')}</Callout>}</ModelBlock>
     <ModelBlock title={t('Properties of the rock and water')} number={2}>
       <div className="model-fields">{parametersOf(equation).map(key=>input(key,parameterLabels[key].label,parameterLabels[key].help,values[key],value=>change({values:{...values,[key]:value}})))}</div>
@@ -94,15 +99,15 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
           {limited&&input('waterShale','Shale volume at most, fraction','Depths with more shale are left out, because shale lowers resistivity. Usually 0.1–0.3.',settings.water.shale,shale=>change({water:{...settings.water,shale}}))}
           <Button disabled={!waterInput||!!estimate.current&&!reply} onClick={()=>void estimate.start()}>{t('Estimate')}</Button></div>
         <div role="status">{estimate.current&&!reply?<Spinner size={16}/>:reply&&reply.status!=='success'?<Callout compact intent="warning">{t(reply.status==='invalid-input'?reply.message:notStarted)}</Callout>:
-          hint?<p className="model-check" data-testid="water-hint"><span>{fillMessage(t('Apparent Rw: median {median} Ω·m, 80% of depths from {low} to {high}. Depths: {used}, left out for shale: {shale}.'),{median:ohms(hint.summary.median),low:ohms(hint.summary.p10),high:ohms(hint.summary.p90),used:number(hint.used),shale:number(hint.aboveShaleLimit)})}</span>
+          hint?<p className="model-check" data-testid="water-hint"><span>{fillMessage(t(settings.beds!==undefined?'Apparent Rw: median {median} Ω·m, 80% of beds from {low} to {high}. Beds: {used}, left out for shale: {shale}.':'Apparent Rw: median {median} Ω·m, 80% of depths from {low} to {high}. Depths: {used}, left out for shale: {shale}.'),{median:ohms(hint.summary.median),low:ohms(hint.summary.p10),high:ohms(hint.summary.p90),used:number(hint.used),shale:number(hint.aboveShaleLimit)})}</span>
             <Button small onClick={()=>place({values:{...values,waterResistivity:String(Number(hint.summary.median.toPrecision(3)))}})}>{t('Use as Rw')}</Button></p>:
           water&&'problem' in water?<p className="note">{t(water.problem)}</p>:null}</div></details>
       <label className="check"><input type="checkbox" checked={settings.confirmed} onChange={event=>change({confirmed:event.target.checked})}/>{t('The values fit this interval')}</label></ModelBlock>
     <ModelBlock title={t('Result')} number={3} mark={outdated&&<OutdatedTag/>}>
       <CalculationStatus state={calculation} problem={prepared.problem}/>
-      {result&&<><div className="table-scroll"><table className="model-result model-saturation"><thead><tr><th/><th>{t('10% of depths below')}</th><th>{t('Median')}</th><th>{t('90% of depths below')}</th><th>{t('Depths')}</th></tr></thead>
+      {result&&<><div className="table-scroll"><table className="model-result model-saturation"><thead><tr><th/><th>{t(made?'10% of beds below':'10% of depths below')}</th><th>{t('Median')}</th><th>{t(made?'90% of beds below':'90% of depths below')}</th><th>{t(made?'Number of beds':'Depths')}</th></tr></thead>
           <tbody><tr><th scope="row">Sw, {t(equationTitles[result.equation])}</th><td>{percent(result.summary.p10)}</td><td>{percent(result.summary.median)}</td><td>{percent(result.summary.p90)}</td><td>{number(result.used)}</td></tr></tbody></table></div>
-        {result.aboveOne>0&&<Callout compact intent="warning" className="model-above">{fillMessage(t('Above 100%: {count} depths, {share} of all. The values are kept as they are. Usually Rw is too high, or porosity, a and m do not fit the rock.'),{count:number(result.aboveOne),share:percent(result.aboveOne/result.used)})}</Callout>}
-        {Object.keys(result.excludedCounts).length>0&&<p className="note" data-testid="model-excluded">{t('Depths without a value:')} {Object.entries(result.excludedCounts).map(([reason,count])=>t(reasonLabels[reason]??reason)+' — '+number(count)).join(', ')}.</p>}</>}</ModelBlock>
+        {result.aboveOne>0&&<Callout compact intent="warning" className="model-above">{fillMessage(t(made?'Above 100%: {count} beds, {share} of all. The values are kept as they are. Usually Rw is too high, or porosity, a and m do not fit the rock.':'Above 100%: {count} depths, {share} of all. The values are kept as they are. Usually Rw is too high, or porosity, a and m do not fit the rock.'),{count:number(result.aboveOne),share:percent(result.aboveOne/result.used)})}</Callout>}
+        {Object.keys(result.excludedCounts).length>0&&<p className="note" data-testid="model-excluded">{t(made?'Beds without a value:':'Depths without a value:')} {Object.entries(result.excludedCounts).map(([reason,count])=>t(reasonLabels[reason]??reason)+' — '+number(count)).join(', ')}.</p>}</>}</ModelBlock>
   </ModelFrame>;
 }

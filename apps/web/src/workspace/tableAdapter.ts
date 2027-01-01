@@ -27,10 +27,17 @@ export function memorySchema(source: TableSource, revision = 'original'): TableS
     revision,
     decimal: source.decimal,
     fields: fieldsFor(id, source.table.headers).map((f, i) => {
-      const m = source.units?.[i];
+      const m = source.units?.[i],
+        // A table of a model or of readings can lack columns. Its fields keep their own refs, so settings never pass to a neighbour.
+        field = { ...f, ref: source.identity?.fields[i] ?? f.ref };
       return m
-        ? { ...f, quantity: m.quantity, unit: m.unit, analysisUnit: displayUnit(m.quantity, 'si') }
-        : f;
+        ? {
+            ...field,
+            quantity: m.quantity,
+            unit: m.unit,
+            analysisUnit: displayUnit(m.quantity, 'si'),
+          }
+        : field;
     }),
   };
 }

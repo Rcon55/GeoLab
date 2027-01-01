@@ -20,11 +20,13 @@ const subscribe=(listen:()=>void)=>{listeners.add(listen);return ()=>{listeners.
 
 const kept=<Result,>(reply:ModelOutcome<Result>,keep:(result:Result)=>StoredResult):ModelOutcome<StoredResult>=>reply.status==='success'?{status:'success',result:keep(reply.result)}:reply;
 async function calculate(state:LogModelState,signal:AbortSignal):Promise<ModelOutcome<StoredResult>>{
-  const source=state.source!.id;
-  if(state.kind==='shale')return kept(await calculateShaleVolume(state.prepared.input!,signal),result=>keepShale(state.prepared,result,source,state.settings.curve));
-  if(state.kind==='saturation')return kept(await calculateWaterSaturation(state.prepared.input!,signal),result=>keepSaturation(state.prepared,result,source,state.settings));
+  const source=state.source!.id,{beds}=state.source!;
+  /** The beds go with the result, because readings can change after it. */
+  const held=<Stored extends {input:object}>(stored:Stored):Stored=>beds?{...stored,input:{...stored.input,beds}}:stored;
+  if(state.kind==='shale')return kept(await calculateShaleVolume(state.prepared.input!,signal),result=>held(keepShale(state.prepared,result,source,state.settings.curve)));
+  if(state.kind==='saturation')return kept(await calculateWaterSaturation(state.prepared.input!,signal),result=>held(keepSaturation(state.prepared,result,source,state.settings)));
   if(state.kind==='permeabilityLog')return kept(await calculatePermeabilityCurve(state.prepared.input!,signal),result=>keepPermeabilityLog(state.prepared,result,source,state.settings));
-  return kept(await calculateLogPorosity(state.prepared.input!,signal),result=>keepPorosity(state.prepared,result,source,state.settings));
+  return kept(await calculateLogPorosity(state.prepared.input!,signal),result=>held(keepPorosity(state.prepared,result,source,state.settings)));
 }
 function useRun(id:string,state:LogModelState|undefined,wanted:boolean){
   const session=useSession(),fingerprint=state?.prepared.fingerprint??'';

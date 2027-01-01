@@ -27,7 +27,7 @@ import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
-import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,pickingSourceId,screenName,screensWith,setOwner} from './workspace/screens';
+import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,modelsOfLayering,pickingSourceId,screenName,screensWith,setOwner} from './workspace/screens';
 import type {CreateModel} from './models/catalog';
 import {ModelsContext,useModels} from './models/useModels';
 import {LogModelFollowers} from './models/useLogCalculation';
@@ -253,7 +253,9 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
     else if(action.type==='remove-layering'){
       const built=chartsOfLayering(charts,action.id).length;
-      if(built&&!window.confirm(fillMessage(t('Charts and tables of its readings: {count}. Delete the beds together with them?'),{count:built})))return false;
+      const readers=modelsOfLayering(charts,action.id).map(chart=>chartName(chart,t)).join(', ');
+      const warning=[built&&fillMessage(t('Charts and tables of its readings: {count}. Delete the beds together with them?'),{count:built}),readers&&fillMessage(t('Models that read these beds keep their last result and become outdated: {names}.'),{names:readers})].filter(Boolean).join('\n\n');
+      if(warning&&!window.confirm(warning))return false;
       session.deleteLayering(action.id);
     }
     else if(action.type==='remove-match')session.deleteMatch(action.id);
@@ -304,7 +306,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     if(!confirmLeaveProject())return;
     setModelWaits(undefined);
     const data=models.dataOf(base),log=logs.find(item=>item.id===base);
-    const made=(wanted:string)=>charts.items.filter(chart=>chart.kind===wanted&&chart.sourceId===base).map(chart=>chart.id),shales=made('shale');
+    const made=(wanted:string)=>charts.items.filter(chart=>chart.kind===wanted&&chart.sourceId===base&&(chart.shale??chart.porosity)?.beds===undefined).map(chart=>chart.id),shales=made('shale');
     const target=session.addScreen({alone:true}),id=session.addChart(kind,base,asked.kind==='porosity'?{porosity:suggestPorosity(asked.method,log!,shales)}:kind==='saturation'?{saturation:suggestSaturation(log!,made('porosity'),shales)}:kind==='shale'?{shale:log&&suggestShale(log)}:kind==='permeabilityLog'?{permeabilityLog:suggestPermeabilityLog(charts.items.filter(chart=>chart.kind==='permeability').map(chart=>chart.id),made('porosity'))}:asked.kind==='permeability'?{permeability:data&&suggestPermeability(data.source,asked.equation)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
     session.setViews(previous=>detach(previous,{screen:target,panel:id}));
     showScreen(target);session.openTab(target,id);

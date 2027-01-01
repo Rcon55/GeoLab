@@ -26,7 +26,7 @@ export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** 
   const coreId=inputModel(state?.settings.core??''),core=coreId===undefined?undefined:permeabilityOf(coreId),overlay=core&&coreOverlay(core.source,core.settings.roles),link=state?.settings.well,linked=!!overlay&&link?.sourceId===core?.source?.id;
   const create=useModelCharts<PermeabilityLogChart>(id,screen,chart?chartName(chart,t):'',spec=>permeabilityLogChartSettings(id,spec,state!.source!,stored!,linked&&link&&overlay?{link,overlay}:undefined));
   if(!chart||!state||!prepared)return null;
-  const {settings,source,outdated}=state,result=stored?.result,cores=charts.items.filter(item=>item.kind==='permeability'),models=(sourceId=chart.sourceId)=>charts.items.filter(item=>item.kind==='porosity'&&item.sourceId===sourceId),ready=source?readyPorosity(source):[];
+  const {settings,source,outdated}=state,result=stored?.result,cores=charts.items.filter(item=>item.kind==='permeability'),models=(sourceId=chart.sourceId)=>charts.items.filter(item=>item.kind==='porosity'&&item.sourceId===sourceId&&item.porosity?.beds===undefined),ready=source?readyPorosity(source):[];
   const change=(patch:Partial<PermeabilityLogSettings>)=>session.updateChart(id,{permeabilityLog:{...settings,...patch}});
   /** Another interval or class can be another rock, so the user confirms again. */
   const place=(patch:Partial<PermeabilityLogSettings>)=>change({confirmed:false,...patch});

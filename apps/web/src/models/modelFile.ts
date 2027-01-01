@@ -1,6 +1,8 @@
 import {leverettForms,fluidSystems,roles} from './leverettModel.ts';
 import type {LeverettSettings,ModelResult,Phase} from './leverettModel.ts';
 
+import {bedSource} from './bedInput.ts';
+import type {BedRows} from './bedInput.ts';
 import {gammaRayCurves,shaleRelations} from './shaleModel.ts';
 import type {ShaleSettings,ShaleStored} from './shaleModel.ts';
 import {defaultPorosity,methodCurves,porosityCurves,porosityTitles} from './porosityModel.ts';
@@ -73,16 +75,40 @@ export function readResult(value:unknown):ModelResult{
   return {fingerprint:string(fingerprint,100),refs:names,result:result as unknown as ModelResult['result']};
 }
 
+/** A division that is gone stays named, and the page asks for another source. */
+const divisionOf=(beds:unknown)=>beds===undefined?{}:{beds:string(beds,200)};
+/** The rows of a result: depths of the file, or the beds it was made from. */
+function rowsOf(input:Record<string,unknown>,file:LogSource):LogSource{
+  if(input.beds===undefined)return file;
+  const {layering,rows,curves,skipped}=record(input.beds),beds=list(rows);
+  string(layering,200);position(skipped);
+  let last=-Infinity;
+  for(const item of beds){
+    const {id,name,rock,top,base}=record(item);
+    string(id,200);string(name);if(rock!==null)string(rock,200);
+    numbers([top,base],2);
+    if(Number(top)<last||Number(base)<=Number(top))fail();
+    last=Number(base);
+  }
+  for(const item of list(curves)){
+    const {position:at,values,manual}=record(item);
+    numbers(values,beds.length,true);
+    if(position(at)<1||Number(at)>file.logs.curves.length||list(manual).some(row=>position(row)>=beds.length))fail();
+  }
+  return bedSource(file,input.beds as BedRows);
+}
+
 export function readShale(value:unknown):ShaleSettings{
-  const {curve,from,to,clean,shale,relation,confirmed}=record(value);
+  const {curve,from,to,clean,shale,relation,confirmed,beds}=record(value);
   if(!Number.isInteger(curve)||Number(curve)<0)fail();
   return {curve:curve as number,from:string(from,100),to:string(to,100),clean:string(clean,100),shale:string(shale,100),
-    relation:shaleRelations.find(item=>item===relation)??fail(),confirmed:flag(confirmed)};
+    relation:shaleRelations.find(item=>item===relation)??fail(),confirmed:flag(confirmed),...divisionOf(beds)};
 }
 /** The rows of a result must exist in its file. A result of a file that is not used any more is dropped. */
-export function readShaleResult(value:unknown,source:LogSource|undefined):ShaleStored|undefined{
+export function readShaleResult(value:unknown,file:LogSource|undefined):ShaleStored|undefined{
   const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),values=list(result.shaleVolume);
-  if(string(input.source)!==source?.id)return undefined;
+  if(!file||string(input.source)!==file.id)return undefined;
+  const source=rowsOf(input,file);
   numbers([input.curve,input.start,input.clean,input.shale,interval.from,interval.to,result.used,result.belowClean,result.aboveShale,summary.p10,summary.median,summary.p90],12);
   numbers(values,values.length,true);
   const start=Number(input.start);
@@ -100,16 +126,17 @@ const position=(value:unknown)=>Number.isInteger(value)&&Number(value)>=0?value 
 /** The input model may be gone: the page then asks for another one. */
 const modelSource=(value:unknown)=>/^$|^none$|^curve:\d+$|^model:./.test(string(value,200))?value as string:fail();
 export function readPorosity(value:unknown):PorositySettings{
-  const {method,curves,shale,from,to,values,confirmed,core}=record(value),empty=defaultPorosity('density');
+  const {method,curves,shale,from,to,values,confirmed,core,beds}=record(value),empty=defaultPorosity('density');
   if(!Object.hasOwn(porosityTitles,string(method)))fail();
   const choice=core===undefined?undefined:record(core);
   return {method:method as PorosityMethod,curves:fields<PorosityCurve,number>(empty.curves,curves,position),shale:modelSource(shale),from:string(from,100),to:string(to,100),
-    values:fields<PorosityParameter,string>(empty.values,values,item=>string(item,100)),confirmed:flag(confirmed),
+    values:fields<PorosityParameter,string>(empty.values,values,item=>string(item,100)),confirmed:flag(confirmed),...divisionOf(beds),
     ...choice&&{core:{sourceId:string(choice.sourceId),wellField:string(choice.wellField),well:string(choice.well),field:string(choice.field)}}};
 }
-export function readPorosityResult(value:unknown,source:LogSource|undefined,method:PorosityMethod):PorosityStored|undefined{
+export function readPorosityResult(value:unknown,file:LogSource|undefined,method:PorosityMethod):PorosityStored|undefined{
   const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),curves=record(input.curves),used=record(result.used),counts=record(result.excludedCounts),summary=record(result.summary);
-  if(string(input.source)!==source?.id)return undefined;
+  if(!file||string(input.source)!==file.id)return undefined;
+  const source=rowsOf(input,file);
   const start=position(input.start),{length}=list(result.total),needed=methodCurves[method];
   if(result.method!==method||Object.keys(curves).length!==needed.length||!needed.every(curve=>porosityCurves(source,curve).some(option=>option.position===curves[curve]))||start+length>source.logs.depthsM.length)fail();
   numbers(result.total,length,true);numbers(result.effective,length,true);
@@ -128,14 +155,15 @@ export function readPorosityResult(value:unknown,source:LogSource|undefined,meth
 
 const typedText=(value:unknown)=>string(value,100);
 export function readSaturation(value:unknown):SaturationSettings{
-  const {equation,resistivity,porosity,shale,from,to,values,water,confirmed}=record(value);
+  const {equation,resistivity,porosity,shale,from,to,values,water,confirmed,beds}=record(value);
   if(!Object.hasOwn(equationTitles,string(equation)))fail();
   return {equation:equation as SaturationEquation,resistivity:position(resistivity),porosity:modelSource(porosity),shale:modelSource(shale),from:typedText(from),to:typedText(to),
-    values:fields<SaturationParameter,string>(defaultSaturation.values,values,typedText),water:fields(defaultSaturation.water,water,typedText),confirmed:flag(confirmed)};
+    values:fields<SaturationParameter,string>(defaultSaturation.values,values,typedText),water:fields(defaultSaturation.water,water,typedText),confirmed:flag(confirmed),...divisionOf(beds)};
 }
-export function readSaturationResult(value:unknown,source:LogSource|undefined):SaturationStored|undefined{
+export function readSaturationResult(value:unknown,file:LogSource|undefined):SaturationStored|undefined{
   const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),parameters=record(input.parameters),reasons=record(result.excludedCounts);
-  if(string(input.source)!==source?.id)return undefined;
+  if(!file||string(input.source)!==file.id)return undefined;
+  const source=rowsOf(input,file);
   const start=position(input.start),{length}=list(result.saturation),equation=string(result.equation),shaly=equation==='simandoux';
   if(!Object.hasOwn(equationTitles,equation)||!resistivityCurves(source).some(option=>option.position===input.resistivity)||start+length>source.logs.depthsM.length||(input.shaleVolume!==undefined)!==shaly)fail();
   numbers(result.saturation,length,true);numbers(input.porosityValues,length,true);
