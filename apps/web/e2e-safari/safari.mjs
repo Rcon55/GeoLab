@@ -581,6 +581,25 @@ async function workflow() {
   await click('View', own);
   console.log('the top of a horizon put and dragged');
 
+  // A model reads the value of the bed that was moved by hand above.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('shale volume by beds in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Shale volume"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  await until('readings as the source', () => run(`const option = [...document.querySelectorAll(arguments[0] + ' option')].find(item => item.textContent.startsWith('Readings: '));
+    if (!option) return false;
+    const field = option.closest('select');
+    field.value = option.value;
+    field.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;`, shale));
+  await until('a value set by hand in the model', async () => (await text(shale + ' [data-testid=model-beds]')).includes('Values set by hand: 1.'));
+  await fillModel(shale, [['Clean line, gAPI', '10'], ['Shale line, gAPI', '200']]);
+  await until('shale volume by beds', async () => (await text(shale)).includes('Calculated beds: 1.'), 60000);
+  await click('Depth plot', shale);
+  await until('depth plot by beds', async () => (await text('.dock-panel[aria-label="Depth plot · Shale volume 1"]')).includes('One value for a bed'));
+  console.log('shale volume calculated by beds and drawn');
+
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});

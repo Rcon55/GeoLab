@@ -3,6 +3,7 @@ import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts
 import type {ShaleInput,ShaleRelation,ShaleResult} from '../adapters/compute/shaleVolume.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import type {Track,TrackMark} from '../logs/trackModel.ts';
+import type {BedRows} from './bedInput.ts';
 import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts';
 import type {KeptSettings} from '../workspace/chartSettings.ts';
 import type {IdentifiedTable} from '../workspace/relations.ts';
@@ -18,6 +19,7 @@ export type ShaleSettings={
   /** Metres along the depth of the file. Empty means the end of the curve. */from:string;to:string;
   clean:string;shale:string;relation:ShaleRelation;
   /** The user has checked the lines for this curve and interval. */confirmed:boolean;
+  /** Division whose readings are used instead of the curve. */beds?:string;
 };
 export const defaultShale:ShaleSettings={curve:0,from:'',to:'',clean:'',shale:'',relation:'linear',confirmed:false};
 
@@ -33,7 +35,7 @@ export function prepareShale(source:LogSource|undefined,settings:ShaleSettings):
   const option=gammaRayCurves(source).find(({position})=>position===settings.curve);
   if(!option)return {...none,problem:gammaRayCurves(source).length?'Choose the gamma ray curve.':'This file has no curve in gAPI.'};
   const {values}=source.logs.curves[option.position-1],depths=source.logs.depthsM,factor=logUnitFactor(quantity,option.unit)!;
-  const {start,count,range,interval,problem}=readInterval(depths,[values],settings.from,settings.to);
+  const {start,count,range,interval,problem}=readInterval(depths,[values],settings.from,settings.to,source.beds?.rows);
   if(problem)return {...none,range,problem};
   const readings=Array.from(values.subarray(start,start+count),value=>Number.isNaN(value)?null:value*factor),own={start,readings,range,interval};
   if(!readings.some(value=>value!==null))return {...own,problem:'There are no gamma ray readings in the interval.'};
@@ -57,7 +59,7 @@ export function lineHint(readings:readonly (number|null)[]){
 }
 
 /** A finished calculation with what it was made from. It is enough to draw the charts without Python. */
-export type ShaleStored={fingerprint:string;result:ShaleResult;/** Rows of the file from `start` on. */input:{source:string;curve:number;start:number;clean:number;shale:number;interval:{from:number;to:number}}};
+export type ShaleStored={fingerprint:string;result:ShaleResult;/** Rows of the file from `start` on. */input:{source:string;curve:number;start:number;clean:number;shale:number;interval:{from:number;to:number};/** What was read when the rows are beds. */beds?:BedRows}};
 export const keepShale=({fingerprint,input,start,interval}:PreparedShale,result:ShaleResult,source:string,curve:number):ShaleStored=>({fingerprint:fingerprint!,
   input:{source,curve,start,clean:input!.clean,shale:input!.shale,interval:interval!},
   result:{...result,shaleVolume:shorten(result.shaleVolume)}});

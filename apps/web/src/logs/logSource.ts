@@ -1,5 +1,6 @@
 import {logQuantities,logUnitFactor,suggestLogQuantity} from '../../../../src/geolab/well_logs.ts';
 import type {LogCurve,LogSet} from '../../../../src/geolab/well_logs.ts';
+import type {BedRows} from '../models/bedInput.ts';
 import type {ImageParts} from './imageModel.ts';
 import type {LogSpectrum} from '../../../../src/geolab/log_spectra.ts';
 
@@ -9,7 +10,8 @@ export type LogSource={id:string;name:string;fileName:string;checksum:string;log
   /** Built by the person from columns of this file. */
   spectra:readonly SourceSpectrum[];
   /** Borehole images of this well. Their files stay on disk. */
-  images:readonly ImageSource[]};
+  images:readonly ImageSource[];
+  /** Rows are beds and not depths: readings of one division. Only models read such a source. */beds?:BedRows};
 export type ImageSource={id:string;name:string;fileName:string;parts:ImageParts};
 export type SourceSpectrum=LogSpectrum&{id:string};
 export type CurveSummary={curve:LogCurve;count:number;from:number;to:number;min:number;max:number};

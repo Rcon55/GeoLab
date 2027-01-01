@@ -21,8 +21,16 @@ export const typed=(value:string)=>value.trim()?numberCell(value.replace(',','.'
 
 export type LogRows={/** First row of the interval in the file. */start:number;/** Rows of the interval. */count:number;/** Depths of the interval. */interval?:Interval;/** Depths where every curve is recorded. */range?:Interval;problem?:string};
 /** Rows of the file between two depths, both inclusive. Empty fields mean the ends of the curves. */
-export function readInterval(depths:Float64Array,curves:readonly Float64Array[],from:string,to:string):LogRows{
+export function readInterval(depths:Float64Array,curves:readonly Float64Array[],from:string,to:string,/** Limits of the rows when they are beds. A bed is read only whole. */beds?:readonly {top:number;base:number}[]):LogRows{
   const none={start:0,count:0};
+  if(beds){
+    if(!beds.length)return {...none,problem:'There are no beds to read yet.'};
+    const range={from:beds[0].top,to:beds.at(-1)!.base},shallow=from.trim()?typed(from):range.from,deep=to.trim()?typed(to):range.to;
+    if(shallow===null||deep===null||shallow>=deep)return {...none,range,problem:'Enter the interval from the shallower depth to the deeper one.'};
+    if(curves.some(values=>values.every(Number.isNaN)))return {...none,range,problem:'The beds have no readings of a curve of this model.'};
+    const inside=beds.map(({top,base})=>top>=shallow-1e-9&&base<=deep+1e-9),start=inside.indexOf(true);
+    return start<0?{...none,range,problem:'No bed lies whole in the interval.'}:{start,count:inside.lastIndexOf(true)-start+1,range,interval:{from:shallow,to:deep}};
+  }
   let first=0,last=depths.length-1;
   for(const values of curves){
     let top=0,bottom=values.length-1;

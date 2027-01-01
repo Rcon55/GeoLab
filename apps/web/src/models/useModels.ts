@@ -12,6 +12,10 @@ import {defaultSettings,noRows,prepareModel,readRows} from './leverettModel';
 import type {LeverettSettings,ModelResult,ModelRows,ModelSource,Prepared} from './leverettModel';
 import {modelTable} from './modelTables';
 import type {ModelPart} from './modelTables';
+import {bedSource,bedSteps,bedTable,readBeds,withBeds} from './bedInput';
+import type {BedRows} from './bedInput';
+import {coreShift} from '../picking/matching';
+import {noInterpretation} from '../picking/layering';
 import type {LogSource} from '../logs/logSource';
 import type {TrackMark} from '../logs/trackModel';
 import {defaultShale,prepareShale,shaleLog,shaleMarks,shaleTable} from './shaleModel';
@@ -32,16 +36,16 @@ import type {ClassSupply,PermeabilityLogSettings,PermeabilityLogStored,PreparedP
 export type StoredResult=ModelResult|ShaleStored|PorosityStored|SaturationStored|PermeabilityStored|PermeabilityLogStored|NmrStored;
 
 export type ModelState={data?:ModelSource;settings:LeverettSettings;prepared:Prepared;checked?:CheckedRows;/** Last complete calculation. */stored?:ModelResult;/** The data or the settings have changed after it. */outdated:boolean};
-export type ShaleState={kind:'shale';source?:LogSource;settings:ShaleSettings;prepared:PreparedShale;stored?:ShaleStored;outdated:boolean};
-export type PorosityState={kind:'porosity';source?:LogSource;settings:PorositySettings;prepared:PreparedPorosity;stored?:PorosityStored;outdated:boolean};
-export type SaturationState={kind:'saturation';source?:LogSource;settings:SaturationSettings;prepared:PreparedSaturation;stored?:SaturationStored;outdated:boolean};
+export type ShaleState={kind:'shale';source?:LogSource;/** What the last result was made from: the file, or its beds as they were then. */drawn?:LogSource;settings:ShaleSettings;prepared:PreparedShale;stored?:ShaleStored;outdated:boolean};
+export type PorosityState={kind:'porosity';source?:LogSource;/** What the last result was made from: the file, or its beds as they were then. */drawn?:LogSource;settings:PorositySettings;prepared:PreparedPorosity;stored?:PorosityStored;outdated:boolean};
+export type SaturationState={kind:'saturation';source?:LogSource;/** What the last result was made from: the file, or its beds as they were then. */drawn?:LogSource;settings:SaturationSettings;prepared:PreparedSaturation;stored?:SaturationStored;outdated:boolean};
 export type PermeabilityState={source?:AnalysisSource;settings:PermeabilitySettings;prepared:PreparedPermeability;checked?:CheckedRows;stored?:PermeabilityStored;outdated:boolean};
 export type PermeabilityLogState={kind:'permeabilityLog';source?:LogSource;settings:PermeabilityLogSettings;prepared:PreparedPermeabilityLog;stored?:PermeabilityLogStored;outdated:boolean};
 export type NmrState={kind:'nmrPermeability';source?:LogSource;settings:NmrSettings;prepared:PreparedNmr;stored?:NmrStored;outdated:boolean};
 export type LogModelState=ShaleState|PorosityState|SaturationState|PermeabilityLogState|NmrState;
 export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;permeabilityOf:(id:string)=>PermeabilityState|undefined;sourceOf:(id:string)=>PanelSource|undefined;
   /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;porosityOf:(id:string)=>PorosityState|undefined;saturationOf:(id:string)=>SaturationState|undefined;permeabilityLogOf:(id:string)=>PermeabilityLogState|undefined;nmrOf:(id:string)=>NmrState|undefined;logModelOf:(id:string)=>LogModelState|undefined;
-  /** Result of a model for another model of the same file. */supplyFor:(sourceId:string)=>ModelSupply;
+  /** Result of a model for another model of the same file. */supplyFor:(sourceId:string,/** Division, when the models read beds. */beds?:string)=>ModelSupply;
   /** Core of the well against total porosity. Undefined while no core is chosen or nothing is calculated. */coreOf:(id:string)=>CoreComparison|undefined;
   /** Calculated curves of all models, on the depths of their files. */calculatedLogs:readonly LogSource[];marksOf:(sourceId:string)=>readonly TrackMark[];
   /** The model has a complete result. */hasResult:(id:string)=>boolean};
@@ -56,6 +60,9 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
   const cache=useRef(new Map<string,{parts:unknown[];state:ModelState}>());
   // Reading a large release takes longer than typing a number, so rows are kept while only conditions change.
   const read=useRef(new Map<string,{parts:unknown[];rows:ModelRows;checked?:CheckedRows}>());
+  const divided=useRef(new Map<string,{parts:unknown[];source:LogSource}>()),stepped=useRef(new WeakMap<LogSource,LogSource>()),drawnBeds=useRef(new WeakMap<BedRows,{file:LogSource;source:LogSource}>());
+  // Without models that read beds an edit of a boundary changes nothing here.
+  const byBeds=charts.items.some(({shale,porosity,saturation})=>(shale??porosity??saturation)?.beds!==undefined)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=byBeds?session.interpretation:noInterpretation;
   const cores=useRef(new Map<string,{parts:unknown[];state:PermeabilityState}>()),coreRows=useRef(new Map<string,{parts:unknown[];rows:CoreRows;checked?:CheckedRows}>());
   const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),flows=useRef(new Map<string,{parts:unknown[];state:PermeabilityLogState}>()),resonances=useRef(new Map<string,{parts:unknown[];state:NmrState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
   return useMemo(()=>{
@@ -70,45 +77,68 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const own=results.get(id);
       return {own,same:own?.fingerprint===fingerprint?own:fingerprint?[...results.values()].find(item=>item.fingerprint===fingerprint):undefined};
     }
+    /** The file of a model, or the readings of its beds. */
+    function inputOf(sourceId:string,beds:string|undefined):{source?:LogSource;problem?:string}{
+      const file=logs.find(item=>item.id===sourceId);
+      if(!file||beds===undefined)return {source:file};
+      const layering=layerings.find(item=>item.id===beds&&item.logId===sourceId),match=matches.find(item=>item.logId===sourceId);
+      if(!layering)return {source:file,problem:'The division into beds is deleted. Choose another source of values.'};
+      const parts=[layering.boundaries,layering.beds,layering.readings,file,match],known=divided.current.get(beds);
+      if(known?.parts.every((part,index)=>part===parts[index]))return {source:known.source};
+      const source=bedSource(file,readBeds(layering,file,match));
+      divided.current.set(beds,{parts,source});
+      return {source};
+    }
+    function drawnFrom(stored:{input:{source:string;beds?:BedRows}}|undefined){
+      const file=stored&&logs.find(item=>item.id===stored.input.source),beds=stored?.input.beds;
+      if(!file||!beds)return file;
+      const known=drawnBeds.current.get(beds);
+      if(known?.file===file)return known.source;
+      const source=bedSource(file,beds);
+      drawnBeds.current.set(beds,{file,source});
+      return source;
+    }
+    const refused=<Prepared extends {problem?:string;fingerprint?:string;input?:object}>(prepared:Prepared,problem:string|undefined):Prepared=>problem?{...prepared,problem,fingerprint:undefined,input:undefined}:prepared;
     function shaleOf(id:string):ShaleState|undefined{
       const chart=findChart(charts,id);
       if(chart?.kind!=='shale')return undefined;
-      const source=logs.find(item=>item.id===chart.sourceId),parts=[chart.shale,source,results],known=shales.current.get(id);
+      const {source,problem}=inputOf(chart.sourceId,chart.shale?.beds),parts=[chart.shale,source,problem,results],known=shales.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
-      const settings=chart.shale??defaultShale,prepared=prepareShale(source,settings),{own,same}=resultFor(id,prepared.fingerprint);
+      const settings=chart.shale??defaultShale,prepared=refused(withBeds(source,prepareShale(source,settings)),problem),{own,same}=resultFor(id,prepared.fingerprint);
       // A result of another file says nothing about this one.
-      const kept=(same??own) as ShaleStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:ShaleState={kind:'shale',source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      const kept=(same??own) as ShaleStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:ShaleState={kind:'shale',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       shales.current.set(id,{parts,state});
       return state;
     }
     /** A complete and current result of another model of the same file. */
-    const supplyFor=(sourceId:string):ModelSupply=>(model,what)=>{
+    const supplyFor=(sourceId:string,beds?:string):ModelSupply=>(model,what)=>{
       const shale=what==='shale',state=shale?shaleOf(model):porosityOf(model);
       if(!state)return {problem:shale?'The shale volume model is deleted. Choose another source of shale volume.':'The porosity model is deleted. Choose another source of porosity.'};
       if(state.source?.id!==sourceId)return {problem:shale?'The shale volume model belongs to another file. Choose another source of shale volume.':'The porosity model belongs to another file. Choose another source of porosity.'};
+      if(state.settings.beds!==beds)return {problem:shale?'The shale volume model reads other values than this model: a curve or another division into beds. Choose another source of shale volume.':'The porosity model reads other values than this model: a curve or another division into beds. Choose another source of porosity.'};
       if(!state.stored)return {problem:shale?'The shale volume model has no result yet. Open its page and finish it.':'The porosity model has no result yet. Open its page and finish it.'};
       if(state.outdated)return {problem:shale?'The shale volume model has changed and is not calculated again yet. This model waits for it.':'The porosity model has changed and is not calculated again yet. This model waits for it.'};
-      return {fingerprint:state.stored.fingerprint+(what==='effective'?':effective':''),values:logOf(model)!.logs.curves[what==='effective'?1:0].values};
+      return {fingerprint:state.stored.fingerprint+(what==='effective'?':effective':''),values:rowsOf(model)!.logs.curves[what==='effective'?1:0].values};
     };
     function porosityOf(id:string):PorosityState|undefined{
       const chart=findChart(charts,id);
       if(chart?.kind!=='porosity')return undefined;
-      const settings=chart.porosity??defaultPorosity('density'),source=logs.find(item=>item.id===chart.sourceId),model=inputModel(settings.shale);
-      const parts=[chart.porosity,source,results,model!==undefined&&shaleOf(model)],known=porosities.current.get(id);
+      const settings=chart.porosity??defaultPorosity('density'),{source,problem}=inputOf(chart.sourceId,settings.beds),model=inputModel(settings.shale);
+      const parts=[chart.porosity,source,problem,results,model!==undefined&&shaleOf(model)],known=porosities.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
-      const prepared=preparePorosity(source,settings,supplyFor(chart.sourceId)),{own,same}=resultFor(id,prepared.fingerprint);
-      const kept=(same??own) as PorosityStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:PorosityState={kind:'porosity',source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      const prepared=refused(withBeds(source,preparePorosity(source,settings,supplyFor(chart.sourceId,settings.beds))),problem),{own,same}=resultFor(id,prepared.fingerprint);
+      const kept=(same??own) as PorosityStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:PorosityState={kind:'porosity',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       porosities.current.set(id,{parts,state});
       return state;
     }
     function saturationOf(id:string):SaturationState|undefined{
       const chart=findChart(charts,id);
       if(chart?.kind!=='saturation')return undefined;
-      const settings=chart.saturation??defaultSaturation,source=logs.find(item=>item.id===chart.sourceId),porosity=inputModel(settings.porosity),shale=inputModel(settings.shale);
-      const parts=[chart.saturation,source,results,porosity!==undefined&&porosityOf(porosity),shale!==undefined&&shaleOf(shale)],known=saturations.current.get(id);
+      const settings=chart.saturation??defaultSaturation,{source,problem}=inputOf(chart.sourceId,settings.beds),porosity=inputModel(settings.porosity),shale=inputModel(settings.shale);
+      const parts=[chart.saturation,source,problem,results,porosity!==undefined&&porosityOf(porosity),shale!==undefined&&shaleOf(shale)],known=saturations.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
-      const prepared=prepareSaturation(source,settings,supplyFor(chart.sourceId)),{own,same}=resultFor(id,prepared.fingerprint);
-      const kept=(same??own) as SaturationStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:SaturationState={kind:'saturation',source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      const prepared=refused(withBeds(source,prepareSaturation(source,settings,supplyFor(chart.sourceId,settings.beds))),problem),{own,same}=resultFor(id,prepared.fingerprint);
+      const kept=(same??own) as SaturationStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:SaturationState={kind:'saturation',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       saturations.current.set(id,{parts,state});
       return state;
     }
@@ -142,26 +172,39 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
     const logModelOf=(id:string):LogModelState|undefined=>shaleOf(id)??porosityOf(id)??saturationOf(id)??permeabilityLogOf(id)??nmrOf(id);
     function coreOf(id:string){
       const state=porosityOf(id),choice=state?.settings.core,core=choice&&analysisSources.find(item=>item.id===choice.sourceId);
-      if(!state?.source||!state.stored||!core)return undefined;
-      const parts=[core.local,core.scientific,choice,state.source,state.stored],known=comparisons.current.get(id);
+      if(!state?.drawn||!state.stored||!core)return undefined;
+      const match=state.drawn.beds&&matches.find(item=>item.logId===state.drawn!.id),parts=[core.local,core.scientific,choice,state.drawn,state.stored,match],known=comparisons.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.comparison;
-      const comparison=compareCore(core,choice,state.source,state.stored);
+      const comparison=compareCore(core,choice,state.drawn,state.stored,depth=>coreShift(match,choice,depth));
       comparisons.current.set(id,{parts,comparison});
       return comparison;
     }
-    function logOf(id:string):LogSource|undefined{
-      const chart=findChart(charts,id)!,state=logModelOf(id);
-      if(!state?.source||!state.stored)return undefined;
-      const name=chartName(chart,t),parts=[state.source,state.stored,name,t],known=curves.current.get(chart.id);
+    /** Results in the rows of their input. */
+    function rowsOf(id:string):LogSource|undefined{
+      const chart=findChart(charts,id)!,state=logModelOf(id),from=state&&('drawn' in state?state.drawn:state.source);
+      if(!from||!state.stored)return undefined;
+      const name=chartName(chart,t),parts=[from,state.stored,name,t],known=curves.current.get(chart.id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.log;
-      const log=state.kind==='shale'?shaleLog(chart.id,name,state.source,state.stored!,t):state.kind==='porosity'?porosityLog(chart.id,name,state.source,state.stored!,t):state.kind==='saturation'?saturationLog(chart.id,name,state.source,state.stored!,t):state.kind==='nmrPermeability'?nmrLog(chart.id,name,state.source,state.stored!,t):permeabilityLog(chart.id,name,state.source,state.stored!,t);
+      const log=state.kind==='shale'?shaleLog(chart.id,name,from,state.stored!,t):state.kind==='porosity'?porosityLog(chart.id,name,from,state.stored!,t):state.kind==='saturation'?saturationLog(chart.id,name,from,state.stored!,t):state.kind==='nmrPermeability'?nmrLog(chart.id,name,from,state.stored!,t):permeabilityLog(chart.id,name,from,state.stored!,t);
       curves.current.set(chart.id,{parts,log});
       return log;
+    }
+    /** Results on the depths of the file, as tracks draw them. */
+    function logOf(id:string){
+      const rows=rowsOf(id),state=rows&&logModelOf(id),beds=state&&'drawn' in state?state.drawn?.beds:undefined,file=beds&&logs.find(item=>item.id===state!.stored!.input.source);
+      if(!rows||!beds||!file)return rows;
+      let steps=stepped.current.get(rows);
+      if(!steps){
+        steps=bedSteps(rows,beds,file);
+        for(const curve of steps.logs.curves)curve.description+=' · '+t('by beds');
+        stepped.current.set(rows,steps);
+      }
+      return steps;
     }
     const calculatedLogs=charts.items.flatMap(chart=>logOf(chart.id)??[]);
     function marksOf(sourceId:string){
       const found=readModelSource(sourceId),state=found&&logModelOf(found.model);
-      return !state?.source||!state.stored?[]:state.kind==='shale'?shaleMarks(state.source,state.stored):state.kind==='saturation'?saturationMarks(found!.model,state.stored):state.kind==='nmrPermeability'?nmrMarks(state.stored):[];
+      return !state?.source||!state.stored?[]:state.kind==='shale'?state.drawn?shaleMarks(state.drawn,state.stored):[]:state.kind==='saturation'?saturationMarks(found!.model,state.stored):state.kind==='nmrPermeability'?nmrMarks(state.stored):[];
     }
     function stateOf(id:string):ModelState|undefined{
       const chart=findChart(charts,id);
@@ -205,6 +248,13 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       cores.current.set(id,{parts,state});
       return state;
     }
+    const divisionOf=(log:LogSource)=>layerings.find(item=>item.id===log.beds?.layering);
+    /** Conditions for an exported file. Beds stand in its rows. */
+    const told=({beds,...input}:{beds?:BedRows})=>({...input,...beds&&{readings:'beds',beds:beds.rows.length}});
+    const placeOf=(log:LogSource,at:number,position:number)=>{
+      const bed=log.beds?.rows[at],manual=log.beds?.curves.find(curve=>curve.position===position)?.manual.includes(at);
+      return {locator:bed?bed.top+'–'+bed.base+' m':log.logs.depthsM[at]+' m',...bed&&{context:t('Reading of the bed')+(manual?' · '+t('By hand'):'')}};
+    };
     function sourceOf(id:string):PanelSource|undefined{
       const found=readModelSource(id);
       if(!found)return tables.sourceOf(id);
@@ -212,42 +262,42 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const model=findChart(charts,found.model),state=stateOf(found.model),shale=shaleOf(found.model),porosity=porosityOf(found.model),saturation=saturationOf(found.model);
       let source:PanelSource|undefined;
       if(model&&shale){
-        const {stored,source:log}=shale,name=chartName(model,t),made=stored&&log&&shaleTable(model.id,name,log,stored,t),table=made?.table;
+        const {stored,drawn:log}=shale,name=chartName(model,t),made=stored&&log&&bedTable(shaleTable(model.id,name,log,stored,t),log,stored.input.start,{depth:1,results:[2]},divisionOf(log),rocks,t),table=made?.table;
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
-          model:{id:model.id,outdated:shale.outdated,lines:[],marks:made?.marks,describe:stored&&{model:'shale-volume',formulas:stored.result.version,relation:stored.result.relation,...stored.input,outdated:shale.outdated},
+          model:{id:model.id,outdated:shale.outdated,lines:[],marks:made?.marks,describe:stored&&{model:'shale-volume',formulas:stored.result.version,relation:stored.result.relation,...told(stored.input),outdated:shale.outdated},
             // A calculated value leads to the reading it was made from.
             origins:row=>{
               if(!log||!stored)return [];
               const {name:field,unit,values}=log.logs.curves[stored.input.curve-1],at=stored.input.start+row;
-              return [{source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
+              return [{source:log.fileName,...placeOf(log,at,stored.input.curve),field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
             }}};
       }
       if(model&&porosity){
-        const {stored,source:log,settings,outdated}=porosity,name=chartName(model,t),comparison=found.part==='core'?coreOf(model.id):undefined;
-        const made=!stored||!log?undefined:found.part==='core'?comparison&&coreTable(model.id,name,comparison,t):porosityTable(model.id,name,log,stored,t),table=made?.table;
+        const {stored,drawn:log,settings,outdated}=porosity,name=chartName(model,t),comparison=found.part==='core'?coreOf(model.id):undefined;
+        const made=!stored||!log?undefined:found.part==='core'?comparison&&coreTable(model.id,name,comparison,t,!!log.beds):bedTable(porosityTable(model.id,name,log,stored,t),log,stored.input.start,{depth:0,results:[5,6]},divisionOf(log),rocks,t),table=made?.table;
         const {shaleVolume:_,...input}=stored?.input??{};
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
-          model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'log-porosity',formulas:stored.result.version,method:stored.result.method,...input,outdated},
+          model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'log-porosity',formulas:stored.result.version,method:stored.result.method,...told(input),outdated},
             origins:row=>{
               if(!log||!stored)return [];
-              const pair=comparison?.pairs[row],at=pair?log.logs.depthsM.indexOf(pair.logDepth):stored.input.start+row,ref=table!.identity.rows[row];
+              const pair=comparison?.pairs[row],at=pair?pair.row:stored.input.start+row,ref=table!.identity.rows[row];
               const base=pair&&analysisSources.find(item=>item.id===settings.core?.sourceId),local=base?.original??base?.local;
               const field=local?.identity.fields.findIndex(item=>item===settings.core!.field)??-1;
               return [...local&&field>=0?localOrigins(local,local.identity.rows.findIndex(item=>item===ref),[field]):[],...methodCurves[stored.result.method].map(curve=>{
                 const {name:field,unit,values}=log.logs.curves[stored.input.curves[curve]!-1];
-                return {source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:ref,checksum:log.checksum||null};
+                return {source:log.fileName,...placeOf(log,at,stored.input.curves[curve]!),field,value:Number.isNaN(values[at])?null:values[at],unit,id:ref,checksum:log.checksum||null};
               })];
             }}};
       }
       if(model&&saturation){
-        const {stored,source:log,outdated}=saturation,name=chartName(model,t),made=stored&&log&&saturationTable(model.id,name,log,stored,t),table=made?.table;
+        const {stored,drawn:log,outdated}=saturation,name=chartName(model,t),made=stored&&log&&bedTable(saturationTable(model.id,name,log,stored,t),log,stored.input.start,{depth:0,results:[4],marks:[5]},divisionOf(log),rocks,t),table=made?.table;
         const {shaleVolume:_,porosityValues:__,...input}=stored?.input??{};
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
-          model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'water-saturation',formulas:stored.result.version,equation:stored.result.equation,...input,outdated},
+          model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'water-saturation',formulas:stored.result.version,equation:stored.result.equation,...told(input),outdated},
             origins:row=>{
               if(!log||!stored)return [];
               const {name:field,unit,values}=log.logs.curves[stored.input.resistivity-1],at=stored.input.start+row;
-              return [{source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
+              return [{source:log.fileName,...placeOf(log,at,stored.input.resistivity),field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
             }}};
       }
       const flow=permeabilityLogOf(found.model);
@@ -293,5 +343,5 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       return source;
     }
     return {sources:analysisSources,dataOf,stateOf,permeabilityOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(logModelOf(id)??permeabilityOf(id)??stateOf(id))?.stored)};
-  },[logs,charts,subsets,views,results,analysisSources,activeRelation,tables.sourceOf,t]);
+  },[logs,charts,subsets,views,results,layerings,matches,rocks,analysisSources,activeRelation,tables.sourceOf,t]);
 }
