@@ -14,7 +14,9 @@ import type {SpectrumDrawing} from './spectrumModel';
 use([LineChart,ScatterChart,GridComponent,CanvasRenderer]);
 export const depthAxisWidth=64;
 export const plotMargin=8;
-const top=plotMargin,bottom=plotMargin,gap=6;
+/** Between tracks, px. */
+export const trackGap=6;
+const top=plotMargin,bottom=plotMargin,gap=trackGap;
 export type TrackLine={color:string;line:LinePoint[]};
 export type TrackPoints={points:{ref:string;depth:number;x:number;color:string}[]};
 export type TrackDrawing={id:string;lines:TrackLine[];/** Dashed constants of a model. */marks?:{color:string;dash:readonly number[];line:[number,number][]}[];points:TrackPoints[];log:number;spectrum?:SpectrumDrawing;

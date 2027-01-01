@@ -14,7 +14,7 @@ const grab=6,join=3,edge=24;
 type Press={pointer:number;y:number;moved:boolean;/** Boundary that was taken. */id?:string;/** From the boundary to the pointer, px. */offset:number;bed?:string};
 
 /** Marks over the tracks. Curves are not drawn again while a boundary moves. */
-function PickingOverlay({tools,interval,full,setInterval,margin,axis,editRocks}:{tools:PickingTools;interval:Interval;full:Interval;setInterval:(interval:Interval)=>void;
+function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,editRocks}:{tools:PickingTools;/** Beds chosen on other charts. */linked:ReadonlySet<string>;interval:Interval;full:Interval;setInterval:(interval:Interval)=>void;
   /** Space above and below the plot, px. */margin:number;/** Width of the depth scale, px. */axis:number;editRocks:()=>void}){
   const {t,language}=useLanguage();
   const {mode,layering,layers,rocks,boundary,setBoundary,chosen,choose,add,move,merge,place,snapTo,step,depthText}=tools;
@@ -116,12 +116,12 @@ function PickingOverlay({tools,interval,full,setInterval,margin,axis,editRocks}:
           if(!seen(from,to))return null;
           const rock=bed.rock===null?undefined:rockOf.get(bed.rock),top=topOf(Math.max(from,interval.from))-margin,size=(Math.min(to,interval.to)-Math.max(from,interval.from))/perPixel;
           const name=rock?rockName(rock,t):t('Not set');
-          return <div key={bed.id} className={'pick-bed'+(chosen.includes(bed.id)?' pick-chosen':'')+(bed.skip?' pick-skip':'')} style={{top,height:Math.max(0,size),...rock&&rockStyle(rock)}} data-rock={bed.rock??''}
+          return <div key={bed.id} className={'pick-bed'+(chosen.includes(bed.id)||linked.has(bed.id)?' pick-chosen':'')+(bed.skip?' pick-skip':'')} style={{top,height:Math.max(0,size),...rock&&rockStyle(rock)}} data-rock={bed.rock??''}
             title={[bed.name,bed.skip?t('Not interpreted'):name,depthText(from)+'–'+depthText(to)+' '+t('m')].filter(Boolean).join(' · ')}>
             {size>=16&&(bed.name||bed.skip||rock)&&<span>{bed.name||(bed.skip?t('Not interpreted'):name)}</span>}</div>;
         })}
       </div>}
-      {layers.beds.map((bed,index)=>(bed.skip||chosen.includes(bed.id))&&seen(places[index],places[index+1])&&<div key={bed.id} className={bed.skip?'pick-band pick-skip':'pick-band'} style={{left:axis+columnWidth,top:topOf(places[index])-margin,height:(places[index+1]-places[index])/perPixel}}/>)}
+      {layers.beds.map((bed,index)=>(bed.skip||chosen.includes(bed.id)||linked.has(bed.id))&&seen(places[index],places[index+1])&&<div key={bed.id} className={bed.skip?'pick-band pick-skip':'pick-band'} style={{left:axis+columnWidth,top:topOf(places[index])-margin,height:(places[index+1]-places[index])/perPixel}}/>)}
       {layers.boundaries.map(({id},index)=>seen(places[index],places[index])&&<div key={id} className={'pick-line'+(id===boundary||id===drag?.id?' pick-active':'')+(drag?.target&&(id===drag.target||id===drag.id)?' pick-merge':'')+(id===hover.id?' pick-near':'')} style={{left:axis,top:topOf(places[index])-margin}} data-depth={places[index]}/>)}
       {ghost!==undefined&&seen(ghost,ghost)&&<div className="pick-line pick-ghost" style={{left:axis+(layering?columnWidth:0),top:topOf(ghost)-margin}}/>}
       {label?.depth!==undefined&&seen(label.depth,label.depth)&&<output className="pick-label" style={{top:Math.min(height-18,topOf(label.depth)-margin+3)}}>{depthText(label.depth)} {t('m')}{label.note?' · '+label.note

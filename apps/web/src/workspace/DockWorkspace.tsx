@@ -23,7 +23,10 @@ import MissingFields from '../visualization/MissingFields';
 import {useKept} from '../visualization/useKept';
 import {forgetAxes,missingFields,saveSettings,settingsChanged} from './chartSettings';
 import type {FieldName,KeptSettings} from './chartSettings';
-import {baseSource,chartName,chartsOn,findChart,isChartTab,isModel,readModelSource,setOwner} from './screens';
+import {baseSource,chartName,chartsOn,chartTitles,findChart,isChartTab,isModel,pickingSourceId,readModelSource,setOwner} from './screens';
+import {layeringName} from '../picking/layering';
+import type {Layering} from '../picking/layering';
+import type {ReadingChart} from '../picking/readingTable';
 import type {ChartKind as Kind,ChartObject,Screen} from './screens';
 import {MAX_AREAS,areaOf,areasOf,emptyLayout,flatten,joinTab,neighbour,sameAreas,splitTab,tabsOf} from './layout';
 import type {Layout,Side} from './layout';
@@ -58,7 +61,7 @@ import type {LogSource} from '../logs/logSource';
 import type {AxisView} from '../visualization/Crossplot';
 
 export type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string;original?:IdentifiedTable;revision?:string;corrections?:CorrectionControls;versions?:string[];resolveRevision?:(revision:string)=>{local:IdentifiedTable;scientific?:QueryInput};
- /** The rows are calculated by a model. */model?:{id:string;outdated:boolean;lines:readonly PlotLine[];/** Constants of the model over a histogram. */marks?:readonly ValueLine[];describe?:object;origins?:(row:number)=>OriginRecord[]}};
+ /** The rows are calculated by a model. */model?:{id:string;outdated:boolean;lines:readonly PlotLine[];/** Constants of the model over a histogram. */marks?:readonly ValueLine[];describe?:object;origins?:(row:number)=>OriginRecord[];/** The rows are beds and their readings. */picked?:boolean}};
 /** A screen and everything its charts can take data from. */
 type ScreenData={screen:Screen;visible:boolean;sourceOf:(id:string)=>PanelSource|undefined;sources:AnalysisSources;logs:readonly LogSource[];/** Its charts show more than one dataset. */several:boolean};
 const ScreenContext=createContext<ScreenData|null>(null);
@@ -253,7 +256,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
  <div className="dock-panel-frame">
  <div className="dock-panel-content">
  {several&&!calculated&&source?.name&&<div className="note panel-source">{t('Source')}: {source.name}</div>}
- {calculated?<div className="panel-data"><span className="note" role="status">{t('Calculated by the model')}: {currentSource!.name} · {source?.rowIds.length??0} {countLabel(language,'rows',source?.rowIds.length??0)}</span>
+ {calculated?<div className="panel-data"><span className="note" role="status">{t(calculated.picked?'Taken by beds':'Calculated by the model')}: {currentSource!.name} · {source?.rowIds.length??0} {countLabel(language,calculated.picked?'beds':'rows',source?.rowIds.length??0)}</span>
   {calculated.outdated&&<Tag minimal intent="warning">{t('Outdated')}</Tag>}<span className="panel-data-spacer"/>{kind!=='table'&&<ChartSettingsButton id={api.id}/>}</div>:<PanelDataBar target={target} sourceId={sourceId} series={choices} shown={members?members.ids.size:sourceRows(baseSource)} total={members?.total??sourceRows(baseSource)}
   union={checked.length>1&&kind!=='crossplot'} addable={kind==='crossplot'&&!!axes}>
   {kind!=='table'&&<ChartSettingsButton id={api.id}/>}
@@ -314,6 +317,10 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const source=logs.find(item=>item.id===baseSource(charts,chart.sourceId)),all=useMemo(()=>[...logs,...calculatedLogs],[logs,calculatedLogs]);
  const marks=useMemo(()=>marksOf(chart.sourceId),[marksOf,chart.sourceId]);
  const onCore=useCallback((sourceId:string|null)=>chooseCore(api.id,sourceId),[chooseCore,api.id]);
+ const {openTab,hasRoom,addChart}=useSession(),ownLogs=useMemo(()=>new Set(all.filter(item=>source&&baseSource(charts,item.id)===source.id).map(item=>item.id)),[all,charts,source?.id]);
+ const createChart=useCallback((layering:Layering,kind:ReadingChart,settings:KeptSettings)=>{
+  if(hasRoom(screen.id))openTab(screen.id,addChart(kind,pickingSourceId(layering),{name:t(chartTitles[kind])+' · '+layeringName(layering,t),settings}),api.id,true);
+ },[hasRoom,openTab,addChart,screen.id,api.id,t]);
  const showLayering=useCallback((layering:string)=>updateChart(api.id,{layering}),[updateChart,api.id]);
  const view=viewOf(views,{screen:screen.id,panel:owner}),coreId=cores[api.id];
  // Checked subsets narrow core points. Log curves have no rows of the dataset.
@@ -332,7 +339,7 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
   </div>
   {members?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
   {coreId&&<SelectionActions/>}
-  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label} layering={chart.layering} showLayering={showLayering}/>
+  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label} layering={chart.layering} showLayering={showLayering} ownLogs={ownLogs} createChart={createChart}/>
    :<Callout intent="warning">{t('No compatible source data.')}</Callout>}
  </div><ChartSettingsBlock id={api.id}/></div></section></CategoriesOffContext.Provider>;
 }
