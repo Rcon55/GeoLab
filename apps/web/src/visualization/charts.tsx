@@ -74,6 +74,8 @@ const axis=(a:ScatterConfig['x'],grid=true,step:number|null=null)=>({
  max:a.max===undefined?undefined:renderCoordinate(a.max,a.scale),
  ...(a.scale==='log'?{axisLabel:{formatter:logTickLabel},minInterval:a.min!==undefined&&a.max!==undefined&&Math.log10(a.max)-Math.log10(a.min)>=2?1:undefined}:{axisLabel:{formatter:axisTickLabel}})
 });
+// Zero of a logarithmic axis is the value 1. The other axis stands at the edge, not there.
+const edge=(...scales:Scale[])=>scales.includes('log')?{axisLine:{onZero:false}}:{};
 const renderPair=(p:[number,number]|[null,null],x:Scale,y:Scale)=>p[0]===null||p[1]===null?[null,null,null,null]:[renderCoordinate(p[0],x),renderCoordinate(p[1],y),p[0],p[1]];
 const pointEncoding={x:0,y:1,tooltip:[2,3]};
 const pointDimensions=(x:string,y:string)=>['Plot X','Plot Y','X: '+x,'Y: '+y];
@@ -96,7 +98,7 @@ function layout(x:ScatterConfig['x'],y:ScatterConfig['y'],points:[number,number]
  const baseTop=style.legend?75:38,thickness=style.histSize,yThickness=style.histSizeY??thickness;
  const right=my?35+yThickness+7:35,top=baseTop+(mx?thickness+5:0),bottom=63,left=82;
  const grid:NonNullable<EChartsOption['grid']>=[{left,right,top,bottom}];
- const xs:NonNullable<EChartsOption['xAxis']>=[axis(x,style.gridX,style.xStep)],ys:NonNullable<EChartsOption['yAxis']>=[axis(y,style.gridY,style.yStep)];
+ const xs:NonNullable<EChartsOption['xAxis']>=[{...axis(x,style.gridX,style.xStep),...edge(x.scale,y.scale)}],ys:NonNullable<EChartsOption['yAxis']>=[{...axis(y,style.gridY,style.yStep),...edge(x.scale,y.scale)}];
  const marginals:CustomSeriesOption[]=[];
  const hidden=(a:ScatterConfig['x'],g:number)=>({...axis(a),gridIndex:g,name:'',axisLabel:{show:false},axisTick:{show:false},axisLine:{show:false},splitLine:{show:false}});
  if(mx&&h){const i=grid.length;grid.push({left,right,top:baseTop-5,height:thickness});xs.push(hidden(x,i));ys.push({gridIndex:i,type:'value',min:0,max:Math.max(Number.MIN_VALUE,...h.x.map(b=>b.count)),show:false});marginals.push(marginalSeries(h.x,true,i,i,x.scale));}
@@ -145,7 +147,7 @@ export function ScatterChart({lines=noLines,series,seriesStyles,config,onSelecti
     // Lines of one form share a name and one place in the legend.
     const drawn=lines.map(line=>({...line,name:shown.includes(line.name)?line.name+' · '+t('model'):line.name,points:line.points.filter(([a,b])=>(x.scale!=='log'||a>0)&&(y.scale!=='log'||b>0))}));
     return {animation:false,color:['#176b62','#c0762a','#526ab2','#aa4674','#637b31','#0087a8','#8359b5','#a04f36','#517578','#a28a32'],
-    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:[...shown,...new Set(drawn.map(line=>line.name))],selectedMode:false},
+    legend:{show:style.legend,type:'scroll',top:35,left:82,right,data:[...shown,...new Set(drawn.filter(line=>!line.series||!shown.includes(line.series)).map(line=>line.name))],selectedMode:false},
     grid,xAxis,yAxis,tooltip:{trigger:'item',renderMode:'richText'},
     toolbox:{right:16,feature:{brush:{type:['rect','polygon','clear']},restore:{},saveAsImage:{type:'png',name:'geolab-crossplot',backgroundColor:'#ffffff'}}},
     brush:{xAxisIndex:0,yAxisIndex:0,seriesIndex:series.map((_,i)=>i),brushMode:'single',throttleType:'debounce',throttleDelay:80,outOfBrush:linked?{}:{colorAlpha:0.15}},
@@ -257,10 +259,10 @@ export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative
     const names=[...series.map(item=>item.name),...curves.map(item=>item.name),...constants.map(item=>item.name)];
     return {
       animation:false,grid:{left:58,right,top:74,bottom:60},
-      legend:{type:'scroll',top:35,left:58,right,data:names,selectedMode:false},
+      legend:{type:'scroll',/* Above the name of the axis, beside the save button. */top:12,left:58,right:48,data:names,selectedMode:false},
       xAxis:{...axis({label,scale:xScale,...bounds}),axisLabel:{hideOverlap:true,formatter:xScale==='log'?logTickLabel:axisTickLabel}},
       yAxis:[{
-        type:'value',name:yScale==='log'?t('Count (log)'):t('Count'),min:baseline,
+        type:'value',...edge(xScale),name:yScale==='log'?t('Count (log)'):t('Count'),min:baseline,
         ...(yScale==='log'?{max:Math.max(1,Math.ceil(Math.log10(maxCount))),interval:1,
           axisLabel:{formatter:(value:number)=>value<0?'':logTickLabel(value)}}:{minInterval:1}),
       },...(cumulative?[{type:'value' as const,name:t('Cumulative (%)'),min:0,max:100,interval:25,splitLine:{show:false}}]:[])],

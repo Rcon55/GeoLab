@@ -328,6 +328,33 @@ async function workflow() {
   await until('prediction for new core', () => run(`return document.querySelectorAll(arguments[0] + ' .model-prediction > tbody > tr').length === 3`, page), 60000);
   console.log('model calculated, drawn and checked on left out samples');
 
+  const fillModel = async (page, fields) => {
+    for (const [label, value] of fields) await until(label, () => run(`const [page, name, value] = arguments;
+      const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
+      if (!field) return false;
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
+      field.dispatchEvent(new Event(field.matches('select') ? 'change' : 'input', {bubbles: true}));
+      return true;`, page, label, value));
+    await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
+      box?.click();
+      return !!box;`, page));
+  };
+  // The same table divided by FZI. Every step repeats the sample, which is not a conflict.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('permeability in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Permeability by FZI"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const core = '.dock-panel[aria-label="Permeability by FZI 1"]';
+  await until('page of the permeability', () => run(`return !!document.querySelector(arguments[0] + ' .model-limits input')`, core));
+  await fillModel(core, [['Limits of FZI, µm', '2']]);
+  await until('classes', () => run(`return document.querySelectorAll(arguments[0] + ' .model-classes tbody tr').length === 4`, core), 60000);
+  await click('Permeability and porosity', core);
+  await until('chart of the classes', async () => (await text('.dock-panel[aria-label="Permeability and porosity · Permeability by FZI 1"]')).includes('3 rows'));
+  await click('Make subsets by classes', core);
+  await until('subsets by classes', async () => (await text(core)).includes('The subsets match the classes.'));
+  console.log('core divided by FZI and drawn');
+
   // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
   const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', 'RHOB.G/CC : Bulk density', 'RT.OHMM : Deep resistivity', '~A',
     ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)} ${(2.35 + .05 * Math.sin(i / 9)).toFixed(3)} ${(4 + 2 * Math.sin(i / 15)).toFixed(3)}`)].join('\n');
@@ -363,17 +390,6 @@ async function workflow() {
   const porosity = '.dock-panel[aria-label="Density porosity 1"]';
   // Safari leaves the options of a select out of innerText.
   await until('page of the porosity', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'Model: Shale volume 1')`, porosity));
-  const fillModel = async (page, fields) => {
-    for (const [label, value] of fields) await until(label, () => run(`const [page, name, value] = arguments;
-      const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
-      if (!field) return false;
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
-      field.dispatchEvent(new Event(field.matches('select') ? 'change' : 'input', {bubbles: true}));
-      return true;`, page, label, value));
-    await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
-      box?.click();
-      return !!box;`, page));
-  };
   await fillModel(porosity, [['Rock', 'sandstone'], ['Fluid', 'fresh'], ['Shale density, g/cm³', '2.45']]);
   await until('porosity', () => run(`return document.querySelectorAll(arguments[0] + ' .model-porosity tbody td').length === 8`, porosity), 60000);
   await click('Depth plot', porosity);

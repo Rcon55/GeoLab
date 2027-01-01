@@ -16,7 +16,7 @@ import {readSettings,saveSettings} from '../workspace/chartSettings.ts';
 import type {SavedSettings} from '../workspace/chartSettings.ts';
 import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
 import type {AreaTree} from '../workspace/layout.ts';
-import {readResult,readModel,readPorosity,readPorosityResult,readSaturation,readSaturationResult,readShale,readShaleResult} from '../models/modelFile.ts';
+import {readPermeability,readPermeabilityResult,readResult,readModel,readPorosity,readPorosityResult,readSaturation,readSaturationResult,readShale,readShaleResult} from '../models/modelFile.ts';
 import type {StoredResult} from '../models/useModels.ts';
 import {chartTitles,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource,readPickingSource} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
@@ -242,13 +242,13 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
     if(!(derived?models.has(derived.model)&&!isModelKind(kind):picked?layerings.some(item=>item.id===picked.layering&&item.logId===picked.logId)&&['crossplot','histogram','table'].includes(kind):known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
     if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
     const layering=value.layering===undefined||value.layering===''?value.layering:divided.has(string(value.layering))?value.layering as string:fail();
-    return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},...kind==='saturation'&&{saturation:readSaturation(value.saturation)},
+    return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},...kind==='saturation'&&{saturation:readSaturation(value.saturation)},...kind==='permeability'&&{permeability:readPermeability(value.permeability)},
       settings:readSettings({version,values:record(values)} as SavedSettings)};
   }),charts=ids(items);
   const results=new Map<string,StoredResult>();
   for(const value of bodies('model-result')){
     const model=models.get(value.id)??fail(),log=logs.find(log=>log.id===model.sourceId);
-    const result=model.kind==='shale'?readShaleResult(value,log):model.kind==='porosity'?readPorosityResult(value,log,items.find(item=>item.id===value.id)!.porosity!.method):model.kind==='saturation'?readSaturationResult(value,log):readResult(value);
+    const result=model.kind==='shale'?readShaleResult(value,log):model.kind==='porosity'?readPorosityResult(value,log,items.find(item=>item.id===value.id)!.porosity!.method):model.kind==='saturation'?readSaturationResult(value,log):model.kind==='permeability'?readPermeabilityResult(value):readResult(value);
     if(result)results.set(value.id,result);
   }
   const own=Object.fromEntries(bodies('own-set').map((value):[string,OwnSet]=>charts.has(value.id)?[value.id,{...set(value),detached:flag(value.detached),series:array(value.series).map((item):SeriesChoice=>{
