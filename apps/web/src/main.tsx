@@ -49,6 +49,7 @@ import {describeChanges,emptySession} from './project/snapshot';
 import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
 import {layeringName} from './picking/layering';
+import {keepsMatch} from './picking/matching';
 import {usePickedSources} from './picking/usePickedSources';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
@@ -165,6 +166,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     else if(action.type==='placed'){showScreen(action.screen);session.openTab(action.screen,action.id);}
     else if(action.type==='chart')openChart(action.id);
     else if(action.type==='layering'){const chart=openData(action.logId);if(chart)session.updateChart(chart,{layering:action.id});}
+    else if(action.type==='match')openData(action.id);
     else openSubset(action.id,action.sourceId);
   }
   /** Opens the charts of a dataset. False when the user prefers to stay in the project. */
@@ -242,6 +244,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
       if(built&&!window.confirm(fillMessage(t('Charts and tables of its readings: {count}. Delete the beds together with them?'),{count:built})))return false;
       session.deleteLayering(action.id);
     }
+    else if(action.type==='remove-match')session.deleteMatch(action.id);
     else if(action.type==='rename-layering')session.renameLayering(action.id,action.name);
     else if(action.type==='copy-layering'){
       const name=session.interpretation.layerings.find(item=>item.id===action.id)?.name;
@@ -304,7 +307,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   function removeDataset(id:string){
     const built=charts.items.filter(chart=>baseSource(charts,chart.sourceId)===id).length,limited=subsets.filter(subset=>subset.sourceId===id).length;
     const divided=session.interpretation.layerings.filter(item=>item.logId===id).length;
-    const lost=[built&&t('charts and tables')+': '+built,limited&&t('subsets')+': '+limited,correctedSources.includes(id)&&t('corrections'),divided&&t('divisions into beds')+': '+divided].filter(Boolean);
+    const lost=[built&&t('charts and tables')+': '+built,limited&&t('subsets')+': '+limited,correctedSources.includes(id)&&t('corrections'),divided&&t('divisions into beds')+': '+divided,session.interpretation.matches.some(item=>item.logId===id&&keepsMatch(item))&&t('the depth match')].filter(Boolean);
     const name=sourceName(id)??'';
     if(lost.length&&!window.confirm(fillMessage(t('Remove “{name}”? It takes with it {lost}.'),{name,lost:lost.join(', ')})))return false;
     const local=datasets.find(dataset=>dataset.id===id),published=publicDatasets.find(dataset=>dataset.id===id);
@@ -352,7 +355,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const opened=working&&front?chartNode(front.id):place;
   const source=project.active?.source,unsaved=project.unsaved;
   const waiting=charts.items.filter(chart=>isModel(chart)&&!models.hasResult(chart.id)).map(chart=>chart.id).join();
-  const objects=useMemo(()=>({datasets,publicDatasets,logs,missing,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items,uncalculated:new Set(waiting.split(',')),layerings:session.interpretation.layerings}),
+  const objects=useMemo(()=>({datasets,publicDatasets,logs,missing,project:source&&{source,unsaved},subsets,categories,assigned,charts:charts.items,screens:session.screens.items,uncalculated:new Set(waiting.split(',')),layerings:session.interpretation.layerings,matches:session.interpretation.matches.filter(keepsMatch)}),
     [datasets,publicDatasets,logs,missing,source,unsaved,subsets,categories,assigned,charts,session.screens,waiting,session.interpretation]);
   const recordSource=records&&publicDatasets.find(dataset=>dataset.id===records.id);
   const workspace=page==='/workspace'&&!recordSource;
@@ -380,7 +383,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
       name={projectShown?project.active!.source.name:project.name} unsaved={projectShown?unsaved:unsavedSession} session={!projectShown}
       unread={projectShown?0:unread} omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
     tree={<ObjectTree state={objects} current={opened} screen={working&&screen?screenNode(screen.id):null} open={open} command={command} checkboxes={checkboxes}
-      linkable={datasets.length>1} linked={relation?.leftId??''} removed={session.removed&&(session.removed.type==='chart'?chartName(session.removed.chart,t):session.removed.type==='layering'?layeringName(session.removed.layering,t):screenName(session.removed.screen,t,sourceName))} closeProject={project.close} busy={!!project.busy}/>}>
+      linkable={datasets.length>1} linked={relation?.leftId??''} removed={session.removed&&(session.removed.type==='chart'?chartName(session.removed.chart,t):session.removed.type==='layering'?layeringName(session.removed.layering,t):session.removed.type==='match'?t('Depth match'):screenName(session.removed.screen,t,sourceName))} closeProject={project.close} busy={!!project.busy}/>}>
     {spectrumLogs&&<SpectrumDialog source={spectrumLogs} close={()=>setSpectrumFor('')}
       add={spectrum=>{setLogs(previous=>previous.map(source=>source.id===spectrumLogs.id?{...source,spectra:[...source.spectra,spectrum]}:source));openData(spectrumLogs.id);setSpectrumFor('');}}/>}
     <div ref={content} className="work-area">

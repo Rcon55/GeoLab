@@ -9,12 +9,23 @@ from geolab.log_picking import (
     Boundary,
     Layers,
     PickingError,
+    Tie,
     add_boundary,
+    add_tie,
+    agreement,
     check_layers,
+    check_ties,
+    core_run,
+    core_runs,
+    matched_depth,
     merge_boundary,
     move_boundary,
+    move_tie,
     remove_boundary,
+    remove_tie,
     snap_depth,
+    source_depth,
+    stretches,
     take_reading,
 )
 
@@ -80,3 +91,66 @@ def test_reading(case):
 def test_wrong_reading_is_refused(top, base, inset, method):
     with pytest.raises(PickingError):
         take_reading([1.5], [1], top, base, inset, method)
+
+
+TIE_EDITS = {"add": add_tie, "move": move_tie, "remove": remove_tie}
+
+
+def ties(items):
+    return tuple(Tie(**item) for item in items)
+
+
+@named(FIXTURE["matches"])
+def test_matched_depths(case):
+    given = ties(case["ties"])
+    check_ties(given)
+    for source, matched in zip(case["source"], case["matched"], strict=True):
+        assert matched_depth(given, source) == pytest.approx(matched, abs=1e-9)
+        assert source_depth(given, matched) == pytest.approx(source, abs=1e-9)
+
+
+@named(FIXTURE["tieEdits"])
+def test_tie_edits(case):
+    before, (action, *values) = ties(case["ties"]), case["do"]
+    values = [float("nan") if value is None else value for value in values]
+    if "error" in case:
+        with pytest.raises(PickingError) as error:
+            TIE_EDITS[action](before, *values)
+        assert str(error.value) == case["error"]
+        return
+    after = TIE_EDITS[action](before, *values)
+    check_ties(after)
+    assert json.loads(json.dumps([asdict(tie) for tie in after])) == case["result"]
+
+
+@named(FIXTURE["brokenTies"])
+def test_broken_ties_are_refused(case):
+    with pytest.raises(PickingError) as error:
+        check_ties(ties(case["ties"]))
+    assert str(error.value) == case["error"]
+
+
+@named(FIXTURE["stretches"])
+def test_stretches(case):
+    assert stretches(ties(case["ties"])) == pytest.approx(case["result"], abs=1e-9)
+
+
+@named(FIXTURE["runs"])
+def test_core_runs(case):
+    assert list(core_runs(case["depths"], case["gap"])) == case["starts"]
+
+
+def test_core_run_of_a_sample():
+    case = FIXTURE["runPlaces"]
+    for depth, number in case["places"]:
+        assert core_run(case["starts"], depth) == number
+    with pytest.raises(PickingError):
+        core_runs([1, 2], 0)
+
+
+@named(FIXTURE["agreements"])
+def test_agreement(case):
+    found = agreement(*[case[key] for key in ("depths", "values", "places", "others", "reach")])
+    assert found.count == case["result"]["count"]
+    wanted = case["result"]["r"]
+    assert found.r is wanted if wanted is None else found.r == pytest.approx(wanted, abs=1e-12)

@@ -19,6 +19,8 @@ const processes = [
   spawn('safaridriver', ['-p', '4445'], {stdio: 'inherit'}),
 ];
 let session;
+/** What the page received from the pointer, for a failed step. */
+const gestures = [];
 
 async function until(label, check, timeout = 30000) {
   const end = Date.now() + timeout;
@@ -451,7 +453,24 @@ async function workflow() {
     const {left, top, width, height} = plot.getBoundingClientRect();
     return {x: Math.round(left + width * .6), column: Math.round(left + 100), top, height};`, own);
   const point = (type, rest = {}) => ({type, ...rest}), to = (x, share, duration = 0) => point('pointerMove', {duration, x, y: Math.round(box.top + 8 + share * (box.height - 16)), origin: 'viewport'});
-  const pointer = actions => command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions}]});
+  /** Safari sometimes stands still for about 16 s, and a gesture can be lost then. It is repeated only when the page did not receive it. */
+  const pointer = async actions => {
+    const last = actions.findLast(({type}) => type === 'pointerMove');
+    for (let attempt = 1; ; attempt++) {
+      await run(`window.gesture = [];
+        window.noteGesture ??= ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => window.addEventListener(type,
+          event => window.gesture.push([type, Math.round(event.clientX), Math.round(event.clientY), event.buttons, event.target.closest?.('[data-testid]')?.dataset.testid]), true)) ?? true;`);
+      const start = Date.now();
+      await command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', parameters: {pointerType: 'mouse'}, actions}]});
+      const seen = await run('return window.gesture'), time = Date.now() - start;
+      const whole = seen.some(([type]) => type === 'pointerdown') && seen.some(([type, x, y]) => type === 'pointerup' && Math.abs(x - last.x) <= 1 && Math.abs(y - last.y) <= 1);
+      if (time > 3000 || !whole) console.log('gesture', {time, whole, attempt, seen: JSON.stringify(seen)});
+      gestures.push(JSON.stringify(seen));
+      if (whole) return;
+      await command('DELETE', session + '/actions');
+      if (attempt === 3) throw new Error('Safari did not deliver a gesture to the page.');
+    }
+  };
   const down = point('pointerDown', {button: 0}), up = point('pointerUp', {button: 0});
   const boundaries = () => run(`return [...document.querySelectorAll(arguments[0] + ' .pick-line:not(.pick-ghost)')].map(line => Number(line.dataset.depth))`, own);
   for (const share of [.2, .5, .8]) await pointer([to(box.x, share), down, up]);
@@ -480,8 +499,26 @@ async function workflow() {
   const taken = await line('taken'), side = (by, duration = 0) => point('pointerMove', {duration, x: taken.x + by, y: taken.y, origin: 'viewport'});
   await pointer([side(0), down, side(-10, 100), side(-25, 200), up]);
   await until('a reading moved by hand', async () => {const now = await line('manual'); return now && Math.abs(now.x - taken.x + 25) <= 2;});
-  await click('View', own);
   console.log('a reading moved by hand');
+
+  // A tie moves a curve along the well.
+  await click('Depth match', own);
+  await click('GR', own);
+  const tie = () => run(`const path = document.querySelector(arguments[0] + ' .match-tie:not(.match-ghost)'), layer = document.querySelector('[data-testid=match-layer]');
+    if (!layer) return null;
+    layer.scrollIntoView({block: 'center'});
+    const {left, top, width, height} = layer.getBoundingClientRect();
+    return {x: Math.round(left + width * .6), top, height, count: path ? 1 : 0, shift: Number(path?.dataset.shift ?? 0)};`, own);
+  await until('the layer of the match', tie);
+  const area = await tie(), down2 = (share, duration = 0) => point('pointerMove', {duration, x: area.x, y: Math.round(area.top + 8 + share * (area.height - 16)), origin: 'viewport'});
+  await pointer([down2(.4), down, up]);
+  await until('a tie', async () => (await tie()).count === 1);
+  await pointer([down2(.4), down, down2(.44, 100), down2(.5, 200), up]);
+  // A tenth of 199.9 m, as precise as a pixel.
+  await until('a moved tie', async () => Math.abs((await tie()).shift - 20) < 1.5);
+  await until('a label of the shift', async () => (await text(own + ' .track-legend')).includes('Shifted by +'));
+  await click('View', own);
+  console.log('a curve matched by a tie');
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});
@@ -505,6 +542,7 @@ try {
   console.error(error);
   process.exitCode = 1;
   await crashReports();
+  console.error('Last gestures:', gestures.slice(-3).join('\n'));
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
     for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]']) console.error(part, JSON.stringify(await text(part).catch(String)));

@@ -9,6 +9,10 @@ import type {LogSource} from './logSource';
 import {coreFields,corePoints,coreScale,firstCoreFields} from './coreOverlay';
 import CoreLinkForm from './CoreLinkForm';
 import type {CoreField,CoreLink,CoreView} from './coreOverlay';
+import {coreShift,matchedDepths,movesAnything,runsOf,sameCurve,shiftRange,tieShift,tiesOf} from '../picking/matching';
+import {CoreMatchHeading,MatchHeading} from '../picking/MatchHeading';
+import MatchLayer from '../picking/MatchLayer';
+import MatchTable from '../picking/MatchTable';
 import TrackChart,{depthAxisWidth,plotMargin,trackGap} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
@@ -26,7 +30,7 @@ import BedTable from '../picking/BedTable';
 import RocksDialog from '../picking/RocksDialog';
 import ReadingHeading from '../picking/ReadingHeading';
 import ReadingLayer from '../picking/ReadingLayer';
-import {bedRow,readingChartSettings} from '../picking/readingTable';
+import {bedRow,readingChartSettings,shiftText} from '../picking/readingTable';
 import type {ReadingChart} from '../picking/readingTable';
 import {findColumn,firstMethod,maxColumns} from '../picking/readings';
 import type {NewColumn} from '../picking/readings';
@@ -92,12 +96,20 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     core:track.core.filter(item=>fields.some(field=>field.ref===item.field))})),[stored,sources,fields,spectra,images]);
   const shownSources=useMemo(()=>{const ids=new Set(tracks.flatMap(track=>[...track.curves.map(curve=>curve.logId),...track.spectrum?[track.spectrum.logId]:[],...track.image?[track.image.logId]:[]]));return sources.filter(item=>item.id===source.id||ids.has(item.id));},[tracks,sources,source.id]);
   const full=useMemo(()=>fullInterval(shownSources),[shownSources]);
-  const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
+  const samples=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
   const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
-  const {tools,onKey,onPanelKey}=usePicking({kept,source,sources,cores,tracks,shown:layering,show:showLayering,interval,full,setInterval,cursor});
+  const {tools,onKey,onPanelKey}=usePicking({kept,source,sources,cores,link,tracks,shown:layering,show:showLayering,interval,full,setInterval,cursor});
   const [rocksOpen,setRocksOpen]=useState(false),editRocks=useCallback(()=>setRocksOpen(true),[]),side=tools.layering?columnWidth:0;
   const chosenElsewhere=selection?.selected,linked=useMemo(()=>new Set(tools.layering&&chosenElsewhere?.size?tools.layers.beds.filter(bed=>chosenElsewhere.has(bedRow(tools.layering!.id,bed.id))).map(bed=>bed.id):[]),[tools.layering,tools.layers,chosenElsewhere]);
-  const taking=tools.mode==='readings',columnsFull=tools.readings.columns.length>=maxColumns;
+  const taking=tools.mode==='readings',matching=tools.mode==='matching',{match}=tools.matching;
+  const depthsOf=useCallback((curve:{logId:string;position:number})=>matchedDepths(sources.find(item=>item.id===curve.logId)!.logs.depthsM,tiesOf(match,curve)),[sources,match]);
+  const moving=matching?tools.matching.set:undefined,movingCore=matching&&tools.matching.coreMoves;
+  /** Core after matching. */
+  const points=useMemo(()=>match?.on&&link&&runsOf(match,link)?new Map([...samples].map(([field,own])=>[field,{...own,points:own.points.map(point=>({...point,depth:point.depth+coreShift(match,link,point.depth)}))}])):samples,[samples,match,link]);
+  const coreShifts=match?.on&&link?shiftRange((runsOf(match,link)??[]).map(run=>run.shift)):undefined;
+  const depthText=(depth:number)=>depth.toLocaleString(language,{maximumFractionDigits:3});
+  const shiftNote=(shifts:readonly number[])=>{const range=shiftRange(shifts)!;return t('Shifted by')+' '+[...new Set([range.least,range.most].map(shift=>shiftText(shift,language)))].join(' … ')+' '+t('m');};
+  const columnsFull=tools.readings.columns.length>=maxColumns;
   const curveColumn=(logId:string,position:number):NewColumn=>{const from=sources.find(item=>item.id===logId)!,{name,unit}=from.logs.curves[position-1];return {logId,position,name:from.id===source.id?name:name+' ('+from.name+')',unit,method:firstMethod(from.quantities[position])};};
   const coreColumn=(field:CoreField):NewColumn=>({core:{...link!,field:field.ref},name:t('Core')+': '+field.name,unit:field.unit??'',method:firstMethod(field.quantity)});
   /** Depths of two files agree only in one well, and only a person knows that. */
@@ -143,6 +155,8 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     const drawn=tracks.map<TrackDrawing>(track=>{
       const scales=[...track.curves,...track.core].map(item=>item.scale),first=scales[0];
       const item=colored.get(track.id);
+      // The layer of the tool draws what moves.
+      const still=track.curves.filter(curve=>!moving?.curves.some(one=>sameCurve(one,curve)));
       const across=item?.spectrum.positions.length??0;
       const spectrum=item&&{axis:item.axis,scale:item.view.scale,rows:spectrumRows(item.from.logs.depthsM,item.read,across,interval,height),
         curves:item.view.display==='curves'?{...spectrumCurves(item.from.logs.depthsM,item.read,across,interval,height,item.view.height),interval,height:item.view.height}:undefined};
@@ -150,22 +164,22 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       thinned||=!!spectrum?.curves?.thinned;
       const picture=rasters.get(track.id);
       return {id:track.id,spectrum,raster:picture&&{data:picture.data,points:picture.raster.points,pixels:height},log:first?.log?Math.max(1,Math.round(Math.abs(Math.log10(first.right/first.left)))):0,
-        lines:track.curves.map(curve=>{
+        lines:still.map(curve=>{
           const {from,own,factor}=legends.get(curve.id)!,place=trackPosition(curve.scale);
-          const result=curveLine(from.logs.depthsM,own.values,value=>place(value*factor),interval,height);
+          const result=curveLine(depthsOf(curve),own.values,value=>place(value*factor),interval,height);
           decimated||=result.decimated;
           return {color:curve.color,line:result.line};
         }),
-        marks:track.curves.flatMap(curve=>marks.filter(mark=>mark.logId===curve.logId&&mark.position===curve.position).map(({value,interval,color,dash})=>
+        marks:still.flatMap(curve=>marks.filter(mark=>mark.logId===curve.logId&&mark.position===curve.position).map(({value,interval,color,dash})=>
           ({color,dash,line:[[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.from],[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.to]] as [number,number][]})).filter(({line})=>!Number.isNaN(line[0][0]))),
-        points:track.core.map(item=>{
+        points:(movingCore?[]:track.core).map(item=>{
           const place=trackPosition(item.scale);
           return {points:(points.get(item.field)?.points??[]).map(({ref,depth,value})=>({ref,depth,x:place(value),color:categoryOf(ref)?.color??item.color}))
             .filter(({depth,x})=>!Number.isNaN(x)&&depth>=interval.from&&depth<=interval.to)};
         })};
     });
     return {drawn,decimated,highest,thinned};
-  },[tracks,marks,colored,rasters,legends,points,categoryOf,interval,height]);
+  },[tracks,marks,colored,rasters,legends,points,categoryOf,interval,height,depthsOf,moving,movingCore]);
 
   const addCore=(field:CoreField,color:string,own=core,at=link):CoreView=>{
     const log=/permeability/.test(field.quantity??field.name);
@@ -193,10 +207,10 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
-    <PickingToolbar tools={tools} logId={source.id} show={showLayering} editRocks={editRocks} readAll={readAll} createChart={kind=>tools.layering&&createChart(tools.layering,kind,readingChartSettings(tools.layering,kind,id=>tools.series.get(id)?.quantity))}/>
+    <PickingToolbar tools={tools} sources={sources} logId={source.id} show={showLayering} editRocks={editRocks} readAll={readAll} createChart={kind=>tools.layering&&createChart(tools.layering,kind,readingChartSettings(tools.layering,kind,id=>tools.series.get(id)?.quantity))}/>
     {rocksOpen&&<RocksDialog close={()=>setRocksOpen(false)}/>}
     {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
-    {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
+    {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {coreShifts&&(coreShifts.least||coreShifts.most)?shiftNote([coreShifts.least,coreShifts.most])+'.':t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
     {[...new Set([...pictured.values()].map(({image})=>image))].map(image=><ImageProblems key={image.id} image={image}/>)}
     <div className="track-headings" style={columns}>
       <div className="track-heading"><span title={t(depthKinds[source.logs.depthKind])}>{t(depthAxisLabels[source.logs.depthKind])}, {t('m')}</span><output data-testid="track-cursor">{cursor===null?'—':cursor.toLocaleString(language,{maximumFractionDigits:2,minimumFractionDigits:2})}</output></div>
@@ -206,12 +220,12 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
         {pictured.has(track.id)&&(({from,image,view})=><ImageHeading source={from} own={from.id===source.id} image={image} view={view} raster={rasters.get(track.id)!.raster} cursor={cursor} across={across}/>)(pictured.get(track.id)!)}
         {track.curves.map(curve=>{
           const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;
-          const at=cursor===null?-1:nearestSample(from.logs.depthsM,cursor),value=at<0?NaN:own.values[at]*factor;
+          const depths=depthsOf(curve),shifts=tiesOf(match,curve).map(tieShift),shifted=depths!==from.logs.depthsM,at=cursor===null?-1:nearestSample(depths,cursor),value=at<0?NaN:own.values[at]*factor;
           const quantity=from.quantities[curve.position],hidden=hiddenNote(outside,nonpositive);
           return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[from.id!==source.id&&from.name,own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
-            <span className="track-name">{taking?<ReadingHeading tools={tools} name={own.name} column={findColumn(tools.readings,curve)} full={columnsFull} start={()=>readCurves([curveColumn(curve.logId,curve.position)])}/>:<strong>{own.name}</strong>}{from.id!==source.id&&<small> {from.name}</small>}</span>
-            <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small> @ {from.logs.depthsM[at].toLocaleString(language,{maximumFractionDigits:3})}</small>}</output>
-            {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{hidden&&<small className="note">{hidden}</small>}
+            <span className="track-name">{taking?<ReadingHeading tools={tools} name={own.name} column={findColumn(tools.readings,curve)} full={columnsFull} start={()=>readCurves([curveColumn(curve.logId,curve.position)])}/>:matching?<MatchHeading tools={tools.matching} name={own.name} curve={curve}/>:<strong>{own.name}</strong>}{from.id!==source.id&&<small> {from.name}</small>}</span>
+            <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small title={shifted?t('Depth in the file')+': '+depthText(from.logs.depthsM[at]):undefined}> @ {depthText(depths[at])}</small>}</output>
+            {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{(shifted||matching)&&<small className="note match-note">{shifted?shiftNote(shifts):'\u00a0'}</small>}{hidden&&<small className="note">{hidden}</small>}
           </div>;
         })}
         {track.core.map(item=>{
@@ -222,7 +236,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
             beyond&&fillMessage(t('{count} deeper or shallower than the logs'),{count:beyond}),
             data?.repeated&&fillMessage(t('{count} samples with several values are left out'),{count:data.repeated})].filter(Boolean).join(' · ');
           return <div key={item.id} className="track-legend track-core" style={{borderColor:item.color}} title={field.name}>
-            <span className="track-name">{taking?<ReadingHeading tools={tools} name={t('Core')+': '+field.name} column={findColumn(tools.readings,{core:{...link!,field:item.field}})} full={columnsFull} start={()=>readCurves([coreColumn(field)])}/>:<strong>{t('Core')}: {field.name}</strong>}</span>{scaleText(item.scale,field.unit??'')}<small className="note">{notes}</small></div>;
+            <span className="track-name">{taking?<ReadingHeading tools={tools} name={t('Core')+': '+field.name} column={findColumn(tools.readings,{core:{...link!,field:item.field}})} full={columnsFull} start={()=>readCurves([coreColumn(field)])}/>:matching?<CoreMatchHeading tools={tools.matching} name={t('Core')+': '+field.name} field={item.field}/>:<strong>{t('Core')}: {field.name}</strong>}</span>{scaleText(item.scale,field.unit??'')}<small className="note">{notes}</small></div>;
         })}
         {!track.curves.length&&!track.core.length&&!track.spectrum&&!track.image&&<span className="note">{t('Empty track. Add a curve in the chart settings.')}</span>}
       </div>)}
@@ -230,11 +244,13 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} across={across} setAcross={setAcross}
       moveAcross={by=>{const points=[...pictured.values()][0]?.image.parts.manifest.points??1;setAcross((Math.min(points-1,Math.max(0,Math.floor(across*points)+by))+.5)/points);}} onHeight={setHeight}
       selected={selection?.selected} selectedDepths={chosenDepths} onPoint={ref=>selection?.toggleRow(ref)}
-      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='boundaries'?' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'):taking?' '+t('Left and right arrows move the chosen reading, Delete returns the value from samples.'):'')} columns={side} onKey={onKey}>
+      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='boundaries'?' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'):taking?' '+t('Left and right arrows move the chosen reading, Delete returns the value from samples.'):matching?' '+t('Enter adds a tie at the cursor, arrows move the chosen tie or core interval, Delete removes the tie.'):'')} columns={side} onKey={onKey}>
       <ReadingLayer tools={tools} tracks={tracks} sources={sources} interval={interval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>
+      {matching&&<MatchLayer tools={tools} tracks={tracks} sources={sources} points={samples} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>}
       <PickingOverlay tools={tools} linked={linked} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth} editRocks={editRocks}/></TrackChart>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
-    {(tools.layering||tools.mode!=='view')&&<BedTable tools={tools}/>}
+    {matching?<MatchTable tools={tools}/>:(tools.layering||tools.mode!=='view')&&<BedTable tools={tools}/>}
+    {(matching||movesAnything(match))&&(colored.size>0||pictured.size>0)&&<p className="note">{t('Spectra and borehole images stay at the depths of their files.')}</p>}
     {[...colored].map(([id,{from,spectrum,view}])=><SpectrumTable key={id} source={from} spectrum={spectrum} view={view} cursor={cursor}/>)}
     <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):[...rasters.values()].every(({raster})=>raster.averaged<=1)&&t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{drawing.thinned&&t('Not every depth has room for its spectrum. Each interval shows a typical recorded one, with the median sum. Zoom in or switch to the color map to find thin beds.')+' '}{t(tools.mode==='view'?'Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.':'Scroll to move, Ctrl and scroll to zoom.')}</p>
   </div>;

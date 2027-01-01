@@ -1,34 +1,20 @@
 import {memo,useState} from 'react';
 import {Button,Icon} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
+import Field,{numberOf} from './Field';
 import {rockName} from './layering';
+import {movesAnything} from './matching';
 import {isCore,methodNames,problemText} from './readings';
 import type {BedReading,ReadingColumn} from './readings';
 import {Swatch} from './RockList';
 import type {PickingTools} from './usePicking';
-
-/** A field that is written when it is left. A refused value goes back. */
-function Field({value,label,save,numeric,wide}:{value:string;label:string;save:(value:string)=>boolean;numeric?:boolean;wide?:boolean}){
-  const [draft,setDraft]=useState({value,text:value}),[refused,setRefused]=useState(false);
-  if(draft.value!==value)setDraft({value,text:value});
-  function finish(){
-    if(draft.text===value){setRefused(false);return;}
-    const done=save(draft.text);
-    setRefused(!done);
-    if(!done)setDraft({value,text:value});
-  }
-  return <input className={numeric?'bed-number':wide?'bed-wide':undefined} inputMode={numeric?'decimal':undefined} maxLength={wide?2000:80} aria-label={label} aria-invalid={refused} value={draft.text}
-    onChange={event=>setDraft({value,text:event.target.value})} onBlur={finish}
-    onKeyDown={event=>{if(event.key==='Enter')finish();else if(event.key==='Escape'){event.stopPropagation();setDraft({value,text:value});}}}/>;
-}
-const numberOf=(text:string)=>text.trim()===''?NaN:Number(text.trim().replace(',','.'));
 
 const short=(value:number)=>String(Number(value.toPrecision(6)));
 /** The value in use, with what the samples give under it. */
 function ReadingCell({tools,column,bed,label,found}:{tools:PickingTools;column:ReadingColumn;bed:string;label:string;found:BedReading|undefined}){
   const {t}=useLanguage();
   if(!found)return <td/>;
-  const {taken,manual,stale,value}=found,why=problemText(found,t),text=value===null?'':short(value),chosen=tools.reading?.column===column.id&&tools.reading.bed===bed;
+  const {taken,manual,stale,moved,value}=found,why=problemText(found,t),text=value===null?'':short(value),chosen=tools.reading?.column===column.id&&tools.reading.bed===bed;
   return <td className={'bed-reading'+(chosen?' bed-chosen':'')} onFocus={()=>{if(tools.mode==='readings'&&!isCore(column))tools.setReading({column:column.id,bed});}}>
     <span className="bed-depth">{isCore(column)?<output>{text||'—'}</output>:<Field numeric label={label} value={text} save={text=>{
       if(!text.trim()){if(manual)tools.readBySamples(column.id,bed);return true;}
@@ -36,20 +22,21 @@ function ReadingCell({tools,column,bed,label,found}:{tools:PickingTools;column:R
     }}/>}
       {manual&&<Button small minimal icon="reset" title={t('Return the value from samples')} aria-label={t('Return the value from samples')+': '+label} onClick={()=>tools.readBySamples(column.id,bed)}/>}</span>
     <small>{manual&&<strong>{t('By hand')}</strong>}{manual&&' · '}{taken?.value!=null?manual?t(methodNames[column.method]).toLocaleLowerCase()+' '+short(taken.value):'n = '+taken.count:why||(taken?.problem?problemText({...found,value:null},t):t('The curve is not in the session any more.'))}</small>
-    {stale&&<Button small minimal intent="warning" icon={<Icon icon="warning-sign" size={12}/>} className="bed-stale" title={t('The bed had other boundaries when this value was chosen. Press to keep the value.')} onClick={()=>tools.readByHand(column.id,bed,manual!.value)}>{t('Boundaries changed')}</Button>}
+    {stale&&<Button small minimal intent="warning" icon={<Icon icon="warning-sign" size={12}/>} className="bed-stale" title={t(moved?'The curve stood at other depths when this value was chosen. Press to keep the value.':'The bed had other boundaries when this value was chosen. Press to keep the value.')} onClick={()=>tools.readByHand(column.id,bed,manual!.value)}>{t(moved?'Depth match changed':'Boundaries changed')}</Button>}
   </td>;
 }
 
 /** Everything that the pointer does on the tracks can be done here. */
 function BedTable({tools}:{tools:PickingTools}){
   const {t}=useLanguage();
-  const {layers:{boundaries,beds},rocks,chosen,move,remove,edit,add,reveal,choose,clearChosen,readings:{columns},results}=tools;
+  const {layers:{boundaries,beds},rocks,chosen,move,remove,edit,add,reveal,choose,clearChosen,readings:{columns},results,matching}=tools;
   const [depth,setDepth]=useState('');
   const plain=(value:number)=>String(value);
   const at=(id:string,label:string,value:number)=><Field numeric label={label} value={plain(value)} save={text=>move(id,numberOf(text))}/>;
   const drop=(id:string,label:string)=><Button small minimal icon="trash" title={label} aria-label={label} onClick={()=>remove(id)}/>;
   return <details className="bed-table"><summary>{t('Bed table')}: {beds.length}</summary>
     {boundaries.length===1&&<p className="note">{fillMessage(t('One boundary at {depth} m. Add another one to get a bed.'),{depth:boundaries[0].depth})}</p>}
+    {columns.length>0&&movesAnything(matching.match)&&<p className="note">{t(matching.on?'Readings are taken at the depths after matching.':'The depth match is switched off. Readings are taken at the depths of the files.')}</p>}
     {beds.length>0&&<div className="bed-scroll" tabIndex={0} role="region" aria-label={t('Bed table')}><table>
       <thead><tr><th>{t('No.')}</th><th>{t('Name')}</th><th>{t('Top, m')}</th><th>{t('Base, m')}</th><th>{t('Thickness, m')}</th><th>{t('Lithology')}</th>{columns.map(({id,name,unit,method})=><th key={id}>{name}{unit&&` [${unit}]`}<small>{t(methodNames[method])}</small></th>)}<th>{t('Note')}</th><th>{t('Not interpreted')}</th></tr></thead>
       <tbody>{beds.map((bed,index)=>{

@@ -1,10 +1,12 @@
 import {takeReading} from '../../../../src/geolab/log_picking.ts';
-import type {Bed,Layers,Reading,ReadingMethod} from '../../../../src/geolab/log_picking.ts';
+import type {Bed,Layers,Reading,ReadingMethod,Tie} from '../../../../src/geolab/log_picking.ts';
 import {corePoints} from '../logs/coreOverlay.ts';
 import type {CoreLink} from '../logs/coreOverlay.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import {trackPosition} from '../logs/trackModel.ts';
 import type {TrackScale} from '../logs/trackModel.ts';
+import {coreShift,matchWithin,matchedDepths,tiesOf} from './matching.ts';
+import type {DepthMatch} from './matching.ts';
 import type {AnalysisSource} from '../subsets.ts';
 
 type Column={/** Belongs to one column of this division and is never given again. */id:number;method:ReadingMethod;/** Kept for the time when the curve is gone. */name:string;unit:string};
@@ -13,7 +15,8 @@ export type CurveColumn=Column&{logId:string;/** Position of the curve in its fi
 export type CoreColumn=Column&{core:CoreLink&{field:string}};
 export type ReadingColumn=CurveColumn|CoreColumn;
 /** A value that a person chose, in the unit of the file, with the boundaries the bed had then. */
-export type ManualReading={column:number;bed:string;value:number;top:number;base:number};
+export type ManualReading={column:number;bed:string;value:number;top:number;base:number;
+  /** Place of the bed on the matched curve at that time, as `matchWithin` gives it. Absent where nothing was moved. */match?:readonly number[]};
 export type Readings={/** From both boundaries, m. */inset:number;columns:readonly ReadingColumn[];manual:readonly ManualReading[];/** Last number given to a column. */last:number};
 /** A division of a log with everything that was read by it. */
 export type Division=Layers&{readings:Readings};
@@ -47,26 +50,32 @@ export function keepManual<T extends Division>(division:T):T{
 export const keepsReadings=({readings}:Division)=>readings.columns.length>0||readings.inset!==noReadings.inset||readings.last>0;
 
 /** What a column reads. */
-export type Series={depths:Float64Array;values:Float64Array;quantity?:string;/** File or dataset. */source:string;checksum:string|null};
+export type Series={/** After matching. */depths:Float64Array;/** Ties that moved the depths. */ties?:readonly Tie[];/** Core stands at other depths than in its source. */shifted?:boolean;values:Float64Array;quantity?:string;/** File or dataset. */source:string;checksum:string|null};
 /** Undefined when the curve, the model or the dataset is gone. */
-export function seriesOf(column:ReadingColumn,logs:readonly LogSource[],cores:readonly AnalysisSource[]):Series|undefined{
+export function seriesOf(column:ReadingColumn,logs:readonly LogSource[],cores:readonly AnalysisSource[],match?:DepthMatch):Series|undefined{
   if(isCore(column)){
     const own=cores.find(item=>item.id===column.core.sourceId);
     if(!own)return undefined;
-    const points=corePoints(own,column.core,column.core.field).points.sort((a,b)=>a.depth-b.depth);
-    return {depths:Float64Array.from(points,point=>point.depth),values:Float64Array.from(points,point=>point.value),source:own.name,checksum:own.local?.identity.checksum??null};
+    let shifted=false;
+    const points=corePoints(own,column.core,column.core.field).points.map(({depth,value})=>{const shift=coreShift(match,column.core,depth);shifted||=shift!==0;return {depth:depth+shift,value};}).sort((a,b)=>a.depth-b.depth);
+    return {...(shifted as boolean)&&{shifted},depths:Float64Array.from(points,point=>point.depth),values:Float64Array.from(points,point=>point.value),source:own.name,checksum:own.local?.identity.checksum??null};
   }
   const log=logs.find(item=>item.id===column.logId),curve=log?.logs.curves[column.position-1];
-  return log&&curve?.values.length===log.logs.depthsM.length?{depths:log.logs.depthsM,values:curve.values,quantity:log.quantities[column.position],source:log.fileName,checksum:log.checksum||null}:undefined;
+  if(!log||curve?.values.length!==log.logs.depthsM.length)return undefined;
+  const ties=tiesOf(match,column),depths=matchedDepths(log.logs.depthsM,ties);
+  return {depths,...depths!==log.logs.depthsM&&{ties},values:curve.values,quantity:log.quantities[column.position],source:log.fileName,checksum:log.checksum||null};
 }
 
-export type BedReading={/** Taken from samples. Absent when the curve is gone. */taken?:Reading;manual?:ManualReading;/** The bed had other boundaries when the value was chosen. */stale:boolean;
+export type BedReading={/** Taken from samples. Absent when the curve is gone. */taken?:Reading;manual?:ManualReading;/** The bed had other boundaries, or the curve stood elsewhere, when the value was chosen. */stale:boolean;/** The boundaries are the same and the curve was moved. */moved:boolean;
   /** What tables and charts use. */value:number|null};
 // A boundary changes two beds, so readings of all the others are taken once.
-const known=new WeakMap<Float64Array,Map<string,Reading>>();
+// Matching makes new depths for the same values.
+const known=new WeakMap<Float64Array,WeakMap<Float64Array,Map<string,Reading>>>();
 function read(series:Series,top:number,base:number,inset:number,method:ReadingMethod){
-  let kept=known.get(series.values);
-  if(!kept||kept.size>20000)known.set(series.values,kept=new Map());
+  let own=known.get(series.values);
+  if(!own)known.set(series.values,own=new WeakMap());
+  let kept=own.get(series.depths);
+  if(!kept||kept.size>20000)own.set(series.depths,kept=new Map());
   const key=[top,base,inset,method].join();
   let found=kept.get(key);
   if(!found)kept.set(key,found=takeReading(series.depths,series.values,top,base,inset,method));
@@ -76,7 +85,8 @@ export const boundsOf=({boundaries}:Layers,index:number)=>({top:boundaries[index
 export function bedReading(division:Division,index:number,column:ReadingColumn,series:Series|undefined):BedReading{
   const {readings,beds}=division,{top,base}=boundsOf(division,index);
   const taken=series&&read(series,top,base,isCore(column)?0:readings.inset,column.method),manual=readings.manual.find(item=>item.column===column.id&&item.bed===beds[index].id);
-  return {taken,manual,stale:!!manual&&(manual.top!==top||manual.base!==base),value:manual?.value??taken?.value??null};
+  const other=!!manual&&(manual.top!==top||manual.base!==base),moved=!!manual&&!other&&!!series&&String(manual.match??[])!==String(matchWithin(series.ties??[],top,base));
+  return {taken,manual,stale:other||moved,moved,value:manual?.value??taken?.value??null};
 }
 /** Readings of every bed that is interpreted, by column and bed. */
 export function allReadings(division:Division,series:ReadonlyMap<number,Series|undefined>){

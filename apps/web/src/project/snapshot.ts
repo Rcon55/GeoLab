@@ -27,10 +27,12 @@ import {mapLocalCurves,previewRelation} from '../workspace/relations.ts';
 import type {CurveMapping,IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
 import type {MappedCurves} from '../workspace/CurveMappingDialog.tsx';
 import type {WorkspaceUnits} from '../workspace/unitSystem.ts';
-import {checkLayers,readingMethods} from '../../../../src/geolab/log_picking.ts';
+import {checkLayers,checkTies,readingMethods} from '../../../../src/geolab/log_picking.ts';
 import type {Layers,ReadingMethod} from '../../../../src/geolab/log_picking.ts';
 import {initialRocks,keepsRocks,noInterpretation,patterns} from '../picking/layering.ts';
 import type {Interpretation,Layering,Pattern,Rock} from '../picking/layering.ts';
+import {keepsMatch} from '../picking/matching.ts';
+import type {CoreRun,CurveRef,DepthMatch} from '../picking/matching.ts';
 import {keepsReadings,maxColumns,noReadings} from '../picking/readings.ts';
 import type {ReadingColumn,Readings} from '../picking/readings.ts';
 
@@ -109,6 +111,7 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
   }
   for(const log of session.logs)for(const {id,name,fileName,parts} of log.images)put('image',id,{logId:log.id,name,fileName,manifest:parts.manifest});
   for(const layering of layerings){const {id,readings,...rest}=layering;put('layering',id,{...rest,...keepsReadings(layering)&&{readings}});}
+  for(const match of session.interpretation.matches)if(keepsMatch(match)){const {id,...rest}=match;put('depth-match',id,rest);}
   if(keepsRocks(session.interpretation))put('rocks','rocks',{items:rocks});
   return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last,...last&&{layerings:last}}),objects};
 }
@@ -235,6 +238,8 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
 
   const layerings=bodies('layering').map(value=>readLayering(value,logs)),divided=ids(layerings),rocks=readRocks(bodies('rocks'));
   if(layerings.some(({beds})=>beds.some(({rock})=>rock!==null&&!rocks.some(item=>item.id===rock))))fail();
+  const matches=bodies('depth-match').map(value=>readMatch(value,logs));
+  if(ids(matches).size!==new Set(matches.map(match=>match.logId)).size)fail();
   const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>isModelKind(value.kind)).map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
   const items=stored.map((value):ChartObject=>{
     const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
@@ -278,9 +283,9 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,
     charts:{items,last:Object.fromEntries((Object.keys(chartTitles) as ChartKind[]).flatMap(kind=>last[kind]===undefined?[]:[[kind,count(last[kind])]]))},
     screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active,
-    interpretation:{layerings,rocks,last:workspace.layerings===undefined?0:count(workspace.layerings)},unread:content.objects.filter(({kind})=>!knownKinds.has(kind)).length};
+    interpretation:{layerings,matches,rocks,last:workspace.layerings===undefined?0:count(workspace.layerings)},unread:content.objects.filter(({kind})=>!knownKinds.has(kind)).length};
 }
-const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks']);
+const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks','depth-match']);
 const maxBoundaries=10000;
 function readLayering(value:Record<string,unknown>&{id:string},logs:readonly LogSource[]):Layering{
   const logId=string(value.logId),boundaries=array(value.boundaries).map(item=>{const {id,depth}=record(item);return {id:identifier(id),depth:typeof depth==='number'?depth:fail()};});
@@ -290,6 +295,28 @@ function readLayering(value:Record<string,unknown>&{id:string},logs:readonly Log
   return {id:value.id,number:count(value.number),name:string(value.name),logId,boundaries,beds,readings:value.readings===undefined?noReadings:readReadings(record(value.readings),{boundaries,beds})};
 }
 const finite=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)?value:fail();
+/** A curve, a model or core that is gone is not an error: it only does not move. */
+function readMatch(value:Record<string,unknown>&{id:string},logs:readonly LogSource[]):DepthMatch{
+  const logId=string(value.logId),curve=(item:unknown):CurveRef=>{const {logId,position}=record(item);return {logId:string(logId),position:integer(position,1,Number.MAX_SAFE_INTEGER)};};
+  const unique=(items:readonly string[])=>{if(new Set(items).size!==items.length)fail();};
+  if(!logs.some(log=>log.id===logId))fail();
+  const sets=array(value.sets).map(item=>{
+    const set=record(item),ties=array(set.ties).map(item=>{const {id,source,depth}=record(item);return {id:identifier(id),source:finite(source),depth:finite(depth)};});
+    if(ties.length>maxBoundaries)fail();
+    checkTies(ties);
+    return {id:identifier(set.id),curves:array(set.curves).map(curve),ties};
+  });
+  const cores=array(value.cores).map(item=>{
+    const core=record(item),runs=array(core.runs).map((item):CoreRun=>{const {id,from,shift}=record(item);return {id:identifier(id),from:finite(from),shift:finite(shift)};});
+    if(runs.length>maxBoundaries||runs.some((run,index)=>index>0&&run.from<=runs[index-1].from))fail();
+    unique(runs.map(run=>run.id));
+    return {sourceId:string(core.sourceId),wellField:string(core.wellField,65536),well:string(core.well,65536),runs};
+  });
+  unique(sets.map(set=>set.id));
+  unique(sets.flatMap(set=>set.curves.map(({logId,position})=>position+':'+logId)));
+  unique(cores.map(({sourceId,wellField,well})=>JSON.stringify([sourceId,wellField,well])));
+  return {id:value.id,logId,on:flag(value.on),reference:value.reference===null?null:curve(value.reference),sets,cores};
+}
 /** A curve, a model or core that is gone is not an error: its column says so and keeps what was typed. */
 function readReadings(value:Record<string,unknown>,{beds}:Layers):Readings{
   const inset=finite(value.inset),last=count(value.last),columns=array(value.columns).map((item):ReadingColumn=>{
@@ -298,7 +325,7 @@ function readReadings(value:Record<string,unknown>,{beds}:Layers):Readings{
     const core=record(column.core);
     return {...own,core:{sourceId:string(core.sourceId),field:string(core.field,65536),wellField:string(core.wellField,65536),well:string(core.well,65536)}};
   });
-  const manual=array(value.manual).map(item=>{const {column,bed,value,top,base}=record(item);return {column:count(column),bed:string(bed),value:finite(value),top:finite(top),base:finite(base)};});
+  const manual=array(value.manual).map(item=>{const {column,bed,value,top,base,match}=record(item);return {column:count(column),bed:string(bed),value:finite(value),top:finite(top),base:finite(base),...match!==undefined&&{match:array(match).map(finite)}};});
   if(inset<0||columns.length>maxColumns||new Set(columns.map(column=>column.id)).size!==columns.length||new Set(manual.map(({column,bed})=>column+'\n'+bed)).size!==manual.length||
     manual.some(({column,bed,top,base})=>top>=base||!beds.some(item=>item.id===bed)||!columns.some(item=>item.id===column&&!('core' in item))))fail();
   return {inset,columns,manual,last};

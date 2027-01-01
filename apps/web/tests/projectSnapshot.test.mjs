@@ -167,3 +167,18 @@ test('a chart forgets beds that are gone, and changed beds are a change',()=>{
   assert.doesNotThrow(()=>readSession(writeSession(none),new Map()));
   assert.notEqual(describeChanges(none),describeChanges(session));
 });
+
+test('a depth match comes back, and a damaged one is refused',()=>{
+  const {interpretation:{matches}}=open(),[match]=matches,damage=change=>()=>open(file=>change(body(file,'depth-match')));
+  assert.deepEqual([matches.length,match.on,match.reference.position,match.sets[0].curves.length,match.sets[0].ties[1].depth,match.cores[0].runs[0].shift],[1,true,1,2,1000.7,.5]);
+  assert.throws(damage(value=>{value.sets[0].ties[1].depth=1000.1;}));
+  assert.throws(damage(value=>{value.sets.push({...value.sets[0],id:'set-2'});}));
+  assert.throws(damage(value=>{value.cores[0].runs[1].from=999;}));
+  assert.throws(damage(value=>{value.logId='log:gone';}));
+  assert.doesNotThrow(damage(value=>{value.sets[0].curves[0].logId='model:gone:log';}));
+  const session=open(),off={...session,interpretation:{...session.interpretation,matches:[{...match,on:false}]}};
+  assert.notEqual(describeChanges(off),describeChanges(session));
+  assert.equal(readSession(writeSession(off),new Map()).interpretation.matches[0].on,false);
+  const empty={...session,interpretation:{...session.interpretation,matches:[{...match,reference:null,sets:[],cores:[]}]}};
+  assert.ok(!writeSession(empty).objects.some(({kind})=>kind==='depth-match'));
+});

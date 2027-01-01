@@ -1,5 +1,5 @@
 /**
- * Bed boundaries that a person marks on a log, and readings of curves in beds.
+ * Bed boundaries that a person marks on a log, readings of curves in beds and depth matching.
  * `log_picking.py` is the reference; both run on `tests/fixtures/log_picking.json`.
  * N boundaries make N - 1 beds. Nothing lies above the first boundary or below the last one.
  * Depths are metres on the scale of the log file. No function changes its arguments or the curves.
@@ -152,4 +152,92 @@ export function takeReading(depths: ArrayLike<number>, values: ArrayLike<number>
   if (method !== 'median') return found(extreme, place);
   numbers.sort((a, b) => a - b);
   return found((numbers[(count - 1) >> 1] + numbers[count >> 1]) / 2);
+}
+
+/** A depth of the file and the depth where it belongs on the scale of the reference. */
+export type Tie = {id: string; source: number; depth: number};
+/** Refuses ties that cross or repeat a depth, on either scale. */
+export function checkTies(ties: readonly Tie[]) {
+  if (ties.some(({source, depth}, index) => !Number.isFinite(source) || !Number.isFinite(depth) || index > 0 && (source <= ties[index - 1].source || depth <= ties[index - 1].depth))) refuse('Ties go down on both scales without repeated depths.');
+  if (new Set(ties.map(tie => tie.id)).size !== ties.length) refuse('Two ties share one identity.');
+}
+/** Translates linearly between ties, with the shift of the outer tie beyond them. */
+function between(ties: readonly Tie[], value: number, from: 'source' | 'depth', to: 'source' | 'depth') {
+  if (!ties.length) return value;
+  let at = 0;
+  while (at < ties.length && ties[at][from] <= value) at++;
+  if (at === 0 || at === ties.length) {const tie = ties[at && at - 1]; return tie[to] + (value - tie[from]);}
+  const above = ties[at - 1], below = ties[at];
+  return above[to] + (value - above[from]) / (below[from] - above[from]) * (below[to] - above[to]);
+}
+/**
+ * Depth of a sample of the file after matching. A shift down is positive.
+ * Between two ties a curve stretches evenly. Above the first tie and below the last one the shift
+ * stays the same, so one tie moves the whole curve. Without ties nothing moves.
+ */
+export const matchedDepth = (ties: readonly Tie[], depth: number) => between(ties, depth, 'source', 'depth');
+/** Depth of the file that stands at a depth after matching. */
+export const sourceDepth = (ties: readonly Tie[], depth: number) => between(ties, depth, 'depth', 'source');
+
+/** Ties the curve where it stands now. The curve does not move. */
+export function addTie(ties: readonly Tie[], depth: number, tie: string): Tie[] {
+  if (!Number.isFinite(depth)) refuse('The depth is not a number.');
+  if (ties.some(item => item.depth === depth)) refuse('There is a tie at this depth.');
+  return [...ties, {id: tie, source: sourceDepth(ties, depth), depth}].sort((a, b) => a.depth - b.depth);
+}
+function tieIndex(ties: readonly Tie[], tie: string) {
+  const index = ties.findIndex(item => item.id === tie);
+  return index < 0 ? refuse('There is no such tie.') : index;
+}
+/** Moves a tie between its neighbours. They stay, and the curve stretches between them. */
+export function moveTie(ties: readonly Tie[], tie: string, depth: number): Tie[] {
+  const at = tieIndex(ties, tie), above = ties[at - 1]?.depth ?? -Infinity, below = ties[at + 1]?.depth ?? Infinity;
+  if (!Number.isFinite(depth) || !(above < depth && depth < below)) refuse('A tie stays between its neighbours.');
+  return ties.map(item => item.id === tie ? {...item, depth} : item);
+}
+/** Removes a tie. The curve follows the ties that are left. */
+export function removeTie(ties: readonly Tie[], tie: string): Tie[] {
+  const at = tieIndex(ties, tie);
+  return ties.filter((_, index) => index !== at);
+}
+/** Change of length between neighbouring ties, percent. Positive where the curve got longer. */
+export const stretches = (ties: readonly Tie[]) => ties.slice(1).map((below, index) => ((below.depth - ties[index].depth) / (below.source - ties[index].source) - 1) * 100);
+
+/** First depths of the recovered intervals: a new one starts after more than `gap` metres. */
+export function coreRuns(depths: readonly number[], gap: number): number[] {
+  if (!(Number.isFinite(gap) && gap > 0)) refuse('A gap between cores is a positive number.');
+  const ordered = [...depths].sort((a, b) => a - b);
+  return ordered.filter((depth, index) => !index || depth - ordered[index - 1] > gap + edge);
+}
+/** Number of the interval that holds a sample. Everything above the first start joins it. */
+export const coreRun = (starts: readonly number[], depth: number) => Math.max(0, starts.filter(start => start <= depth + edge).length - 1);
+
+/** Pearson correlation of two series and the number of pairs behind it. */
+export type Agreement = {r: number | null; count: number};
+/**
+ * Compares samples at `places` with the nearest recorded samples of another series.
+ *
+ * Nothing is interpolated. A pair needs both values and depths not farther apart than `reach`
+ * metres. Of two equally near samples the shallower one is taken. Fewer than three pairs or a
+ * series without any change have no correlation. This only describes a match and never makes one.
+ * Depths of the series go one way.
+ */
+export function agreement(depths: ArrayLike<number>, values: ArrayLike<number>, places: ArrayLike<number>, others: ArrayLike<number>, reach: number): Agreement {
+  const down = goesDown(depths), one: number[] = [], two: number[] = [];
+  for (let index = 0; index < places.length; index++) {
+    const place = places[index], other = others[index];
+    if (!Number.isFinite(other) || !depths.length) continue;
+    // The first sample that is not above the place going down, or not below it going up.
+    const next = firstWithin(depths, down, place, place);
+    const first = Math.max(0, next - 1), second = Math.min(depths.length - 1, next), a = Math.abs(depths[first] - place), b = Math.abs(depths[second] - place);
+    const near = a < b || a === b && depths[first] <= depths[second] ? first : second;
+    if (Math.abs(depths[near] - place) <= reach + edge && Number.isFinite(values[near])) {one.push(values[near]); two.push(other);}
+  }
+  const count = one.length;
+  if (count < 3) return {r: null, count};
+  const mean = (items: number[]) => items.reduce((sum, item) => sum + item, 0) / count, left = mean(one), right = mean(two);
+  let product = 0, first = 0, second = 0;
+  for (let index = 0; index < count; index++) {const a = one[index] - left, b = two[index] - right; product += a * b; first += a * a; second += b * b;}
+  if (first <= (1e-12 * left) ** 2 * count || second <= (1e-12 * right) ** 2 * count) return {r: null, count};
+  return {r: Math.max(-1, Math.min(1, product / Math.sqrt(first * second))), count};
 }

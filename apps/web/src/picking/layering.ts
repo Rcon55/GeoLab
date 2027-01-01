@@ -3,6 +3,7 @@ import {noLayers} from '../../../../src/geolab/log_picking.ts';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
 import {noReadings} from './readings.ts';
 import type {Division} from './readings.ts';
+import type {DepthMatch} from './matching.ts';
 
 /** One way to divide a log into beds. A log can have several. */
 export type Layering=Division&{id:string;/** Belongs to the default name and is never given again. */number:number;
@@ -11,13 +12,13 @@ export type Layering=Division&{id:string;/** Belongs to the default name and is 
 export const patterns={dots:'Dots',dashdots:'Dots and dashes',lines:'Lines',dashes:'Short dashes',bricks:'Bricks',slanted:'Slanted bricks',marl:'Bricks with dashes',solid:'Plain',crosses:'Crosses',grid:'Grid'} as const;
 export type Pattern=keyof typeof patterns;
 export type Rock={id:string;/** Empty for a rock of the initial list, which has a translated name. */name:string;color:string;pattern:Pattern};
-export type Interpretation={layerings:readonly Layering[];rocks:readonly Rock[];/** Last number given to a default name. */last:number};
+export type Interpretation={layerings:readonly Layering[];rocks:readonly Rock[];/** Last number given to a default name. */last:number;/** One for a log file. */matches:readonly DepthMatch[]};
 
 const initialNames:Readonly<Record<string,string>>={sandstone:'Sandstone',siltstone:'Siltstone',mudstone:'Mudstone',clay:'Clay',limestone:'Limestone',dolomite:'Dolomite',marl:'Marl',coal:'Coal',anhydrite:'Anhydrite',salt:'Salt'};
 const initial=(id:string,color:string,pattern:Pattern):Rock=>({id,name:'',color,pattern});
 export const initialRocks:readonly Rock[]=[initial('sandstone','#f4d976','dots'),initial('siltstone','#dcc59a','dashdots'),initial('mudstone','#a9b3a2','lines'),initial('clay','#b9a58c','dashes'),
   initial('limestone','#9ccbe4','bricks'),initial('dolomite','#c3b3e3','slanted'),initial('marl','#b7dcc8','marl'),initial('coal','#3b3b40','solid'),initial('anhydrite','#f0b8c8','crosses'),initial('salt','#eef0c9','grid')];
-export const noInterpretation:Interpretation={layerings:[],rocks:initialRocks,last:0};
+export const noInterpretation:Interpretation={layerings:[],rocks:initialRocks,last:0,matches:[]};
 export const isInitialRock=(id:string)=>Object.hasOwn(initialNames,id);
 type Translate=(key:string)=>string;
 export const rockName=({id,name}:Rock,t:Translate)=>name||t(initialNames[id]??'Rock');
@@ -52,20 +53,23 @@ export function withKnownRocks<T extends Layers>(layers:T,rocks:readonly Rock[])
 }
 export const usedRocks=(layerings:readonly Layering[])=>new Set(layerings.flatMap(({beds})=>beds.flatMap(({rock})=>rock??[])));
 
-/** Former and undone states of one layering. Dragging counts as one step. */
-export type Steps={past:readonly Division[];future:readonly Division[]};
-export const noSteps:Steps={past:[],future:[]};
+/** Former and undone states of one object. Dragging counts as one step. */
+export type Steps<T=Division>={past:readonly T[];future:readonly T[]};
+export const noSteps:Steps<never>={past:[],future:[]};
 const maxSteps=100;
-const layersOf=({boundaries,beds,readings}:Division):Division=>({boundaries,beds,readings});
-export const addStep=({past}:Steps,before:Division):Steps=>({past:[...past,layersOf(before)].slice(-maxSteps),future:[]});
-export function stepBack({past,future}:Steps,now:Division):{steps:Steps;layers:Division}|undefined{
-  const layers=past.at(-1);
-  return layers&&{layers,steps:{past:past.slice(0,-1),future:[...future,layersOf(now)]}};
-}
-export function stepForward({past,future}:Steps,now:Division):{steps:Steps;layers:Division}|undefined{
-  const layers=future.at(-1);
-  return layers&&{layers,steps:{past:[...past,layersOf(now)],future:future.slice(0,-1)}};
-}
+/** Steps of a kind of objects. `keep` takes the part of an object that they return. */
+export const stepsOf=<T>(keep:(now:T)=>T)=>({
+  add:({past}:Steps<T>,before:T):Steps<T>=>({past:[...past,keep(before)].slice(-maxSteps),future:[]}),
+  back({past,future}:Steps<T>,now:T):{steps:Steps<T>;layers:T}|undefined{
+    const layers=past.at(-1);
+    return layers&&{layers,steps:{past:past.slice(0,-1),future:[...future,keep(now)]}};
+  },
+  forward({past,future}:Steps<T>,now:T):{steps:Steps<T>;layers:T}|undefined{
+    const layers=future.at(-1);
+    return layers&&{layers,steps:{past:[...past,keep(now)],future:future.slice(0,-1)}};
+  },
+});
+export const {add:addStep,back:stepBack,forward:stepForward}=stepsOf<Division>(({boundaries,beds,readings})=>({boundaries,beds,readings}));
 export const createLayering=(state:Interpretation,start:{id:string;logId:string;name?:string}&Partial<Division>):Interpretation=>
   ({...state,last:state.last+1,layerings:[...state.layerings,{name:'',...noLayers,readings:noReadings,...start,number:state.last+1}]});
 
