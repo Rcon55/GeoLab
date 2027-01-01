@@ -361,7 +361,8 @@ async function workflow() {
     button.click();
     return true;`));
   const porosity = '.dock-panel[aria-label="Density porosity 1"]';
-  await until('page of the porosity', async () => (await text(porosity)).includes('Model: Shale volume 1'));
+  // Safari leaves the options of a select out of innerText.
+  await until('page of the porosity', () => run(`return [...document.querySelectorAll(arguments[0] + ' select')].some(field => field.selectedOptions[0]?.textContent === 'Model: Shale volume 1')`, porosity));
   for (const [label, value] of [['Rock', 'sandstone'], ['Fluid', 'fresh'], ['Shale density, g/cm³', '2.45']]) await until(label, () => run(`const [page, name, value] = arguments;
     const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
     if (!field) return false;
