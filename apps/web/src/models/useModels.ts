@@ -12,20 +12,32 @@ import {defaultSettings,noRows,prepareModel,readRows} from './leverettModel';
 import type {LeverettSettings,ModelResult,ModelRows,ModelSource,Prepared} from './leverettModel';
 import {modelTable} from './modelTables';
 import type {ModelPart} from './modelTables';
+import type {LogSource} from '../logs/logSource';
+import type {TrackMark} from '../logs/trackModel';
+import {defaultShale,prepareShale,shaleLog,shaleMarks,shaleTable} from './shaleModel';
+import type {PreparedShale,ShaleSettings,ShaleStored} from './shaleModel';
+
+/** A finished calculation of any model. The kind of the model tells which one. */
+export type StoredResult=ModelResult|ShaleStored;
 
 export type ModelState={data?:ModelSource;settings:LeverettSettings;prepared:Prepared;checked?:CheckedRows;/** Last complete calculation. */stored?:ModelResult;/** The data or the settings have changed after it. */outdated:boolean};
-export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;sourceOf:(id:string)=>PanelSource|undefined};
+export type ShaleState={source?:LogSource;settings:ShaleSettings;prepared:PreparedShale;stored?:ShaleStored;outdated:boolean};
+export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;sourceOf:(id:string)=>PanelSource|undefined;
+  /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;
+  /** Calculated curves of all models, on the depths of their files. */calculatedLogs:readonly LogSource[];marksOf:(sourceId:string)=>readonly TrackMark[];
+  /** The model has a complete result. */hasResult:(id:string)=>boolean};
 export const ModelsContext=createContext<Models|null>(null);
 export const useModelContext=()=>useContext(ModelsContext)!;
 
 /** Models read the same tables as charts, and their results are sources of other charts. */
-export function useModels(session:DataSession,tables:SessionTables):Models{
+export function useModels(session:DataSession,tables:SessionTables,logs:readonly LogSource[]):Models{
   const t=useTranslation();
   const {charts,subsets,views,results}=session,{analysisSources,activeRelation}=tables;
   // An input is built again only when something it is made of has changed.
   const cache=useRef(new Map<string,{parts:unknown[];state:ModelState}>());
   // Reading a large release takes longer than typing a number, so rows are kept while only conditions change.
   const read=useRef(new Map<string,{parts:unknown[];rows:ModelRows;checked?:CheckedRows}>());
+  const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
   return useMemo(()=>{
     const drawn=new Map<string,PanelSource|undefined>();
     function dataOf(sourceId:string):ModelSource|undefined{
@@ -33,9 +45,38 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
       const table=linked?.includes(sourceId)?analysisSources.find(item=>item.id===linked.find(id=>id!==sourceId))?.local:undefined;
       return source&&{source,...table&&{related:{table,relation:activeRelation!}}};
     }
+    /** A copy of a model, or a model that is as it was before, needs no new calculation. */
+    function resultFor(id:string,fingerprint:string|undefined){
+      const own=results.get(id);
+      return {own,same:own?.fingerprint===fingerprint?own:fingerprint?[...results.values()].find(item=>item.fingerprint===fingerprint):undefined};
+    }
+    function shaleOf(id:string):ShaleState|undefined{
+      const chart=findChart(charts,id);
+      if(chart?.kind!=='shale')return undefined;
+      const source=logs.find(item=>item.id===chart.sourceId),parts=[chart.shale,source,results],known=shales.current.get(id);
+      if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
+      const settings=chart.shale??defaultShale,prepared=prepareShale(source,settings),{own,same}=resultFor(id,prepared.fingerprint);
+      // A result of another file says nothing about this one.
+      const kept=(same??own) as ShaleStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state={source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      shales.current.set(id,{parts,state});
+      return state;
+    }
+    const calculatedLogs=charts.items.flatMap(chart=>{
+      const state=shaleOf(chart.id);
+      if(!state?.source||!state.stored)return [];
+      const name=chartName(chart,t),parts=[state.source,state.stored,name,t],known=curves.current.get(chart.id);
+      if(known?.parts.every((part,index)=>part===parts[index]))return [known.log];
+      const log=shaleLog(chart.id,name,state.source,state.stored,t);
+      curves.current.set(chart.id,{parts,log});
+      return [log];
+    });
+    function marksOf(sourceId:string){
+      const found=readModelSource(sourceId),state=found&&shaleOf(found.model);
+      return state?.source&&state.stored?shaleMarks(state.source,state.stored):[];
+    }
     function stateOf(id:string):ModelState|undefined{
       const chart=findChart(charts,id);
-      if(!chart||!isModel(chart))return undefined;
+      if(chart?.kind!=='leverett')return undefined;
       const data=dataOf(chart.sourceId),source=data?.source;
       const view=viewOf(views,{screen:chart.screen??'',panel:id});
       const chosen=subsets.filter(subset=>subset.sourceId===chart.sourceId&&view.subsets.includes(subset.id));
@@ -52,8 +93,8 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
       }
       const {checked,rows}=kept,prepared=prepareModel(data,settings,checked?.ids,()=>rows);
       // A copy of a model, or a model that is as it was before, needs no new calculation.
-      const own=results.get(id),same=own?.fingerprint===prepared.fingerprint?own:prepared.fingerprint&&[...results.values()].find(item=>item.fingerprint===prepared.fingerprint);
-      const stored=same||own,state={data,settings,prepared,checked,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      const {own,same}=resultFor(id,prepared.fingerprint);
+      const stored=(same??own) as ModelResult|undefined,state={data,settings,prepared,checked,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       cache.current.set(id,{parts,state});
       return state;
     }
@@ -61,8 +102,19 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
       const found=readModelSource(id);
       if(!found)return tables.sourceOf(id);
       if(drawn.has(id))return drawn.get(id);
-      const model=findChart(charts,found.model),state=stateOf(found.model);
+      const model=findChart(charts,found.model),state=stateOf(found.model),shale=shaleOf(found.model);
       let source:PanelSource|undefined;
+      if(model&&shale){
+        const {stored,source:log}=shale,name=chartName(model,t),made=stored&&log&&shaleTable(model.id,name,log,stored,t),table=made?.table;
+        source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
+          model:{id:model.id,outdated:shale.outdated,lines:[],marks:made?.marks,describe:stored&&{model:'shale-volume',formulas:stored.result.version,relation:stored.result.relation,...stored.input,outdated:shale.outdated},
+            // A calculated value leads to the reading it was made from.
+            origins:row=>{
+              if(!log||!stored)return [];
+              const {name:field,unit,values}=log.logs.curves[stored.input.curve-1],at=stored.input.start+row;
+              return [{source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
+            }}};
+      }
       if(model&&state){
         const {stored,data,settings}=state,name=chartName(model,t);
         const made=stored&&modelTable(model.id,name,found.part as ModelPart,stored,t),table=made?.table,base=data?.source.local;
@@ -79,6 +131,6 @@ export function useModels(session:DataSession,tables:SessionTables):Models{
       drawn.set(id,source);
       return source;
     }
-    return {sources:analysisSources,dataOf,stateOf,sourceOf};
-  },[charts,subsets,views,results,analysisSources,activeRelation,tables.sourceOf,t]);
+    return {sources:analysisSources,dataOf,stateOf,sourceOf,logs,shaleOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(shaleOf(id)??stateOf(id))?.stored)};
+  },[logs,charts,subsets,views,results,analysisSources,activeRelation,tables.sourceOf,t]);
 }

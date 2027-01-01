@@ -65,6 +65,9 @@ const text = selector => run('return document.querySelector(arguments[0])?.inner
 
 async function click(name, scope = 'body') {
   let failure;
+  // A menu slides in. Safari clicks the place where the item was, so a moving menu can miss the click.
+  if (scope === '[role=menu]') await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
+    return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
   await until('button ' + name, async () => {
     const element = await run(`
       const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
@@ -264,8 +267,6 @@ async function workflow() {
     await until('closed menus', () => run('return !document.querySelector(\'[role=menu]\')'));
     await click('Actions: ' + chart, '.object-tree');
     await until('submenu', async () => {
-      await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
-        return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
       await command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', actions: [{type: 'pointerMove', duration: 0, x: 1, y: 1}]}]});
       await click('Put on a screen', '[role=menu]');
       await wait(400);
@@ -326,6 +327,32 @@ async function workflow() {
   await click('Check the prediction', page);
   await until('prediction for new core', () => run(`return document.querySelectorAll(arguments[0] + ' .model-prediction > tbody > tr').length === 3`, page), 60000);
   console.log('model calculated, drawn and checked on left out samples');
+
+  // Shale volume reads a LAS file. Its depth plot draws a calculated curve beside the one of the file.
+  const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic 1 : well', '~Curve', 'DEPT.M : Depth', 'GR.GAPI : Gamma ray', '~A',
+    ...Array.from({length: 201}, (_, i) => `${1000 + i / 2} ${(80 - 60 * Math.cos(i / 20)).toFixed(2)}`)].join('\n');
+  await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
+  await until('import page again', () => run(`return !!document.querySelector('#local-import input[type=file]')?.closest('#local-import').offsetWidth`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'well.las'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, las);
+  await click('Add and open the logs', '[data-testid=las-import]');
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('shale volume in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Shale volume"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const shale = '.dock-panel[aria-label="Shale volume 1"]';
+  await click('Use as the lines', shale);
+  await until('confirmed lines', () => run(`const box = [...document.querySelectorAll(arguments[0] + ' .check')].find(node => node.innerText.includes('The lines fit'))?.querySelector('input');
+    box?.click();
+    return !!box;`, shale));
+  await until('shale volume', () => run(`return document.querySelectorAll(arguments[0] + ' .model-shale tbody td').length === 3`, shale), 60000);
+  await click('Depth plot', shale);
+  await until('depth plot of the model', async () => (await text('.dock-panel[aria-label="Depth plot · Shale volume 1"]')).includes('Calculated by the model: Shale volume 1'));
+  console.log('shale volume calculated and drawn');
   await openNode('Crossplot 3');
   await charts(['4 of 4 records']);
 
@@ -384,7 +411,7 @@ try {
   await crashReports();
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
-    console.error(await text('.project-area').catch(String));
+    for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]']) console.error(part, JSON.stringify(await text(part).catch(String)));
     await mkdir(evidence, {recursive: true});
     await command('GET', session + '/screenshot').then(data => writeFile(join(evidence, 'safari.png'), data, 'base64'), console.error);
   }

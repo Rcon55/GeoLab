@@ -12,7 +12,7 @@ import TrackChart,{depthAxisWidth} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
 import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,imageTrack,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
-import type {Interval,Track,TrackScale} from './trackModel';
+import type {Interval,Track,TrackMark,TrackScale} from './trackModel';
 import {useKept} from '../visualization/useKept';
 import type {KeptSettings} from '../workspace/chartSettings';
 import {amplitudeReader,outsideColors,spectrumAxis,spectrumCurves,spectrumRows} from './spectrumModel';
@@ -21,6 +21,7 @@ import {imageLevel,imagePixels,partsFor,readImage,shownRaster,validColors,varian
 import {ImageHeading,ImageProblems} from './ImageReading';
 import './logs.css';
 
+const noMarks:readonly TrackMark[]=[];
 const depthAxisLabels={unknown:'Depth',measured:'MD',vertical:'TVD'} as const;
 /** Asks which rows of a core dataset belong to this well. Similar names are never joined on their own. */
 function CoreLinkForm({cores,preferred,well,confirm,cancel}:{cores:AnalysisSource[];preferred:string;well:string;confirm:(link:CoreLink)=>void;cancel:()=>void}){
@@ -57,8 +58,8 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({kept,source,sources,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label}:{
-  kept:KeptSettings;source:LogSource;sources:readonly LogSource[];cores:readonly AnalysisSource[];
+export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label}:{
+  kept:KeptSettings;source:LogSource;sources:readonly LogSource[];/** Constants of a model over the curves it reads. */marks?:readonly TrackMark[];cores:readonly AnalysisSource[];
   /** Datasets that are not loaded. A link to them is kept. */
   missing:readonly {id:string}[];
   /** Rows of the core dataset that checked subsets keep. */
@@ -146,6 +147,8 @@ export default function TracksPanel({kept,source,sources,cores,missing,coreRows,
           decimated||=result.decimated;
           return {color:curve.color,line:result.line};
         }),
+        marks:track.curves.flatMap(curve=>marks.filter(mark=>mark.logId===curve.logId&&mark.position===curve.position).map(({value,interval,color,dash})=>
+          ({color,dash,line:[[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.from],[trackPosition(curve.scale)(value*legends.get(curve.id)!.factor),interval.to]] as [number,number][]})).filter(({line})=>!Number.isNaN(line[0][0]))),
         points:track.core.map(item=>{
           const place=trackPosition(item.scale);
           return {points:(points.get(item.field)?.points??[]).map(({ref,depth,value})=>({ref,depth,x:place(value),color:categoryOf(ref)?.color??item.color}))
@@ -153,7 +156,7 @@ export default function TracksPanel({kept,source,sources,cores,missing,coreRows,
         })};
     });
     return {drawn,decimated,highest,thinned};
-  },[tracks,colored,rasters,legends,points,categoryOf,interval,height]);
+  },[tracks,marks,colored,rasters,legends,points,categoryOf,interval,height]);
 
   const addCore=(field:CoreField,color:string,own=core,at=link):CoreView=>{
     const log=/permeability/.test(field.quantity??field.name);

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { init, use } from 'echarts/core';
 import type { EChartsType } from 'echarts/core';
 import { ScatterChart as Scatter, LineChart, CustomChart, BarChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent, ToolboxComponent, BrushComponent, LegendComponent } from 'echarts/components';
+import { GridComponent, TooltipComponent, ToolboxComponent, BrushComponent, LegendComponent, MarkLineComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import type { EChartsOption, CustomSeriesOption } from 'echarts';
 import {marginalHistograms,renderCoordinate,axisTickLabel,logTickLabel} from './scales';
@@ -14,11 +14,12 @@ import { seriesDisplayNames } from './seriesStyle';
 import type { SeriesStyles } from './seriesStyle';
 import type {HistogramSeries} from './histogram';
 import type {PlotLine} from '../models/modelTables';
+import type {ValueLine} from '../models/shaleModel';
 import { selectedSeriesRows } from './model';
 import type { ScatterSeries, ScatterConfig, RowCategory } from './model';
 
 const noLines:readonly PlotLine[]=[];
-use([Scatter,LineChart,CustomChart,BarChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,CanvasRenderer]);
+use([Scatter,LineChart,CustomChart,BarChart,GridComponent,TooltipComponent,ToolboxComponent,BrushComponent,LegendComponent,MarkLineComponent,CanvasRenderer]);
 type BrushEvent={batch?:{areas?:unknown[];selected?:{seriesIndex:number;dataIndex:number[]}[]}[]};
 type PointTarget={seriesIndex:number;dataIndex:number[]};
 type PointClick={seriesType?:string;seriesIndex?:number;dataIndex?:number};
@@ -204,6 +205,8 @@ export function ScatterChart({lines=noLines,series,seriesStyles,config,onSelecti
 const histogramColors=['#176b62','#c0762a'];
 type HistogramProps={
   series: HistogramSeries[];
+  /** Constants of a model. */
+  lines?: readonly ValueLine[];
   bounds: Bounds;
   label: string;
   xScale: Scale;
@@ -212,7 +215,8 @@ type HistogramProps={
   cumulative: boolean;
 };
 
-export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative}:HistogramProps){
+const noConstants:readonly ValueLine[]=[];
+export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative,lines=noConstants}:HistogramProps){
   const t=useTranslation();
   const option=useMemo<EChartsOption>(()=>{
     const baseline=renderCoordinate(yScale==='log'?.5:0,yScale);
@@ -245,8 +249,12 @@ export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative
       dimensions:['Plot X',t('Cumulative (%)'),'X'],encode:{x:0,y:1,tooltip:[2,1]},
       data:[[bounds.min,0] as [number,number],...item.cumulative].map(([x,percent])=>[renderCoordinate(x,xScale),percent,x]),
     }]:[]);
+    const constants=lines.filter(({value})=>xScale!=='log'||value>0).map(({name,value,color,dash})=>({
+      type:'line' as const,name:name+': '+value,showSymbol:false,data:[] as number[][],itemStyle:{color},lineStyle:{color,width:2,type:[...dash]},
+      markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{color,width:2,type:[...dash]},data:[{xAxis:renderCoordinate(value,xScale)}]},
+    }));
     const right=cumulative?68:24;
-    const names=[...series.map(item=>item.name),...curves.map(item=>item.name)];
+    const names=[...series.map(item=>item.name),...curves.map(item=>item.name),...constants.map(item=>item.name)];
     return {
       animation:false,grid:{left:58,right,top:74,bottom:60},
       legend:{type:'scroll',top:35,left:58,right,data:names,selectedMode:false},
@@ -258,9 +266,9 @@ export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative
       },...(cumulative?[{type:'value' as const,name:t('Cumulative (%)'),min:0,max:100,interval:25,splitLine:{show:false}}]:[])],
       tooltip:{trigger:'item',renderMode:'richText'},
       toolbox:{right:16,feature:{saveAsImage:{type:'png',name:'geolab-histogram',backgroundColor:'#ffffff'}}},
-      series:[...bars,...curves],
+      series:[...bars,...curves,...constants],
     };
-  },[series,bounds,label,xScale,yScale,gap,cumulative,t]);
+  },[series,bounds,label,xScale,yScale,gap,cumulative,lines,t]);
   return <ChartSurface option={option} label={t('Histogram of ')+label}/>;
 }
 

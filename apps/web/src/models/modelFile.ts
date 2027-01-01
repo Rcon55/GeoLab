@@ -1,6 +1,10 @@
 import {leverettForms,fluidSystems,roles} from './leverettModel.ts';
 import type {LeverettSettings,ModelResult,Phase} from './leverettModel.ts';
 
+import {gammaRayCurves,shaleRelations} from './shaleModel.ts';
+import type {ShaleSettings,ShaleStored} from './shaleModel.ts';
+import type {LogSource} from '../logs/logSource.ts';
+
 const fail=():never=>{throw new Error('The project file is damaged.');};
 const record=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:fail();
 const string=(value:unknown,limit=65536):string=>typeof value==='string'&&value.length<=limit?value:fail();
@@ -58,4 +62,23 @@ export function readResult(value:unknown):ModelResult{
     }
   }
   return {fingerprint:string(fingerprint,100),refs:names,result:result as unknown as ModelResult['result']};
+}
+
+export function readShale(value:unknown):ShaleSettings{
+  const {curve,from,to,clean,shale,relation,confirmed}=record(value);
+  if(!Number.isInteger(curve)||Number(curve)<0)fail();
+  return {curve:curve as number,from:string(from,100),to:string(to,100),clean:string(clean,100),shale:string(shale,100),
+    relation:shaleRelations.find(item=>item===relation)??fail(),confirmed:flag(confirmed)};
+}
+/** The rows of a result must exist in its file. A result of a file that is not used any more is dropped. */
+export function readShaleResult(value:unknown,source:LogSource|undefined):ShaleStored|undefined{
+  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),values=list(result.shaleVolume);
+  if(string(input.source)!==source?.id)return undefined;
+  numbers([input.curve,input.start,input.clean,input.shale,interval.from,interval.to,result.used,result.belowClean,result.aboveShale,summary.p10,summary.median,summary.p90],12);
+  numbers(values,values.length,true);
+  const start=Number(input.start);
+  if(!gammaRayCurves(source).some(option=>option.position===input.curve)||!Number.isInteger(start)||start<0||start+values.length>source.logs.depthsM.length
+    ||!shaleRelations.some(item=>item===result.relation))fail();
+  numbers(Object.values(record(result.excludedCounts)),Object.keys(record(result.excludedCounts)).length);string(result.version);
+  return {fingerprint:string(fingerprint,100),input:input as unknown as ShaleStored['input'],result:result as unknown as ShaleStored['result']};
 }

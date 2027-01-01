@@ -4,7 +4,7 @@
 
 ### Requirement: Calculate shale volume from gamma ray
 
-Core SHALL calculate the gamma ray index between a declared clean line and a declared shale line and convert it by a linear, Larionov (Tertiary or older rocks), Clavier or Stieber relation. The lines MUST be different. Core SHALL count samples outside the lines. It MUST NOT choose the lines itself.
+Core SHALL calculate the gamma ray index between a declared clean line and a declared shale line and convert it by a linear, Larionov (Tertiary or older rocks), Clavier or Stieber relation. The shale line MUST be above the clean line. Core SHALL count samples outside the lines. It MUST NOT choose the lines itself.
 
 #### Scenario: Five relations
 

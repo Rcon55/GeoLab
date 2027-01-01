@@ -23,7 +23,7 @@ import MissingFields from '../visualization/MissingFields';
 import {useKept} from '../visualization/useKept';
 import {forgetAxes,missingFields,saveSettings,settingsChanged} from './chartSettings';
 import type {FieldName,KeptSettings} from './chartSettings';
-import {baseSource,chartName,chartsOn,findChart,isChartTab,isModel,setOwner} from './screens';
+import {baseSource,chartName,chartsOn,findChart,isChartTab,isModel,readModelSource,setOwner} from './screens';
 import type {ChartKind as Kind,ChartObject,Screen} from './screens';
 import {MAX_AREAS,areaOf,areasOf,emptyLayout,flatten,joinTab,neighbour,sameAreas,splitTab,tabsOf} from './layout';
 import type {Layout,Side} from './layout';
@@ -47,13 +47,16 @@ import {checkedRows,groupField,restrictTable,sampleField,sourceRows,subsetScope,
 import type {AnalysisSource,Subset,SubsetFilter} from '../subsets';
 import type {Filter} from '../explorerData';
 import type {PlotLine} from '../models/modelTables';
+import type {ValueLine} from '../models/shaleModel';
 import ModelPanel from '../models/ModelPanel';
+import ShalePanel from '../models/ShalePanel';
+import {useModelContext} from '../models/useModels';
 import TracksPanel from '../logs/TracksPanel';
 import type {LogSource} from '../logs/logSource';
 import type {AxisView} from '../visualization/Crossplot';
 
 export type PanelSource={id:string;name?:string;table:Table|null;decimal:Decimal;scientific?:QueryInput;initialLogY?:boolean;rowIds:readonly RowRef[];local?:IdentifiedTable;references?:{sample:string;measurements:Row[]}[];curveRevision?:string;original?:IdentifiedTable;revision?:string;corrections?:CorrectionControls;versions?:string[];resolveRevision?:(revision:string)=>{local:IdentifiedTable;scientific?:QueryInput};
- /** The rows are calculated by a model. */model?:{id:string;outdated:boolean;lines:readonly PlotLine[];describe?:object;origins?:(row:number)=>OriginRecord[]}};
+ /** The rows are calculated by a model. */model?:{id:string;outdated:boolean;lines:readonly PlotLine[];/** Constants of the model over a histogram. */marks?:readonly ValueLine[];describe?:object;origins?:(row:number)=>OriginRecord[]}};
 /** A screen and everything its charts can take data from. */
 type ScreenData={screen:Screen;visible:boolean;sourceOf:(id:string)=>PanelSource|undefined;sources:AnalysisSources;logs:readonly LogSource[];/** Its charts show more than one dataset. */several:boolean};
 const ScreenContext=createContext<ScreenData|null>(null);
@@ -136,7 +139,7 @@ function Panel({api}:IDockviewPanelProps){
   if(hidden.current!==undefined&&hidden.current!==print(latest.current))setRevision(previous=>previous+1);
   hidden.current=undefined;
  },[visible]);
- if(chart&&isModel(chart))return <ModelPanel key={revision} id={api.id} visible={visible} screen={screen.id}/>;
+ if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
  return chart?chart.kind==='tracks'?<LogsPanel key={revision} api={api} chart={chart}/>:<ChartPanel key={revision} api={api} chart={chart}/>:null;
 }
 function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
@@ -269,7 +272,7 @@ function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObje
   pair&&missing.length?null:kind==='crossplot'&&source?.table?<CrossplotPanel lines={calculated?.lines} missing={missing} kept={kept} onlySeries={only&&{id:only.id,name:only.name,color:only.color}} view={continued} onAxes={onAxes} key={pair&&pair.x.key+pair.y.key} pairControls={pair&&(swapped=><PairControls pair={pair} swapped={swapped} choose={choosePair}/>)} settingsTarget={settingsTarget} table={source.table} decimal={source.decimal} initialLogY={pair?pair.y.property.includes('permeability'):source.initialLogY} rowIds={source.rowIds} onInspect={inspect}
   input={input} axisSource={{id:api.id,label,fields:axisFields}}
   exportSource={source.local&&!source.references?{source:source.local.identity.source,revision:source.revision??'original',fields:source.local.identity.fields,rowRefs:source.rowIds,
-   ...calculated&&{model:calculated.describe},origins:calculated?row=>calculated.origins?.(row)??[]:(row,fields)=>localOrigins(source.original??source.local!,row,fields)}:undefined}/>:kind==='histogram'&&(columns||source?.table)?<HistogramPanel kept={kept} settingsTarget={settingsTarget} {...columns?{table:columns.table,decimal:'.',columns:columns.schema.fields,fields:columns.schema.fields.map(field=>field.ref),
+   ...calculated&&{model:calculated.describe},origins:calculated?row=>calculated.origins?.(row)??[]:(row,fields)=>localOrigins(source.original??source.local!,row,fields)}:undefined}/>:kind==='histogram'&&(columns||source?.table)?<HistogramPanel marks={calculated?.marks} kept={kept} settingsTarget={settingsTarget} {...columns?{table:columns.table,decimal:'.',columns:columns.schema.fields,fields:columns.schema.fields.map(field=>field.ref),
    rowIds:columns.records.map(record=>record.ref!),repeated:index=>columns.repeated.get(columns.schema.fields[index].ref)?.size??0,initialColumn:initialGroup(columns.schema.fields)}:
    {table:source!.table!,decimal:source!.decimal,columns:source!.table!.headers.map((_,index)=>source!.local?.units?.[index]??{}),fields:source!.local?.identity.fields??source!.table!.headers,rowIds:source!.rowIds,initialColumn:numericColumns(source!.table!,source!.decimal)[0]}}/>:kind==='table'&&source?.table?<TablePanel kept={kept} key={pair&&pair.x.key+pair.y.key} saveFilters={calculated?undefined:saveFilters} table={source.table} decimal={source.decimal} rowIds={source.rowIds} source={source.local} original={source.original} revision={source.revision} corrections={source.corrections} historyForExport={currentSource?.corrections?.history} references={source.references} onInspect={inspect}/>:kind==='curve'&&source?.scientific?<LinkedCurvePanel kept={kept} rows={members?.ids} source={source} settingsTarget={settingsTarget} inspect={inspectCurve}/>:!((kind==='crossplot'||kind==='table')&&pair)&&(absent?<Callout intent="warning">{fillMessage(t('The published dataset “{name}” is not loaded. The chart and its settings stay in the project.'),{name:absent.name})}</Callout>:<Callout intent="warning">{t(calculated?'The model has no result yet. Open its page to calculate it.':'No compatible source data.')}</Callout>)}
  {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
@@ -305,9 +308,11 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const {subsets,views,updateChart,charts,cores,chooseCore,missing}=useSession();
  const label=chartName(chart,t);
  const settingsTarget=useChartSettingsHost(api.id,label,true);
- const source=logs.find(item=>item.id===chart.sourceId);
+ const {calculatedLogs,marksOf,shaleOf}=useModelContext(),model=readModelSource(chart.sourceId)?.model,owner=setOwner(chart)!;
+ const source=logs.find(item=>item.id===baseSource(charts,chart.sourceId)),all=useMemo(()=>[...logs,...calculatedLogs],[logs,calculatedLogs]);
+ const marks=useMemo(()=>marksOf(chart.sourceId),[marksOf,chart.sourceId]);
  const onCore=useCallback((sourceId:string|null)=>chooseCore(api.id,sourceId),[chooseCore,api.id]);
- const view=viewOf(views,{screen:screen.id,panel:api.id}),coreId=cores[api.id];
+ const view=viewOf(views,{screen:screen.id,panel:owner}),coreId=cores[api.id];
  // Checked subsets narrow core points. Log curves have no rows of the dataset.
  const checked=useMemo(()=>subsets.filter(subset=>subset.sourceId===coreId&&view.subsets.includes(subset.id)),[subsets,coreId,view.subsets]);
  const core=sources.find(item=>item.id===coreId);
@@ -316,14 +321,15 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const members=useMemo(()=>checkedRows(core,checked),[core,checked]);
  return <CategoriesOffContext.Provider value={view.off}><section className="dock-panel" data-testid="dock-panel-tracks" aria-label={label}><div className="dock-panel-frame"><div className="dock-panel-content">
   <div className="panel-data">
-   {several&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-   {several&&logs.length===1&&<span className="note panel-source">{t('Source')}: {source?.name}</span>}
+   {model&&<span className="note" role="status">{t('Calculated by the model')}: {chartName(findChart(charts,model)!,t)}</span>}{model&&shaleOf(model)?.outdated&&<Tag minimal intent="warning">{t('Outdated')}</Tag>}
+   {!model&&several&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+   {!model&&several&&logs.length===1&&<span className="note panel-source">{t('Source')}: {source?.name}</span>}
    {members&&<span className="note" role="status">{t('Core')}: {checked.map(subset=>subset.name).join(', ')}</span>}
    <span className="panel-data-spacer"/><ChartSettingsButton id={api.id}/>
   </div>
   {members?.errors.map(({name,message})=><p key={name} role="alert">{name}: {t(message)}</p>)}
   {coreId&&<SelectionActions/>}
-  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={logs} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
+  {source?<TracksPanel kept={chart.settings} key={source.id} source={source} sources={all} marks={marks} cores={sources} missing={missing} coreRows={members?.ids} preferredCore={preferred??''} onCore={onCore} settingsTarget={settingsTarget} label={label}/>
    :<Callout intent="warning">{t('No compatible source data.')}</Callout>}
  </div><ChartSettingsBlock id={api.id}/></div></section></CategoriesOffContext.Provider>;
 }
