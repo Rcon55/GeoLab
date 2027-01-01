@@ -429,7 +429,7 @@ async function workflow() {
   const moved = (await boundaries())[1];
   await pointer([to(box.column, placeOf((upper + moved) / 2)), down, up]);
   await until('the list of rocks', () => run('return !!document.querySelector(".rock-list")'));
-  await run(`[...document.querySelectorAll('.rock-list [role=option]')].find(item => item.textContent === 'Sandstone').click()`);
+  await run(`[...document.querySelectorAll('.rock-list [role=option] > *')].find(item => item.textContent === 'Sandstone').click()`);
   await until('a rock in the column', () => run(`return document.querySelector(arguments[0] + ' .pick-bed')?.dataset.rock === 'sandstone'`, own));
   await pointer([to(box.x, placeOf(moved)), down, to(box.x, placeOf(moved) + .1, 100), to(box.x, placeOf(lower), 200), up]);
   await until('merged boundaries', async () => (await boundaries()).length === 2);
