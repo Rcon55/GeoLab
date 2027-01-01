@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {classRange,classSubsets,compareSubsets,keepPermeability,permeabilityChartSettings,permeabilityCharts,permeabilityTable,preparePermeability,readCore,readLimits,suggestPermeability} from '../src/models/permeabilityModel.ts';
+import {classRange,classSubsets,compareSubsets,keepPermeability,permeabilityChartSettings,permeabilityCharts,permeabilityTable,preparePermeability,readCore,readLimits,suggestFlow,suggestPermeability} from '../src/models/permeabilityModel.ts';
 import {readPermeability,readPermeabilityResult} from '../src/models/modelFile.ts';
 import {subsetMembers,subsetScope} from '../src/subsets.ts';
 import {sourceIdentity} from '../src/explorerData.ts';
 import {copyChart,createChart,noCharts} from '../src/workspace/screens.ts';
 
 const MD=9.869233e-16,t=text=>text;
-const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/core_permeability_cases.json',import.meta.url),'utf8')),[{input,result}]=cases;
+const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/core_permeability_cases.json',import.meta.url),'utf8')),[{input,result}]=cases,r35=cases.find(item=>item.input.equation==='r35');
 const {rows}=input,show=value=>value===null?'':String(value);
 /** The fixture as a table in percent and mD. */
 function core(patch=row=>row){
@@ -63,9 +63,9 @@ test('tables and lines keep their fields and share rows with the source',()=>{
   // The same field has the same identity without a well and a depth.
   const bare=permeabilityTable('chart-1','Model',{...own,depths:own.depths.map(()=>null)},t).table;
   assert.deepEqual(bare.identity.fields,table.identity.fields.slice(0,9));
-  const kept=permeabilityChartSettings('chart-1',permeabilityCharts[0]);
+  const kept=permeabilityChartSettings('chart-1',permeabilityCharts.fzi[0]);
   assert.deepEqual(kept.get('axes'),{x:table.identity.fields[2],y:table.identity.fields[3],logX:false,logY:true});
-  assert.equal(permeabilityChartSettings('chart-1',permeabilityCharts[2]).get('xScale'),'log');
+  assert.equal(permeabilityChartSettings('chart-1',permeabilityCharts.fzi[2]).get('xScale'),'log');
   assert.deepEqual([{from:null,to:5e-7},{from:5e-7,to:2e-6},{from:2e-6,to:null}].map(item=>classRange(item,value=>value.toPrecision(2))),['<0.50','0.50–2.0','≥2.0']);
 });
 
@@ -113,9 +113,9 @@ test('a published sample with two different values gives both of them to Core',(
 test('a file with damaged settings or results is refused, and a copy makes its own subsets',()=>{
   const source=core(),own=stored(source),saved=settings(source,{subsets:['s1','']}),copy=value=>JSON.parse(JSON.stringify(value));
   assert.deepEqual(readPermeability(copy(saved)),saved);
-  assert.deepEqual(readPermeabilityResult(copy(own)),copy(own));
+  assert.deepEqual(readPermeabilityResult(copy(own),'fzi'),copy(own));
   for(const patch of [{equation:'x'},{limits:5},{subsets:Array(9).fill('')},{confirmed:'yes'}])assert.throws(()=>readPermeability({...copy(saved),...patch}));
-  const broken=change=>{const value=copy(own);change(value);assert.throws(()=>readPermeabilityResult(value));};
+  const broken=change=>{const value=copy(own);change(value);assert.throws(()=>readPermeabilityResult(value,'fzi'));};
   broken(value=>value.refs.pop());
   broken(value=>{value.depths[0]='1';});
   broken(value=>{value.result.samples[0].class=9;});
@@ -125,4 +125,38 @@ test('a file with damaged settings or results is refused, and a copy makes its o
   broken(value=>{value.result.straight={};});
   const charts=createChart(noCharts,{id:'chart-1',kind:'permeability',sourceId:'core',permeability:saved});
   assert.deepEqual(copyChart(charts,'chart-1',{id:'chart-2',name:''}).items[1].permeability.subsets,[]);
+});
+
+test('R35 asks for the kind of permeability and draws its own fields',()=>{
+  const source=core(),own={...suggestPermeability(source,'r35'),condition:'800 psi',limits:'0.1; 0.5; 2; 10',confirmed:true},read=readCore(source,own);
+  assert.equal(own.flow,'');
+  assert.match(preparePermeability(source,own,read).problem,/kind of permeability/);
+  const prepared=preparePermeability(source,{...own,flow:'air'},read);
+  assert.deepEqual([prepared.input.equation,prepared.input.permeabilityKind],['r35','air']);
+  assert.notEqual(prepared.fingerprint,preparePermeability(source,{...own,flow:'klinkenberg'},read).fingerprint);
+  for(const [name,flow] of [['k Klinkenberg, mD','klinkenberg'],['Permeability gas (mD)','air'],['Кпр газ','air'],['Gasoline',''],['k','']]){
+    source.local.table.headers[4]=name;
+    assert.equal(suggestFlow(source,own.roles.permeability),flow,name);
+  }
+  const stored=keepPermeability(prepared,r35.result),{table,lines,marks}=permeabilityTable('chart-1','Model',stored,t),fields=table.identity.fields;
+  // The axis of a saved chart is found by its identity, and lines and limits by the place in the table.
+  const settings=permeabilityChartSettings('chart-1',permeabilityCharts.r35[1]);
+  assert.equal(settings.get('column').field,fields[marks[0].column]);
+  assert.match(table.table.headers[marks[0].column],/^R35/);
+  assert.equal(marks.length,4);
+  assert.ok(!table.table.headers.some(name=>/FZI|RQI/.test(name)));
+  const equal=lines.find(line=>line.id==='equal');
+  assert.equal(fields[equal.y],permeabilityChartSettings('chart-1',permeabilityCharts.r35[2]).get('axes').y);
+  assert.ok(!lines.some(line=>line.id.startsWith('slope')));
+  const copy=value=>JSON.parse(JSON.stringify(value));
+  assert.deepEqual(readPermeabilityResult(copy(stored),'r35'),copy(stored));
+  assert.throws(()=>readPermeabilityResult(copy(stored),'fzi'));
+});
+
+test('a file of the first release, without an equation in the result, opens',()=>{
+  const source=core(),own=JSON.parse(JSON.stringify(stored(source))),{flow:_,...saved}=settings(source);
+  delete own.result.equation;delete own.result.permeabilityKind;
+  assert.equal(readPermeabilityResult(own,'fzi').refs.length,own.refs.length);
+  assert.equal(readPermeability(saved).flow,'');
+  assert.equal(prepare(source).fingerprint,prepare(source,{flow:'air'}).fingerprint);
 });

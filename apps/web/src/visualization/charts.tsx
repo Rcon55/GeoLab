@@ -259,7 +259,7 @@ export function HistogramChart({series,bounds,label,xScale,yScale,gap,cumulative
     const names=[...series.map(item=>item.name),...curves.map(item=>item.name),...constants.map(item=>item.name)];
     return {
       animation:false,grid:{left:58,right,top:74,bottom:60},
-      legend:{type:'scroll',/* Above the name of the axis, beside the save button. */top:12,left:58,right:48,data:names,selectedMode:false},
+      legend:{type:'scroll',/* Above the name of the axis, beside the save button. */top:12,left:58,width:'65%',data:names,selectedMode:false},
       xAxis:{...axis({label,scale:xScale,...bounds}),axisLabel:{hideOverlap:true,formatter:xScale==='log'?logTickLabel:axisTickLabel}},
       yAxis:[{
         type:'value',...edge(xScale),name:yScale==='log'?t('Count (log)'):t('Count'),min:baseline,

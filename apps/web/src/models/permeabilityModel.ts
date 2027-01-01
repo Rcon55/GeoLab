@@ -1,6 +1,6 @@
 import {fieldRef,localSourceRef} from '../../../../src/geolab/identity.ts';
 import type {RowRef} from '../../../../src/geolab/identity.ts';
-import type {PermeabilityInput,PermeabilityResult,PermeabilityRows,PresetInput} from '../adapters/compute/corePermeability.ts';
+import type {PermeabilityEquation,PermeabilityInput,PermeabilityKind,PermeabilityResult,PermeabilityRows,PresetInput} from '../adapters/compute/corePermeability.ts';
 import {numberCell} from '../data.ts';
 import {unitFactor} from '../explorerData.ts';
 import {sampleIdentity} from '../scientificIdentity.ts';
@@ -22,14 +22,20 @@ export const permeabilityRoles=['sample','porosity','permeability','well','depth
 export type PermeabilityRole=typeof permeabilityRoles[number];
 /** Everything the user sets on the page. Numbers are kept as they were typed. */
 export type PermeabilitySettings={
-  equation:'fzi';
+  equation:PermeabilityEquation;
+  /** Asked only where the equation depends on it. Empty means not chosen. */flow:PermeabilityKind|'';
   /** Identity of a field or of a measurement group. Empty means not chosen. */roles:Readonly<Record<PermeabilityRole,string>>;
   /** Test condition of several. Empty means not chosen. */condition:string;
   /** Limits of the classes in µm, in one line. */limits:string;
   /** The user has checked the limits. Changing them takes the consent back. */confirmed:boolean;
   /** Subsets made from the classes, by the number of the class. Empty where a class had no samples. */subsets:readonly string[];
 };
-export const defaultPermeability:PermeabilitySettings={equation:'fzi',roles:{sample:'',porosity:'',permeability:'',well:'',depth:'',condition:''},condition:'',limits:'',confirmed:false,subsets:[]};
+export const defaultPermeability:PermeabilitySettings={equation:'fzi',flow:'',roles:{sample:'',porosity:'',permeability:'',well:'',depth:'',condition:''},condition:'',limits:'',confirmed:false,subsets:[]};
+export const equationTitles:Record<PermeabilityEquation,string>={fzi:'Permeability by FZI',r35:'Permeability by R35'};
+export const valueNames:Record<PermeabilityEquation,string>={fzi:'FZI',r35:'R35'};
+export const flowKinds:Record<PermeabilityKind,string>={air:'Gas, without correction',klinkenberg:'Corrected by Klinkenberg',other:'Another or unknown'};
+/** Usual limits of pore throat size, µm: nano, micro, meso, macro and mega. Source: docs/science/core-permeability.md. */
+export const throatLimits='0.1; 0.5; 2; 10';
 export const MAX_LIMITS=7;
 const MICROMETRE=1e-6,MD=9.869233e-16;
 
@@ -47,11 +53,19 @@ export function permeabilityOptions({local,scientific}:AnalysisSource,role:Perme
 }
 const names:Partial<Record<PermeabilityRole,RegExp>>={sample:/sample|plug|core|образ|керн/i,well:/well|скв/i,condition:/condition|confin|stress|услов|обжим/i};
 /** Suggests what is clear from declared quantities and from names. The page shows every choice. */
-export const suggestPermeability=(source:AnalysisSource):PermeabilitySettings=>({...defaultPermeability,
-  roles:Object.fromEntries(permeabilityRoles.map(role=>{
+export function suggestPermeability(source:AnalysisSource,equation:PermeabilityEquation='fzi'):PermeabilitySettings{
+  const roles=suggestRoles(source);
+  return {...defaultPermeability,equation,roles,flow:suggestFlow(source,roles.permeability)};
+}
+/** A kind that the column names itself. */
+export function suggestFlow(source:AnalysisSource,field:string):PermeabilityKind|''{
+  const name=source.local&&permeabilityOptions(source,'permeability').find(option=>option.key===field)?.label||'';
+  return /klink|клинк/i.test(name)?'klinkenberg':/\b(air|gas)\b|(^|[^а-я])(газ|возд)/i.test(name)?'air':'';
+}
+const suggestRoles=(source:AnalysisSource)=>Object.fromEntries(permeabilityRoles.map(role=>{
     const options=permeabilityOptions(source,role),name=names[role];
     return [role,name?options.find(option=>name.test(option.label))?.key??'':options.length===1?options[0].key:''];
-  })) as PermeabilitySettings['roles']});
+  })) as PermeabilitySettings['roles'];
 
 export type CoreRows={rows:Required<PermeabilityRows>;/** Row or sample that the selection uses. */refs:string[];/** Metres. */depths:(number|null)[];conditions:string[]};
 export const noCoreRows=():CoreRows=>({rows:{sample:[],porosity:[],permeability:[],well:[],condition:[]},refs:[],depths:[],conditions:[]});
@@ -111,13 +125,14 @@ export function preparePermeability(source:AnalysisSource|undefined,settings:Per
   if(conditions.length+Number(rows.rows.condition.includes(null))>1&&!chosen&&conditions.length)return {rows,problem:'Choose one test condition. Porosity and permeability of a sample change with pressure.'};
   const {sample,porosity,permeability,well,condition}=rows.rows;
   const data:PresetInput={rows:{sample,porosity,permeability,...well.some(Boolean)&&{well},...conditions.length>0&&{condition}},...conditions.length>0&&{condition:chosen?settings.condition:conditions[0]}};
+  if(settings.equation==='r35'&&!settings.flow)return {rows,data,problem:'Choose the kind of permeability.'};
   const problem=(problem:string)=>({rows,data,problem}),limits=readLimits(settings.limits);
   if(!limits)return problem('Enter the limits as numbers separated by semicolons.');
-  if(!limits.length)return problem('Enter the limits of the classes or take them from rock types.');
+  if(!limits.length)return problem('Enter the limits of the classes or take the suggested ones.');
   if(limits.length>MAX_LIMITS)return problem('There can be no more than seven limits.');
   if(limits.some((value,index)=>value<=(limits[index-1]??0)))return problem('Limits must be positive and go up.');
   if(!settings.confirmed)return problem('Confirm the limits. The calculation starts after that.');
-  const input={...data,limits:limits.map(value=>value*MICROMETRE)};
+  const input:PermeabilityInput={...data,equation:settings.equation,...settings.equation==='r35'&&settings.flow&&{permeabilityKind:settings.flow},limits:limits.map(value=>value*MICROMETRE)};
   return {rows,data,input,fingerprint:hash(JSON.stringify(['permeability',settings.equation,input,rows.refs]))};
 }
 
@@ -134,44 +149,46 @@ export const classRange=({from,to}:{from:number|null;to:number|null},number:(val
   from===null?'<'+number(micrometres(to!)):to===null?'≥'+number(micrometres(from)):number(micrometres(from))+'–'+number(micrometres(to));
 
 /** Numbers of the fields never change, so charts keep their axes. Optional ones stand last. */
-const fields=['Sample','Class','Porosity [%]','Permeability [mD]','RQI [µm]','Normalized porosity φz','FZI [µm]','Permeability by the line of the class [mD]','Well','Depth [m]'];
+const fields=['Sample','Class','Porosity [%]','Permeability [mD]','RQI [µm]','Normalized porosity φz','FZI [µm]','Permeability by the line of the class [mD]','Well','Depth [m]','R35 [µm]'];
 const units:Record<number,{quantity:string;unit:string}>={2:{quantity:'porosity_fraction',unit:'%'},3:{quantity:'absolute_permeability_m2',unit:'mD'},7:{quantity:'absolute_permeability_m2',unit:'mD'},9:{quantity:'depth_m',unit:'m'}};
 const gray='#6b7280';
 /** A row for every sample. Rows are those of the source, so a selection is seen in both. */
 export function permeabilityTable(model:string,name:string,{result,...stored}:PermeabilityStored,t:Translate):{table:IdentifiedTable;lines:PlotLine[];marks:ValueLine[]}{
   // Classes stand in order in the table and in the legend.
   const order=result.samples.map((_,index)=>index).sort((a,b)=>result.samples[a].class-result.samples[b].class||a-b),samples=order.map(index=>result.samples[index]),refs=order.map(index=>stored.refs[index]),depths=order.map(index=>stored.depths[index]);
-  const {classes,straight}=result,id=modelSourceId(model,'samples'),own=localSourceRef(id);
-  const shown=fields.map((_,index)=>index).filter(index=>index===8?samples.some(item=>item.well):index===9?depths.some(depth=>depth!==null):true);
+  const {classes,straight}=result,equation=result.equation??'fzi',hidden=equation==='fzi'?[10]:[4,5,6],id=modelSourceId(model,'samples'),own=localSourceRef(id);
+  const shown=fields.map((_,index)=>index).filter(index=>index===8?samples.some(item=>item.well):index===9?depths.some(depth=>depth!==null):!hidden.includes(index)),at=(field:number)=>shown.indexOf(field);
   const rows=samples.map((item,index)=>{
-    const row=[item.sample,t('Class')+' '+(item.class+1),cellText(item.porosity*100),cellText(item.permeability/MD),cellText(micrometres(item.rqi)),cellText(item.normalizedPorosity),cellText(micrometres(item.value)),cellText(item.calculated/MD),item.well??'',cellText(depths[index])];
+    const row=[item.sample,t('Class')+' '+(item.class+1),cellText(item.porosity*100),cellText(item.permeability/MD),cellText(item.rqi===undefined?null:micrometres(item.rqi)),cellText(item.normalizedPorosity??null),cellText(micrometres(item.value)),cellText(item.calculated/MD),item.well??'',cellText(depths[index]),cellText(micrometres(item.value))];
     return shown.map(column=>row[column]);
   });
-  const filled=classes.flatMap((item,index)=>item.mean===null?[]:[{...item,mean:item.mean,porosity:item.porosity!,index,color:classColors[index],series:`${t('Class')} ${index+1}`,name:`${t('Class')} ${index+1}: FZI ${Number(micrometres(item.mean).toPrecision(3))} ${t('µm')}`}]);
+  const filled=classes.flatMap((item,index)=>item.mean===null?[]:[{...item,mean:item.mean,porosity:item.porosity!,index,color:classColors[index],series:`${t('Class')} ${index+1}`,name:`${t('Class')} ${index+1}: ${valueNames[equation]} ${Number(micrometres(item.mean).toPrecision(3))} ${t('µm')}`}]);
   const practical=(line:readonly (readonly [number,number])[])=>line.map(([porosity,permeability]):[number,number]=>[porosity*100,permeability/MD]);
   const flows=samples.flatMap(item=>[item.permeability/MD,item.calculated/MD]),ratio=(porosity:number)=>porosity/(1-porosity);
   return {table:{id,name,decimal:'.',table:{headers:shown.map(index=>header(fields[index],t)),rows},units:Object.fromEntries(shown.flatMap((field,index)=>units[field]?[[index,units[field]]]:[])),
       identity:{source:own,rows:refs as RowRef[],fields:shown.map(index=>fieldRef(own,index)),ordinals:rows.map((_,index)=>String(index+1)),checksum:null,parsing:{}}},
-    lines:[...filled.map(({index,name,series,color,line}):PlotLine=>({id:'class-'+index,name,series,color,dash:[],x:2,y:3,points:practical(line)})),
-      ...straight?[{id:'straight',name:t('One straight line'),color:gray,dash:[8,5],x:2,y:3,points:practical(straight.line)}]:[],
+    lines:[...filled.map(({index,name,series,color,line}):PlotLine=>({id:'class-'+index,name,series,color,dash:[],x:at(2),y:at(3),points:practical(line)})),
+      ...straight?[{id:'straight',name:t('One straight line'),color:gray,dash:[8,5],x:at(2),y:at(3),points:practical(straight.line)}]:[],
       // FZI is the slope: RQI = FZI · φz.
-      ...filled.map(({index,name,series,color,mean,porosity}):PlotLine=>({id:'slope-'+index,name,series,color,dash:[],x:5,y:4,points:porosity.map(ratio).map((place):[number,number]=>[place,micrometres(mean)*place])})),
-      {id:'equal',name:t('Exact match'),color:gray,dash:[],x:3,y:7,points:[[Math.min(...flows),Math.min(...flows)],[Math.max(...flows),Math.max(...flows)]]}],
-    marks:classes.flatMap(({to},index)=>to===null?[]:[{column:6,value:micrometres(to),name:`${t('Limit')} ${index+1}`,color:classColors[index+1],dash:[6,4]}])};
+      ...(equation==='fzi'?filled:[]).map(({index,name,series,color,mean,porosity}):PlotLine=>({id:'slope-'+index,name,series,color,dash:[],x:at(5),y:at(4),points:porosity.map(ratio).map((place):[number,number]=>[place,micrometres(mean)*place])})),
+      {id:'equal',name:t('Exact match'),color:gray,dash:[],x:at(3),y:at(7),points:[[Math.min(...flows),Math.min(...flows)],[Math.max(...flows),Math.max(...flows)]]}],
+    marks:classes.flatMap(({to},index)=>to===null?[]:[{column:at(equation==='fzi'?6:10),value:micrometres(to),name:`${t('Limit')} ${index+1}`,color:classColors[index+1],dash:[6,4]}])};
 }
 
 export type PermeabilityChart={title:string;kind:ChartKind;part:'samples';x?:number;y?:number;logX?:boolean;logY?:boolean};
-export const permeabilityCharts:readonly PermeabilityChart[]=[
+const charts:readonly PermeabilityChart[]=[
   {title:'Permeability and porosity',kind:'crossplot',part:'samples',x:2,y:3,logY:true},
   {title:'RQI and φz',kind:'crossplot',part:'samples',x:5,y:4,logX:true,logY:true},
-  {title:'FZI histogram',kind:'histogram',part:'samples'},
+  {title:'FZI histogram',kind:'histogram',part:'samples',x:6},
+  {title:'R35 histogram',kind:'histogram',part:'samples',x:10},
   {title:'Line of the class and measured',kind:'crossplot',part:'samples',x:3,y:7,logX:true,logY:true},
   {title:'Table of values',kind:'table',part:'samples'},
 ];
+export const permeabilityCharts:Record<PermeabilityEquation,readonly PermeabilityChart[]>={fzi:charts.filter(chart=>chart.x!==10),r35:charts.filter(chart=>chart.x!==5&&chart.x!==6)};
 /** An ordinary chart that starts with these settings. The user changes them as in any other chart. */
 export function permeabilityChartSettings(model:string,{kind,part,x,y,logX=false,logY=false}:PermeabilityChart):KeptSettings{
   const kept:KeptSettings=new Map(),source=localSourceRef(modelSourceId(model,part)),field=(index:number)=>({field:fieldRef(source,index),name:fields[index]});
-  if(kind==='histogram'){kept.set('column',field(6));kept.set('xScale','log');}
+  if(kind==='histogram'){kept.set('column',field(x!));kept.set('xScale','log');return kept;}
   if(x===undefined||y===undefined)return kept;
   kept.set('axes',{x:field(x).field,y:field(y).field,logX,logY});
   kept.set('axisNames',[field(x),field(y)]);

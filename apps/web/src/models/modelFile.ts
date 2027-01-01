@@ -7,7 +7,7 @@ import {defaultPorosity,methodCurves,porosityCurves,porosityTitles} from './poro
 import type {PorosityCurve,PorosityParameter,PorositySettings,PorosityStored} from './porosityModel.ts';
 import {equationTitles,defaultSaturation,parametersOf,resistivityCurves} from './saturationModel.ts';
 import type {SaturationParameter,SaturationSettings,SaturationStored} from './saturationModel.ts';
-import {MAX_LIMITS,defaultPermeability} from './permeabilityModel.ts';
+import {MAX_LIMITS,defaultPermeability,equationTitles as permeabilityTitles,flowKinds} from './permeabilityModel.ts';
 import type {PermeabilityRole,PermeabilitySettings,PermeabilityStored} from './permeabilityModel.ts';
 import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
@@ -146,19 +146,23 @@ export function readSaturationResult(value:unknown,source:LogSource|undefined):S
 }
 
 export function readPermeability(value:unknown):PermeabilitySettings{
-  const {equation,roles,condition,limits,confirmed,subsets}=record(value),made=list(subsets).map(item=>string(item,200));
-  if(equation!=='fzi'||made.length>MAX_LIMITS+1)fail();
-  return {equation:'fzi',roles:fields<PermeabilityRole,string>(defaultPermeability.roles,roles,item=>string(item)),condition:string(condition),limits:string(limits,1000),confirmed:flag(confirmed),subsets:made};
+  const {equation,flow,roles,condition,limits,confirmed,subsets}=record(value),made=list(subsets).map(item=>string(item,200));
+  // Files of the first release have no kind of permeability.
+  const kind=flow===undefined?'':string(flow);
+  if(!Object.hasOwn(permeabilityTitles,string(equation))||kind&&!Object.hasOwn(flowKinds,kind)||made.length>MAX_LIMITS+1)fail();
+  return {equation:equation as PermeabilitySettings['equation'],flow:kind as PermeabilitySettings['flow'],roles:fields<PermeabilityRole,string>(defaultPermeability.roles,roles,item=>string(item)),condition:string(condition),limits:string(limits,1000),confirmed:flag(confirmed),subsets:made};
 }
-export function readPermeabilityResult(value:unknown):PermeabilityStored{
+export function readPermeabilityResult(value:unknown,equation:PermeabilitySettings['equation']):PermeabilityStored{
   const {fingerprint,result:stored,refs,depths}=record(value),result=record(stored),names=list(refs).map(item=>string(item)),classes=list(result.classes),samples=list(result.samples);
   const scatter=(value:unknown)=>{if(value!==null){const {deviation,factor}=record(value);numbers([deviation,factor],2);}},line=(value:unknown)=>{for(const point of list(value))numbers(point,2);};
   if(samples.length!==names.length||classes.length<2||classes.length>MAX_LIMITS+1)fail();
+  if((result.equation??'fzi')!==equation||result.permeabilityKind!=null&&!Object.hasOwn(flowKinds,string(result.permeabilityKind)))fail();
   numbers(depths,names.length,true);
   for(const item of samples){
     const sample=record(item);
     string(sample.sample);if(sample.well!==null)string(sample.well);
-    numbers([sample.row,sample.porosity,sample.permeability,sample.rqi,sample.normalizedPorosity,sample.value,sample.calculated],7);
+    numbers([sample.row,sample.porosity,sample.permeability,sample.value,sample.calculated],5);
+    if(equation==='fzi')numbers([sample.rqi,sample.normalizedPorosity],2);
     if(position(sample.class)>=classes.length||record(classes[sample.class as number]).mean===null)fail();
   }
   for(const [index,item] of classes.entries()){

@@ -1,7 +1,9 @@
-"""Permeability of core by flow zones: rock classes, their lines and scatter.
+"""Permeability of core by rock classes: their limits, lines and scatter.
 
-The flow zone indicator (FZI) comes from Amaefule et al. (1993). All values are in SI units:
-permeability in m2, porosity as a fraction, RQI and FZI in metres. Research model: equations and
+Two equations share one contract. The flow zone indicator (FZI) comes from Amaefule et al. (1993).
+R35, the pore throat radius at 35% mercury saturation, comes from the equation of Winland published
+by Kolodzie (1980). All values are in SI units: permeability in m2, porosity as a fraction, RQI,
+FZI and R35 in metres. Research model: equations and
 limits are described in docs/science/core-permeability.md. Only the standard library is used, so
 the same file runs in native Python and in the browser.
 """
@@ -17,6 +19,11 @@ MAX_LIMITS = 7
 FEW_SAMPLES = 3
 LINE_POINTS = 40
 MICROMETRE = 1e-6
+MILLIDARCY = 9.869233e-16
+EQUATIONS = ("fzi", "r35")
+# Winland: log R35 = 0.732 + 0.588 log k - 0.864 log phi with R35 in um, k in mD, phi in percent.
+WINLAND = (0.732, 0.588, 0.864)
+PERMEABILITY_KINDS = ("air", "klinkenberg", "other")
 
 
 def _number(value: Any) -> float | None:
@@ -55,6 +62,24 @@ def permeability_from_fzi(fzi: float, porosity: float) -> float:
     if not (isfinite(fzi) and fzi > 0):
         raise ValueError("FZI must be a positive number.")
     return fzi**2 * porosity**3 / (1 - porosity) ** 2
+
+
+def winland_r35(permeability: float, porosity: float) -> float:
+    """Return R35 by Winland. The coefficients were found for uncorrected air permeability."""
+    _check(permeability, porosity)
+    start, flow, pores = WINLAND
+    logarithm = start + flow * log10(permeability / MILLIDARCY) - pores * log10(porosity * 100)
+    return 10**logarithm * MICROMETRE
+
+
+def permeability_from_r35(r35: float, porosity: float) -> float:
+    """Return permeability on the line of equal R35."""
+    _check(1.0, porosity)
+    if not (isfinite(r35) and r35 > 0):
+        raise ValueError("R35 must be a positive number.")
+    start, flow, pores = WINLAND
+    logarithm = (log10(r35 / MICROMETRE) - start + pores * log10(porosity * 100)) / flow
+    return 10**logarithm * MILLIDARCY
 
 
 def discrete_rock_type(fzi: float) -> int:
@@ -198,19 +223,31 @@ def preset_limits(samples: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 
 def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
-    """Divide samples into classes by declared limits of FZI and describe every class.
+    """Divide samples into classes by declared limits of FZI or R35 and describe every class.
 
-    ``rows`` holds columns ``sample``, ``porosity``, ``permeability`` and optional ``well`` and
-    ``condition``. ``task`` set to ``preset`` returns limits by discrete rock types instead and
-    divides nothing. Classes are made from measured permeability, so the scatter inside a class is
+    ``equation`` is ``fzi`` or ``r35``. R35 also needs the declared ``permeabilityKind``, which the
+    result repeats: nothing is converted. ``rows`` holds columns ``sample``, ``porosity``, ``permeability`` and optional ``well`` and
+    ``condition``. ``task`` set to ``preset`` returns limits by discrete rock types of FZI
+    instead and divides nothing. Classes are made from measured permeability, so the scatter inside a class is
     not an error of prediction.
     """
+    equation, kind = data.get("equation", "fzi"), data.get("permeabilityKind")
+    if equation not in EQUATIONS:
+        raise ValueError("Unknown equation of permeability.")
+    if equation == "r35" and kind not in PERMEABILITY_KINDS:
+        raise ValueError("Choose the kind of permeability.")
+    back = permeability_from_fzi if equation == "fzi" else permeability_from_r35
     samples, reasons, repeats = _measurements(data)
     for item in samples:
+        if equation == "r35":
+            item["value"] = winland_r35(item["permeability"], item["porosity"])
+            continue
         item["rqi"] = rock_quality_index(item["permeability"], item["porosity"])
         item["normalizedPorosity"] = normalized_porosity(item["porosity"])
         item["value"] = item["rqi"] / item["normalizedPorosity"]
     if data.get("task") == "preset":
+        if equation != "fzi":
+            raise ValueError("Discrete rock types exist only for FZI.")
         return preset_limits(samples)
     limits = _limits(data.get("limits"))
     for item in samples:
@@ -233,7 +270,7 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
             mean = exp(sum(log(item["value"]) for item in own) / len(own))
             residuals = []
             for item in own:
-                item["calculated"] = permeability_from_fzi(mean, item["porosity"])
+                item["calculated"] = back(mean, item["porosity"])
                 residuals.append(log10(item["permeability"] / item["calculated"]))
             everything += residuals
             low, high = min(x["porosity"] for x in own), max(x["porosity"] for x in own)
@@ -241,12 +278,14 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
                 "mean": mean,
                 "scatter": _scatter(residuals, 1),
                 "porosity": [low, high],
-                "line": _line(low, high, partial(permeability_from_fzi, mean)),
+                "line": _line(low, high, partial(back, mean)),
             }
         classes.append(described)
     filled = sum(item["count"] > 0 for item in classes)
     return {
         "version": FORMULA_VERSION,
+        "equation": equation,
+        "permeabilityKind": kind if equation == "r35" else None,
         "samples": samples,
         "excludedCounts": reasons,
         "repeats": repeats,
