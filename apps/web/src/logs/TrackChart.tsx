@@ -22,8 +22,8 @@ export type TrackDrawing={id:string;lines:TrackLine[];/** Dashed constants of a 
   raster?:{data:Uint8ClampedArray<ArrayBuffer>;points:number;pixels:number}};
 
 /** Draws prepared lines over one depth axis. Zoom, movement and the cursor are reported to the owner. */
-export default function TrackChart({language,tracks,interval,full,cursor,setInterval,setCursor,selected,onPoint,onHeight,across,setAcross,moveAcross,label,columns=0,onKey,children}:{
-  language:string;tracks:TrackDrawing[];interval:Interval;full:Interval;cursor:number|null;selected?:ReadonlySet<string>;label:string;
+export default function TrackChart({language,tracks,interval,full,cursor,setInterval,setCursor,selected,selectedDepths,onPoint,onHeight,across,setAcross,moveAcross,label,columns=0,onKey,children}:{
+  language:string;tracks:TrackDrawing[];interval:Interval;full:Interval;cursor:number|null;selected?:ReadonlySet<string>;/** Rows of the file that are selected elsewhere. A tick stands at each of them. */selectedDepths:readonly number[];label:string;
   setInterval:(interval:Interval)=>void;setCursor:(depth:number|null)=>void;onPoint:(ref:string)=>void;onHeight:(pixels:number)=>void;
   /** Place across image tracks, from 0 to 1. */
   across:number;setAcross:(across:number)=>void;moveAcross:(points:number)=>void;/** Space for columns between the depths and the tracks, px. */columns?:number;/** Keys of a tool come first. True when it used the key. */onKey?:(event:KeyboardEvent)=>boolean;children?:ReactNode;
@@ -62,6 +62,9 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
         context.globalAlpha=1;
       });
     }
+    // One tick on a pixel is enough however many depths are behind it.
+    const pixel=(interval.to-interval.from)/Math.max(1,instance.getHeight()-top-bottom);
+    const chosen=[...new Map(selectedDepths.filter(depth=>depth>=interval.from&&depth<=interval.to).map(depth=>[Math.round((depth-interval.from)/pixel),depth])).values()];
     const option:EChartsOption={
       animation:false,
       grid:tracks.map((_,index)=>({left:axisWidth+index*trackWidth,width:Math.max(1,trackWidth-gap),top,bottom})),
@@ -75,6 +78,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
         ...(track.spectrum?track.lines:[]).map(({line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:3.6,color:dark?'#1c232b':'#fff'}})),
         ...track.lines.map(({color,line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,connectNulls:false,lineStyle:{width:1.2,color}})),
         ...(track.marks??[]).map(({color,dash,line:data})=>({type:'line' as const,xAxisIndex:index,yAxisIndex:index,data,showSymbol:false,silent:true,clip:true,lineStyle:{width:1.8,color,type:[...dash]}})),
+        ...(chosen.length?[{type:'scatter' as const,xAxisIndex:index,yAxisIndex:index,symbol:'rect',symbolSize:[6,2],symbolOffset:[3,0],silent:true,clip:true,itemStyle:{color:dark?'#f5b942':'#d97706'},data:chosen.map(depth=>[0,depth])}]:[]),
         ...track.points.map(({points})=>({type:'scatter' as const,xAxisIndex:index,yAxisIndex:index,symbolSize:9,clip:true,cursor:'pointer',
           data:points.map(({ref,depth,x,color})=>({value:[x,depth],name:ref,itemStyle:{color,borderColor:selected?.has(ref)?(dark?'#fff':'#111'):(dark?'#2a333e':'#fff'),
             borderWidth:selected?.has(ref)?2.5:1,opacity:selected?.size&&!selected.has(ref)?.35:1}}))})),
@@ -83,7 +87,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     instance.setOption(option,{notMerge:true});
   };
   const redraw=useRef(draw);redraw.current=draw;
-  useEffect(draw,[language,tracks,interval,selected,columns]);
+  useEffect(draw,[language,tracks,interval,selected,selectedDepths,columns]);
   useEffect(()=>{
     const element=host.current!,outer=area.current!;
     const instance=init(element,undefined,{renderer:'canvas'});

@@ -12,7 +12,7 @@ import type {CoreField,CoreLink,CoreView} from './coreOverlay';
 import TrackChart,{depthAxisWidth,plotMargin} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
-import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,imageTrack,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
+import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,imageTrack,limitInterval,maxTracks,nearestSample,selectedDepths,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
 import type {Interval,Track,TrackMark,TrackScale} from './trackModel';
 import {useKept} from '../visualization/useKept';
 import type {KeptSettings} from '../workspace/chartSettings';
@@ -117,6 +117,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     const margin=marginOf(view),raster=shownRaster(image.parts,view,interval,height,margin);
     return [id,{raster,data:imagePixels(raster,image.parts.manifest,validColors(view.colors)?view.colors:{...view.colors,mode:'whole'},margin)}] as const;
   })),[pictured,interval,height,arrived]);
+  const chosenDepths=useMemo(()=>selection?.selected?selectedDepths(selection.selected,source):[],[selection?.selected,source]);
   const drawing=useMemo(()=>{
     let decimated=false,highest=false,thinned=false;
     const drawn=tracks.map<TrackDrawing>(track=>{
@@ -187,7 +188,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
           const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;
           const at=cursor===null?-1:nearestSample(from.logs.depthsM,cursor),value=at<0?NaN:own.values[at]*factor;
           const quantity=from.quantities[curve.position],hidden=hiddenNote(outside,nonpositive);
-          return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
+          return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[from.id!==source.id&&from.name,own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
             <span className="track-name"><strong>{own.name}</strong>{from.id!==source.id&&<small> {from.name}</small>}</span>
             <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small> @ {from.logs.depthsM[at].toLocaleString(language,{maximumFractionDigits:3})}</small>}</output>
             {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{hidden&&<small className="note">{hidden}</small>}
@@ -208,7 +209,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     </div>
     {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} across={across} setAcross={setAcross}
       moveAcross={by=>{const points=[...pictured.values()][0]?.image.parts.manifest.points??1;setAcross((Math.min(points-1,Math.max(0,Math.floor(across*points)+by))+.5)/points);}} onHeight={setHeight}
-      selected={selection?.selected} onPoint={ref=>selection?.toggleRow(ref)}
+      selected={selection?.selected} selectedDepths={chosenDepths} onPoint={ref=>selection?.toggleRow(ref)}
       label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='view'?'':' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'))} columns={side} onKey={onKey}>
       <PickingOverlay tools={tools} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth} editRocks={editRocks}/></TrackChart>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}

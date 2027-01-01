@@ -5,6 +5,9 @@ import {gammaRayCurves,shaleRelations} from './shaleModel.ts';
 import type {ShaleSettings,ShaleStored} from './shaleModel.ts';
 import {defaultPorosity,methodCurves,porosityCurves,porosityTitles} from './porosityModel.ts';
 import type {PorosityCurve,PorosityParameter,PorositySettings,PorosityStored} from './porosityModel.ts';
+import {equationTitles,defaultSaturation,parametersOf,resistivityCurves} from './saturationModel.ts';
+import type {SaturationParameter,SaturationSettings,SaturationStored} from './saturationModel.ts';
+import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
 import type {LogSource} from '../logs/logSource.ts';
 
@@ -86,18 +89,18 @@ export function readShaleResult(value:unknown,source:LogSource|undefined):ShaleS
   return {fingerprint:string(fingerprint,100),input:input as unknown as ShaleStored['input'],result:result as unknown as ShaleStored['result']};
 }
 
+const fields=<Key extends string,Value>(start:Readonly<Record<Key,Value>>,item:unknown,read:(value:unknown)=>Value)=>{
+  const given=record(item);
+  return Object.fromEntries(Object.keys(start).map(key=>[key,read(given[key])])) as Record<Key,Value>;
+};
 const position=(value:unknown)=>Number.isInteger(value)&&Number(value)>=0?value as number:fail();
 /** The input model may be gone: the page then asks for another one. */
-const shaleSource=(value:unknown)=>/^$|^none$|^curve:\d+$|^model:./.test(string(value,200))?value as string:fail();
+const modelSource=(value:unknown)=>/^$|^none$|^curve:\d+$|^model:./.test(string(value,200))?value as string:fail();
 export function readPorosity(value:unknown):PorositySettings{
   const {method,curves,shale,from,to,values,confirmed,core}=record(value),empty=defaultPorosity('density');
   if(!Object.hasOwn(porosityTitles,string(method)))fail();
-  const fields=<Key extends string,Value>(start:Readonly<Record<Key,Value>>,item:unknown,read:(value:unknown)=>Value)=>{
-    const given=record(item);
-    return Object.fromEntries(Object.keys(start).map(key=>[key,read(given[key])])) as Record<Key,Value>;
-  };
   const choice=core===undefined?undefined:record(core);
-  return {method:method as PorosityMethod,curves:fields<PorosityCurve,number>(empty.curves,curves,position),shale:shaleSource(shale),from:string(from,100),to:string(to,100),
+  return {method:method as PorosityMethod,curves:fields<PorosityCurve,number>(empty.curves,curves,position),shale:modelSource(shale),from:string(from,100),to:string(to,100),
     values:fields<PorosityParameter,string>(empty.values,values,item=>string(item,100)),confirmed:flag(confirmed),
     ...choice&&{core:{sourceId:string(choice.sourceId),wellField:string(choice.wellField),well:string(choice.well),field:string(choice.field)}}};
 }
@@ -108,7 +111,7 @@ export function readPorosityResult(value:unknown,source:LogSource|undefined,meth
   if(result.method!==method||Object.keys(curves).length!==needed.length||!needed.every(curve=>porosityCurves(source,curve).some(option=>option.position===curves[curve]))||start+length>source.logs.depthsM.length)fail();
   numbers(result.total,length,true);numbers(result.effective,length,true);
   if(input.shaleVolume!==undefined)numbers(input.shaleVolume,length,true);
-  if((input.shaleVolume!==undefined)!==(shaleSource(input.shale)!=='none')||input.shale==='')fail();
+  if((input.shaleVolume!==undefined)!==(modelSource(input.shale)!=='none')||input.shale==='')fail();
   numbers([interval.from,interval.to,used.total,used.effective],4);
   for(const key of ['total','effective']){
     const reasons=record(counts[key]),shares=summary[key]===null?undefined:record(summary[key]);
@@ -118,4 +121,24 @@ export function readPorosityResult(value:unknown,source:LogSource|undefined,meth
   const parameters=record(input.parameters);
   numbers(Object.values(parameters),Object.keys(parameters).length);string(result.version);flag(result.shaleCorrected);
   return {fingerprint:string(fingerprint,100),input:input as unknown as PorosityStored['input'],result:result as unknown as PorosityStored['result']};
+}
+
+const typedText=(value:unknown)=>string(value,100);
+export function readSaturation(value:unknown):SaturationSettings{
+  const {equation,resistivity,porosity,shale,from,to,values,water,confirmed}=record(value);
+  if(!Object.hasOwn(equationTitles,string(equation)))fail();
+  return {equation:equation as SaturationEquation,resistivity:position(resistivity),porosity:modelSource(porosity),shale:modelSource(shale),from:typedText(from),to:typedText(to),
+    values:fields<SaturationParameter,string>(defaultSaturation.values,values,typedText),water:fields(defaultSaturation.water,water,typedText),confirmed:flag(confirmed)};
+}
+export function readSaturationResult(value:unknown,source:LogSource|undefined):SaturationStored|undefined{
+  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),parameters=record(input.parameters),reasons=record(result.excludedCounts);
+  if(string(input.source)!==source?.id)return undefined;
+  const start=position(input.start),{length}=list(result.saturation),equation=string(result.equation),shaly=equation==='simandoux';
+  if(!Object.hasOwn(equationTitles,equation)||!resistivityCurves(source).some(option=>option.position===input.resistivity)||start+length>source.logs.depthsM.length||(input.shaleVolume!==undefined)!==shaly)fail();
+  numbers(result.saturation,length,true);numbers(input.porosityValues,length,true);
+  if(shaly)numbers(input.shaleVolume,length,true);
+  if([modelSource(input.porosity),modelSource(input.shale)].includes('')||(input.shale==='none')===shaly)fail();
+  numbers([interval.from,interval.to,result.used,result.aboveOne,summary.p10,summary.median,summary.p90,...parametersOf(equation as SaturationEquation).map(name=>parameters[name])],7+parametersOf(equation as SaturationEquation).length);
+  numbers(Object.values(reasons),Object.keys(reasons).length);string(result.version);
+  return {fingerprint:string(fingerprint,100),input:input as unknown as SaturationStored['input'],result:result as unknown as SaturationStored['result']};
 }

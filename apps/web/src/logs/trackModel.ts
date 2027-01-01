@@ -1,3 +1,4 @@
+import {localSourceRef} from '../../../../src/geolab/identity.ts';
 import {logQuantities,logUnitFactor} from '../../../../src/geolab/well_logs.ts';
 import type {LogCurve} from '../../../../src/geolab/well_logs.ts';
 import {firstColors} from './imageModel.ts';
@@ -22,6 +23,16 @@ export type Interval={from:number;to:number};
 /** A constant of a model over a curve, in the unit of the file. */
 export type TrackMark={logId:string;position:number;value:number;interval:Interval;color:string;dash:readonly number[]};
 export const maxTracks=8;
+/** Depths of the selected rows of this file. Tables of models have such rows. */
+export function selectedDepths(selected:Iterable<string>,source:LogSource){
+  const own=localSourceRef(source.id),depths:number[]=[];
+  for(const ref of selected){
+    if(!ref.startsWith('['))continue;
+    const [,kind,from,ordinal]=JSON.parse(ref) as string[];
+    if(kind==='row'&&from===own&&Number(ordinal)<=source.logs.depthsM.length)depths.push(source.logs.depthsM[Number(ordinal)-1]);
+  }
+  return depths;
+}
 export const trackColors=['#1f6fb2','#c2410c','#047857','#7c3aed','#a16207','#be185d'];
 
 /** Customary scales in canonical units. They only place a curve and never change its values. */

@@ -40,3 +40,6 @@
 .model-catalog li .note{margin:0}
 .model-catalog li button{min-width:104px}
 .model-excluded-depths{margin:4px 0;font-size:12px}
+.model-water{margin:4px 0 8px}
+.model-water>.model-fields{margin-top:8px}
+.model-above{margin:8px 0}

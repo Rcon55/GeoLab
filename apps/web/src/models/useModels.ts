@@ -17,17 +17,21 @@ import type {TrackMark} from '../logs/trackModel';
 import {defaultShale,prepareShale,shaleLog,shaleMarks,shaleTable} from './shaleModel';
 import type {PreparedShale,ShaleSettings,ShaleStored} from './shaleModel';
 import {compareCore,coreTable,defaultPorosity,inputModel,methodCurves,porosityLog,porosityTable,preparePorosity} from './porosityModel';
-import type {CoreComparison,PorositySettings,PorosityStored,PreparedPorosity,ShaleSupply} from './porosityModel';
+import type {CoreComparison,PorositySettings,PorosityStored,PreparedPorosity,ModelSupply} from './porosityModel';
+import {defaultSaturation,prepareSaturation,saturationLog,saturationMarks,saturationTable} from './saturationModel';
+import type {PreparedSaturation,SaturationSettings,SaturationStored} from './saturationModel';
 
 /** A finished calculation of any model. The kind of the model tells which one. */
-export type StoredResult=ModelResult|ShaleStored|PorosityStored;
+export type StoredResult=ModelResult|ShaleStored|PorosityStored|SaturationStored;
 
 export type ModelState={data?:ModelSource;settings:LeverettSettings;prepared:Prepared;checked?:CheckedRows;/** Last complete calculation. */stored?:ModelResult;/** The data or the settings have changed after it. */outdated:boolean};
 export type ShaleState={kind:'shale';source?:LogSource;settings:ShaleSettings;prepared:PreparedShale;stored?:ShaleStored;outdated:boolean};
 export type PorosityState={kind:'porosity';source?:LogSource;settings:PorositySettings;prepared:PreparedPorosity;stored?:PorosityStored;outdated:boolean};
-export type LogModelState=ShaleState|PorosityState;
+export type SaturationState={kind:'saturation';source?:LogSource;settings:SaturationSettings;prepared:PreparedSaturation;stored?:SaturationStored;outdated:boolean};
+export type LogModelState=ShaleState|PorosityState|SaturationState;
 export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;sourceOf:(id:string)=>PanelSource|undefined;
-  /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;porosityOf:(id:string)=>PorosityState|undefined;logModelOf:(id:string)=>LogModelState|undefined;
+  /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;porosityOf:(id:string)=>PorosityState|undefined;saturationOf:(id:string)=>SaturationState|undefined;logModelOf:(id:string)=>LogModelState|undefined;
+  /** Result of a model for another model of the same file. */supplyFor:(sourceId:string)=>ModelSupply;
   /** Core of the well against total porosity. Undefined while no core is chosen or nothing is calculated. */coreOf:(id:string)=>CoreComparison|undefined;
   /** Calculated curves of all models, on the depths of their files. */calculatedLogs:readonly LogSource[];marksOf:(sourceId:string)=>readonly TrackMark[];
   /** The model has a complete result. */hasResult:(id:string)=>boolean};
@@ -42,7 +46,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
   const cache=useRef(new Map<string,{parts:unknown[];state:ModelState}>());
   // Reading a large release takes longer than typing a number, so rows are kept while only conditions change.
   const read=useRef(new Map<string,{parts:unknown[];rows:ModelRows;checked?:CheckedRows}>());
-  const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
+  const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
   return useMemo(()=>{
     const drawn=new Map<string,PanelSource|undefined>();
     function dataOf(sourceId:string):ModelSource|undefined{
@@ -67,26 +71,37 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       return state;
     }
     /** A complete and current result of another model of the same file. */
-    function supply(model:string,sourceId:string):ShaleSupply{
-      const state=shaleOf(model);
-      if(!state)return {problem:'The shale volume model is deleted. Choose another source of shale volume.'};
-      if(state.source?.id!==sourceId)return {problem:'The shale volume model belongs to another file. Choose another source of shale volume.'};
-      if(!state.stored)return {problem:'The shale volume model has no result yet. Open its page and finish it.'};
-      if(state.outdated)return {problem:'The shale volume model has changed and is not calculated again yet. This model waits for it.'};
-      return {fingerprint:state.stored.fingerprint,values:logOf(model)!.logs.curves[0].values};
-    }
+    const supplyFor=(sourceId:string):ModelSupply=>(model,what)=>{
+      const shale=what==='shale',state=shale?shaleOf(model):porosityOf(model);
+      if(!state)return {problem:shale?'The shale volume model is deleted. Choose another source of shale volume.':'The porosity model is deleted. Choose another source of porosity.'};
+      if(state.source?.id!==sourceId)return {problem:shale?'The shale volume model belongs to another file. Choose another source of shale volume.':'The porosity model belongs to another file. Choose another source of porosity.'};
+      if(!state.stored)return {problem:shale?'The shale volume model has no result yet. Open its page and finish it.':'The porosity model has no result yet. Open its page and finish it.'};
+      if(state.outdated)return {problem:shale?'The shale volume model has changed and is not calculated again yet. This model waits for it.':'The porosity model has changed and is not calculated again yet. This model waits for it.'};
+      return {fingerprint:state.stored.fingerprint+(what==='effective'?':effective':''),values:logOf(model)!.logs.curves[what==='effective'?1:0].values};
+    };
     function porosityOf(id:string):PorosityState|undefined{
       const chart=findChart(charts,id);
       if(chart?.kind!=='porosity')return undefined;
       const settings=chart.porosity??defaultPorosity('density'),source=logs.find(item=>item.id===chart.sourceId),model=inputModel(settings.shale);
       const parts=[chart.porosity,source,results,model!==undefined&&shaleOf(model)],known=porosities.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
-      const prepared=preparePorosity(source,settings,item=>supply(item,chart.sourceId)),{own,same}=resultFor(id,prepared.fingerprint);
+      const prepared=preparePorosity(source,settings,supplyFor(chart.sourceId)),{own,same}=resultFor(id,prepared.fingerprint);
       const kept=(same??own) as PorosityStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:PorosityState={kind:'porosity',source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       porosities.current.set(id,{parts,state});
       return state;
     }
-    const logModelOf=(id:string):LogModelState|undefined=>shaleOf(id)??porosityOf(id);
+    function saturationOf(id:string):SaturationState|undefined{
+      const chart=findChart(charts,id);
+      if(chart?.kind!=='saturation')return undefined;
+      const settings=chart.saturation??defaultSaturation,source=logs.find(item=>item.id===chart.sourceId),porosity=inputModel(settings.porosity),shale=inputModel(settings.shale);
+      const parts=[chart.saturation,source,results,porosity!==undefined&&porosityOf(porosity),shale!==undefined&&shaleOf(shale)],known=saturations.current.get(id);
+      if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
+      const prepared=prepareSaturation(source,settings,supplyFor(chart.sourceId)),{own,same}=resultFor(id,prepared.fingerprint);
+      const kept=(same??own) as SaturationStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:SaturationState={kind:'saturation',source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      saturations.current.set(id,{parts,state});
+      return state;
+    }
+    const logModelOf=(id:string):LogModelState|undefined=>shaleOf(id)??porosityOf(id)??saturationOf(id);
     function coreOf(id:string){
       const state=porosityOf(id),choice=state?.settings.core,core=choice&&analysisSources.find(item=>item.id===choice.sourceId);
       if(!state?.source||!state.stored||!core)return undefined;
@@ -101,14 +116,14 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       if(!state?.source||!state.stored)return undefined;
       const name=chartName(chart,t),parts=[state.source,state.stored,name,t],known=curves.current.get(chart.id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.log;
-      const log=state.kind==='shale'?shaleLog(chart.id,name,state.source,state.stored!,t):porosityLog(chart.id,name,state.source,state.stored!,t);
+      const log=state.kind==='shale'?shaleLog(chart.id,name,state.source,state.stored!,t):state.kind==='porosity'?porosityLog(chart.id,name,state.source,state.stored!,t):saturationLog(chart.id,name,state.source,state.stored!,t);
       curves.current.set(chart.id,{parts,log});
       return log;
     }
     const calculatedLogs=charts.items.flatMap(chart=>logOf(chart.id)??[]);
     function marksOf(sourceId:string){
-      const found=readModelSource(sourceId),state=found&&shaleOf(found.model);
-      return state?.source&&state.stored?shaleMarks(state.source,state.stored):[];
+      const found=readModelSource(sourceId),state=found&&logModelOf(found.model);
+      return !state?.source||!state.stored?[]:state.kind==='shale'?shaleMarks(state.source,state.stored):state.kind==='saturation'?saturationMarks(found!.model,state.stored):[];
     }
     function stateOf(id:string):ModelState|undefined{
       const chart=findChart(charts,id);
@@ -138,7 +153,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const found=readModelSource(id);
       if(!found)return tables.sourceOf(id);
       if(drawn.has(id))return drawn.get(id);
-      const model=findChart(charts,found.model),state=stateOf(found.model),shale=shaleOf(found.model),porosity=porosityOf(found.model);
+      const model=findChart(charts,found.model),state=stateOf(found.model),shale=shaleOf(found.model),porosity=porosityOf(found.model),saturation=saturationOf(found.model);
       let source:PanelSource|undefined;
       if(model&&shale){
         const {stored,source:log}=shale,name=chartName(model,t),made=stored&&log&&shaleTable(model.id,name,log,stored,t),table=made?.table;
@@ -168,6 +183,17 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
               })];
             }}};
       }
+      if(model&&saturation){
+        const {stored,source:log,outdated}=saturation,name=chartName(model,t),made=stored&&log&&saturationTable(model.id,name,log,stored,t),table=made?.table;
+        const {shaleVolume:_,porosityValues:__,...input}=stored?.input??{};
+        source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
+          model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'water-saturation',formulas:stored.result.version,equation:stored.result.equation,...input,outdated},
+            origins:row=>{
+              if(!log||!stored)return [];
+              const {name:field,unit,values}=log.logs.curves[stored.input.resistivity-1],at=stored.input.start+row;
+              return [{source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
+            }}};
+      }
       if(model&&state){
         const {stored,data,settings}=state,name=chartName(model,t);
         const made=stored&&modelTable(model.id,name,found.part as ModelPart,stored,t),table=made?.table,base=data?.source.local;
@@ -184,6 +210,6 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       drawn.set(id,source);
       return source;
     }
-    return {sources:analysisSources,dataOf,stateOf,sourceOf,logs,shaleOf,porosityOf,logModelOf,coreOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(logModelOf(id)??stateOf(id))?.stored)};
+    return {sources:analysisSources,dataOf,stateOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(logModelOf(id)??stateOf(id))?.stored)};
   },[logs,charts,subsets,views,results,analysisSources,activeRelation,tables.sourceOf,t]);
 }

@@ -1,6 +1,5 @@
 import {logUnitFactor} from '../../../../src/geolab/well_logs.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
-import type {RowRef} from '../../../../src/geolab/identity.ts';
 import type {PorosityInput,PorosityMethod,PorosityResult} from '../adapters/compute/logPorosity.ts';
 import {unitFactor} from '../explorerData.ts';
 import {coreFields,corePoints} from '../logs/coreOverlay.ts';
@@ -16,6 +15,8 @@ import type {ChartKind} from '../workspace/screens.ts';
 import {hash} from './leverettModel.ts';
 import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts';
 import type {CurveOption} from './logInput.ts';
+import {cellText,curveReader,makeTable,placeValues} from './logTable.ts';
+import type {Translate} from './logTable.ts';
 import type {PlotLine} from './modelTables.ts';
 
 export const porosityTitles:Record<PorosityMethod,string>={density:'Density porosity',density_neutron:'Density and neutron porosity',sonic:'Sonic porosity'};
@@ -55,10 +56,10 @@ export function suggestPorosity(method:PorosityMethod,source:LogSource,shaleMode
 /** The model that a setting names. */
 export const inputModel=(shale:string)=>shale.startsWith('model:')?shale.slice('model:'.length):undefined;
 
-/** Shale volume of another model: its curve on the depths of the file, or the reason why there is none. */
-export type ShaleSupply={fingerprint:string;values:Float64Array}|{problem:string};
+/** The result of another model: its curve on the depths of the file, or the reason why there is none. */
+export type ModelSupply=(model:string,what:'total'|'effective'|'shale')=>{fingerprint:string;values:Float64Array}|{problem:string};
 export type PreparedPorosity={input?:PorosityInput;problem?:string;fingerprint?:string;start:number;count:number;interval?:Interval;range?:Interval};
-export function preparePorosity(source:LogSource|undefined,settings:PorositySettings,supply:(model:string)=>ShaleSupply):PreparedPorosity{
+export function preparePorosity(source:LogSource|undefined,settings:PorositySettings,supply:ModelSupply):PreparedPorosity{
   const empty={start:0,count:0},{method,curves,shale}=settings;
   if(!source)return {...empty,problem:'The data of the model are not loaded.'};
   const used=methodCurves[method],read:Partial<Record<PorosityCurve,{values:Float64Array;factor:number}>>={};
@@ -76,7 +77,7 @@ export function preparePorosity(source:LogSource|undefined,settings:PorositySett
   if(!shale)return {...rows,problem:'Choose where shale volume comes from.'};
   const model=inputModel(shale);
   if(model!==undefined){
-    const supplied=supply(model);
+    const supplied=supply(model,'shale');
     if('problem' in supplied)return {...rows,problem:supplied.problem};
     volumes=slice({values:supplied.values,factor:1});origin=supplied.fingerprint;
   }else if(shale!=='none'){
@@ -109,44 +110,26 @@ export const keepPorosity=({fingerprint,input,start,interval}:PreparedPorosity,r
   input:{source,start,interval:interval!,curves:Object.fromEntries(methodCurves[method].map(curve=>[curve,curves[curve]])),parameters:input!.parameters,shale,...input!.shaleVolume&&{shaleVolume:shorten(input!.shaleVolume)}},
   result:{...result,total:shorten(result.total),effective:shorten(result.effective)}});
 
-type Translate=(text:string)=>string;
-const text=(value:number|null)=>value===null||Number.isNaN(value)?'':String(Number(value.toPrecision(7)));
 /** Numbers of the fields never change, so charts keep their axes. */
 const fields=['Depth [m]','Density [g/cm³]','Slowness [µs/ft]','Neutron porosity','Shale volume Vsh','Total porosity φt','Effective porosity φe'] as const;
 const coreTableFields=['Core depth [m]','Log depth [m]','Core porosity [%]','Total porosity φt [%]','Effective porosity φe [%]','Total minus core, percentage points'] as const;
-const header=(field:string,t:Translate)=>field.replace(/^[^[]+/,part=>t(part.trim())+(field.includes('[')?' ':''));
-/** A table with only some of the fields keeps their numbers. */
-function makeTable(id:string,name:string,names:readonly string[],shown:readonly number[],rows:string[][],refs:readonly string[],ordinals:string[],t:Translate):IdentifiedTable{
-  const own=localSourceRef(id);
-  return {id,name,decimal:'.',table:{headers:shown.map(index=>header(names[index],t)),rows},units:{[shown.indexOf(0)]:{quantity:'depth_m',unit:'m'}},
-    identity:{source:own,rows:refs as RowRef[],fields:shown.map(index=>fieldRef(own,index)),ordinals,checksum:null,parsing:{}}};
-}
-const inCore=(source:LogSource,curve:PorosityCurve,position:number)=>{
-  const {values,unit}=source.logs.curves[position-1],factor=logUnitFactor(curveQuantities[curve],unit)!;
-  return (index:number)=>values[index]*factor;
-};
 /** A row for every depth of the interval. */
 export function porosityTable(model:string,name:string,source:LogSource,{input,result}:PorosityStored,t:Translate):{table:IdentifiedTable;lines:PlotLine[]}{
   const id=modelSourceId(model,'curves'),log=localSourceRef(source.id),{curves,start,shaleVolume,parameters}=input;
-  const read=(curve:PorosityCurve,divide:number)=>{const at=curves[curve]&&inCore(source,curve,curves[curve]);return at?(index:number)=>at(start+index)/divide:undefined;};
+  const read=(curve:PorosityCurve,divide:number)=>{const at=curves[curve]&&curveReader(source,curveQuantities[curve],curves[curve]!);return at?(index:number)=>at(start+index)/divide:undefined;};
   const columns:[number,((index:number)=>number|null)|undefined][]=[[0,index=>source.logs.depthsM[start+index]],[1,read('density',gram)],[2,read('slowness',foot)],[3,read('neutron',1)],
     [4,shaleVolume&&(index=>shaleVolume[index])],[5,index=>result.total[index]],[6,index=>result.effective[index]]];
   const shown=columns.filter(([,value])=>value),ordinals=result.total.map((_,index)=>String(start+index+1));
   const {matrixDensity,fluidDensity}=parameters,place=(field:number)=>shown.findIndex(([index])=>index===field);
-  return {table:makeTable(id,name,fields,shown.map(([index])=>index),result.total.map((_,index)=>shown.map(([,value])=>text(value!(index)))),ordinals.map(ordinal=>rowRef(log,ordinal)),ordinals,t),
+  return {table:makeTable(id,name,fields,shown.map(([index])=>index),result.total.map((_,index)=>shown.map(([,value])=>cellText(value!(index)))),ordinals.map(ordinal=>rowRef(log,ordinal)),ordinals,t),
     // Clean rock with water lies on the line from the matrix to the fluid.
     lines:curves.neutron&&matrixDensity!==undefined&&fluidDensity!==undefined?[{id:'clean',name:t('Clean rock with water'),color:'#6b7280',dash:[],x:place(3),y:place(1),points:[[0,matrixDensity/gram],[1,fluidDensity/gram]]}]:[]};
 }
 /** Calculated curves stand on the depths of the file. They are never listed among its data. */
 export function porosityLog(model:string,name:string,source:LogSource,{input,result}:PorosityStored,t:Translate):LogSource{
-  const place=(numbers:readonly (number|null)[])=>{
-    const values=new Float64Array(source.logs.depthsM.length).fill(NaN);
-    numbers.forEach((value,index)=>{if(value!==null)values[input.start+index]=value;});
-    return values;
-  };
   return {id:modelSourceId(model,'log'),name,fileName:source.fileName,checksum:'',quantities:{1:'porosity_fraction',2:'porosity_fraction'},spectra:[],images:[],
-    logs:{...source.logs,curves:[{position:1,name:'PHIT',unit:'v/v',description:t('Total porosity, calculated'),values:place(result.total),shape:[1],origin:'derived'},
-      {position:2,name:'PHIE',unit:'v/v',description:t('Effective porosity, calculated'),values:place(result.effective),shape:[1],origin:'derived'}]}};
+    logs:{...source.logs,curves:[{position:1,name:'PHIT',unit:'v/v',description:t('Total porosity, calculated'),values:placeValues(source,input.start,result.total),shape:[1],origin:'derived'},
+      {position:2,name:'PHIE',unit:'v/v',description:t('Effective porosity, calculated'),values:placeValues(source,input.start,result.effective),shape:[1],origin:'derived'}]}};
 }
 
 export type CorePair={ref:string;depth:number;logDepth:number;core:number;total:number;effective:number|null};
@@ -177,7 +160,7 @@ export function compareCore(source:AnalysisSource,choice:CoreChoice,log:LogSourc
 export function coreTable(model:string,name:string,{pairs}:CoreComparison,t:Translate):{table:IdentifiedTable;lines:PlotLine[]}{
   const percent=(value:number|null)=>value===null?null:value*100;
   return {table:makeTable(modelSourceId(model,'core'),name,coreTableFields,coreTableFields.map((_,index)=>index),
-      pairs.map(({depth,logDepth,core,total,effective})=>[depth,logDepth,percent(core),percent(total),percent(effective),percent(total-core)].map(text)),pairs.map(pair=>pair.ref),pairs.map((_,index)=>String(index+1)),t),
+      pairs.map(({depth,logDepth,core,total,effective})=>[depth,logDepth,percent(core),percent(total),percent(effective),percent(total-core)].map(cellText)),pairs.map(pair=>pair.ref),pairs.map((_,index)=>String(index+1)),t),
     lines:[{id:'equal',name:t('Exact match'),color:'#6b7280',dash:[],x:2,y:3,points:[[0,0],[100,100]]},{id:'equal-effective',name:t('Exact match'),color:'#6b7280',dash:[],x:2,y:4,points:[[0,0],[100,100]]}]};
 }
 

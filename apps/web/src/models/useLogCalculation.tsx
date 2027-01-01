@@ -2,9 +2,11 @@ import {useEffect,useRef,useSyncExternalStore} from 'react';
 import {calculateLogPorosity} from '../adapters/compute/logPorosity';
 import type {ModelOutcome} from '../adapters/compute/pythonModel';
 import {calculateShaleVolume} from '../adapters/compute/shaleVolume';
+import {calculateWaterSaturation} from '../adapters/compute/waterSaturation';
 import {useSession} from '../workspace/dataSession';
 import {useCalculation} from './ModelFrame';
 import {keepPorosity} from './porosityModel';
+import {keepSaturation} from './saturationModel';
 import {keepShale} from './shaleModel';
 import {useModelContext} from './useModels';
 import type {LogModelState,StoredResult} from './useModels';
@@ -18,6 +20,7 @@ const kept=<Result,>(reply:ModelOutcome<Result>,keep:(result:Result)=>StoredResu
 async function calculate(state:LogModelState,signal:AbortSignal):Promise<ModelOutcome<StoredResult>>{
   const source=state.source!.id;
   if(state.kind==='shale')return kept(await calculateShaleVolume(state.prepared.input!,signal),result=>keepShale(state.prepared,result,source,state.settings.curve));
+  if(state.kind==='saturation')return kept(await calculateWaterSaturation(state.prepared.input!,signal),result=>keepSaturation(state.prepared,result,source,state.settings));
   return kept(await calculateLogPorosity(state.prepared.input!,signal),result=>keepPorosity(state.prepared,result,source,state.settings));
 }
 function useRun(id:string,state:LogModelState|undefined,wanted:boolean){
