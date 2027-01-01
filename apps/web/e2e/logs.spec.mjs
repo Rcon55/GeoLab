@@ -229,3 +229,48 @@ test('a project returns curves, gaps, tracks and their core', async ({page}, inf
   // 199 samples of RT are missing.
   await expect(object(page, 'RT')).toHaveAccessibleDescription(/Ω|OHMM/i);
 });
+
+test('core and curves of another file are read by beds', async ({page}) => {
+  await openWell(page);
+  await openImport(page);
+  await chosen(page).setInputFiles(file('second.las', las('Synthetic 2')));
+  await review(page).getByRole('button', {name: 'Add and open the logs'}).click();
+  await expect(object(page, 'Synthetic 2')).toBeVisible();
+  await addCore(page);
+  await openObject(page, 'Depth tracks 1');
+  await linkCore(page);
+  const own = tracks(page), cell = name => own.locator('.bed-reading').filter({has: page.getByLabel(name, {exact: true})});
+  await own.getByRole('button', {name: 'Readings', exact: true}).click();
+  await expect(own).toContainText('Mark bed boundaries first.');
+  await own.getByText(/^Bed table/).click();
+  for (const depth of ['1050', '1250', '1350']) {
+    await own.getByLabel('New boundary, m').fill(depth);
+    await own.getByRole('button', {name: 'Add boundary'}).click();
+  }
+  // Two core points in the first bed and one without permeability in the second.
+  await own.getByRole('button', {name: 'Core: Porosity', exact: true}).click();
+  await own.getByRole('button', {name: 'Core: Permeability', exact: true}).click();
+  await expect(own.getByLabel('Way to read: Core: Permeability')).toHaveValue('geometric');
+  await expect(own.locator('.bed-reading output')).toHaveText(['15', '15.8114', '22', '—']);
+  await expect(own.locator('.bed-reading').last()).toContainText('No samples to read in the bed.');
+
+  // Curves of another file are read only after the word of a person.
+  await own.getByRole('button', {name: 'Chart settings', exact: true}).click();
+  const add = page.getByRole('complementary', {name: 'Chart settings'}).getByLabel('Add to track 1'), option = await add.locator('optgroup[label="Synthetic 2"] option').first().getAttribute('value');
+  await add.selectOption(option);
+  await own.getByRole('button', {name: 'Chart settings', exact: true}).click();
+  const foreign = own.locator('.track-legend').filter({hasText: 'Synthetic 2'}).getByRole('button');
+  page.once('dialog', dialog => {expect(dialog.message()).toContain('Curves of another file: Synthetic 2.'); void dialog.dismiss();});
+  await foreign.click();
+  await expect(cell('GR (Synthetic 2): 1')).toHaveCount(0);
+  page.once('dialog', dialog => void dialog.accept());
+  await foreign.click();
+  await expect(own.getByLabel('GR (Synthetic 2): 1', {exact: true})).not.toHaveValue('');
+  // The values stay when the file leaves, and the table says what happened.
+  await own.getByLabel('GR (Synthetic 2): 1', {exact: true}).fill('55');
+  await own.getByLabel('GR (Synthetic 2): 1', {exact: true}).press('Enter');
+  page.once('dialog', dialog => void dialog.accept());
+  await objectAction(page, 'Synthetic 2', 'Remove');
+  await expect(own.getByLabel('GR (Synthetic 2): 1', {exact: true})).toHaveValue('55');
+  await expect(cell('GR (Synthetic 2): 2')).toContainText('The curve is not in the session any more.');
+});

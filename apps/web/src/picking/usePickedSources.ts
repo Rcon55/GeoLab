@@ -1,0 +1,29 @@
+import {useMemo} from 'react';
+import {useTranslation} from '../i18n';
+import type {Models} from '../models/useModels';
+import type {DataSession} from '../workspace/dataSession';
+import type {PanelSource} from '../workspace/DockWorkspace';
+import {readPickingSource} from '../workspace/screens';
+import {layeringName} from './layering';
+import {readingOrigins,readingTable} from './readingTable';
+
+/** Readings of beds stand beside tables of models as sources of ordinary charts. */
+export function usePickedSources(session:DataSession,models:Models):Models{
+  const t=useTranslation(),{interpretation:{layerings,rocks}}=session,{sourceOf,logs,calculatedLogs,sources}=models;
+  return useMemo(()=>{
+    const drawn=new Map<string,PanelSource|undefined>(),all=[...logs,...calculatedLogs];
+    function picked(id:string,own:string):PanelSource|undefined{
+      const layering=layerings.find(item=>item.id===own);
+      if(!layering)return undefined;
+      const name=layeringName(layering,t),made=readingTable(layering,name,rocks,all,sources,t),{table}=made,{columns,inset}=layering.readings;
+      return {id,name,table:table.table,decimal:'.',rowIds:table.identity.rows,local:table,
+        model:{id:own,outdated:false,lines:[],picked:true,describe:{readings:'beds',inset,columns:columns.map(({id:_,...column})=>column)},origins:row=>readingOrigins(layering,made,row,t)}};
+    }
+    return {...models,sourceOf(id:string){
+      const found=readPickingSource(id);
+      if(!found)return sourceOf(id);
+      if(!drawn.has(id))drawn.set(id,picked(id,found.layering));
+      return drawn.get(id);
+    }};
+  },[models,sourceOf,logs,calculatedLogs,sources,layerings,rocks,t]);
+}

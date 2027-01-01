@@ -8,6 +8,8 @@ async function load(page,name,text){
   await openImport(page);
   const importer=page.locator('#local-import');
   await importer.getByLabel('Local data file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(text)});
+  // The earlier file stays on the page until the new one is read.
+  await expect(importer.locator('.import-file')).toContainText(name);
   for(const [header,quantity,unit] of [['phi','porosity_fraction','%'],['k','absolute_permeability_m2','mD']]){
     await importer.getByLabel(header+' quantity',{exact:true}).selectOption(quantity);
     await importer.getByLabel(header+' source unit',{exact:true}).selectOption(unit);

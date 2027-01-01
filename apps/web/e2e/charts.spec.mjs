@@ -6,6 +6,8 @@ async function openChart(page,name,text,y='k',unit='mD'){
   await page.goto('/import');
   const importer=page.locator('#local-import');
   await importer.getByLabel('Local data file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(text)});
+  // The earlier file stays on the page until the new one is read.
+  await expect(importer.locator('.import-file')).toContainText(name);
   const preview=importer.getByTestId('active-import-preview');
   for(const [header,quantity,source] of [['phi','porosity_fraction','%'],[y,'absolute_permeability_m2',unit]]){
     await preview.getByLabel(header+' quantity',{exact:true}).selectOption(quantity);

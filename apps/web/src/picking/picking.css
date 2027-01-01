@@ -37,9 +37,9 @@
 .bed-scroll thead th{position:sticky;top:0;z-index:1;background:var(--studio-subtle);text-align:left;white-space:nowrap}
 .bed-scroll th,.bed-scroll td{padding:2px 5px}
 .bed-scroll tr[aria-selected=true]{background:var(--studio-hover)}
-.bed-scroll input:not([type=checkbox]),.bed-scroll select{width:100%;min-width:84px;padding:3px 5px}
-.bed-scroll .bed-number{min-width:74px;font-variant-numeric:tabular-nums}
-.bed-scroll .bed-wide{min-width:140px}
+.bed-table .bed-scroll.bed-scroll input:not([type=checkbox]),.bed-table .bed-scroll.bed-scroll select{width:100%;min-width:84px;padding:3px 5px}
+.bed-table .bed-scroll.bed-scroll .bed-number.bed-number{width:78px;min-width:78px;font-variant-numeric:tabular-nums}
+.bed-table .bed-scroll.bed-scroll .bed-wide.bed-wide{min-width:140px}
 .bed-scroll input[type=checkbox]{width:auto}
 .bed-value{font-variant-numeric:tabular-nums}
 .bed-rock,.bed-depth{display:flex;align-items:center;gap:5px}
@@ -48,3 +48,22 @@
 .bed-add input{width:96px;padding:4px 6px}
 .pick-label small{font-size:11px;font-weight:400}
 .bed-table .bp6-button.bp6-minimal{color:var(--studio-text)}
+.pick-toolbar .pick-inset{width:54px;padding:4px 6px}
+.pick-reading{pointer-events:auto;cursor:default}
+.pick-reading.pick-empty{cursor:crosshair}
+.pick-reading.pick-sideways{cursor:ew-resize}
+.pick-readings{position:absolute;inset:0;overflow:visible;fill:none}
+.pick-dim{opacity:.45}
+.pick-readings .reading-taken{stroke-width:2}
+.pick-readings .reading-manual{stroke-width:3.5}
+.pick-readings .reading-beside{stroke-width:1.5;stroke-dasharray:3 3}
+.pick-readings .reading-beyond{stroke-width:3;stroke-dasharray:1 4}
+.reading-handle{fill:var(--studio-panel);stroke-width:2}
+.reading-label{display:grid;line-height:1.3}
+.studio-content .tracks .track-heading .reading-switch{justify-self:start;min-width:0;min-height:0;width:auto;height:22px;max-width:100%;padding:0 6px;overflow:hidden;border:1px solid var(--studio-muted);border-radius:3px;background:transparent;color:inherit;font:inherit;font-weight:600;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.studio-content .tracks .track-heading .reading-switch[aria-pressed=true]{border-color:var(--studio-link);background:color-mix(in srgb,var(--studio-link) 18%,transparent)}
+.track-heading .reading-method{width:100%;padding:2px 4px;font-size:12px}
+.bed-scroll thead small{display:block;font-weight:400}
+.bed-reading small{display:block;max-width:190px;color:var(--studio-muted)}
+.bed-reading .bed-stale{display:block;min-height:0;padding:0;font-size:11px}
+.bed-chosen{background:color-mix(in srgb,var(--studio-link) 14%,transparent)}

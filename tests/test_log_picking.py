@@ -15,6 +15,7 @@ from geolab.log_picking import (
     move_boundary,
     remove_boundary,
     snap_depth,
+    take_reading,
 )
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures/log_picking.json").read_text())
@@ -62,3 +63,20 @@ def test_broken_layers_are_refused(case):
 def test_snap(case):
     arguments = [case[key] for key in ("depths", "values", "depth", "reach", "logarithmic")]
     assert snap_depth(*arguments) == pytest.approx(case["result"], abs=1e-9)
+
+
+@named(FIXTURE["readings"])
+def test_reading(case):
+    keys = ("depths", "values", "top", "base", "inset", "method")
+    found, wanted = asdict(take_reading(*[case[key] for key in keys])), dict(case["result"])
+    value, number = found.pop("value"), wanted.pop("value")
+    assert found == wanted
+    assert value is number if number is None else value == pytest.approx(number, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "top, base, inset, method", [(2, 1, 0, "mean"), (1, 2, -1, "mean"), (1, 2, 0, "mode")]
+)
+def test_wrong_reading_is_refused(top, base, inset, method):
+    with pytest.raises(PickingError):
+        take_reading([1.5], [1], top, base, inset, method)

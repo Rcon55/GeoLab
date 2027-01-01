@@ -2,6 +2,8 @@ import {useCallback,useMemo,useRef,useState} from 'react';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
 import {addStep,createLayering,noSteps,stepBack,stepForward,withKnownRocks} from './layering';
 import type {Interpretation,Layering,Rock,Steps} from './layering';
+import {keepManual} from './readings';
+import type {Division,Readings} from './readings';
 
 /** Interpretation of the session. It belongs to log files and not to the charts that show it. */
 export function useInterpretation(initial:Interpretation){
@@ -12,19 +14,19 @@ export function useInterpretation(initial:Interpretation){
   const set=useCallback((next:Interpretation)=>{latest.current=next;setState(next);},[]);
   const find=(id:string)=>latest.current.layerings.find(item=>item.id===id);
   const put=useCallback((id:string,patch:Partial<Layering>)=>set({...latest.current,layerings:latest.current.layerings.map(item=>item.id===id?{...item,...patch}:item)}),[set]);
-  const addLayering=useCallback((logId:string,start:Partial<Layers>={})=>{
+  const addLayering=useCallback((logId:string,start:Partial<Division>={})=>{
     const id='layering-'+crypto.randomUUID();
     set(createLayering(latest.current,{id,logId,...start}));
     return id;
   },[set]);
   /** One step for undo. */
-  const changeLayers=useCallback((id:string,change:(layers:Layering)=>Layers)=>{
+  const changeLayers=useCallback((id:string,change:(layers:Layering)=>Layers&{readings?:Readings})=>{
     const before=find(id);
     if(!before)return;
-    const {boundaries,beds}=change(before);
-    if(boundaries===before.boundaries&&beds===before.beds)return;
+    const {boundaries,beds,readings}=keepManual({readings:before.readings,...change(before)});
+    if(boundaries===before.boundaries&&beds===before.beds&&readings===before.readings)return;
     steps.set(id,addStep(steps.get(id)??noSteps,before));
-    put(id,{boundaries,beds});
+    put(id,{boundaries,beds,readings});
   },[put,steps]);
   const step=useCallback((id:string,move:typeof stepBack)=>{
     const now=find(id),next=now&&move(steps.get(id)??noSteps,now);
@@ -39,7 +41,7 @@ export function useInterpretation(initial:Interpretation){
     const found=find(id);
     if(!found)return undefined;
     const copy='layering-'+crypto.randomUUID();
-    set(createLayering(latest.current,{id:copy,logId:found.logId,name,boundaries:found.boundaries,beds:found.beds}));
+    set(createLayering(latest.current,{id:copy,logId:found.logId,name,boundaries:found.boundaries,beds:found.beds,readings:found.readings}));
     return copy;
   },[set]);
   const takeLayering=useCallback((id:string)=>{
