@@ -7,7 +7,7 @@ import type {IdentifiedTable} from '../workspace/relations.ts';
 /** Tables and curves that models of logs build from their results. */
 export type Translate=(text:string)=>string;
 export const cellText=(value:number|null)=>value===null||Number.isNaN(value)?'':String(Number(value.toPrecision(7)));
-const header=(field:string,t:Translate)=>field.replace(/^[^[]+/,part=>t(part.trim())+(field.includes('[')?' ':''));
+export const header=(field:string,t:Translate)=>field.replace(/^[^[]+/,part=>t(part.trim())+(field.includes('[')?' ':''));
 /** A table with only some of the fields keeps their numbers, so charts keep their axes. */
 export function makeTable(id:string,name:string,names:readonly string[],shown:readonly number[],rows:string[][],refs:readonly string[],ordinals:string[],t:Translate):IdentifiedTable{
   const own=localSourceRef(id);

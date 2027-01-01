@@ -69,9 +69,9 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   const changeCharts=useCallback((next:Charts)=>{latestCharts.current=next;setCharts(next);},[]);
   const changeScreens=useCallback((next:Screens)=>{latestScreens.current=settleScreens(next);setScreens(latestScreens.current);},[]);
 
-  const saveSubset=useCallback((subset:Subset)=>setSubsets(previous=>previous.some(item=>item.id===subset.id)
+  const saveSubset=useCallback((subset:Subset,/** Otherwise a new subset gets the next color. */color?:string)=>setSubsets(previous=>previous.some(item=>item.id===subset.id)
     ?previous.map(item=>item.id===subset.id?{...item,...subset,color:item.color}:item)
-    :[...previous,{...subset,color:nextColor(previous.map(item=>item.color))}]),[]);
+    :[...previous,{...subset,color:color??nextColor(previous.map(item=>item.color))}]),[]);
   const removeSubset=useCallback((id:string)=>{setSubsets(previous=>previous.filter(item=>item.id!==id));setViews(previous=>dropSubset(previous,id));
     // Its conditions close together with it.
     changeScreens(keepOnScreens(latestScreens.current,tab=>tab!=='subset-'+id));
@@ -122,7 +122,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     waiting.current=run(listeners.current.get(screen)??{})?undefined:{screen,run};
   },[]);
 
-  const addChart=useCallback((kind:ChartKind,sourceId:string,start:Partial<Pick<ChartObject,'name'|'settings'|'model'|'shale'|'porosity'|'saturation'>>={})=>{
+  const addChart=useCallback((kind:ChartKind,sourceId:string,start:Partial<Pick<ChartObject,'name'|'settings'|'model'|'shale'|'porosity'|'saturation'|'permeability'>>={})=>{
     const id='chart-'+crypto.randomUUID();
     changeCharts(createChart(latestCharts.current,{id,kind,sourceId,...start}));
     return id;

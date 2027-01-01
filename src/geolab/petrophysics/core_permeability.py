@@ -1,0 +1,256 @@
+"""Permeability of core by flow zones: rock classes, their lines and scatter.
+
+The flow zone indicator (FZI) comes from Amaefule et al. (1993). All values are in SI units:
+permeability in m2, porosity as a fraction, RQI and FZI in metres. Research model: equations and
+limits are described in docs/science/core-permeability.md. Only the standard library is used, so
+the same file runs in native Python and in the browser.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
+from itertools import pairwise
+from math import exp, floor, isfinite, log, log10, sqrt
+from typing import Any
+
+FORMULA_VERSION = "core-permeability-1"
+MAX_LIMITS = 7
+FEW_SAMPLES = 3
+LINE_POINTS = 40
+MICROMETRE = 1e-6
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+        return None
+    return float(value)
+
+
+def _check(permeability: float, porosity: float) -> None:
+    if not (isfinite(permeability) and permeability > 0):
+        raise ValueError("Permeability must be a positive number.")
+    if not (isfinite(porosity) and 0 < porosity < 1):
+        raise ValueError("Porosity must be between 0 and 1.")
+
+
+def rock_quality_index(permeability: float, porosity: float) -> float:
+    """Return RQI = sqrt(k / phi)."""
+    _check(permeability, porosity)
+    return sqrt(permeability / porosity)
+
+
+def normalized_porosity(porosity: float) -> float:
+    """Return the ratio of pore volume to grain volume."""
+    _check(1.0, porosity)
+    return porosity / (1 - porosity)
+
+
+def flow_zone_indicator(permeability: float, porosity: float) -> float:
+    """Return FZI = RQI / phi_z."""
+    return rock_quality_index(permeability, porosity) / normalized_porosity(porosity)
+
+
+def permeability_from_fzi(fzi: float, porosity: float) -> float:
+    """Return k = FZI^2 phi^3 / (1 - phi)^2."""
+    _check(1.0, porosity)
+    if not (isfinite(fzi) and fzi > 0):
+        raise ValueError("FZI must be a positive number.")
+    return fzi**2 * porosity**3 / (1 - porosity) ** 2
+
+
+def discrete_rock_type(fzi: float) -> int:
+    """Return DRT = round(2 ln FZI + 10.6) with FZI in micrometres. A half goes up."""
+    return floor(2 * log(fzi / MICROMETRE) + 10.6 + 0.5)
+
+
+def _column(data: Mapping[str, Any], name: str, count: int) -> list[Any]:
+    values = list(data.get(name) or [None] * count)
+    if len(values) != count:
+        raise ValueError("All columns must have the same number of rows.")
+    return values
+
+
+def _reason(permeability: float | None, porosity: float | None) -> str | None:
+    if porosity is None:
+        return "missing_porosity"
+    if not 0 < porosity < 1:
+        return "invalid_porosity"
+    if permeability is None:
+        return "missing_permeability"
+    return None if permeability > 0 else "invalid_permeability"
+
+
+def _measurements(data: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int], int]:
+    """Return one measurement of every sample, reasons of the excluded rows and equal repeats."""
+    given = data.get("rows") or {}
+    names = list(given.get("sample") or ())
+    count = len(names)
+    wells = _column(given, "well", count)
+    conditions = _column(given, "condition", count)
+    porosities = _column(given, "porosity", count)
+    permeabilities = _column(given, "permeability", count)
+    wanted = data.get("condition")
+    if wanted is None and len(set(conditions)) > 1:
+        raise ValueError("Choose one test condition.")
+    reasons: dict[str, int] = {}
+    found: dict[tuple[Any, Any], list[dict[str, Any]]] = {}
+
+    def leave(reason: str, rows: int = 1) -> None:
+        reasons[reason] = reasons.get(reason, 0) + rows
+
+    for row, name in enumerate(names):
+        porosity, permeability = _number(porosities[row]), _number(permeabilities[row])
+        if name is None or name == "":
+            leave("missing_sample")
+        elif wanted is not None and conditions[row] != wanted:
+            leave("other_condition")
+        elif (reason := _reason(permeability, porosity)) is not None:
+            leave(reason)
+        else:
+            item = {
+                "row": row,
+                "sample": name,
+                "well": wells[row],
+                "porosity": porosity,
+                "permeability": permeability,
+            }
+            found.setdefault((wells[row], name), []).append(item)
+    used: list[dict[str, Any]] = []
+    repeats = 0
+    for items in found.values():
+        if len({(item["porosity"], item["permeability"]) for item in items}) > 1:
+            # No value is better than another one, so nothing is averaged.
+            leave("conflicting_values", len(items))
+        else:
+            used.append(items[0])
+            repeats += len(items) - 1
+    if not used:
+        raise ValueError("No sample has porosity and permeability that can be used.")
+    return used, reasons, repeats
+
+
+def _limits(values: Any) -> list[float]:
+    limits = [_number(value) for value in values or ()]
+    if not 1 <= len(limits) <= MAX_LIMITS:
+        raise ValueError("Enter from one to seven limits.")
+    if any(value is None or value <= 0 for value in limits):
+        raise ValueError("Limits must be positive numbers.")
+    if any(low >= high for low, high in pairwise(limits)):
+        raise ValueError("Limits must go up.")
+    return limits
+
+
+def class_of(value: float, limits: Sequence[float]) -> int:
+    """Return the number of the class from zero. A value on a limit belongs to the upper class."""
+    return sum(value >= limit for limit in limits)
+
+
+def _scatter(residuals: Sequence[float], parameters: int) -> dict[str, float] | None:
+    """Return the standard deviation of log10 k around a line, also as a factor."""
+    freedom = len(residuals) - parameters
+    if freedom < 1:
+        return None
+    deviation = sqrt(sum(value * value for value in residuals) / freedom)
+    return {"deviation": deviation, "factor": 10**deviation}
+
+
+def _line(low: float, high: float, permeability: Callable[[float], float]) -> list[list[float]]:
+    """Return points of a line inside the porosity of its samples and no further."""
+    if not low < high:
+        return []
+    step = (high - low) / (LINE_POINTS - 1)
+    places = [low + step * index for index in range(LINE_POINTS - 1)] + [high]
+    return [[place, permeability(place)] for place in places]
+
+
+def _straight_line(samples: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Fit log10 k = a + b phi to all samples by least squares."""
+    porosities = [item["porosity"] for item in samples]
+    logs = [log10(item["permeability"]) for item in samples]
+    middle, height = sum(porosities) / len(samples), sum(logs) / len(samples)
+    spread = sum((value - middle) ** 2 for value in porosities)
+    if len(samples) < 3 or spread <= 1e-18:
+        return None
+    pairs = zip(porosities, logs, strict=True)
+    slope = sum((phi - middle) * (k - height) for phi, k in pairs) / spread
+    start = height - slope * middle
+    residuals = [k - start - slope * phi for phi, k in zip(porosities, logs, strict=True)]
+    return {
+        "a": start,
+        "b": slope,
+        "scatter": _scatter(residuals, 2),
+        "line": _line(min(porosities), max(porosities), lambda phi: 10 ** (start + slope * phi)),
+    }
+
+
+def preset_limits(samples: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Return limits between discrete rock types. More than eight classes take wider steps."""
+    types = [discrete_rock_type(item["value"]) for item in samples]
+    low, high, step = min(types), max(types), 1
+    while (high - low) // step > MAX_LIMITS:
+        step *= 2
+    places = range(low + step, high + 1, step)
+    return {
+        "version": FORMULA_VERSION,
+        "limits": [exp((place - 0.5 - 10.6) / 2) * MICROMETRE for place in places],
+        "types": [low, high],
+        "step": step,
+    }
+
+
+def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
+    """Divide samples into classes by declared limits of FZI and describe every class.
+
+    ``rows`` holds columns ``sample``, ``porosity``, ``permeability`` and optional ``well`` and
+    ``condition``. ``task`` set to ``preset`` returns limits by discrete rock types instead and
+    divides nothing. Classes are made from measured permeability, so the scatter inside a class is
+    not an error of prediction.
+    """
+    samples, reasons, repeats = _measurements(data)
+    for item in samples:
+        item["rqi"] = rock_quality_index(item["permeability"], item["porosity"])
+        item["normalizedPorosity"] = normalized_porosity(item["porosity"])
+        item["value"] = item["rqi"] / item["normalizedPorosity"]
+    if data.get("task") == "preset":
+        return preset_limits(samples)
+    limits = _limits(data.get("limits"))
+    for item in samples:
+        item["class"] = class_of(item["value"], limits)
+    classes: list[dict[str, Any]] = []
+    everything: list[float] = []
+    for number in range(len(limits) + 1):
+        own = [item for item in samples if item["class"] == number]
+        described: dict[str, Any] = {
+            "from": limits[number - 1] if number else None,
+            "to": limits[number] if number < len(limits) else None,
+            "count": len(own),
+            "few": 0 < len(own) < FEW_SAMPLES,
+            "mean": None,
+            "scatter": None,
+            "porosity": None,
+            "line": [],
+        }
+        if own:
+            mean = exp(sum(log(item["value"]) for item in own) / len(own))
+            residuals = []
+            for item in own:
+                item["calculated"] = permeability_from_fzi(mean, item["porosity"])
+                residuals.append(log10(item["permeability"] / item["calculated"]))
+            everything += residuals
+            low, high = min(x["porosity"] for x in own), max(x["porosity"] for x in own)
+            described |= {
+                "mean": mean,
+                "scatter": _scatter(residuals, 1),
+                "porosity": [low, high],
+                "line": _line(low, high, partial(permeability_from_fzi, mean)),
+            }
+        classes.append(described)
+    filled = sum(item["count"] > 0 for item in classes)
+    return {
+        "version": FORMULA_VERSION,
+        "samples": samples,
+        "excludedCounts": reasons,
+        "repeats": repeats,
+        "classes": classes,
+        "scatter": _scatter(everything, filled),
+        "straight": _straight_line(samples),
+    }

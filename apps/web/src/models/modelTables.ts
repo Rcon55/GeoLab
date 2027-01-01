@@ -14,7 +14,7 @@ export const formTitles:Record<LeverettForm,string>={power:'Power law',threshold
 export const formStyles:Record<LeverettForm,{color:string;dash:number[]}>={power:{color:'#b4480f',dash:[8,5]},threshold:{color:'#1d5fbf',dash:[]},
   smooth:{color:'#7a3fb0',dash:[2,4]},piecewise:{color:'#047857',dash:[9,4,2,4]}};
 /** A line over the points of a crossplot, in the units of its columns. */
-export type PlotLine={id:string;name:string;color:string;dash:readonly number[];/** Columns of the axes. */x:number;y:number;points:readonly (readonly [number,number])[]};
+export type PlotLine={id:string;name:string;color:string;dash:readonly number[];/** The points of this name have the color of the line, so the legend does not repeat it. */series?:string;/** Columns of the axes. */x:number;y:number;points:readonly (readonly [number,number])[]};
 /** Tables of a result: a row for every step, for every step of every form, and for every sample. */
 export type ModelPart='steps'|'forms'|'samples';
 type Translate=(text:string)=>string;
