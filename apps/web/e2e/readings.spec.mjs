@@ -19,6 +19,22 @@ async function start(page) {
   await tracks(page).getByText(/^Bed table/).click();
 }
 
+/** A gesture whose events all come before the page has drawn any of them, as after a pause of the browser. */
+const burst = (page, layer, points) => tracks(page).getByTestId(layer).evaluate((node, points) => points.forEach(([x, y], index) =>
+  node.dispatchEvent(new PointerEvent(index === 0 ? 'pointerdown' : index === points.length - 1 ? 'pointerup' : 'pointermove', {bubbles: true, pointerId: 1, pointerType: 'mouse', button: index && index < points.length - 1 ? -1 : 0, buttons: index < points.length - 1 ? 1 : 0, clientX: x, clientY: y}))), points);
+test('a quick drag is kept even when nothing was drawn on the way', async ({page}) => {
+  await start(page);
+  const own = tracks(page), count = await own.locator('.track-heading[role=group]').count();
+  await own.getByRole('button', {name: 'GR', exact: true}).click();
+  const computed = Number(await value(page, 'GR', 1).inputValue()), from = await gamma(page, 1035, computed, count), to = await gamma(page, 1035, 60, count);
+  await burst(page, 'reading-layer', [from, [(from[0] + to[0]) / 2, from[1]], to, to]);
+  await expect.poll(async () => Math.abs(Number(await value(page, 'GR', 1).inputValue()) - 60)).toBeLessThan(1.5);
+  await own.getByRole('button', {name: 'Bed boundaries', exact: true}).click();
+  const [x, top] = await at(page, 1050.5), [, base] = await at(page, 1058);
+  await burst(page, 'pick-layer', [[x, top], [x, (top + base) / 2], [x, base], [x, base]]);
+  await expect.poll(async () => Number(await own.getByLabel('Base, m: 1').inputValue())).toBeGreaterThan(1055);
+});
+
 test('a reading moves to the sides and does not have to lie on the curve', async ({page}, info) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

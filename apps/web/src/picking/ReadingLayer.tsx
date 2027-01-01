@@ -7,6 +7,7 @@ import type {Interval,Track,TrackScale} from '../logs/trackModel';
 import {findColumn,isCore,linePlace,methodNames,valueAt} from './readings';
 import type {ReadingColumn} from './readings';
 import type {PickingTools} from './usePicking';
+import {useDrag} from './useDrag';
 
 const grab=6,start=3;
 /** Readings keep the color of their curve and stand out from it. */
@@ -22,7 +23,7 @@ function ReadingLayer({tools,tracks,sources,interval,margin,axis,gap}:{tools:Pic
   const {t,language}=useLanguage();
   const {mode,layers,readings,results,reading,setReading,readByHand,readBySamples}=tools,editing=mode==='readings';
   const area=useRef<HTMLDivElement>(null),press=useRef<Press|null>(null);
-  const [size,setSize]=useState({width:1,height:1}),[drag,setDrag]=useState<(Hit&{/** In the unit of the scale. */value:number})|null>(null),[hover,setHover]=useState<{hit?:Hit;empty?:boolean}>({});
+  const [size,setSize]=useState({width:1,height:1}),{drag,setDrag,dragged}=useDrag<Hit&{/** In the unit of the scale. */value:number}>(),[hover,setHover]=useState<{hit?:Hit;empty?:boolean}>({});
   useLayoutEffect(()=>{
     const measure=()=>{const box=area.current;if(box?.clientHeight)setSize({width:box.clientWidth,height:Math.max(1,box.clientHeight-2*margin)});};
     measure();
@@ -87,6 +88,7 @@ function ReadingLayer({tools,tracks,sources,interval,margin,axis,gap}:{tools:Pic
   const onUp=(event:PointerEvent<HTMLDivElement>)=>{
     const from=press.current,{x,y}=local(event);
     if(!from)return;
+    const drag=dragged.current;
     cancel();
     if(drag)save(drag,drag.value);
     else if(from.empty&&Math.abs(x-from.x)<start&&look(x,y).empty?.bed===from.empty.bed)save(from.empty,valueFor(from.empty.shown,x));

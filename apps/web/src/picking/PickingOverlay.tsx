@@ -6,6 +6,7 @@ import type {Interval} from '../logs/trackModel';
 import {dragPlace,rockName,rockStyle} from './layering';
 import type {DragPlace} from './layering';
 import RockList from './RockList';
+import {useDrag} from './useDrag';
 import {useDragEdges} from './useDragEdges';
 import type {PickingTools} from './usePicking';
 
@@ -20,7 +21,7 @@ function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,edit
   const {mode,layering,layers,rocks,boundary,setBoundary,chosen,choose,add,move,merge,place,snapTo,step,depthText}=tools;
   const area=useRef<HTMLDivElement>(null),press=useRef<Press|null>(null),pointer=useRef({y:0,free:false});
   const [height,setHeight]=useState(1);
-  const [drag,setDrag]=useState<({id:string}&DragPlace)|null>(null),[hover,setHover]=useState<{id?:string;depth?:number|null;column?:boolean}>({});
+  const {drag,setDrag,dragged}=useDrag<{id:string}&DragPlace>(),[hover,setHover]=useState<{id?:string;depth?:number|null;column?:boolean}>({});
   const [listed,setListed]=useState<number|null>(null);
   const editing=mode==='boundaries',perPixel=(interval.to-interval.from)/height;
   useLayoutEffect(()=>{
@@ -80,6 +81,7 @@ function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,edit
   const onUp=(event:PointerEvent<HTMLDivElement>)=>{
     const start=press.current,{x,y}=local(event);
     if(!start)return;
+    const drag=dragged.current;
     cancel();
     if(start.id){
       if(drag?.target)merge(start.id,drag.target);else if(drag)move(start.id,drag.depth);

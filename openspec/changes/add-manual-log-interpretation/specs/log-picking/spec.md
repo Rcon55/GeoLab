@@ -109,6 +109,13 @@ Studio SHALL снимать значение кривой в пласте как
 - **WHEN** линия отсчёта стоит посередине трека
 - **THEN** значение равно 10 Ом·м
 
+#### Scenario: The button comes up before the page draws the move
+
+- **GIVEN** a line that is dragged while the browser draws late
+- **WHEN** the person releases the button before the last move is drawn
+- **THEN** the value of the last move MUST be kept
+- **AND** a dragged boundary, tie or top MUST follow the same rule
+
 #### Scenario: The boundary moves later
 
 - **GIVEN** ручной отсчёт в пласте 1410–1420 м
