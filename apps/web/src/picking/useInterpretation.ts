@@ -1,0 +1,63 @@
+import {useCallback,useMemo,useRef,useState} from 'react';
+import type {Layers} from '../../../../src/geolab/log_picking.ts';
+import {addStep,createLayering,noSteps,stepBack,stepForward,withKnownRocks} from './layering';
+import type {Interpretation,Layering,Rock,Steps} from './layering';
+
+/** Interpretation of the session. It belongs to log files and not to the charts that show it. */
+export function useInterpretation(initial:Interpretation){
+  // Several changes can follow each other before the next render, so each one starts from the latest value.
+  const latest=useRef(initial),[state,setState]=useState(initial);
+  /** Steps live as long as the session and do not go to the file. */
+  const steps=useRef(new Map<string,Steps>()).current;
+  const set=useCallback((next:Interpretation)=>{latest.current=next;setState(next);},[]);
+  const find=(id:string)=>latest.current.layerings.find(item=>item.id===id);
+  const put=useCallback((id:string,patch:Partial<Layering>)=>set({...latest.current,layerings:latest.current.layerings.map(item=>item.id===id?{...item,...patch}:item)}),[set]);
+  const addLayering=useCallback((logId:string,start:Partial<Layers>={})=>{
+    const id='layering-'+crypto.randomUUID();
+    set(createLayering(latest.current,{id,logId,...start}));
+    return id;
+  },[set]);
+  /** One step for undo. */
+  const changeLayers=useCallback((id:string,change:(layers:Layering)=>Layers)=>{
+    const before=find(id);
+    if(!before)return;
+    const {boundaries,beds}=change(before);
+    if(boundaries===before.boundaries&&beds===before.beds)return;
+    steps.set(id,addStep(steps.get(id)??noSteps,before));
+    put(id,{boundaries,beds});
+  },[put,steps]);
+  const step=useCallback((id:string,move:typeof stepBack)=>{
+    const now=find(id),next=now&&move(steps.get(id)??noSteps,now);
+    if(!next)return false;
+    steps.set(id,next.steps);
+    put(id,withKnownRocks(next.layers,latest.current.rocks));
+    return true;
+  },[put,steps]);
+  const undoLayers=useCallback((id:string)=>step(id,stepBack),[step]),redoLayers=useCallback((id:string)=>step(id,stepForward),[step]);
+  const renameLayering=useCallback((id:string,name:string)=>put(id,{name}),[put]);
+  const copyLayering=useCallback((id:string,name:string)=>{
+    const found=find(id);
+    if(!found)return undefined;
+    const copy='layering-'+crypto.randomUUID();
+    set(createLayering(latest.current,{id:copy,logId:found.logId,name,boundaries:found.boundaries,beds:found.beds}));
+    return copy;
+  },[set]);
+  const takeLayering=useCallback((id:string)=>{
+    const index=latest.current.layerings.findIndex(item=>item.id===id),layering=latest.current.layerings[index];
+    if(!layering)return undefined;
+    set({...latest.current,layerings:latest.current.layerings.filter(item=>item!==layering)});
+    return {layering,index};
+  },[set]);
+  const returnLayering=useCallback((layering:Layering,index:number)=>{
+    const items=[...latest.current.layerings];
+    items.splice(index,0,withKnownRocks(layering,latest.current.rocks));
+    set({...latest.current,layerings:items});
+  },[set]);
+  const dropLayerings=useCallback((logId:string)=>{
+    if(latest.current.layerings.some(item=>item.logId===logId))set({...latest.current,layerings:latest.current.layerings.filter(item=>item.logId!==logId)});
+  },[set]);
+  const saveRocks=useCallback((rocks:readonly Rock[])=>set({...latest.current,rocks}),[set]);
+  const layerSteps=useCallback((id:string)=>steps.get(id)??noSteps,[steps]);
+  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks}),
+    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks]);
+}

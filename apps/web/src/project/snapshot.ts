@@ -27,6 +27,9 @@ import {mapLocalCurves,previewRelation} from '../workspace/relations.ts';
 import type {CurveMapping,IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
 import type {MappedCurves} from '../workspace/CurveMappingDialog.tsx';
 import type {WorkspaceUnits} from '../workspace/unitSystem.ts';
+import {checkLayers} from '../../../../src/geolab/log_picking.ts';
+import {initialRocks,keepsRocks,noInterpretation,patterns} from '../picking/layering.ts';
+import type {Interpretation,Layering,Pattern,Rock} from '../picking/layering.ts';
 
 /** Everything the object tree holds. A project file is this value written down. */
 export type SessionSnapshot={
@@ -36,10 +39,12 @@ export type SessionSnapshot={
   subsets:Subset[];categories:Category[];assigned:ReadonlyMap<string,string>;
   charts:Charts;screens:Screens;views:ViewSets;cores:Readonly<Record<string,string>>;memory:ReadonlyMap<string,ScreenMemory>;
   /** Finished calculations of models. */results:ReadonlyMap<string,StoredResult>;
+  /** Work of a person over log files. */interpretation:Interpretation;
   /** Screen in front. */active?:string;
+  /** Objects of kinds that this Studio does not know. They would not be saved. */unread?:number;
 };
 export const emptySession:SessionSnapshot={datasets:[],publicDatasets:[],logs:[],missing:[],histories:{},units:'source',subsets:[],categories:[],
-  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map(),results:new Map()};
+  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map(),results:new Map(),interpretation:noInterpretation};
 
 export type StoredObject={kind:string;id:string;body:string};
 export type StoredTable={ordinals:readonly string[];rows:string[][]};
@@ -77,7 +82,8 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
   const set=({subsets,off}:ViewSet):ViewSet=>({subsets:subsets.filter(id=>known.has(id)),off:off.filter(id=>colored.has(id))});
   for(const subset of subsets)put('subset',subset.id,subset);
   for(const category of categories)put('category',category.id,category);
-  for(const {settings,...chart} of charts.items)put('chart',chart.id,{...chart,core:cores[chart.id]!==undefined&&sources.has(cores[chart.id])?cores[chart.id]:null,settings:saveSettings(settings)});
+  const {layerings,rocks,last}=session.interpretation,divided=new Set(layerings.map(item=>item.id));
+  for(const {settings,layering,...chart} of charts.items)put('chart',chart.id,{...chart,...(layering===''||layering&&divided.has(layering))&&{layering},core:cores[chart.id]!==undefined&&sources.has(cores[chart.id])?cores[chart.id]:null,settings:saveSettings(settings)});
   for(const chart of charts.items){
     const stored=isModel(chart)&&session.results.get(chart.id);
     if(!stored)continue;
@@ -99,7 +105,9 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
       curves:mapped?{mapping:mapped.mapping,revision:mapped.revision}:null});
   }
   for(const log of session.logs)for(const {id,name,fileName,parts} of log.images)put('image',id,{logId:log.id,name,fileName,manifest:parts.manifest});
-  return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last}),objects};
+  for(const {id,...layering} of layerings)put('layering',id,layering);
+  if(keepsRocks(session.interpretation))put('rocks','rocks',{items:rocks});
+  return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last,...last&&{layerings:last}}),objects};
 }
 
 /** The same description without what only looking at the project changes. */
@@ -222,13 +230,16 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   const within=(values:unknown,known:ReadonlySet<string>)=>{const items=strings(values);return items.every(item=>known.has(item))?items:fail();};
   const set=(value:Record<string,unknown>):ViewSet=>({subsets:within(value.subsets,knownSubsets),off:within(value.off,knownCategories)});
 
+  const layerings=bodies('layering').map(value=>readLayering(value,logs)),divided=ids(layerings),rocks=readRocks(bodies('rocks'));
+  if(layerings.some(({beds})=>beds.some(({rock})=>rock!==null&&!rocks.some(item=>item.id===rock))))fail();
   const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>isModelKind(value.kind)).map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
   const items=stored.map((value):ChartObject=>{
     const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
     const derived=readModelSource(sourceId);
     if(!(derived?models.has(derived.model)&&!isModelKind(kind):known.has(sourceId))||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
     if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
-    return {id:value.id,kind:kind as ChartKind,number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},
+    const layering=value.layering===undefined||value.layering===''?value.layering:divided.has(string(value.layering))?value.layering as string:fail();
+    return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},
       settings:readSettings({version,values:record(values)} as SavedSettings)};
   }),charts=ids(items);
   const results=new Map<string,StoredResult>();
@@ -263,7 +274,22 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   if(active!==undefined&&!knownScreens.has(active))fail();
   return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,
     charts:{items,last:Object.fromEntries((Object.keys(chartTitles) as ChartKind[]).flatMap(kind=>last[kind]===undefined?[]:[[kind,count(last[kind])]]))},
-    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active};
+    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active,
+    interpretation:{layerings,rocks,last:workspace.layerings===undefined?0:count(workspace.layerings)},unread:content.objects.filter(({kind})=>!knownKinds.has(kind)).length};
+}
+const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks']);
+const maxBoundaries=10000;
+function readLayering(value:Record<string,unknown>&{id:string},logs:readonly LogSource[]):Layering{
+  const logId=string(value.logId),boundaries=array(value.boundaries).map(item=>{const {id,depth}=record(item);return {id:identifier(id),depth:typeof depth==='number'?depth:fail()};});
+  if(!logs.some(log=>log.id===logId)||boundaries.length>maxBoundaries)fail();
+  const beds=array(value.beds).map(item=>{const bed=record(item);return {id:identifier(bed.id),name:string(bed.name),rock:bed.rock===null?null:identifier(bed.rock),note:string(bed.note,65536),skip:flag(bed.skip)};});
+  checkLayers({boundaries,beds});
+  return {id:value.id,number:count(value.number),name:string(value.name),logId,boundaries,beds};
+}
+function readRocks([value,...more]:Record<string,unknown>[]):readonly Rock[]{
+  if(!value)return initialRocks;
+  const items=array(value.items).map((item):Rock=>{const rock=record(item);return {id:identifier(rock.id),name:string(rock.name),color:color(rock.color),pattern:Object.hasOwn(patterns,string(rock.pattern))?rock.pattern as Pattern:fail()};});
+  return more.length||new Set(items.map(item=>item.id)).size!==items.length?fail():items;
 }
 function readRelation([value,...more]:(Record<string,unknown>&{id:string})[],tables:readonly IdentifiedTable[]):Pick<SessionSnapshot,'relation'|'mapped'>{
   if(!value)return {};

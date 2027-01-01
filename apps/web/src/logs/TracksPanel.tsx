@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useReducer,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useReducer,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -9,7 +9,7 @@ import type {LogSource} from './logSource';
 import {coreFields,corePoints,coreScale,firstCoreFields} from './coreOverlay';
 import CoreLinkForm from './CoreLinkForm';
 import type {CoreField,CoreLink,CoreView} from './coreOverlay';
-import TrackChart,{depthAxisWidth} from './TrackChart';
+import TrackChart,{depthAxisWidth,plotMargin} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
 import {curveLine,defaultTracks,displayFactor,fullInterval,hiddenSamples,imageTrack,limitInterval,maxTracks,nearestSample,spectrumTrack,trackPosition,zoomInterval} from './trackModel';
@@ -20,7 +20,13 @@ import {amplitudeReader,outsideColors,spectrumAxis,spectrumCurves,spectrumRows} 
 import {SpectrumHeading,SpectrumTable} from './SpectrumReading';
 import {imageLevel,imagePixels,partsFor,readImage,shownRaster,validColors,variantFor,windowPixels} from './imageModel';
 import {ImageHeading,ImageProblems} from './ImageReading';
+import PickingOverlay,{columnWidth} from '../picking/PickingOverlay';
+import PickingToolbar from '../picking/PickingToolbar';
+import BedTable from '../picking/BedTable';
+import RocksDialog from '../picking/RocksDialog';
+import {usePicking} from '../picking/usePicking';
 import './logs.css';
+import '../picking/picking.css';
 
 const noMarks:readonly TrackMark[]=[];
 const depthAxisLabels={unknown:'Depth',measured:'MD',vertical:'TVD'} as const;
@@ -37,7 +43,7 @@ function DepthFields({interval,full,change}:{interval:Interval;full:Interval;cha
   </form>;
 }
 
-export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label}:{
+export default function TracksPanel({kept,source,sources,marks=noMarks,cores,missing,coreRows,preferredCore,onCore,settingsTarget,label,layering,showLayering}:{
   kept:KeptSettings;source:LogSource;sources:readonly LogSource[];/** Constants of a model over the curves it reads. */marks?:readonly TrackMark[];cores:readonly AnalysisSource[];
   /** Datasets that are not loaded. A link to them is kept. */
   missing:readonly {id:string}[];
@@ -47,6 +53,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   preferredCore:string;
   /** The linked dataset joins the shared selection of the workspace. */
   onCore:(sourceId:string|null)=>void;settingsTarget:HTMLElement;label:string;
+  /** Division into beds chosen for this chart. */layering:string|undefined;showLayering:(id:string)=>void;
 }){
   const {t,language}=useLanguage();
   const [stored,setTracks]=useKept<Track[]>(kept,'tracks',()=>defaultTracks(source));
@@ -78,6 +85,8 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   const full=useMemo(()=>fullInterval(shownSources),[shownSources]);
   const points=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
   const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
+  const {tools,onKey,onPanelKey}=usePicking({kept,source,tracks,shown:layering,show:showLayering,interval,full,setInterval,cursor});
+  const [rocksOpen,setRocksOpen]=useState(false),editRocks=useCallback(()=>setRocksOpen(true),[]),side=tools.layering?columnWidth:0;
 
   const legends=useMemo(()=>new Map(tracks.flatMap(track=>track.curves.map(curve=>{
     const from=sources.find(item=>item.id===curve.logId)!,own=from.logs.curves[curve.position-1],factor=displayFactor(from,curve.position,curve.unit);
@@ -151,9 +160,9 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   const scaleText=({left,right}:TrackScale,unit:string)=><span className="track-scale-text"><span>{number(left)}</span><span>{unit}</span><span>{number(right)}</span></span>;
   const hiddenNote=(outside:number,nonpositive:number)=>[outside&&fillMessage(t('{count} outside the scale'),{count:outside.toLocaleString(language)}),
     nonpositive&&fillMessage(t('{count} not positive, not drawn'),{count:nonpositive.toLocaleString(language)})].filter(Boolean).join(' · ');
-  const columns={gridTemplateColumns:`${depthAxisWidth}px repeat(${Math.max(1,tracks.length)},minmax(0,1fr))`};
+  const columns={gridTemplateColumns:`${depthAxisWidth}px ${side?side+'px ':''}repeat(${Math.max(1,tracks.length)},minmax(0,1fr))`};
 
-  return <div className="tracks">
+  return <div className="tracks" onKeyDown={onPanelKey}>
     {createPortal(<TrackSettings tracks={tracks} setTracks={setTracks} sources={sources} ownId={source.id} coreFields={fields} addCore={addCore}/>,settingsTarget)}
     <div className="dock-controls tracks-toolbar">
       <DepthFields interval={interval} full={full} change={setInterval}/>
@@ -163,11 +172,14 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
+    <PickingToolbar tools={tools} logId={source.id} show={showLayering} editRocks={editRocks}/>
+    {rocksOpen&&<RocksDialog close={()=>setRocksOpen(false)}/>}
     {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
     {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
     {[...new Set([...pictured.values()].map(({image})=>image))].map(image=><ImageProblems key={image.id} image={image}/>)}
     <div className="track-headings" style={columns}>
       <div className="track-heading"><span title={t(depthKinds[source.logs.depthKind])}>{t(depthAxisLabels[source.logs.depthKind])}, {t('m')}</span><output data-testid="track-cursor">{cursor===null?'—':cursor.toLocaleString(language,{maximumFractionDigits:2,minimumFractionDigits:2})}</output></div>
+      {side>0&&<div className="track-heading"><span>{t('Lithology')}</span></div>}
       {tracks.map((track,index)=><div key={track.id} className="track-heading" role="group" aria-label={t('Track')+' '+(index+1)}>
         {colored.has(track.id)&&(({from,spectrum,view,outside})=><SpectrumHeading source={from} own={from.id===source.id} view={view} spectrum={spectrum} cursor={cursor} outside={outside}/>)(colored.get(track.id)!)}
         {pictured.has(track.id)&&(({from,image,view})=><ImageHeading source={from} own={from.id===source.id} image={image} view={view} raster={rasters.get(track.id)!.raster} cursor={cursor} across={across}/>)(pictured.get(track.id)!)}
@@ -197,9 +209,11 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} across={across} setAcross={setAcross}
       moveAcross={by=>{const points=[...pictured.values()][0]?.image.parts.manifest.points??1;setAcross((Math.min(points-1,Math.max(0,Math.floor(across*points)+by))+.5)/points);}} onHeight={setHeight}
       selected={selection?.selected} onPoint={ref=>selection?.toggleRow(ref)}
-      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')}/>
+      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='view'?'':' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'))} columns={side} onKey={onKey}>
+      <PickingOverlay tools={tools} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth} editRocks={editRocks}/></TrackChart>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
+    {(tools.layering||tools.mode!=='view')&&<BedTable tools={tools}/>}
     {[...colored].map(([id,{from,spectrum,view}])=><SpectrumTable key={id} source={from} spectrum={spectrum} view={view} cursor={cursor}/>)}
-    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):[...rasters.values()].every(({raster})=>raster.averaged<=1)&&t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{drawing.thinned&&t('Not every depth has room for its spectrum. Each interval shows a typical recorded one, with the median sum. Zoom in or switch to the color map to find thin beds.')+' '}{t('Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.')}</p>
+    <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):[...rasters.values()].every(({raster})=>raster.averaged<=1)&&t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{drawing.thinned&&t('Not every depth has room for its spectrum. Each interval shows a typical recorded one, with the median sum. Zoom in or switch to the color map to find thin beds.')+' '}{t(tools.mode==='view'?'Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.':'Scroll to move, Ctrl and scroll to zoom.')}</p>
   </div>;
 }
