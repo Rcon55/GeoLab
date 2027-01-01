@@ -65,6 +65,9 @@ const text = selector => run('return document.querySelector(arguments[0])?.inner
 
 async function click(name, scope = 'body') {
   let failure;
+  // A menu slides in. Safari clicks the place where the item was, so a moving menu can miss the click.
+  if (scope === '[role=menu]') await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
+    return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
   await until('button ' + name, async () => {
     const element = await run(`
       const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
@@ -264,8 +267,6 @@ async function workflow() {
     await until('closed menus', () => run('return !document.querySelector(\'[role=menu]\')'));
     await click('Actions: ' + chart, '.object-tree');
     await until('submenu', async () => {
-      await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
-        return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
       await command('POST', session + '/actions', {actions: [{type: 'pointer', id: 'mouse', actions: [{type: 'pointerMove', duration: 0, x: 1, y: 1}]}]});
       await click('Put on a screen', '[role=menu]');
       await wait(400);
@@ -410,7 +411,7 @@ try {
   await crashReports();
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
-    console.error(await text('.project-area').catch(String));
+    for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]']) console.error(part, JSON.stringify(await text(part).catch(String)));
     await mkdir(evidence, {recursive: true});
     await command('GET', session + '/screenshot').then(data => writeFile(join(evidence, 'safari.png'), data, 'base64'), console.error);
   }
