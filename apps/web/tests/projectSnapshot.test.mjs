@@ -74,6 +74,14 @@ test('broken references are errors of the file',()=>{
     'spectrum of a deleted curve':file=>{file.sources.find(source=>source.kind==='log').spectra[0].positions[0]=77;},
     'two objects with one identity':file=>{file.objects.push(file.objects.find(object=>object.kind==='chart'));},
     'unknown settings version':file=>{body(file,'chart').settings.version=2;},
+    'beds of a deleted log':file=>{body(file,'layering').logId='core';},
+    'boundaries out of order':file=>{body(file,'layering').boundaries.reverse();},
+    'a bed too many':file=>{body(file,'layering').boundaries.pop();},
+    'depth that is not a number':file=>{body(file,'layering').boundaries[0].depth=null;},
+    'bed of an unknown rock':file=>{body(file,'layering').beds[0].rock='gone';},
+    'rock with an unknown pattern':file=>{body(file,'rocks').items[0].pattern='stars';},
+    'one rock twice':file=>{body(file,'rocks').items[1].id='sandstone';},
+    'chart of unknown beds':file=>{body(file,'chart','chart-4').layering='gone';},
     'unknown front screen':file=>{file.workspace.active='screen-9';},
   };
   for(const [name,change] of Object.entries(broken))assert.throws(()=>open(change),{message:'The project file is damaged.'},name);
@@ -112,4 +120,30 @@ test('objects of a removed subset, category or draft are not written',()=>{
   assert.deepEqual(written.assignments,[]);
   assert.doesNotThrow(()=>readSession(written,new Map()));
   assert.doesNotThrow(()=>readSession(writeSession(emptySession),new Map()));
+});
+
+test('beds and rocks come back, and unknown kinds are counted',()=>{
+  const {interpretation:{layerings:[layering],rocks,last},unread,charts}=open();
+  assert.deepEqual(layering.boundaries.map(item=>item.depth),[1000.1,1000.6,1000.9]);
+  assert.deepEqual(layering.beds.map(({name,rock,note,skip})=>[name,rock,note,skip]),[['A','sandstone','core',false],['',null,'',true]]);
+  assert.deepEqual([rocks.length,rocks[1].name,last],[2,'Tuff',1]);
+  assert.equal(charts.items.find(chart=>chart.id==='chart-4').layering,'layering-1');
+  assert.equal(unread,1);
+});
+
+test('a project without interpretation opens as before and writes no rocks',()=>{
+  const session=open(file=>{
+    file.objects=file.objects.filter(({kind})=>!['layering','rocks','model'].includes(kind));
+    delete body(file,'chart','chart-4').layering;delete file.workspace.layerings;
+  });
+  assert.deepEqual([session.interpretation.layerings.length,session.interpretation.rocks.length,session.unread],[0,10,0]);
+  const written=writeSession(session);
+  assert.ok(!written.objects.some(({kind})=>kind==='rocks'||kind==='layering'));
+  assert.ok(!('layerings' in JSON.parse(written.workspace)));
+});
+
+test('a chart forgets beds that are gone, and changed beds are a change',()=>{
+  const session=open(),none={...session,interpretation:{...session.interpretation,layerings:[]}};
+  assert.doesNotThrow(()=>readSession(writeSession(none),new Map()));
+  assert.notEqual(describeChanges(none),describeChanges(session));
 });

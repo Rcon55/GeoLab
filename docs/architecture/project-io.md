@@ -26,10 +26,12 @@ Studio saves the whole session as version 2: several sources, their corrections 
 | `project_rows` | Original cells of local tables. |
 | `project_patches` | Values of each correction with the original, the previous value and the unit. |
 | `project_curves` | Curve samples in parts of up to 65,536. Position `-1` holds depth in metres, a missing sample is `NULL`. |
-| `project_objects` | Subsets, categories, charts, own sets, screens, relations and image references as JSON. Core copies the kinds it does not know. |
+| `project_objects` | Subsets, categories, charts, own sets, screens, relations, image references, divisions of logs into beds (`layering`) and the list of rocks (`rocks`) as JSON. Core copies the kinds it does not know. |
 | `project_assignments` | Records of the categories. |
 
 A reader checks the version, table shapes and limits before the data come to memory. A reference to a missing object makes the file damaged, and nothing of it is opened. The borehole image itself stays outside: the project keeps its description and asks for the file again.
+
+Studio counts objects of kinds that it does not know, shows the number after opening and names it again before saving, because saving would lose them.
 
 Core reads version 2 and copies it. Writing version 2 from Python is not supported yet; `write_project` creates version 1.
 

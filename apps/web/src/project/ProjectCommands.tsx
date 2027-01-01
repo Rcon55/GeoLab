@@ -1,12 +1,12 @@
 import {useId, useState} from 'react';
 import type {MouseEvent, RefObject} from 'react';
 import {Button, Callout, Dialog, DialogBody, DialogFooter, Icon, Menu, MenuDivider, MenuItem, Popover} from '@blueprintjs/core';
-import {useLanguage} from '../i18n';
+import {fillMessage, useLanguage} from '../i18n';
 import type {ProjectState} from './useProject';
 import './project.css';
 
 /** Import, open and save, with the progress and errors of the project. Available next to every object. */
-export default function ProjectCommands({project, save, savable, name, unsaved, session, omitted, importing, openImport, fileInput: input}: {
+export default function ProjectCommands({project, save, savable, name, unsaved, session, omitted, unread, importing, openImport, fileInput: input}: {
   project: ProjectState;
   /** `as` asks for another file. */
   save: (as?: boolean) => void;
@@ -19,6 +19,8 @@ export default function ProjectCommands({project, save, savable, name, unsaved, 
   session: boolean;
   /** State that the file will not contain. An empty list needs no confirmation. */
   omitted: readonly string[];
+  /** Objects of the opened file that this Studio does not know. */
+  unread: number;
   importing: boolean;
   openImport: (event: MouseEvent<HTMLAnchorElement>) => void;
   fileInput: RefObject<HTMLInputElement | null>;
@@ -60,6 +62,7 @@ export default function ProjectCommands({project, save, savable, name, unsaved, 
       </Menu>}><Button minimal small icon="more" aria-label={t('Project actions')} title={t('Project actions')}/></Popover>
     </div>}
     {!storageAvailable && <Callout compact intent="warning">{t('Browser project storage is unavailable.')} {t('Session analysis remains available.')}</Callout>}
+    {unread > 0 && <Callout compact intent="warning" data-testid="unread-objects">{fillMessage(t('Objects of a newer Studio in this file: {count}. They are not shown, and saving the project will lose them. Save it under another name to keep the original.'), {count: unread})}</Callout>}
     {recoveryOff && <p className="note">{t('Unsaved work cannot be restored after a failure: browser storage is unavailable or full.')}</p>}
     {runtime === 'error' && <Callout compact role="alert" intent="danger">
       {t('Could not load the local project engine.')} <Button small onClick={project.loadEngine}>{t('Retry')}</Button>

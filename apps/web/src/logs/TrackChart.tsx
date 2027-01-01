@@ -1,5 +1,5 @@
 import {useEffect,useRef} from 'react';
-import type {ReactNode} from 'react';
+import type {KeyboardEvent,ReactNode} from 'react';
 import {init,use} from 'echarts/core';
 import type {EChartsType} from 'echarts/core';
 import {LineChart,ScatterChart} from 'echarts/charts';
@@ -13,7 +13,8 @@ import type {SpectrumDrawing} from './spectrumModel';
 
 use([LineChart,ScatterChart,GridComponent,CanvasRenderer]);
 export const depthAxisWidth=64;
-const top=8,bottom=8,gap=6;
+export const plotMargin=8;
+const top=plotMargin,bottom=plotMargin,gap=6;
 export type TrackLine={color:string;line:LinePoint[]};
 export type TrackPoints={points:{ref:string;depth:number;x:number;color:string}[]};
 export type TrackDrawing={id:string;lines:TrackLine[];/** Dashed constants of a model. */marks?:{color:string;dash:readonly number[];line:[number,number][]}[];points:TrackPoints[];log:number;spectrum?:SpectrumDrawing;
@@ -21,14 +22,14 @@ export type TrackDrawing={id:string;lines:TrackLine[];/** Dashed constants of a 
   raster?:{data:Uint8ClampedArray<ArrayBuffer>;points:number;pixels:number}};
 
 /** Draws prepared lines over one depth axis. Zoom, movement and the cursor are reported to the owner. */
-export default function TrackChart({language,tracks,interval,full,cursor,setInterval,setCursor,selected,selectedDepths,onPoint,onHeight,across,setAcross,moveAcross,label,children}:{
+export default function TrackChart({language,tracks,interval,full,cursor,setInterval,setCursor,selected,selectedDepths,onPoint,onHeight,across,setAcross,moveAcross,label,columns=0,onKey,children}:{
   language:string;tracks:TrackDrawing[];interval:Interval;full:Interval;cursor:number|null;selected?:ReadonlySet<string>;/** Rows of the file that are selected elsewhere. A tick stands at each of them. */selectedDepths:readonly number[];label:string;
   setInterval:(interval:Interval)=>void;setCursor:(depth:number|null)=>void;onPoint:(ref:string)=>void;onHeight:(pixels:number)=>void;
   /** Place across image tracks, from 0 to 1. */
-  across:number;setAcross:(across:number)=>void;moveAcross:(points:number)=>void;children?:ReactNode;
+  across:number;setAcross:(across:number)=>void;moveAcross:(points:number)=>void;/** Space for columns between the depths and the tracks, px. */columns?:number;/** Keys of a tool come first. True when it used the key. */onKey?:(event:KeyboardEvent)=>boolean;children?:ReactNode;
 }){
   const host=useRef<HTMLDivElement>(null),under=useRef<HTMLCanvasElement>(null),area=useRef<HTMLDivElement>(null),chart=useRef<EChartsType|null>(null);
-  const size=useRef({width:0,height:0});
+  const size=useRef({width:0,height:0}),axisWidth=depthAxisWidth+columns;
   const drag=useRef<{y:number;id:number}|null>(null),band=useRef<HTMLDivElement>(null);
   const latest=useRef({interval,full,setInterval,setCursor,onPoint,onHeight});
   latest.current={interval,full,setInterval,setCursor,onPoint,onHeight};
@@ -40,14 +41,14 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     const instance=chart.current,{width}=size.current;
     if(!instance||!width)return;
     const dark=document.documentElement.dataset.theme==='dark',line=dark?'#475463':'#cdd5de',text=dark?'#bec9d5':'#536476';
-    const trackWidth=(width-depthAxisWidth)/Math.max(1,tracks.length);
+    const trackWidth=(width-axisWidth)/Math.max(1,tracks.length);
     // Spectra lie under the chart. A chart series would create a shape for every bin of every pixel.
     const canvas=under.current!,ratio=devicePixelRatio||1,context=canvas.getContext('2d');
     canvas.width=tracks.some(track=>track.spectrum||track.raster)?Math.round(width*ratio):0;canvas.height=canvas.width&&Math.round(size.current.height*ratio);
     if(context&&canvas.width){
       context.scale(ratio,ratio);
       tracks.forEach(({spectrum,raster},index)=>{
-        const left=depthAxisWidth+index*trackWidth,inner=Math.max(1,trackWidth-gap);
+        const left=axisWidth+index*trackWidth,inner=Math.max(1,trackWidth-gap);
         if(raster){
           const small=document.createElement('canvas');
           small.width=raster.points;small.height=raster.pixels;
@@ -66,11 +67,11 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     const chosen=[...new Map(selectedDepths.filter(depth=>depth>=interval.from&&depth<=interval.to).map(depth=>[Math.round((depth-interval.from)/pixel),depth])).values()];
     const option:EChartsOption={
       animation:false,
-      grid:tracks.map((_,index)=>({left:depthAxisWidth+index*trackWidth,width:Math.max(1,trackWidth-gap),top,bottom})),
+      grid:tracks.map((_,index)=>({left:axisWidth+index*trackWidth,width:Math.max(1,trackWidth-gap),top,bottom})),
       xAxis:tracks.map((track,index)=>({gridIndex:index,type:'value',min:0,max:1,interval:track.log?1/track.log:.25,axisLabel:{show:false},axisTick:{show:false},
         axisLine:{show:true,onZero:false,lineStyle:{color:line}},splitLine:{show:!track.spectrum&&!track.raster,lineStyle:{color:line,opacity:.6}}})),
       yAxis:tracks.map((track,index)=>({gridIndex:index,type:'value',inverse:true,min:interval.from,max:interval.to,
-        axisLabel:{show:index===0,formatter:(value:number)=>value.toLocaleString(language),color:text,showMinLabel:false,showMaxLabel:false},axisTick:{show:index===0},axisLine:{show:true,onZero:false,lineStyle:{color:line}},
+        axisLabel:{show:index===0,margin:8+columns,formatter:(value:number)=>value.toLocaleString(language),color:text,showMinLabel:false,showMaxLabel:false},axisTick:{show:index===0&&!columns},axisLine:{show:true,onZero:false,lineStyle:{color:line}},
         splitLine:{show:!track.spectrum&&!track.raster,lineStyle:{color:line,opacity:.6}}})),
       series:tracks.flatMap((track,index)=>[
         // An outline keeps a curve readable over any color of a spectrum.
@@ -86,7 +87,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     instance.setOption(option,{notMerge:true});
   };
   const redraw=useRef(draw);redraw.current=draw;
-  useEffect(draw,[language,tracks,interval,selected,selectedDepths]);
+  useEffect(draw,[language,tracks,interval,selected,selectedDepths,columns]);
   useEffect(()=>{
     const element=host.current!,outer=area.current!;
     const instance=init(element,undefined,{renderer:'canvas'});
@@ -126,7 +127,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     onPointerMove={event=>{
       const y=localY(event.clientY),start=drag.current;
       setCursor(depthAt(y));
-      const box=area.current!.getBoundingClientRect(),width=(box.width-depthAxisWidth)/Math.max(1,tracks.length),x=event.clientX-box.left-depthAxisWidth,index=Math.floor(x/width);
+      const box=area.current!.getBoundingClientRect(),width=(box.width-axisWidth)/Math.max(1,tracks.length),x=event.clientX-box.left-axisWidth,index=Math.floor(x/width);
       if(tracks[index]?.raster)setAcross(Math.min(1,(x-index*width)/(width-gap)));
       if(start&&band.current&&Math.abs(y-start.y)>5){
         if(!event.currentTarget.hasPointerCapture(start.id))event.currentTarget.setPointerCapture(start.id);
@@ -134,6 +135,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
       }
     }} onPointerUp={event=>endDrag(localY(event.clientY))} onPointerCancel={()=>{drag.current=null;if(band.current)band.current.hidden=true;}}
     onKeyDown={event=>{
+      if(onKey?.(event)){event.preventDefault();return;}
       if(event.ctrlKey||event.metaKey||event.altKey)return;
       const length=interval.to-interval.from,at=cursor??(interval.from+interval.to)/2,step=length/100;
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){
@@ -152,7 +154,7 @@ export default function TrackChart({language,tracks,interval,full,cursor,setInte
     <div ref={host} className="track-canvas"/>
     <div ref={band} className="track-band" hidden/>
     {cursorTop!==null&&<div className="track-cursor" style={{top:`calc(${top}px + (100% - ${top+bottom}px) * ${cursorTop})`}}/>}
-    {cursorTop!==null&&tracks.map((track,index)=>track.raster&&<div key={track.id} className="track-across" style={{left:`calc(${depthAxisWidth}px + (100% - ${depthAxisWidth}px) * ${(index+across)/tracks.length} - ${across*gap}px)`}}/>)}
+    {cursorTop!==null&&tracks.map((track,index)=>track.raster&&<div key={track.id} className="track-across" style={{left:`calc(${axisWidth}px + (100% - ${axisWidth}px) * ${(index+across)/tracks.length} - ${across*gap}px)`}}/>)}
     {children}
   </div>;
 }

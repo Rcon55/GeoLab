@@ -11,7 +11,7 @@ import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 import type {ChartKind} from '../workspace/screens';
 
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
-  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',spectrum:'heatmap',image:'media',screen:'control',model:'function',
+  project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',spectrum:'heatmap',image:'media',screen:'control',model:'function',layering:'horizontal-inbetween',
 };
 const chartIcons:Record<ChartKind,IconName>={crossplot:'scatter-plot',histogram:'timeline-bar-chart',curve:'timeline-line-chart',table:'panel-table',tracks:'vertical-bar-chart-asc',leverett:'function',shale:'function',porosity:'function',saturation:'function'};
 
@@ -27,13 +27,13 @@ export type Checkboxes={
 };
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
-  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen';id:string}
+  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'remove-layering'|'copy-layering'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen';id:string}
   |{type:'undo'|'forget'|'new-screen'}
   /** Puts a chart on a screen, or on a new one. */
   |{type:'place-chart'|'take-chart';id:string;screen:string}
   |{type:'new-subset';sourceId:string}
   |{type:'relation';id:string;command:'edit'|'curves'|'remove'}
-  |{type:'rename-subset'|'rename-category'|'rename-chart'|'rename-screen';id:string;name:string}
+  |{type:'rename-subset'|'rename-category'|'rename-chart'|'rename-screen'|'rename-layering';id:string;name:string}
   |{type:'color-category';id:string;color:string};
 
 /** The objects of the session, as an ARIA tree with one tab stop. */
@@ -76,7 +76,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
   }
   const removable=(node:ObjectNode)=>{
     const {action}=node;
-    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'||action?.type==='spectrum'||action?.type==='image'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
+    return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'||action?.type==='spectrum'||action?.type==='image'||action?.type==='layering'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
   };
   function removeNode(node:ObjectNode){
     const action=node.action?.type==='placed'?{type:'take-chart' as const,id:node.action.id,screen:node.action.screen}:removable(node);
@@ -90,7 +90,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     const {checked,reason}=action.type==='subset'?checkboxes.subset(action.id,action.sourceId):checkboxes.category(action.id);
     return {action,checked,reason:checkboxes.reason??reason};
   }
-  const renamable=({action}:ObjectNode)=>action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'?action:undefined;
+  const renamable=({action}:ObjectNode)=>action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'||action?.type==='layering'?action:undefined;
   function toggleCheck(node:ObjectNode){
     const state=check(node);
     if(state&&!state.reason)checkboxes.toggle(state.action);
@@ -152,6 +152,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     if(node.kind==='chart')return {short:state.datasets.length+state.publicDatasets.length+(state.logs?.length??0)>1?node.source??'':'',full:[t(chartTitles[node.chart!]),node.source].filter(Boolean).join(' · ')};
     if(node.kind==='spectrum')return {short:node.unit??'',full:[t('NMR spectrum'),fillMessage(t('{count} columns'),{count}),node.unit].filter(Boolean).join(' · ')};
     if(node.kind==='image')return {short:node.unit??'',full:[t('Borehole image'),node.unit].filter(Boolean).join(' · ')};
+    if(node.kind==='layering')return {short:(state.logs?.length??0)>1?node.source??'':count,full:[node.source,t('Beds')+': '+count].filter(Boolean).join(' · ')};
     if(node.kind==='log')return {short:count,full:t('Well logs')+' · '+count};
     if(node.kind==='section'&&!node.children.length)return {short:t('Empty'),full:t('Empty')};
     return {short:count,full:count};
@@ -186,6 +187,10 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     if(action?.type==='screen')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
       <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
       <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-screen',id:action.id})}/>
+      <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
+    if(action?.type==='layering')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
+      <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
+      <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-layering',id:action.id})}/>
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
     if(action?.type==='spectrum')return <MenuItem icon="trash" text={t('Remove spectrum')} onClick={()=>removeNode(node)}/>;
     if(action?.type==='image')return <MenuItem icon="trash" text={t('Remove image')} onClick={()=>removeNode(node)}/>;
