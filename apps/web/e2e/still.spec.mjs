@@ -26,3 +26,18 @@ for (const width of [1280, 1360, 1440, 1600]) test(`tracks stay under the pointe
   await expect(tracks(page).locator('.pick-message')).toContainText('moved from');
   expect(await place()).toEqual(before);
 });
+
+// The canvas follows the plot a frame later. Until then it must not make the panel scroll, or the tracks jump.
+test('a tool never makes the panel scroll, even for a frame', async ({page}) => {
+  await open(page);
+  await page.setViewportSize({width: 1440, height: 848});
+  await expect.poll(() => plot(page).evaluate(item => Math.abs(item.querySelector('canvas:not(.track-under)').clientHeight - item.clientHeight))).toBeLessThan(2);
+  const [before, after, extra] = await tracks(page).evaluate(async panel => {
+    const plot = panel.querySelector('.track-plot'), content = panel.querySelector('.dock-panel-content'), before = plot.clientHeight;
+    [...panel.querySelectorAll('button')].find(item => item.textContent === 'Bed boundaries').click();
+    await null; // React draws before the next frame.
+    return [before, plot.clientHeight, content.scrollHeight - content.clientHeight];
+  });
+  expect(after).toBeLessThan(before);
+  expect(extra).toBe(0);
+});

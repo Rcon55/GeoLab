@@ -24,7 +24,8 @@
 .track-scale-text span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis}
 .track-plot{position:relative;flex:1;min-height:260px;touch-action:pan-x;user-select:none;cursor:crosshair}
 .track-plot:focus-visible{outline:2px solid var(--studio-link)}
-.track-canvas{position:absolute;inset:0}
+/* The canvas keeps its old size until the next frame. It must not stretch the panel meanwhile. */
+.track-canvas{position:absolute;inset:0;overflow:hidden}
 .track-cursor{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--studio-text);pointer-events:none}
 .track-band{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--studio-link) 22%,transparent);pointer-events:none}
 .track-settings{display:grid;gap:10px}
