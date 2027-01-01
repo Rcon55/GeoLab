@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from http.client import HTTPException
 from math import isfinite
+from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -271,3 +272,44 @@ def load_public_release(ref: ReleaseRef, request: PublicRequest) -> PublicSnapsh
         section: _read_section(request, ref, section, index[section]) for section in SECTIONS
     }
     return PublicSnapshot(metadata=metadata, **sections)
+
+
+def read_saved_snapshot(path: Path) -> PublicRequest:
+    """Replay a saved public snapshot through the same validation as a live release."""
+    saved = json.loads(path.read_text(encoding="utf-8"))
+
+    def request(view, params):
+        if view == CATALOG:
+            return saved["catalog"]
+        pages = saved["pages"]
+        if "section" in params:
+            numbers = params["page"].removeprefix("in.(").removesuffix(")").split(",")
+            return [
+                page
+                for page in pages
+                if page["section"] == params["section"].removeprefix("eq.")
+                and str(page["page"]) in numbers
+            ]
+        return pages[int(params["offset"]) :]
+
+    return request
+
+
+def saved_snapshot(snapshot: PublicSnapshot) -> dict:
+    """Lay out a snapshot as catalog and pages, the form ``read_saved_snapshot`` replays."""
+    entry = {
+        field.name: getattr(snapshot.metadata, field.name)
+        for field in fields(ReleaseMetadata)
+        if field.name != "ref"
+    }
+    ref = {"dataset_id": snapshot.metadata.ref.dataset_id, "version": snapshot.metadata.ref.version}
+    pages = []
+    for section in sorted(SECTIONS):
+        rows = getattr(snapshot, section)
+        for page, start in enumerate(range(0, len(rows) or 1, PAGE_SIZE)):
+            records = list(rows[start : start + PAGE_SIZE])
+            pages.append(
+                ref
+                | {"section": section, "page": page, "row_count": len(records), "records": records}
+            )
+    return {"catalog": [ref | entry], "pages": pages}

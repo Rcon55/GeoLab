@@ -38,7 +38,7 @@ source = adapt_local(
 result = assemble_curves(source)
 ```
 
-Pressure is normalized to Pa from Pa, kPa, MPa or bar. Saturation is normalized to a fraction from `1` or `%`. Original values, units and available source locations are retained. Pressure signs and reported pressure and saturation semantics are retained. In the example the pressure convention, saturation phase and effective conditions remain unknown.
+Pressure is normalized to Pa from Pa, kPa, MPa, bar, atm, at or psi. The unit code does not state whether pressure is absolute or gauge. Saturation is normalized to a fraction from `1` or `%`. Original values, units and available source locations are retained. Pressure signs and reported pressure and saturation semantics are retained. In the example the pressure convention, saturation phase and effective conditions remain unknown.
 
 For unit lookup outside curve assembly, use `geolab.units.capillary_factor(quantity, unit)`. For example, `capillary_factor("capillary_pressure", "kPa")` returns `1000.0`, and `capillary_factor("saturation", "%")` returns `0.01`. Multiply a numeric source value by the factor. A result of `None` indicates a missing or unsupported unit. The factors use the [versioned Core resource](../../src/geolab/units/units-v1.json) shared with portable projects. The capillary contract accepts the exact codes listed above.
 
@@ -81,6 +81,31 @@ MICP drainage steps in the same pressure/saturation series and recorded conditio
 identity. Its 1e-10 fraction tolerance accounts for floating-point noise only.
 Unknown saturation phase or branch is not guessed. In Mesaverde, this means the
 initial direction check may be unavailable until metadata are confirmed.
+
+### Rules owned by Core
+
+`geolab.petrophysics.capillary_quality.audit_curves(rows)` is the reference
+implementation. Studio runs `capillary_quality.ts`, and both are checked against
+`tests/fixtures/s05_curves.json`. The report carries `geolab-capillary-quality-v1`,
+the curve segment and the measurement references of every issue.
+
+Two rules look at whole curves:
+
+- `stepOrder`: with a recorded branch, pressure from nonwetting to wetting phase is
+  expected to rise with the step index in drainage and fall in imbibition. The rule
+  applies to MICP or to the `nonwetting_minus_wetting` convention. A warning may mean
+  that the index follows source rows. Steps are never reordered.
+- `doubleReading`: two curves of one sample may be one measurement read from two
+  records. They must share pressures (relative difference up to 1e-6) with at least
+  five saturation values that differ by more than the tolerance, and agree within
+  0.0011 at every shared pressure. The tolerance is the 0.11 percentage points of
+  source rounding used in the [Mesaverde import](mesaverde-import.md). Curves with
+  different methods, phases, bases, recorded branches or recorded cycles are not
+  compared. No warning does not prove that two curves are independent.
+
+On 2026-12-28 the published `mesaverde-2009/paired-0.2` snapshot gave 89 `stepOrder`
+and 261 `doubleReading` warnings. The source itself links 260 of those pairs. It links
+301 pairs in total, so the rule misses curves whose shared range is short.
 
 ### Mesaverde baseline for the first rules
 

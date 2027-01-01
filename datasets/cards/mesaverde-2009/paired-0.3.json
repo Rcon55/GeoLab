@@ -1,0 +1,18 @@
+{
+  "format": "geolab-dataset-card",
+  "version": 1,
+  "release": {"datasetId": "mesaverde-2009", "version": "paired-0.3"},
+  "summary": {
+    "en": "Tight gas sandstones of the Mesaverde Group: core porosity, permeability and grain density, with mercury injection curves. From a 2009 Kansas Geological Survey study.",
+    "ru": "Плотные газоносные песчаники группы Месаверде: пористость, проницаемость и минералогическая плотность керна, а также кривые ртутной порометрии. Исследование Геологической службы Канзаса, 2009 год."
+  },
+  "region": {
+    "en": "Western United States: Washakie, Uinta, Piceance, Upper Greater Green River, Wind River and Powder River basins",
+    "ru": "Запад США: бассейны Уошаки, Юинта, Писеанс, Верхний Грейтер-Грин-Ривер, Уинд-Ривер и Паудер-Ривер"
+  },
+  "limitations": {
+    "en": "Development preview; scientific review is pending. Compared with paired-0.2, repeated readings of the same curves are removed and the parts of a cyclic test form one experiment; reported values are unchanged. The order of imbibition steps is inferred from the source sheets. Net confining stress is given only where the source states it. Some curves are not matched to a core sample. Saturation is the reported wetting-phase saturation and must not be read as water saturation.",
+    "ru": "Предварительная версия, научная проверка не завершена. По сравнению с paired-0.2 убраны повторные чтения одних и тех же кривых, а части циклического испытания объединены в один опыт. Измеренные значения не изменились. Порядок ступеней пропитки выведен из строения листов источника. Эффективное давление обжима указано только там, где его привёл источник. Часть кривых не сопоставлена с образцами керна. Насыщенность дана для смачивающей фазы, её нельзя считать водонасыщенностью."
+  },
+  "report": "https://www.kgs.ku.edu/PRS/publication/2009/OFR09_10/index.html"
+}

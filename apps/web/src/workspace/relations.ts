@@ -26,7 +26,7 @@ export type CurveMapping={
   pressure:number;saturation:number;pressureUnit:string;saturationUnit:string;method:string;
   phase:string;basis:string;pressurePhaseA:string;pressurePhaseB:string;convention:string;origin:string;
 };
-export const capillaryPressureUnits=['Pa','kPa','MPa','bar'] as const;
+export const capillaryPressureUnits=['Pa','kPa','MPa','bar','atm','at','psi'] as const;
 export const capillarySaturationUnits=['1','%'] as const;
 
 export function mapLocalCurves(source:IdentifiedTable,sampleColumns:number[],mapping:CurveMapping):{data:QueryInput;invalid:number} {
