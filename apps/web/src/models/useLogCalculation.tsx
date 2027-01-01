@@ -2,10 +2,12 @@ import {useEffect,useRef,useSyncExternalStore} from 'react';
 import {calculatePermeabilityCurve} from '../adapters/compute/corePermeability';
 import {calculateLogPorosity} from '../adapters/compute/logPorosity';
 import type {ModelOutcome} from '../adapters/compute/pythonModel';
+import {calculateNmrPermeability} from '../adapters/compute/nmrPermeability';
 import {calculateShaleVolume} from '../adapters/compute/shaleVolume';
 import {calculateWaterSaturation} from '../adapters/compute/waterSaturation';
 import {useSession} from '../workspace/dataSession';
 import {useCalculation} from './ModelFrame';
+import {keepNmr} from './nmrModel';
 import {keepPorosity} from './porosityModel';
 import {keepPermeabilityLog} from './permeabilityLogModel';
 import {keepSaturation} from './saturationModel';
@@ -24,6 +26,7 @@ async function calculate(state:LogModelState,signal:AbortSignal):Promise<ModelOu
   if(state.kind==='shale')return kept(await calculateShaleVolume(state.prepared.input!,signal),result=>keepShale(state.prepared,result,source,state.settings.curve));
   if(state.kind==='saturation')return kept(await calculateWaterSaturation(state.prepared.input!,signal),result=>keepSaturation(state.prepared,result,source,state.settings));
   if(state.kind==='permeabilityLog')return kept(await calculatePermeabilityCurve(state.prepared.input!,signal),result=>keepPermeabilityLog(state.prepared,result,source,state.settings));
+  if(state.kind==='nmrPermeability')return kept(await calculateNmrPermeability(state.prepared.input!,signal),result=>keepNmr(state.prepared,result,state.source!,state.settings));
   return kept(await calculateLogPorosity(state.prepared.input!,signal),result=>keepPorosity(state.prepared,result,source,state.settings));
 }
 function useRun(id:string,state:LogModelState|undefined,wanted:boolean){

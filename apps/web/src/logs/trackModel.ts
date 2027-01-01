@@ -21,7 +21,7 @@ export type Track={id:string;curves:CurveView[];core:CoreView[];
   image?:ImageView};
 export type Interval={from:number;to:number};
 /** A constant of a model over a curve, in the unit of the file. */
-export type TrackMark={logId:string;position:number;value:number;interval:Interval;color:string;dash:readonly number[]};
+export type TrackMark={logId:string;position:number;/** The value is a relaxation time on this spectrum, ms. Then there is no curve. */spectrum?:string;value:number;interval:Interval;color:string;dash:readonly number[]};
 export const maxTracks=8;
 /** Depths of the selected rows of this file. Tables of models have such rows. */
 export function selectedDepths(selected:Iterable<string>,source:LogSource){
@@ -45,6 +45,7 @@ const customary:Record<string,TrackScale>={
   resistivity_ohm_m:{left:.2,right:2000,log:true},
   shale_volume_fraction:{left:0,right:1,log:false},
   porosity_fraction:{left:.5,right:0,log:false},
+  bound_fluid_fraction:{left:.5,right:0,log:false},
 };
 
 /** Factor from the unit of the file to the display unit. */

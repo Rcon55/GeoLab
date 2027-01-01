@@ -13,6 +13,7 @@
 .track-heading{display:grid;gap:4px;min-width:0;padding:0 6px 4px 0;font-size:12px}
 .track-heading>span{color:var(--studio-muted)}
 .track-heading output{white-space:nowrap;overflow:hidden;min-height:1.5em;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.track-cutoff{border-bottom:2px dashed;justify-self:start}
 .track-legend{min-width:0;border-bottom:3px solid;display:grid;grid-template-columns:minmax(0,1fr)}
 .track-core{border-bottom-style:dotted}
 .track-name{display:flex;flex-wrap:wrap;gap:0 6px;justify-content:space-between;min-width:0}

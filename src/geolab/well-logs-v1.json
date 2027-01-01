@@ -51,10 +51,16 @@
       "names": ["vsh", "vshale", "vshgr", "vcl", "vclay", "кгл"],
       "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
     },
+    "bound_fluid_fraction": {
+      "label": "Bound fluid volume",
+      "display": {"fraction": 1, "%": 0.01},
+      "names": ["bvi", "cbvi", "sbvi", "mbvi", "mbvic", "bfv", "t2pm"],
+      "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
+    },
     "porosity_fraction": {
       "label": "Porosity",
       "display": {"fraction": 1, "%": 0.01},
-      "names": ["phit", "phie", "phi", "por", "pors", "poro", "кп"],
+      "names": ["phit", "phie", "phi", "por", "pors", "poro", "кп", "tphi", "mphi", "mphs", "mphe", "mphsc", "mphec", "tcmr", "cmrp"],
       "units": {"v/v": 1, "frac": 1, "fraction": 1, "dec": 1, "pu": 0.01, "p.u.": 0.01, "%": 0.01}
     }
   }
