@@ -13,6 +13,9 @@ import {coreShift,matchedDepths,movesAnything,runsOf,sameCurve,shiftRange,tieShi
 import {CoreMatchHeading,MatchHeading} from '../picking/MatchHeading';
 import MatchLayer from '../picking/MatchLayer';
 import MatchTable from '../picking/MatchTable';
+import StrataLayer,{strataWidth} from '../picking/StrataLayer';
+import StrataTable from '../picking/StrataTable';
+import UnitsDialog from '../picking/UnitsDialog';
 import TrackChart,{depthAxisWidth,plotMargin,trackGap} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
@@ -99,7 +102,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   const samples=useMemo(()=>new Map(core&&link?[...new Set(tracks.flatMap(track=>track.core.map(item=>item.field)))].map(field=>[field,corePoints(core,link,field,coreRows)]):[]),[tracks,core,link,coreRows]);
   const number=(value:number)=>value.toLocaleString(language,{maximumSignificantDigits:5});
   const {tools,onKey,onPanelKey}=usePicking({kept,source,sources,cores,link,tracks,shown:layering,show:showLayering,interval,full,setInterval,cursor});
-  const [rocksOpen,setRocksOpen]=useState(false),editRocks=useCallback(()=>setRocksOpen(true),[]),side=tools.layering?columnWidth:0;
+  const [rocksOpen,setRocksOpen]=useState(false),editRocks=useCallback(()=>setRocksOpen(true),[]),[unitsOpen,setUnitsOpen]=useState(false),dating=tools.mode==='stratigraphy',aged=dating||tools.stratigraphy.strata.tops.length>0?strataWidth:0,rocky=tools.layering?columnWidth:0,side=aged+rocky;
   const chosenElsewhere=selection?.selected,linked=useMemo(()=>new Set(tools.layering&&chosenElsewhere?.size?tools.layers.beds.filter(bed=>chosenElsewhere.has(bedRow(tools.layering!.id,bed.id))).map(bed=>bed.id):[]),[tools.layering,tools.layers,chosenElsewhere]);
   const taking=tools.mode==='readings',matching=tools.mode==='matching',{match}=tools.matching;
   const depthsOf=useCallback((curve:{logId:string;position:number})=>matchedDepths(sources.find(item=>item.id===curve.logId)!.logs.depthsM,tiesOf(match,curve)),[sources,match]);
@@ -195,7 +198,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   const scaleText=({left,right}:TrackScale,unit:string)=><span className="track-scale-text"><span>{number(left)}</span><span>{unit}</span><span>{number(right)}</span></span>;
   const hiddenNote=(outside:number,nonpositive:number)=>[outside&&fillMessage(t('{count} outside the scale'),{count:outside.toLocaleString(language)}),
     nonpositive&&fillMessage(t('{count} not positive, not drawn'),{count:nonpositive.toLocaleString(language)})].filter(Boolean).join(' · ');
-  const columns={gridTemplateColumns:`${depthAxisWidth}px ${side?side+'px ':''}repeat(${Math.max(1,tracks.length)},minmax(0,1fr))`};
+  const columns={gridTemplateColumns:`${depthAxisWidth}px ${aged?aged+'px ':''}${rocky?rocky+'px ':''}repeat(${Math.max(1,tracks.length)},minmax(0,1fr))`};
 
   return <div className="tracks" onKeyDown={onPanelKey}>
     {createPortal(<TrackSettings tracks={tracks} setTracks={setTracks} sources={sources} ownId={source.id} coreFields={fields} addCore={addCore}/>,settingsTarget)}
@@ -207,14 +210,16 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
-    <PickingToolbar tools={tools} sources={sources} logId={source.id} show={showLayering} editRocks={editRocks} readAll={readAll} createChart={kind=>tools.layering&&createChart(tools.layering,kind,readingChartSettings(tools.layering,kind,id=>tools.series.get(id)?.quantity))}/>
+    <PickingToolbar tools={tools} sources={sources} logId={source.id} show={showLayering} editRocks={editRocks} editUnits={()=>setUnitsOpen(true)} readAll={readAll} createChart={kind=>tools.layering&&createChart(tools.layering,kind,readingChartSettings(tools.layering,kind,id=>tools.series.get(id)?.quantity))}/>
+    {unitsOpen&&<UnitsDialog wellName={id=>sources.find(item=>item.id===id)?.name??t('Not in the session')} close={()=>setUnitsOpen(false)}/>}
     {rocksOpen&&<RocksDialog close={()=>setRocksOpen(false)}/>}
     {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
     {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {coreShifts&&(coreShifts.least||coreShifts.most)?shiftNote([coreShifts.least,coreShifts.most])+'.':t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
     {[...new Set([...pictured.values()].map(({image})=>image))].map(image=><ImageProblems key={image.id} image={image}/>)}
     <div className="track-headings" style={columns}>
       <div className="track-heading"><span title={t(depthKinds[source.logs.depthKind])}>{t(depthAxisLabels[source.logs.depthKind])}, {t('m')}</span><output data-testid="track-cursor">{cursor===null?'—':cursor.toLocaleString(language,{maximumFractionDigits:2,minimumFractionDigits:2})}</output></div>
-      {side>0&&<div className="track-heading"><span>{t('Lithology')}</span></div>}
+      {aged>0&&<div className="track-heading"><span>{t('Age')}</span></div>}
+      {rocky>0&&<div className="track-heading"><span>{t('Lithology')}</span></div>}
       {tracks.map((track,index)=><div key={track.id} className="track-heading" role="group" aria-label={t('Track')+' '+(index+1)}>
         {colored.has(track.id)&&(({from,spectrum,view,outside})=><SpectrumHeading source={from} own={from.id===source.id} view={view} spectrum={spectrum} cursor={cursor} outside={outside}/>)(colored.get(track.id)!)}
         {pictured.has(track.id)&&(({from,image,view})=><ImageHeading source={from} own={from.id===source.id} image={image} view={view} raster={rasters.get(track.id)!.raster} cursor={cursor} across={across}/>)(pictured.get(track.id)!)}
@@ -244,12 +249,13 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
     {tracks.length?<TrackChart language={language} tracks={drawing.drawn} interval={interval} full={full} cursor={cursor} setInterval={setInterval} setCursor={setCursor} across={across} setAcross={setAcross}
       moveAcross={by=>{const points=[...pictured.values()][0]?.image.parts.manifest.points??1;setAcross((Math.min(points-1,Math.max(0,Math.floor(across*points)+by))+.5)/points);}} onHeight={setHeight}
       selected={selection?.selected} selectedDepths={chosenDepths} onPoint={ref=>selection?.toggleRow(ref)}
-      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='boundaries'?' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'):taking?' '+t('Left and right arrows move the chosen reading, Delete returns the value from samples.'):matching?' '+t('Enter adds a tie at the cursor, arrows move the chosen tie or core interval, Delete removes the tie.'):'')} columns={side} onKey={onKey}>
+      label={label+'. '+t('Arrows move the cursor, Page Up and Page Down move the interval, plus and minus zoom, Home shows the whole well.')+(tools.mode==='boundaries'?' '+t('Enter adds a boundary at the cursor, arrows move the chosen one, Delete removes it.'):taking?' '+t('Left and right arrows move the chosen reading, Delete returns the value from samples.'):matching?' '+t('Enter adds a tie at the cursor, arrows move the chosen tie or core interval, Delete removes the tie.'):dating?' '+t('Enter puts the top of the chosen horizon at the cursor, arrows move it, Delete removes it.'):'')} columns={side} onKey={onKey}>
       <ReadingLayer tools={tools} tracks={tracks} sources={sources} interval={interval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>
       {matching&&<MatchLayer tools={tools} tracks={tracks} sources={sources} points={samples} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth+side} gap={trackGap}/>}
-      <PickingOverlay tools={tools} linked={linked} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth} editRocks={editRocks}/></TrackChart>
+      <PickingOverlay tools={tools} linked={linked} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth+aged} editRocks={editRocks}/>
+      {aged>0&&<StrataLayer tools={tools} interval={interval} full={full} setInterval={setInterval} margin={plotMargin} axis={depthAxisWidth}/>}</TrackChart>
       :<p className="note">{t('No curves are shown. Add a track in the chart settings.')}</p>}
-    {matching?<MatchTable tools={tools}/>:(tools.layering||tools.mode!=='view')&&<BedTable tools={tools}/>}
+    {matching?<MatchTable tools={tools}/>:dating?<StrataTable tools={tools}/>:(tools.layering||tools.mode!=='view')&&<BedTable tools={tools}/>}
     {(matching||movesAnything(match))&&(colored.size>0||pictured.size>0)&&<p className="note">{t('Spectra and borehole images stay at the depths of their files.')}</p>}
     {[...colored].map(([id,{from,spectrum,view}])=><SpectrumTable key={id} source={from} spectrum={spectrum} view={view} cursor={cursor}/>)}
     <p className="note tracks-status" role="status">{drawing.decimated?t('Each pixel shows the lowest and highest sample. Zoom in to see every sample.'):[...rasters.values()].every(({raster})=>raster.averaged<=1)&&t('Every sample is drawn.')} {drawing.highest&&t('Each pixel of a spectrum shows the highest value of each bin.')+' '}{drawing.thinned&&t('Not every depth has room for its spectrum. Each interval shows a typical recorded one, with the median sum. Zoom in or switch to the color map to find thin beds.')+' '}{t(tools.mode==='view'?'Drag to choose an interval. Scroll to move, Ctrl and scroll to zoom.':'Scroll to move, Ctrl and scroll to zoom.')}</p>

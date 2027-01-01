@@ -1,4 +1,5 @@
 import {useCallback,useMemo,useRef,useState} from 'react';
+import type {RefObject} from 'react';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
 import {addStep,createLayering,noSteps,stepBack,stepForward,stepsOf,withKnownRocks} from './layering';
 import type {Interpretation,Layering,Rock,Steps} from './layering';
@@ -6,8 +7,45 @@ import {emptyMatch} from './matching';
 import type {DepthMatch} from './matching';
 import {keepManual} from './readings';
 import type {Division,Readings} from './readings';
+import {emptyStrata,withKnownUnits} from './stratigraphy';
+import type {Strata,Unit} from './stratigraphy';
 
-const matchStep=stepsOf<DepthMatch>(match=>match);
+/** Objects of one kind, one for a log file, with steps for undo. The first change makes the object. */
+function useFileObjects<T extends {id:string;logId:string}>(kind:'matches'|'strata',latest:RefObject<Interpretation>,set:(next:Interpretation)=>void,make:(logId:string)=>T,/** Fits a former state to the present one. */fit:(next:T,now:T)=>T){
+  const steps=useRef(new Map<string,Steps<T>>()).current,rules=useRef({make,fit});
+  rules.current={make,fit};
+  return useMemo(()=>{
+    const walk=stepsOf<T>(item=>item),all=()=>latest.current[kind] as unknown as readonly T[],write=(items:readonly T[])=>set({...latest.current,[kind]:items});
+    const find=(logId:string)=>all().find(item=>item.logId===logId)??rules.current.make(logId);
+    const put=(next:T)=>write(all().some(item=>item.logId===next.logId)?all().map(item=>item.logId===next.logId?next:item):[...all(),next]);
+    /** One step for undo. */
+    const change=(logId:string,edit:(item:T)=>T)=>{
+      const before=find(logId),after=edit(before);
+      if(after===before)return;
+      steps.set(before.id,walk.add(steps.get(before.id)??noSteps,before));
+      put(after);
+    };
+    return {find,put,change,
+      step(logId:string,way:'back'|'forward'){
+        const now=find(logId),next=walk[way](steps.get(now.id)??noSteps,now);
+        if(!next)return false;
+        steps.set(now.id,next.steps);
+        put(rules.current.fit(next.layers,now));
+        return true;
+      },
+      stepsOf:(id:string):Steps<T>=>steps.get(id)??noSteps,
+      take(logId:string){
+        const found=all().find(item=>item.logId===logId);
+        if(found)write(all().filter(item=>item!==found));
+        return found;
+      },
+      /** What was made after the deletion stays one step back. */
+      giveBack(item:T){
+        const found=all().find(({logId})=>logId===item.logId),back=rules.current.fit(item,item);
+        if(found)change(item.logId,now=>({...back,id:now.id}));else put(back);
+      }};
+  },[kind,latest,set,steps]);
+}
 /** Interpretation of the session. It belongs to log files and not to the charts that show it. */
 export function useInterpretation(initial:Interpretation){
   // Several changes can follow each other before the next render, so each one starts from the latest value.
@@ -59,40 +97,19 @@ export function useInterpretation(initial:Interpretation){
     set({...latest.current,layerings:items});
   },[set]);
   const dropLayerings=useCallback((logId:string)=>{
-    const {layerings,matches}=latest.current;
-    if([...layerings,...matches].some(item=>item.logId===logId))set({...latest.current,layerings:layerings.filter(item=>item.logId!==logId),matches:matches.filter(item=>item.logId!==logId)});
+    const {layerings,matches,strata}=latest.current;
+    if([...layerings,...matches,...strata].some(item=>item.logId===logId))set({...latest.current,layerings:layerings.filter(item=>item.logId!==logId),matches:matches.filter(item=>item.logId!==logId),strata:strata.filter(item=>item.logId!==logId)});
   },[set]);
   const saveRocks=useCallback((rocks:readonly Rock[])=>set({...latest.current,rocks}),[set]);
-  const putMatch=useCallback((match:DepthMatch)=>{const {matches}=latest.current;set({...latest.current,matches:matches.some(item=>item.logId===match.logId)?matches.map(item=>item.logId===match.logId?match:item):[...matches,match]});},[set]);
-  const matchSteps=useRef(new Map<string,Steps<DepthMatch>>()).current;
-  const matchOf=(logId:string)=>latest.current.matches.find(item=>item.logId===logId)??emptyMatch('match-'+crypto.randomUUID(),logId);
-  /** One step for undo. The first change makes the object. */
-  const changeMatch=useCallback((logId:string,change:(match:DepthMatch)=>DepthMatch)=>{
-    const before=matchOf(logId),after=change(before);
-    if(after===before)return;
-    matchSteps.set(before.id,matchStep.add(matchSteps.get(before.id)??noSteps,before));
-    putMatch(after);
-  },[putMatch,matchSteps]);
+  const match=useFileObjects<DepthMatch>('matches',latest,set,logId=>emptyMatch('match-'+crypto.randomUUID(),logId),(next,now)=>({...next,on:now.on}));
+  const {change:changeMatch,step:stepMatch,stepsOf:stepsOfMatch,take:takeMatch,giveBack:returnMatch,put:putMatch,find:matchOf}=match;
   /** Switching a match off is a way to look and not a step. */
-  const switchMatch=useCallback((logId:string,on:boolean)=>putMatch({...matchOf(logId),on}),[putMatch]);
-  const stepMatch=useCallback((logId:string,way:'back'|'forward')=>{
-    const now=matchOf(logId),next=matchStep[way](matchSteps.get(now.id)??noSteps,now);
-    if(!next)return false;
-    matchSteps.set(now.id,next.steps);
-    putMatch({...next.layers,on:now.on});
-    return true;
-  },[putMatch,matchSteps]);
-  const stepsOfMatch=useCallback((id:string):Steps<DepthMatch>=>matchSteps.get(id)??noSteps,[matchSteps]);
-  const takeMatch=useCallback((logId:string)=>{
-    const match=latest.current.matches.find(item=>item.logId===logId);
-    if(match)set({...latest.current,matches:latest.current.matches.filter(item=>item!==match)});
-    return match;
-  },[set]);
-  /** What was made after the deletion stays one step back. */
-  const returnMatch=useCallback((match:DepthMatch)=>{
-    if(latest.current.matches.some(item=>item.logId===match.logId))changeMatch(match.logId,now=>({...match,id:now.id}));else putMatch(match);
-  },[changeMatch,putMatch]);
+  const switchMatch=useCallback((logId:string,on:boolean)=>putMatch({...matchOf(logId),on}),[putMatch,matchOf]);
+  const strata=useFileObjects<Strata>('strata',latest,set,logId=>emptyStrata('strata-'+crypto.randomUUID(),logId),next=>withKnownUnits(next,latest.current.units));
+  const {change:changeStrata,step:stepStrata,stepsOf:stepsOfStrata,take:takeStrata,giveBack:returnStrata}=strata;
+  /** Tops of the units that left the list go with them. */
+  const saveUnits=useCallback((units:readonly Unit[])=>set({...latest.current,units,strata:latest.current.strata.map(item=>withKnownUnits(item,units))}),[set]);
   const layerSteps=useCallback((id:string)=>steps.get(id)??noSteps,[steps]);
-  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch}),
-    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch]);
+  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch,changeStrata,stepStrata,stepsOfStrata,takeStrata,returnStrata,saveUnits}),
+    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch,changeStrata,stepStrata,stepsOfStrata,takeStrata,returnStrata,saveUnits]);
 }

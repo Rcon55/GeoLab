@@ -26,7 +26,7 @@ Studio saves the whole session as version 2: several sources, their corrections 
 | `project_rows` | Original cells of local tables. |
 | `project_patches` | Values of each correction with the original, the previous value and the unit. |
 | `project_curves` | Curve samples in parts of up to 65,536. Position `-1` holds depth in metres, a missing sample is `NULL`. |
-| `project_objects` | Subsets, categories, charts, own sets, screens, relations, image references, divisions of logs into beds with their readings (`layering`) the list of rocks (`rocks`) and the depth match of a log file (`depth-match`) as JSON. Core copies the kinds it does not know. |
+| `project_objects` | Subsets, categories, charts, own sets, screens, relations, image references, divisions of logs into beds with their readings (`layering`), the list of rocks (`rocks`), the depth match of a log file (`depth-match`), the list of horizons (`horizons`) and the tops in a log file (`stratigraphy`) as JSON. Core copies the kinds it does not know. |
 | `project_assignments` | Records of the categories. |
 
 A reader checks the version, table shapes and limits before the data come to memory. A reference to a missing object makes the file damaged, and nothing of it is opened. The borehole image itself stays outside: the project keeps its description and asks for the file again.
@@ -36,6 +36,8 @@ Studio counts objects of kinds that it does not know, shows the number after ope
 A `layering` object keeps the inset, the read curves with their methods and the values chosen by hand. Values taken from samples are not stored, because they follow from the curves. A read curve, model or core dataset that is gone is not damage: its column stays and says so.
 
 A `depth-match` object belongs to one log file, and a file has at most one. It keeps the reference curve, the sets of linked curves with their ties (`source` is the depth in the file, `depth` is the depth after matching, m) and the shifts of core by intervals of recovery. Depths after matching are not stored. Ties out of order, a curve in two sets and core intervals out of order are damage. A curve or a core dataset that is gone is not.
+
+The `horizons` object keeps the list of horizons from young to old: identity, index, name, color and note. An empty name belongs to a unit of the initial list and follows the language. A file without this object uses the initial list. A `stratigraphy` object belongs to one log file, and a file has at most one. It keeps the tops (`unit`, `depth` in metres on the scale of the file, `sure`) and the base of the lowest horizon or null. An unknown unit, two tops of one unit, two tops at one depth and a base above a top are damage. The order of ages is not checked, because an older unit can lie above a younger one.
 
 Core reads version 2 and copies it. Writing version 2 from Python is not supported yet; `write_project` creates version 1.
 

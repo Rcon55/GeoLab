@@ -4,6 +4,8 @@ import type {Layers} from '../../../../src/geolab/log_picking.ts';
 import {noReadings} from './readings.ts';
 import type {Division} from './readings.ts';
 import type {DepthMatch} from './matching.ts';
+import {initialUnits} from './stratigraphy.ts';
+import type {Strata,Unit} from './stratigraphy.ts';
 
 /** One way to divide a log into beds. A log can have several. */
 export type Layering=Division&{id:string;/** Belongs to the default name and is never given again. */number:number;
@@ -12,13 +14,14 @@ export type Layering=Division&{id:string;/** Belongs to the default name and is 
 export const patterns={dots:'Dots',dashdots:'Dots and dashes',lines:'Lines',dashes:'Short dashes',bricks:'Bricks',slanted:'Slanted bricks',marl:'Bricks with dashes',solid:'Plain',crosses:'Crosses',grid:'Grid'} as const;
 export type Pattern=keyof typeof patterns;
 export type Rock={id:string;/** Empty for a rock of the initial list, which has a translated name. */name:string;color:string;pattern:Pattern};
-export type Interpretation={layerings:readonly Layering[];rocks:readonly Rock[];/** Last number given to a default name. */last:number;/** One for a log file. */matches:readonly DepthMatch[]};
+export type Interpretation={layerings:readonly Layering[];rocks:readonly Rock[];/** Last number given to a default name. */last:number;/** One for a log file. */matches:readonly DepthMatch[];
+  /** Horizons of the project from young to old. */units:readonly Unit[];/** Their tops, one object for a log file. */strata:readonly Strata[]};
 
 const initialNames:Readonly<Record<string,string>>={sandstone:'Sandstone',siltstone:'Siltstone',mudstone:'Mudstone',clay:'Clay',limestone:'Limestone',dolomite:'Dolomite',marl:'Marl',coal:'Coal',anhydrite:'Anhydrite',salt:'Salt'};
 const initial=(id:string,color:string,pattern:Pattern):Rock=>({id,name:'',color,pattern});
 export const initialRocks:readonly Rock[]=[initial('sandstone','#f4d976','dots'),initial('siltstone','#dcc59a','dashdots'),initial('mudstone','#a9b3a2','lines'),initial('clay','#b9a58c','dashes'),
   initial('limestone','#9ccbe4','bricks'),initial('dolomite','#c3b3e3','slanted'),initial('marl','#b7dcc8','marl'),initial('coal','#3b3b40','solid'),initial('anhydrite','#f0b8c8','crosses'),initial('salt','#eef0c9','grid')];
-export const noInterpretation:Interpretation={layerings:[],rocks:initialRocks,last:0,matches:[]};
+export const noInterpretation:Interpretation={layerings:[],rocks:initialRocks,last:0,matches:[],units:initialUnits,strata:[]};
 export const isInitialRock=(id:string)=>Object.hasOwn(initialNames,id);
 type Translate=(key:string)=>string;
 export const rockName=({id,name}:Rock,t:Translate)=>name||t(initialNames[id]??'Rock');

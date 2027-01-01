@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {noInterpretation} from '../src/picking/layering.ts';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {describeChanges,emptySession,readSession,releasesOf,writeSession} from '../src/project/snapshot.ts';
@@ -168,6 +169,15 @@ test('a chart forgets beds that are gone, and changed beds are a change',()=>{
   assert.notEqual(describeChanges(none),describeChanges(session));
 });
 
+test('tops and the list of horizons come back, and damaged ones are refused',()=>{
+  const {interpretation:{units,strata}}=open(),damage=(kind,change)=>()=>open(file=>change(body(file,kind)));
+  assert.deepEqual(units.map(({id,index,name})=>[id,index,name]),[['upper-triassic','T₃',''],['unit-1','T₂a','Lesueur']]);
+  assert.deepEqual(strata.map(({logId,tops,base})=>[logId,tops,base]),[['log:1',[{unit:'upper-triassic',depth:1000.2,sure:true},{unit:'unit-1',depth:1000.6,sure:false}],1001]]);
+  for(const change of [item=>{item.logId='log:9';},item=>{item.tops[0].unit='unit-9';},item=>{item.tops[1].unit='upper-triassic';},item=>{item.tops[1].depth=1000.2;},item=>{item.base=1000.5;},item=>{item.tops[0].depth=null;}])assert.throws(damage('stratigraphy',change));
+  for(const change of [item=>{item.items[1].id='upper-triassic';},item=>{item.items[0].color='red';},item=>{item.items.pop();}])assert.throws(damage('horizons',change));
+  const session=open(),empty={...session,interpretation:{...session.interpretation,strata:[],units:noInterpretation.units}};
+  assert.ok(!writeSession(empty).objects.some(({kind})=>kind==='stratigraphy'||kind==='horizons'));
+});
 test('a depth match comes back, and a damaged one is refused',()=>{
   const {interpretation:{matches}}=open(),[match]=matches,damage=change=>()=>open(file=>change(body(file,'depth-match')));
   assert.deepEqual([matches.length,match.on,match.reference.position,match.sets[0].curves.length,match.sets[0].ties[1].depth,match.cores[0].runs[0].shift],[1,true,1,2,1000.7,.5]);

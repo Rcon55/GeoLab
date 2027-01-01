@@ -15,7 +15,7 @@ type Press={pointer:number;y:number;moved:boolean;/** Boundary that was taken. *
 
 /** Marks over the tracks. Curves are not drawn again while a boundary moves. */
 function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,editRocks}:{tools:PickingTools;/** Beds chosen on other charts. */linked:ReadonlySet<string>;interval:Interval;full:Interval;setInterval:(interval:Interval)=>void;
-  /** Space above and below the plot, px. */margin:number;/** Width of the depth scale, px. */axis:number;editRocks:()=>void}){
+  /** Space above and below the plot, px. */margin:number;/** Space before the column, px. */axis:number;editRocks:()=>void}){
   const {t,language}=useLanguage();
   const {mode,layering,layers,rocks,boundary,setBoundary,chosen,choose,add,move,merge,place,snapTo,step,depthText}=tools;
   const area=useRef<HTMLDivElement>(null),press=useRef<Press|null>(null),pointer=useRef({y:0,free:false});
@@ -93,7 +93,7 @@ function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,edit
   const places=layers.boundaries.map(item=>item.id===drag?.id?drag.depth:item.depth),seen=(from:number,to:number)=>to>=interval.from&&from<=interval.to;
   const rockOf=new Map(rocks.map(rock=>[rock.id,rock])),held=drag?.id??hover.id,ghost=!drag&&hover.depth!=null?hover.depth:undefined;
   const label=drag?{depth:drag.depth,note:drag.target?t('Release to merge'):undefined}:ghost!==undefined?{depth:ghost}:held||boundary?{depth:layers.boundaries.find(item=>item.id===(held??boundary))?.depth}:undefined;
-  return <div ref={area} className={'pick-layer'+(editing?' pick-editing':'')+(mode==='matching'?' pick-behind':'')+(held?' pick-held':'')+(hover.column&&!held?' pick-column-hover':'')} data-testid="pick-layer"
+  return <div ref={area} className={'pick-layer'+(editing?' pick-editing':'')+(mode==='matching'||mode==='stratigraphy'?' pick-behind':'')+(held?' pick-held':'')+(hover.column&&!held?' pick-column-hover':'')} data-testid="pick-layer"
     onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={cancel} onPointerLeave={()=>{if(!press.current)setHover({});}}>
     <div className="pick-window" style={{top:margin,bottom:margin}}>
       {layering&&<div className="pick-column" style={{left:axis,width:columnWidth-6}}>

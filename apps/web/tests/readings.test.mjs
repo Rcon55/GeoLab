@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {initialUnits} from '../src/picking/stratigraphy.ts';
 import {addColumns,allReadings,bedReading,dropManual,findColumn,firstMethod,keepManual,linePlace,noReadings,problemText,putManual,removeColumn,seriesOf,valueAt} from '../src/picking/readings.ts';
 import {bedRow,readingChartSettings,readingOrigins,readingTable} from '../src/picking/readingTable.ts';
 import {initialRocks} from '../src/picking/layering.ts';
@@ -65,6 +66,10 @@ test('the table names the way, the samples and the inset, and leaves out skipped
   assert.deepEqual(rows[2].slice(5,9),['','','0','']);
   assert.equal(rows.length,3);
   assert.equal(rows[0].at(-1),'0.3');
+  // Horizons add a column and leave the numbers of the others alone.
+  const dated=readingTable(chosen,'',initialRocks,[log],[],t,undefined,{units:initialUnits,strata:{id:'s',logId:'log',base:null,tops:[{unit:'upper-triassic',depth:1001.5,sure:true}]}}).table,at=dated.table.headers.indexOf('Horizon');
+  assert.deepEqual(dated.table.rows.map(row=>row[at]),['','— / T₃ Upper Triassic','T₃ Upper Triassic']);
+  assert.deepEqual(dated.identity.fields.filter((_,index)=>index!==at),made.table.identity.fields);
   assert.deepEqual(readingOrigins(chosen,made,1,t).map(({source,locator,field,value,context})=>[source,locator,field,value,context])[0],['well.las','1001.3–1001.7 m','GR',30,'By hand · Mean: 40 · depth samples: 5']);
   assert.equal(readingOrigins(chosen,made,9,t).length,0);
 });

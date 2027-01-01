@@ -6,6 +6,7 @@ import type {LocalProjectSource} from '../../../../src/geolab/project_io/source'
 import type {Page} from '../routes';
 import type {Layering} from '../picking/layering';
 import type {DepthMatch} from '../picking/matching';
+import type {Strata} from '../picking/stratigraphy';
 import {baseSource,defaultTitle,chartsOn,isModel} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Screen} from '../workspace/screens.ts';
 
@@ -25,11 +26,12 @@ export type ObjectAction=
   |{type:'placed';id:string;screen:string}
   |{type:'layering';id:string;logId:string}
   |{type:'match';id:string}
+  |{type:'strata';id:string}
   |{type:'page';page:Page};
 export type ObjectNode={
   /** Built from the identity of the object. It does not depend on order, name or language. */
   id:string;
-  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'spectrum'|'image'|'screen'|'model'|'subset'|'category'|'chart'|'layering'|'match';
+  kind:'section'|'project'|'local'|'public'|'records'|'field'|'log'|'curve'|'spectrum'|'image'|'screen'|'model'|'subset'|'category'|'chart'|'layering'|'match'|'strata';
   name:string;/** Follows a translated name. */number?:number;chart?:ChartKind;
   /** The name is interface text and has a translation. Names of datasets and fields are shown as they are. */
   translated?:boolean;
@@ -46,7 +48,7 @@ export type ObjectState={
   categories?:readonly {id:string;name:string;color:string}[];
   charts?:readonly ChartObject[];screens?:readonly Screen[];
   /** Models without a complete calculation. */uncalculated?:ReadonlySet<string>;
-  /** Divisions of logs into beds. */layerings?:readonly Layering[];/** Depth matches that say something. */matches?:readonly DepthMatch[];
+  /** Divisions of logs into beds. */layerings?:readonly Layering[];/** Depth matches that say something. */matches?:readonly DepthMatch[];/** Wells with tops of horizons. */strata?:readonly Strata[];
   /** Category of every classified row. */
   assigned?:ReadonlyMap<string,string>;
 };
@@ -60,6 +62,7 @@ export const categoryNode=(id:string)=>'category:'+id;
 export const chartNode=(id:string)=>'chart:'+id;
 export const layeringNode=(id:string)=>'layering:'+id;
 /** One match for a log file. */export const matchNode=(logId:string)=>'match:'+logId;
+export const strataNode=(logId:string)=>'strata:'+logId;
 export const screenNode=(id:string)=>'screen:'+id;
 export const placedNode=(screen:string,id:string)=>'placed:'+id+':'+screen;
 export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens',modelSection='section:models';
@@ -69,7 +72,7 @@ function field(owner:string,index:number,name:string,mapping?:{quantity:string;u
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
-export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,subsets=[],categories=[],charts=[],screens=[],uncalculated,layerings=[],matches=[],assigned}:ObjectState):ObjectNode[]{
+export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,subsets=[],categories=[],charts=[],screens=[],uncalculated,layerings=[],matches=[],strata=[],assigned}:ObjectState):ObjectNode[]{
   const data:ObjectNode[]=[];
   if(project)data.push({id:projectNode,kind:'project',name:project.source.name,unsaved:project.unsaved,action:{type:'project'},
     children:project.source.columns.map(({name,mapping},index)=>field(projectNode,index,name,
@@ -107,10 +110,11 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
     {id:screenSection,kind:'section',name:'Screens',translated:true,children:[...own,
       {id:pageNode('/capillary'),kind:'screen',name:'Capillary Lab',translated:true,children:[],action:{type:'page',page:'/capillary'}}]},
     ...drawn.length?[{id:'section:charts',kind:'section' as const,name:'Charts and tables',translated:true,children:chartNodes(drawn)}]:[],
-    ...layerings.length+matches.length?[{id:'section:interpretation',kind:'section' as const,name:'Interpretation',translated:true,children:[...layerings.map<ObjectNode>(({id,logId,name,number,beds})=>
+    ...layerings.length+matches.length+strata.length?[{id:'section:interpretation',kind:'section' as const,name:'Interpretation',translated:true,children:[...layerings.map<ObjectNode>(({id,logId,name,number,beds})=>
       ({id:layeringNode(id),kind:'layering',...(name?{name}:{name:'Beds',number,translated:true}),count:beds.length,source:logs.find(log=>log.id===logId)?.name,children:[],action:{type:'layering',id,logId}})),
       ...matches.map<ObjectNode>(({logId,sets,cores})=>({id:matchNode(logId),kind:'match',name:'Depth match',translated:true,count:sets.reduce((sum,set)=>sum+set.ties.length,0)+cores.reduce((sum,core)=>sum+core.runs.filter(run=>run.shift!==0).length,0),
-        source:logs.find(log=>log.id===logId)?.name,children:[],action:{type:'match',id:logId}}))]}]:[],
+        source:logs.find(log=>log.id===logId)?.name,children:[],action:{type:'match',id:logId}})),
+      ...strata.map<ObjectNode>(({logId,tops})=>({id:strataNode(logId),kind:'strata',name:'Stratigraphy',translated:true,count:tops.length,source:logs.find(log=>log.id===logId)?.name,children:[],action:{type:'strata',id:logId}}))]}]:[],
     // Always in sight: an empty section leads to the catalog.
     {id:modelSection,kind:'section',name:'Models',translated:true,children:chartNodes(models),...!models.length&&{action:{type:'page' as const,page:'/models' as const}}},
   ];

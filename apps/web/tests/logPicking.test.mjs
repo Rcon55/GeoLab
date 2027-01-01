@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {addTie,agreement,checkTies,coreRun,coreRuns,matchedDepth,moveTie,removeTie,sourceDepth,stretches,addBoundary,checkLayers,mergeBoundary,moveBoundary,removeBoundary,snapDepth,takeReading} from '../../../src/geolab/log_picking.ts';
+import {checkTops,horizonAt,horizons,reversals,addTie,agreement,checkTies,coreRun,coreRuns,matchedDepth,moveTie,removeTie,sourceDepth,stretches,addBoundary,checkLayers,mergeBoundary,moveBoundary,removeBoundary,snapDepth,takeReading} from '../../../src/geolab/log_picking.ts';
 
 const fixture=JSON.parse(readFileSync(new URL('../../../tests/fixtures/log_picking.json',import.meta.url),'utf8'));
 const edits={add:addBoundary,move:moveBoundary,remove:removeBoundary,merge:mergeBoundary};
@@ -53,3 +53,10 @@ for(const {name,depths,values,places,others,reach,result} of fixture.agreements)
   assert.equal(found.count,result.count);
   if(result.r===null)assert.equal(found.r,null);else near(found.r,result.r);
 });
+for(const {name,units,tops,base,horizons:wanted,reversals:turned,places} of fixture.tops)test('tops: '+name,()=>{
+  checkTops(tops,base);
+  assert.deepEqual(horizons(tops,base).map(item=>[item.unit,item.top,item.base]),wanted);
+  assert.deepEqual(reversals(units,tops),turned);
+  for(const [depth,unit] of places)assert.equal(horizonAt(tops,depth,base),unit);
+});
+for(const {name,tops,base,error} of fixture.brokenTops)test('broken tops: '+name,()=>assert.throws(()=>checkTops(tops,base),{message:error}));

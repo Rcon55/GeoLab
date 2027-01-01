@@ -10,6 +10,8 @@ import {rockName} from './layering.ts';
 import type {Layering,Rock} from './layering.ts';
 import {movesAnything,shiftRange,tieShift} from './matching.ts';
 import type {DepthMatch} from './matching.ts';
+import {bedHorizon} from './stratigraphy.ts';
+import type {Strata,Unit} from './stratigraphy.ts';
 import {allReadings,boundsOf,firstMethod,isCore,methodNames,seriesOf} from './readings.ts';
 import type {AllReadings,Series} from './readings.ts';
 
@@ -19,8 +21,8 @@ export function bedRow(layering:string,bed:string){
   const hex=/^bed-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(bed)?.[1].replaceAll('-','');
   return rowRef(localSourceRef(layering),hex?BigInt('0x1'+hex).toString():'1'+[...bed].map(letter=>String(letter.codePointAt(0)).padStart(7,'0')).join(''));
 }
-/** Numbers of the fields never change, so charts keep their axes. Places 7 to 99 wait for more properties of beds. */
-const own={name:0,rock:1,top:2,base:3,thickness:4,inset:5,match:6},valueField=(column:number)=>column*100;
+/** Numbers of the fields never change, so charts keep their axes. Places 8 to 99 wait for more properties of beds. */
+const own={name:0,rock:1,top:2,base:3,thickness:4,inset:5,match:6,horizon:7},valueField=(column:number)=>column*100;
 /** A shift down is positive and says so. */
 export const shiftText=(shift:number,language?:string)=>{const value=Number(shift.toFixed(3)),size=Math.abs(value);return (value>0?'+':value<0?'−':'')+(language?size.toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:3}):size);};
 const text=(value:number|null)=>value===null?'':String(Number(value.toPrecision(10)));
@@ -28,7 +30,7 @@ const named=(name:string,unit:string)=>unit?`${name} [${unit}]`:name;
 
 export type ReadingTable={table:IdentifiedTable;series:ReadonlyMap<number,Series|undefined>;readings:AllReadings;/** Places of the interpreted beds among all beds. */beds:readonly number[]};
 /** A row for every interpreted bed. The way, the number of samples and the value from samples stand beside each value. */
-export function readingTable(layering:Layering,name:string,rocks:readonly Rock[],logs:readonly LogSource[],cores:readonly AnalysisSource[],t:Translate,match?:DepthMatch):ReadingTable{
+export function readingTable(layering:Layering,name:string,rocks:readonly Rock[],logs:readonly LogSource[],cores:readonly AnalysisSource[],t:Translate,match?:DepthMatch,ages?:{strata:Strata;units:readonly Unit[]}):ReadingTable{
   const id=pickingSourceId(layering),source=localSourceRef(id),{columns,inset}=layering.readings;
   const series=new Map(columns.map(column=>[column.id,seriesOf(column,logs,cores,match)])),readings=allReadings(layering,series),beds=layering.beds.flatMap((bed,index)=>bed.skip?[]:[index]);
   type Field={number:number;header:string;cell:(index:number)=>string;unit?:{quantity:string;unit:string}};
@@ -36,6 +38,7 @@ export function readingTable(layering:Layering,name:string,rocks:readonly Rock[]
   const fields:Field[]=[
     {number:own.name,header:t('Bed'),cell:index=>layering.beds[index].name||String(index+1)},
     {number:own.rock,header:t('Lithology'),cell:index=>{const rock=rockOf.get(layering.beds[index].rock??'');return rock?rockName(rock,t):'';}},
+    ...ages?.strata.tops.length?[{number:own.horizon,header:t('Horizon'),cell:(index:number)=>bedHorizon(layering,index,ages.strata,ages.units,t)}]:[],
     {number:own.top,header:named(t('Top'),'m'),unit:depth,cell:index=>text(boundsOf(layering,index).top)},
     {number:own.base,header:named(t('Base'),'m'),unit:depth,cell:index=>text(boundsOf(layering,index).base)},
     {number:own.thickness,header:named(t('Thickness'),'m'),cell:index=>{const {top,base}=boundsOf(layering,index);return text(base-top);}},

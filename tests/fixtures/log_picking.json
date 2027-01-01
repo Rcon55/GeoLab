@@ -3277,5 +3277,16 @@
     "count": 3
    }
   }
- ]
+ ],
+  "tops": [
+    {"name": "a unit that is not marked", "units": ["A", "B", "C"], "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "C", "depth": 300, "sure": true}], "base": null, "horizons": [["A", 100, 300], ["C", 300, null]], "reversals": [], "places": [[99.9, null], [100, "A"], [299.9, "A"], [300, "C"], [5000, "C"]]},
+    {"name": "a base ends the lowest unit", "units": ["A", "B", "C"], "tops": [{"unit": "B", "depth": 200, "sure": false}, {"unit": "A", "depth": 100, "sure": true}], "base": 250, "horizons": [["A", 100, 200], ["B", 200, 250]], "reversals": [], "places": [[249.9, "B"], [250, null]]},
+    {"name": "an older unit above a younger one", "units": ["A", "B", "C"], "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "C", "depth": 200, "sure": true}, {"unit": "B", "depth": 300, "sure": true}], "base": null, "horizons": [["A", 100, 200], ["C", 200, 300], ["B", 300, null]], "reversals": [["C", "B"]], "places": [[250, "C"]]},
+    {"name": "no tops", "units": ["A", "B", "C"], "tops": [], "base": null, "horizons": [], "reversals": [], "places": [[100, null]]}
+  ],
+  "brokenTops": [
+    {"name": "one unit twice", "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "A", "depth": 200, "sure": true}], "base": null, "error": "A unit has one top in a well."},
+    {"name": "two tops at one depth", "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "B", "depth": 100, "sure": true}], "base": null, "error": "Two tops stand at one depth."},
+    {"name": "a base above a top", "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "B", "depth": 200, "sure": true}], "base": 200, "error": "The base lies below every top."}
+  ]
 }
