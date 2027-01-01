@@ -9,12 +9,14 @@ import type {PorositySettings} from '../models/porosityModel.ts';
 import type {SaturationSettings} from '../models/saturationModel.ts';
 import {equationTitles} from '../models/permeabilityModel.ts';
 import type {PermeabilitySettings} from '../models/permeabilityModel.ts';
+import {nmrTitles} from '../models/nmrTitles.ts';
+import type {NmrSettings} from '../models/nmrModel.ts';
 import type {PermeabilityLogSettings} from '../models/permeabilityLogModel.ts';
 
-export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks'|'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog';
-export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function',shale:'Shale volume',porosity:'Porosity',saturation:'Water saturation',permeability:'Permeability',permeabilityLog:'Permeability along the log'};
-export type ModelKind=Extract<ChartKind,'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'>;
-export const modelKinds:readonly ModelKind[]=['leverett','shale','porosity','saturation','permeability','permeabilityLog'];
+export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks'|'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability';
+export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function',shale:'Shale volume',porosity:'Porosity',saturation:'Water saturation',permeability:'Permeability',permeabilityLog:'Permeability along the log',nmrPermeability:'Permeability by NMR'};
+export type ModelKind=Extract<ChartKind,'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'>;
+export const modelKinds:readonly ModelKind[]=['leverett','shale','porosity','saturation','permeability','permeabilityLog','nmrPermeability'];
 /** Kinds that calculate. They stand in their own section of the tree. */
 export const isModelKind=(kind:unknown):kind is ModelKind=>modelKinds.some(item=>item===kind);
 export const isModel=(chart:{kind:ChartKind}|undefined)=>isModelKind(chart?.kind);
@@ -35,7 +37,7 @@ export type ChartObject={
   id:string;kind:ChartKind;
   /** Belongs to the default name and is never given again. */number:number;
   /** Given by the user and shown as it is. Empty means the kind and the number, which follow the language. */name:string;
-  sourceId:string;/** Choices on the page of a J-function. */model?:LeverettSettings;/** Choices on the page of a shale volume. */shale?:ShaleSettings;/** Choices on the page of a porosity. */porosity?:PorositySettings;/** Choices on the page of a water saturation. */saturation?:SaturationSettings;/** Choices on the page of a permeability by core. */permeability?:PermeabilitySettings;/** Choices on the page of a permeability along a log. */permeabilityLog?:PermeabilityLogSettings;/** Division into beds on tracks. Absent takes the first one, empty hides them. */layering?:string;/** Screen where the chart was in front last. It can be gone. */screen?:string;
+  sourceId:string;/** Choices on the page of a J-function. */model?:LeverettSettings;/** Choices on the page of a shale volume. */shale?:ShaleSettings;/** Choices on the page of a porosity. */porosity?:PorositySettings;/** Choices on the page of a water saturation. */saturation?:SaturationSettings;/** Choices on the page of a permeability by core. */permeability?:PermeabilitySettings;/** Choices on the page of a permeability along a log. */permeabilityLog?:PermeabilityLogSettings;/** Choices on the page of a permeability by NMR. */nmrPermeability?:NmrSettings;/** Division into beds on tracks. Absent takes the first one, empty hides them. */layering?:string;/** Screen where the chart was in front last. It can be gone. */screen?:string;
   /** Changed in place, so a slider does not redraw the whole session. */settings:KeptSettings;
 };
 export type Charts={items:readonly ChartObject[];last:Readonly<Partial<Record<ChartKind,number>>>};
@@ -43,8 +45,8 @@ export const noCharts:Charts={items:[],last:{}};
 
 export const findChart=(charts:Charts,id:string|undefined)=>charts.items.find(chart=>chart.id===id);
 /** The default name before its number. A porosity is named by its method, a permeability by its equation. */
-export const defaultTitle=({kind,porosity,permeability}:Pick<ChartObject,'kind'|'porosity'|'permeability'>)=>porosity?porosityTitles[porosity.method]:permeability?equationTitles[permeability.equation]:chartTitles[kind];
-export const chartName=(chart:Pick<ChartObject,'name'|'kind'|'number'|'porosity'|'permeability'>,t:(text:string)=>string)=>chart.name||t(defaultTitle(chart))+' '+chart.number;
+export const defaultTitle=({kind,porosity,permeability,nmrPermeability}:Pick<ChartObject,'kind'|'porosity'|'permeability'|'nmrPermeability'>)=>nmrPermeability?nmrTitles[nmrPermeability.equation]:porosity?porosityTitles[porosity.method]:permeability?equationTitles[permeability.equation]:chartTitles[kind];
+export const chartName=(chart:Pick<ChartObject,'name'|'kind'|'number'|'porosity'|'permeability'|'nmrPermeability'>,t:(text:string)=>string)=>chart.name||t(defaultTitle(chart))+' '+chart.number;
 
 export function createChart(charts:Charts,chart:Omit<ChartObject,'number'|'name'|'settings'>&{name?:string;settings?:KeptSettings}):Charts{
   const number=(charts.last[chart.kind]??0)+1;
@@ -55,7 +57,7 @@ export function copyChart(charts:Charts,id:string,copy:{id:string;name:string}):
   const chart=findChart(charts,id);
   return chart?createChart(charts,{...chart,...copy,settings:copySettings(chart.settings),/* Subsets belong to the model that made them. */...chart.permeability&&{permeability:{...chart.permeability,subsets:[]}}}):charts;
 }
-export const changeChart=(charts:Charts,id:string,patch:Partial<Pick<ChartObject,'name'|'sourceId'|'screen'|'model'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'layering'>>):Charts=>
+export const changeChart=(charts:Charts,id:string,patch:Partial<Pick<ChartObject,'name'|'sourceId'|'screen'|'model'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'layering'>>):Charts=>
   ({...charts,items:charts.items.map(chart=>chart.id===id?{...chart,...patch}:chart)});
 export const removeChart=(charts:Charts,id:string):Charts=>({...charts,items:charts.items.filter(chart=>chart.id!==id)});
 /** Puts a removed chart back at its place in the list. */
