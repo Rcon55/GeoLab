@@ -4,7 +4,7 @@ import type {LogSource} from '../logs/logSource';
 import type {QueryInput} from '../scientificQuery';
 import type {LocalProjectSource} from '../../../../src/geolab/project_io/source';
 import type {Page} from '../routes';
-import {baseSource,chartTitles,chartsOn,isModel} from '../workspace/screens.ts';
+import {baseSource,defaultTitle,chartsOn,isModel} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Screen} from '../workspace/screens.ts';
 
 export const recordSections=['samples','experiments','results','conditions','fluids'] as const satisfies readonly (keyof QueryInput)[];
@@ -86,7 +86,7 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
   if(categories.length)chosen.push({id:categorySection,kind:'section',name:'Categories',translated:true,children:categories.map(({id,name,color})=>
     ({id:categoryNode(id),kind:'category',name,color,count:rows.get(id)??0,children:[],action:{type:'category',id}}))});
   const all={items:charts,last:{}};
-  const chartFields=({kind,number,name,sourceId}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:chartTitles[kind],number,translated:true}),
+  const chartFields=({kind,number,name,sourceId,porosity}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:defaultTitle({kind,porosity}),number,translated:true}),
     source:sources.find(source=>source.id===baseSource(all,sourceId))?.name,children:[]});
   const chartNodes=(items:readonly ChartObject[])=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),...uncalculated?.has(chart.id)&&{uncalculated:true},action:{type:'chart',id:chart.id}}));
   const models=charts.filter(isModel),drawn=charts.filter(chart=>!isModel(chart));

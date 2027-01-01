@@ -39,3 +39,4 @@
 .model-catalog li div{flex:2 1 300px;min-width:0}
 .model-catalog li .note{margin:0}
 .model-catalog li button{min-width:104px}
+.model-excluded-depths{margin:4px 0;font-size:12px}

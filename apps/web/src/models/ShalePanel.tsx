@@ -1,23 +1,22 @@
 import type {ReactNode} from 'react';
 import {Button} from '@blueprintjs/core';
-import {calculateShaleVolume} from '../adapters/compute/shaleVolume';
 import type {ShaleRelation} from '../adapters/compute/shaleVolume';
 import {fillMessage,useLanguage} from '../i18n';
 import {useSession} from '../workspace/dataSession';
 import {chartName,findChart} from '../workspace/screens';
-import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,useCalculation,useModelCharts} from './ModelFrame';
+import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,useModelCharts} from './ModelFrame';
 import ShaleTheory from './ShaleTheory';
-import {gammaRayCurves,keepShale,lineHint,relationTitles,shaleChartSettings,shaleCharts,shaleRelations,suggestShale} from './shaleModel';
+import {gammaRayCurves,lineHint,relationTitles,shaleChartSettings,shaleCharts,shaleRelations,suggestShale} from './shaleModel';
 import type {ShaleChart,ShaleSettings} from './shaleModel';
+import {usePageCalculation} from './useLogCalculation';
 import {useModelContext} from './useModels';
 
 /** The page of a shale volume model: one curve of one file and one interval. */
 export default function ShalePanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage();
   const session=useSession(),chart=findChart(session.charts,id),{logs,shaleOf}=useModelContext(),state=shaleOf(id);
-  const prepared=state?.prepared,fingerprint=prepared?.fingerprint??'',stored=state?.stored;
-  const calculation=useCalculation({visible,fingerprint,current:!!fingerprint&&stored?.fingerprint===fingerprint,
-    run:signal=>calculateShaleVolume(prepared!.input!,signal),keep:result=>session.saveResult(id,keepShale(prepared!,result,state!.source!.id,state!.settings.curve))});
+  const prepared=state?.prepared,stored=state?.stored;
+  const calculation=usePageCalculation(id,visible);
   const create=useModelCharts<ShaleChart>(id,screen,chart?chartName(chart,t):'',spec=>shaleChartSettings(id,spec,state!.source!,stored!));
   if(!chart||!state||!prepared)return null;
   const {settings,source,outdated}=state,options=source?gammaRayCurves(source):[],hint=lineHint(prepared.readings),result=stored?.result;

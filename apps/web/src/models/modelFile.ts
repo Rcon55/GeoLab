@@ -3,6 +3,9 @@ import type {LeverettSettings,ModelResult,Phase} from './leverettModel.ts';
 
 import {gammaRayCurves,shaleRelations} from './shaleModel.ts';
 import type {ShaleSettings,ShaleStored} from './shaleModel.ts';
+import {defaultPorosity,methodCurves,porosityCurves,porosityTitles} from './porosityModel.ts';
+import type {PorosityCurve,PorosityParameter,PorositySettings,PorosityStored} from './porosityModel.ts';
+import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
 import type {LogSource} from '../logs/logSource.ts';
 
 const fail=():never=>{throw new Error('The project file is damaged.');};
@@ -81,4 +84,38 @@ export function readShaleResult(value:unknown,source:LogSource|undefined):ShaleS
     ||!shaleRelations.some(item=>item===result.relation))fail();
   numbers(Object.values(record(result.excludedCounts)),Object.keys(record(result.excludedCounts)).length);string(result.version);
   return {fingerprint:string(fingerprint,100),input:input as unknown as ShaleStored['input'],result:result as unknown as ShaleStored['result']};
+}
+
+const position=(value:unknown)=>Number.isInteger(value)&&Number(value)>=0?value as number:fail();
+/** The input model may be gone: the page then asks for another one. */
+const shaleSource=(value:unknown)=>/^$|^none$|^curve:\d+$|^model:./.test(string(value,200))?value as string:fail();
+export function readPorosity(value:unknown):PorositySettings{
+  const {method,curves,shale,from,to,values,confirmed,core}=record(value),empty=defaultPorosity('density');
+  if(!Object.hasOwn(porosityTitles,string(method)))fail();
+  const fields=<Key extends string,Value>(start:Readonly<Record<Key,Value>>,item:unknown,read:(value:unknown)=>Value)=>{
+    const given=record(item);
+    return Object.fromEntries(Object.keys(start).map(key=>[key,read(given[key])])) as Record<Key,Value>;
+  };
+  const choice=core===undefined?undefined:record(core);
+  return {method:method as PorosityMethod,curves:fields<PorosityCurve,number>(empty.curves,curves,position),shale:shaleSource(shale),from:string(from,100),to:string(to,100),
+    values:fields<PorosityParameter,string>(empty.values,values,item=>string(item,100)),confirmed:flag(confirmed),
+    ...choice&&{core:{sourceId:string(choice.sourceId),wellField:string(choice.wellField),well:string(choice.well),field:string(choice.field)}}};
+}
+export function readPorosityResult(value:unknown,source:LogSource|undefined,method:PorosityMethod):PorosityStored|undefined{
+  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),curves=record(input.curves),used=record(result.used),counts=record(result.excludedCounts),summary=record(result.summary);
+  if(string(input.source)!==source?.id)return undefined;
+  const start=position(input.start),{length}=list(result.total),needed=methodCurves[method];
+  if(result.method!==method||Object.keys(curves).length!==needed.length||!needed.every(curve=>porosityCurves(source,curve).some(option=>option.position===curves[curve]))||start+length>source.logs.depthsM.length)fail();
+  numbers(result.total,length,true);numbers(result.effective,length,true);
+  if(input.shaleVolume!==undefined)numbers(input.shaleVolume,length,true);
+  if((input.shaleVolume!==undefined)!==(shaleSource(input.shale)!=='none')||input.shale==='')fail();
+  numbers([interval.from,interval.to,used.total,used.effective],4);
+  for(const key of ['total','effective']){
+    const reasons=record(counts[key]),shares=summary[key]===null?undefined:record(summary[key]);
+    numbers(Object.values(reasons),Object.keys(reasons).length);
+    if(shares)numbers([shares.p10,shares.median,shares.p90],3);
+  }
+  const parameters=record(input.parameters);
+  numbers(Object.values(parameters),Object.keys(parameters).length);string(result.version);flag(result.shaleCorrected);
+  return {fingerprint:string(fingerprint,100),input:input as unknown as PorosityStored['input'],result:result as unknown as PorosityStored['result']};
 }
