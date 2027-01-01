@@ -2,15 +2,15 @@ import {memo,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {PointerEvent} from 'react';
 import {Popover} from '@blueprintjs/core';
 import {useLanguage} from '../i18n';
-import {limitInterval} from '../logs/trackModel';
 import type {Interval} from '../logs/trackModel';
 import {dragPlace,rockName,rockStyle} from './layering';
 import type {DragPlace} from './layering';
 import RockList from './RockList';
+import {useDragEdges} from './useDragEdges';
 import type {PickingTools} from './usePicking';
 
 export const columnWidth=86;
-const grab=6,join=3,edge=24;
+const grab=6,join=3;
 type Press={pointer:number;y:number;moved:boolean;/** Boundary that was taken. */id?:string;/** From the boundary to the pointer, px. */offset:number;bed?:string};
 
 /** Marks over the tracks. Curves are not drawn again while a boundary moves. */
@@ -47,25 +47,11 @@ function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,edit
     const at=Math.min(full.to,Math.max(full.from,depthAt(pointer.current.y-start.offset)));
     setDrag({id:start.id,...dragPlace(layers,start.id,at,pointer.current.free?depth=>depth:snapTo,Math.max(step,join*perPixel),step)});
   }
-  const latest=useRef({follow,interval,full,setInterval,drag,height});
-  latest.current={follow,interval,full,setInterval,drag,height};
-  useLayoutEffect(()=>{latest.current.follow();},[interval,height]);
+  const latest=useRef(follow);
+  latest.current=follow;
+  useLayoutEffect(()=>{latest.current();},[interval,height]);
   const cancel=()=>{press.current=null;setDrag(null);};
-  const dragging=!!drag;
-  useEffect(()=>{
-    if(!dragging)return;
-    // Near an edge the tracks move on by themselves.
-    const timer=window.setInterval(()=>{
-      const {interval,full,setInterval,drag,height}=latest.current,y=pointer.current.y,length=interval.to-interval.from;
-      const share=y<edge?y/edge-1:y>height+2*margin-edge?(y-height-2*margin)/edge+1:0;
-      if(!share||drag?.target)return;
-      const by=length*.03*Math.max(-1,Math.min(1,share)),next=limitInterval({from:interval.from+by,to:interval.to+by},full);
-      if(next.from!==interval.from)setInterval(next);
-    },60);
-    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.stopPropagation();event.preventDefault();cancel();}};
-    window.addEventListener('keydown',key,true);
-    return ()=>{window.clearInterval(timer);window.removeEventListener('keydown',key,true);};
-  },[dragging]);
+  useDragEdges(!!drag,{interval,full,setInterval,height,margin,still:!!drag?.target,pointer:()=>pointer.current.y,cancel});
   // A tool that is switched off lets go of everything.
   useEffect(()=>{cancel();setHover({});},[mode,layering?.id]);
 
@@ -107,7 +93,7 @@ function PickingOverlay({tools,linked,interval,full,setInterval,margin,axis,edit
   const places=layers.boundaries.map(item=>item.id===drag?.id?drag.depth:item.depth),seen=(from:number,to:number)=>to>=interval.from&&from<=interval.to;
   const rockOf=new Map(rocks.map(rock=>[rock.id,rock])),held=drag?.id??hover.id,ghost=!drag&&hover.depth!=null?hover.depth:undefined;
   const label=drag?{depth:drag.depth,note:drag.target?t('Release to merge'):undefined}:ghost!==undefined?{depth:ghost}:held||boundary?{depth:layers.boundaries.find(item=>item.id===(held??boundary))?.depth}:undefined;
-  return <div ref={area} className={'pick-layer'+(editing?' pick-editing':'')+(held?' pick-held':'')+(hover.column&&!held?' pick-column-hover':'')} data-testid="pick-layer"
+  return <div ref={area} className={'pick-layer'+(editing?' pick-editing':'')+(mode==='matching'?' pick-behind':'')+(held?' pick-held':'')+(hover.column&&!held?' pick-column-hover':'')} data-testid="pick-layer"
     onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={cancel} onPointerLeave={()=>{if(!press.current)setHover({});}}>
     <div className="pick-window" style={{top:margin,bottom:margin}}>
       {layering&&<div className="pick-column" style={{left:axis,width:columnWidth-6}}>

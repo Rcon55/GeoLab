@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {addBoundary,checkLayers,mergeBoundary,moveBoundary,removeBoundary,snapDepth,takeReading} from '../../../src/geolab/log_picking.ts';
+import {addTie,agreement,checkTies,coreRun,coreRuns,matchedDepth,moveTie,removeTie,sourceDepth,stretches,addBoundary,checkLayers,mergeBoundary,moveBoundary,removeBoundary,snapDepth,takeReading} from '../../../src/geolab/log_picking.ts';
 
 const fixture=JSON.parse(readFileSync(new URL('../../../tests/fixtures/log_picking.json',import.meta.url),'utf8'));
 const edits={add:addBoundary,move:moveBoundary,remove:removeBoundary,merge:mergeBoundary};
@@ -28,4 +28,28 @@ for(const {name,depths,values,top,base,inset,method,result} of fixture.readings)
 });
 test('a wrong reading is refused',()=>{
   for(const [top,base,inset,method] of [[2,1,0,'mean'],[1,2,-1,'mean'],[1,2,0,'mode']])assert.throws(()=>takeReading([1.5],[1],top,base,inset,method));
+});
+
+const near=(found,wanted)=>assert.ok(Math.abs(found-wanted)<1e-9,`${found} and ${wanted}`);
+for(const {name,ties,source,matched} of fixture.matches)test('match: '+name,()=>{
+  checkTies(ties);
+  source.forEach((depth,index)=>{near(matchedDepth(ties,depth),matched[index]);near(sourceDepth(ties,matched[index]),depth);});
+});
+const tieEdits={add:addTie,move:moveTie,remove:removeTie};
+for(const {name,ties,do:[action,...values],result,error} of fixture.tieEdits)test('ties: '+name,()=>{
+  const before=structuredClone(ties),run=()=>tieEdits[action](ties,...values.map(value=>value??NaN));
+  if(error)assert.throws(run,{message:error});else{const after=run();checkTies(after);assert.deepEqual(after,result);}
+  assert.deepEqual(ties,before);
+});
+for(const {name,ties,error} of fixture.brokenTies)test('broken ties: '+name,()=>assert.throws(()=>checkTies(ties),{message:error}));
+for(const {name,ties,result} of fixture.stretches)test('stretch: '+name,()=>{const found=stretches(ties);assert.equal(found.length,result.length);found.forEach((value,index)=>near(value,result[index]));});
+for(const {name,depths,gap,starts} of fixture.runs)test('core: '+name,()=>assert.deepEqual(coreRuns(depths,gap),starts));
+test('core interval of a sample',()=>{
+  for(const [depth,number] of fixture.runPlaces.places)assert.equal(coreRun(fixture.runPlaces.starts,depth),number);
+  assert.throws(()=>coreRuns([1,2],0));
+});
+for(const {name,depths,values,places,others,reach,result} of fixture.agreements)test('agreement: '+name,()=>{
+  const numbers=items=>Float64Array.from(items,value=>value??NaN),found=agreement(numbers(depths),numbers(values),numbers(places),numbers(others),reach);
+  assert.equal(found.count,result.count);
+  if(result.r===null)assert.equal(found.r,null);else near(found.r,result.r);
 });

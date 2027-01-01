@@ -1,3 +1,4 @@
+import {MatchWarning} from './MatchWarning';
 import {useState} from 'react';
 import {Button} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -56,7 +57,7 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
   const points=(value:number)=>(value>0?'+':'')+number(value*100);
   return <ModelFrame name={chartName(chart,t)} theory={PorosityTheory} charts={porosityCharts(method)} ready={!!result&&!!source} create={create}
     missing={({part})=>part==='core'&&!comparison?.pairs.length?'Choose core with porosity in the “Comparison with core” block first.':undefined}>
-    <ModelBlock title={t('Data')} number={1}>
+    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId}/>
       <div className="model-fields"><label>{t('Well logs')}<select value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,porosity:{...suggestPorosity(method,next,charts.items.filter(item=>item.kind==='shale'&&item.sourceId===next.id).map(item=>item.id)),values}});}}>
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         {methodCurves[method].map(curve=>{

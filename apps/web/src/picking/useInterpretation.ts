@@ -1,10 +1,13 @@
 import {useCallback,useMemo,useRef,useState} from 'react';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
-import {addStep,createLayering,noSteps,stepBack,stepForward,withKnownRocks} from './layering';
+import {addStep,createLayering,noSteps,stepBack,stepForward,stepsOf,withKnownRocks} from './layering';
 import type {Interpretation,Layering,Rock,Steps} from './layering';
+import {emptyMatch} from './matching';
+import type {DepthMatch} from './matching';
 import {keepManual} from './readings';
 import type {Division,Readings} from './readings';
 
+const matchStep=stepsOf<DepthMatch>(match=>match);
 /** Interpretation of the session. It belongs to log files and not to the charts that show it. */
 export function useInterpretation(initial:Interpretation){
   // Several changes can follow each other before the next render, so each one starts from the latest value.
@@ -56,10 +59,40 @@ export function useInterpretation(initial:Interpretation){
     set({...latest.current,layerings:items});
   },[set]);
   const dropLayerings=useCallback((logId:string)=>{
-    if(latest.current.layerings.some(item=>item.logId===logId))set({...latest.current,layerings:latest.current.layerings.filter(item=>item.logId!==logId)});
+    const {layerings,matches}=latest.current;
+    if([...layerings,...matches].some(item=>item.logId===logId))set({...latest.current,layerings:layerings.filter(item=>item.logId!==logId),matches:matches.filter(item=>item.logId!==logId)});
   },[set]);
   const saveRocks=useCallback((rocks:readonly Rock[])=>set({...latest.current,rocks}),[set]);
+  const putMatch=useCallback((match:DepthMatch)=>{const {matches}=latest.current;set({...latest.current,matches:matches.some(item=>item.logId===match.logId)?matches.map(item=>item.logId===match.logId?match:item):[...matches,match]});},[set]);
+  const matchSteps=useRef(new Map<string,Steps<DepthMatch>>()).current;
+  const matchOf=(logId:string)=>latest.current.matches.find(item=>item.logId===logId)??emptyMatch('match-'+crypto.randomUUID(),logId);
+  /** One step for undo. The first change makes the object. */
+  const changeMatch=useCallback((logId:string,change:(match:DepthMatch)=>DepthMatch)=>{
+    const before=matchOf(logId),after=change(before);
+    if(after===before)return;
+    matchSteps.set(before.id,matchStep.add(matchSteps.get(before.id)??noSteps,before));
+    putMatch(after);
+  },[putMatch,matchSteps]);
+  /** Switching a match off is a way to look and not a step. */
+  const switchMatch=useCallback((logId:string,on:boolean)=>putMatch({...matchOf(logId),on}),[putMatch]);
+  const stepMatch=useCallback((logId:string,way:'back'|'forward')=>{
+    const now=matchOf(logId),next=matchStep[way](matchSteps.get(now.id)??noSteps,now);
+    if(!next)return false;
+    matchSteps.set(now.id,next.steps);
+    putMatch({...next.layers,on:now.on});
+    return true;
+  },[putMatch,matchSteps]);
+  const stepsOfMatch=useCallback((id:string):Steps<DepthMatch>=>matchSteps.get(id)??noSteps,[matchSteps]);
+  const takeMatch=useCallback((logId:string)=>{
+    const match=latest.current.matches.find(item=>item.logId===logId);
+    if(match)set({...latest.current,matches:latest.current.matches.filter(item=>item!==match)});
+    return match;
+  },[set]);
+  /** What was made after the deletion stays one step back. */
+  const returnMatch=useCallback((match:DepthMatch)=>{
+    if(latest.current.matches.some(item=>item.logId===match.logId))changeMatch(match.logId,now=>({...match,id:now.id}));else putMatch(match);
+  },[changeMatch,putMatch]);
   const layerSteps=useCallback((id:string)=>steps.get(id)??noSteps,[steps]);
-  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks}),
-    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks]);
+  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch}),
+    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch]);
 }
