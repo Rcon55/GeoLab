@@ -98,6 +98,8 @@
 .strata-top.strata-supposed{margin-top:-1px;border-top:2px dashed var(--studio-text)}
 .strata-top.pick-active{border-top-color:var(--studio-link)}
 .strata-top.strata-ghost{margin-top:-1px;border-top:1.5px dashed var(--studio-link)}
+.pick-toolbar .pick-division{width:130px}
+.pick-toolbar .strata-choice{width:190px;max-width:190px}
 .strata-swatch{display:inline-block;flex:none;width:18px;height:14px;border:1px solid var(--studio-muted)}
 .strata-none{color:var(--studio-muted)}
 .strata-warning{display:flex;align-items:center;gap:6px}

@@ -33,7 +33,8 @@ export default function PickingToolbar({tools,logId,sources,show,editRocks,editU
       <Button small icon="swap-vertical" active={moving} aria-pressed={moving} onClick={()=>enter('matching')}>{t('Depth match')}</Button>
       <Button small icon="layers" active={dating} aria-pressed={dating} onClick={()=>enter('stratigraphy')}>{t('Stratigraphy')}</Button>
     </ButtonGroup>
-    {own.length>0&&<select aria-label={t('Beds')} title={t('Beds')} value={layering?.id??''} onChange={event=>show(event.target.value)}>{own.map(item=><option key={item.id} value={item.id}>{layeringName(item,t)}</option>)}<option value="">{t('Do not show')}</option></select>}
+    {/* The first click makes the beds. Their controls keep a place from the start, or the tracks would jump under the pointer. */}
+    {(own.length>0||editing)&&<select className="pick-division" disabled={!own.length} aria-label={t('Beds')} title={t('Beds')} value={layering?.id??''} onChange={event=>show(event.target.value)}>{own.map(item=><option key={item.id} value={item.id}>{layeringName(item,t)}</option>)}<option value="">{t('Do not show')}</option></select>}
     {(editing||reading||moving||dating)&&<>
       <Button small icon="undo" disabled={!steps.canUndo} title={t('Undo')} aria-label={t('Undo')} onClick={steps.undo}/>
       <Button small icon="redo" disabled={!steps.canRedo} title={t('Redo')} aria-label={t('Redo')} onClick={steps.redo}/></>}
@@ -45,7 +46,7 @@ export default function PickingToolbar({tools,logId,sources,show,editRocks,editU
     </>}
     {moving&&<MatchControls tools={tools} sources={sources}/>}
     {dating&&<StrataControls tools={tools}/>}
-    {editing&&own.length>0&&<Button small minimal icon="plus" title={t('New division into beds')} aria-label={t('New division into beds')} onClick={()=>show(addLayering(logId))}/>}
+    {editing&&<Button small minimal icon="plus" disabled={!own.length} title={t('New division into beds')} aria-label={t('New division into beds')} onClick={()=>show(addLayering(logId))}/>}
     {(editing||dating)&&<>
       <label title={t(dating?'A top takes a bed boundary within a metre, otherwise the steepest place of the curve nearby. Hold Alt to place it freely.':'A new or moved boundary takes the steepest place of the curve nearby. Hold Alt to place it freely.')}>{t('Snap to')}<select value={snap.position} onChange={event=>setSnap({...snap,position:Number(event.target.value)})}><option value={0}>{t('Nothing')}</option>{curves.map(curve=><option key={curve.position} value={curve.position}>{curve.name}</option>)}</select></label>
       {snap.position>0&&<label>{t('within, m')}<input type="number" min={0.1} max={50} step={0.1} value={snap.reach} onChange={event=>{const reach=event.target.valueAsNumber;if(reach>0&&reach<=50)setSnap({...snap,reach});}}/></label>}

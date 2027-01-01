@@ -33,7 +33,7 @@ export function useStratigraphy({source,layers,snapTo,step,interval,full,cursor,
   const choose=useCallback((id:string)=>{setUnit(id);say('');},[say]);
   const place=useCallback((id:string,pointer:number,free:boolean)=>topPlace(free?{boundaries:[],beds:[]}:at.current.layers,at.current.strata,id,pointer,free?depth=>depth:snapTo),[snapTo]);
   /** False when the top cannot stand there. */
-  const put=useCallback((id:string,depth:number)=>{
+  const put=useCallback((id:string,depth:number,/** A click moves a top from a place that may be out of sight. */far=false)=>{
     const {strata,units}=at.current,before=strata.tops.find(item=>item.unit===id);
     let after:Strata;
     try{after=putTop(strata,id,depth);}
@@ -42,14 +42,15 @@ export function useStratigraphy({source,layers,snapTo,step,interval,full,cursor,
     if(after===strata)return true;
     changeStrata(logId,now=>putTop(now,id,depth));
     const turned=reversals(units.map(item=>item.id),after.tops).filter(pair=>pair.includes(id));
-    say([before&&fillMessage(t('The top of {name} moved from {from} to {to}.'),{name:short(id),from:depthText(before.depth),to:depthText(depth)}),...turned.map(pair=>reversalText(pair,after)+' '+t('It is saved: faults and overturned folds do so.'))].filter(Boolean).join(' '));
+    // One short sentence: a second line would push the tracks down. The table names every reversed pair.
+    say(turned.length?reversalText(turned[0],after)+' '+t('It is saved: faults and overturned folds do so.'):far&&before?fillMessage(t('The top of {name} moved from {from} to {to}.'),{name:short(id),from:depthText(before.depth),to:depthText(depth)}):'');
     return true;
   },[changeStrata,depthText,logId,reversalText,say,short,t]);
   const add=useCallback((id:string,pointer:number,free:boolean)=>{
     if(!id){say(t('Choose a horizon in the list first.'));return false;}
     const depth=place(id,pointer,free);
     if(depth===null){say(t('No free place for a top here.'));return false;}
-    return put(id,depth);
+    return put(id,depth,true);
   },[place,put,say,t]);
   const remove=useCallback((id:string)=>{say('');changeStrata(logId,now=>dropTop(now,id));},[changeStrata,logId,say]);
   const mark=useCallback((id:string,sure:boolean)=>{say('');changeStrata(logId,now=>setSure(now,id,sure));},[changeStrata,logId,say]);
