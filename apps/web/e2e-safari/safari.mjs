@@ -517,8 +517,28 @@ async function workflow() {
   // A tenth of 199.9 m, as precise as a pixel.
   await until('a moved tie', async () => Math.abs((await tie()).shift - 20) < 1.5);
   await until('a label of the shift', async () => (await text(own + ' .track-legend')).includes('Shifted by +'));
-  await click('View', own);
   console.log('a curve matched by a tie');
+
+  // The top of a horizon is put by a click and dragged.
+  await click('Stratigraphy', own);
+  await select('Horizon', 'upper-triassic', own);
+  const top = () => run(`const layer = document.querySelector(arguments[0] + ' [data-testid=strata-layer]'), line = layer?.querySelector('.strata-top:not(.strata-ghost)');
+    if (!layer) return null;
+    layer.scrollIntoView({block: 'center'});
+    const box = layer.getBoundingClientRect();
+    return {x: Math.round(box.left + box.width * .6), top: box.top, height: box.height, depth: line ? Number(line.dataset.depth) : null};`, own);
+  await until('the layer of the tops', top);
+  const ages = await top(), toTop = (share, duration = 0) => point('pointerMove', {duration, x: ages.x, y: Math.round(ages.top + 8 + share * (ages.height - 16)), origin: 'viewport'});
+  await pointer([toTop(.3), down, up]);
+  await until('a top', async () => (await top()).depth !== null);
+  const first = await top(), share = .3;
+  await pointer([toTop(share), down, toTop(share + .05, 100), toTop(share + .2, 200), up]);
+  // A fifth of 199.9 m. The curve may attract both places by a metre.
+  await until('a moved top', async () => Math.abs((await top()).depth - first.depth - 40) < 3.5);
+  await until('the column of ages', () => run(`return document.querySelector(arguments[0] + ' .strata-unit')?.dataset.unit === 'upper-triassic'`, own));
+  await click('View', own);
+  console.log('the top of a horizon put and dragged');
+
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});

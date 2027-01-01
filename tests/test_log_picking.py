@@ -10,19 +10,24 @@ from geolab.log_picking import (
     Layers,
     PickingError,
     Tie,
+    Top,
     add_boundary,
     add_tie,
     agreement,
     check_layers,
     check_ties,
+    check_tops,
     core_run,
     core_runs,
+    horizon_at,
+    horizons,
     matched_depth,
     merge_boundary,
     move_boundary,
     move_tie,
     remove_boundary,
     remove_tie,
+    reversals,
     snap_depth,
     source_depth,
     stretches,
@@ -154,3 +159,25 @@ def test_agreement(case):
     assert found.count == case["result"]["count"]
     wanted = case["result"]["r"]
     assert found.r is wanted if wanted is None else found.r == pytest.approx(wanted, abs=1e-12)
+
+
+def tops(items):
+    return [Top(**item) for item in items]
+
+
+@named(FIXTURE["tops"])
+def test_tops(case):
+    marked, base = tops(case["tops"]), case["base"]
+    check_tops(marked, base)
+    found = [[item.unit, item.top, item.base] for item in horizons(marked, base)]
+    assert found == case["horizons"]
+    assert [list(pair) for pair in reversals(case["units"], marked)] == case["reversals"]
+    for depth, unit in case["places"]:
+        assert horizon_at(marked, depth, base) == unit
+
+
+@named(FIXTURE["brokenTops"])
+def test_broken_tops_are_refused(case):
+    with pytest.raises(PickingError) as error:
+        check_tops(tops(case["tops"]), case["base"])
+    assert str(error.value) == case["error"]

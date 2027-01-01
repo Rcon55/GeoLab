@@ -1,4 +1,4 @@
-"""Bed boundaries that a person marks on a log, readings of curves in beds and depth matching.
+"""Beds that a person marks on a log, readings of curves, depth matching and stratigraphic tops.
 
 `log_picking.ts` implements the same rules; both run on `tests/fixtures/log_picking.json`.
 N boundaries make N - 1 beds. Nothing lies above the first boundary or below the last one.
@@ -356,3 +356,63 @@ def agreement(
         return Agreement(None, count)
     r = fsum(one * two for one, two in away) / (squares[0] * squares[1]) ** 0.5
     return Agreement(max(-1.0, min(1.0, r)), count)
+
+
+@dataclass(frozen=True)
+class Top:
+    """Top of a stratigraphic unit in one well. The unit belongs to the list of the project."""
+
+    unit: str
+    depth: float
+    sure: bool = True
+
+
+@dataclass(frozen=True)
+class Horizon:
+    """A marked unit from its top down. Without a base its thickness is not known."""
+
+    unit: str
+    top: float
+    base: float | None
+
+
+def check_tops(tops: Sequence[Top], base: float | None = None) -> None:
+    """Refuse repeated units, repeated depths and a base that is not below every top.
+
+    Any order of ages is allowed, because faults and overturned folds turn it over.
+    """
+    if not all(isfinite(item.depth) for item in tops) or base is not None and not isfinite(base):
+        raise PickingError("The depth is not a number.")
+    if len({item.unit for item in tops}) != len(tops):
+        raise PickingError("A unit has one top in a well.")
+    if len({item.depth for item in tops}) != len(tops):
+        raise PickingError("Two tops stand at one depth.")
+    if base is not None and any(item.depth >= base for item in tops):
+        raise PickingError("The base lies below every top.")
+
+
+def horizons(tops: Sequence[Top], base: float | None = None) -> tuple[Horizon, ...]:
+    """Marked units in the order of depth. Each one goes on to the next marked top."""
+    down = sorted(tops, key=lambda item: item.depth)
+    ends = [*(item.depth for item in down[1:]), base]
+    return tuple(
+        Horizon(item.unit, item.depth, end) for item, end in zip(down, ends, strict=False)
+    )
+
+
+def horizon_at(tops: Sequence[Top], depth: float, base: float | None = None) -> str | None:
+    """Unit at a depth. A top belongs to its own unit. Nothing is known above the first top."""
+    for item in horizons(tops, base):
+        if item.top <= depth and (item.base is None or depth < item.base):
+            return item.unit
+    return None
+
+
+def reversals(units: Sequence[str], tops: Sequence[Top]) -> tuple[tuple[str, str], ...]:
+    """Neighbouring marked units where the older one lies above. `units` go from young to old."""
+    age = {unit: index for index, unit in enumerate(units)}
+    return tuple(
+        (above.unit, below.unit)
+        for above, below in pairwise(horizons(tops))
+        if age[above.unit] > age[below.unit]
+    )

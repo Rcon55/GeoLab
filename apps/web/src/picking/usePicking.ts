@@ -14,10 +14,11 @@ import {bedRange,depthStep,newPlace} from './layering';
 import type {CoreLink} from '../logs/coreOverlay';
 import {matchWithin} from './matching';
 import {useMatching} from './useMatching';
+import {useStratigraphy} from './useStratigraphy';
 import {addColumns,allReadings,boundsOf,changeMethod,dropManual,isCore,noReadings,putManual,removeColumn,seriesOf,valueAt} from './readings';
 import type {Division,NewColumn,ReadingColumn,Readings} from './readings';
 
-export type PickingMode='view'|'boundaries'|'readings'|'matching';
+export type PickingMode='view'|'boundaries'|'readings'|'matching'|'stratigraphy';
 const nothing:Division={...noLayers,readings:noReadings};
 export type Snap={/** Position of the curve in the file. Zero turns snapping off. */position:number;reach:number};
 export type PlaceBoundary=(pointer:number,free:boolean)=>number|null;
@@ -126,10 +127,12 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
   const enter=useCallback((next:PickingMode)=>{setMode(next);setMessage('');if(next!=='boundaries')setBoundary(null);if(next!=='readings')setReading(null);},[]);
 
   const {tools:matching,onKey:onMatchKey}=useMatching({source,sources,match,link,cores,active:mode==='matching',interval,full,cursor,reveal,say:setMessage});
+  const {tools:stratigraphy,onKey:onStrataKey}=useStratigraphy({source,layers,snapTo,step,interval,full,cursor,reveal,say:setMessage});
 
   /** Keys of the tracks. True when the key belongs to the tool. */
   function onKey(event:KeyboardEvent){
     if(mode==='matching'&&!event.ctrlKey&&!event.metaKey&&!chosen.length&&onMatchKey(event))return true;
+    if(mode==='stratigraphy'&&!event.ctrlKey&&!event.metaKey&&!chosen.length&&onStrataKey(event))return true;
     if(event.key==='Escape'){
       if(chosen.length)clearChosen();
       else if(boundary)setBoundary(null);
@@ -138,7 +141,7 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
       else return false;
       return true;
     }
-    if(mode==='view'||mode==='matching'||event.ctrlKey||event.metaKey)return false;
+    if(mode==='view'||mode==='matching'||mode==='stratigraphy'||event.ctrlKey||event.metaKey)return false;
     if(mode==='readings'){
       const column=reading&&readings.columns.find(item=>item.id===reading.column),found=column&&results.get(column.id)?.get(reading!.bed);
       if(!column||!found)return false;
@@ -163,13 +166,13 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
   /** Undo works anywhere in the panel, except in a field that has its own. */
   function onPanelKey(event:KeyboardEvent){
     if(!(event.ctrlKey||event.metaKey)||event.altKey||event.code!=='KeyZ'&&event.code!=='KeyY'||event.target instanceof HTMLInputElement&&event.target.type!=='checkbox'||event.target instanceof HTMLTextAreaElement)return;
-    const {undo:back,redo:forward}=mode==='matching'?matching:{undo,redo};
+    const {undo:back,redo:forward}=mode==='matching'?matching:mode==='stratigraphy'?stratigraphy:{undo,redo};
     if(event.code==='KeyY'||event.shiftKey?forward():back())event.preventDefault();
   }
   const depthText=useCallback((depth:number)=>depth.toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:3}),[language]);
   const steps=layering&&layerSteps(layering.id),canUndo=!!steps?.past.length,canRedo=!!steps?.future.length;
-  const tools=useMemo(()=>({matching,mode,enter,own,layering,layers,rocks:interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,setBoundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,
-    message,depthText,reveal,readings,series,results,reading,setReading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples}),[matching,mode,enter,own,layering,layers,interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,message,depthText,reveal,readings,series,results,reading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples]);
+  const tools=useMemo(()=>({matching,stratigraphy,mode,enter,own,layering,layers,rocks:interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,setBoundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,
+    message,depthText,reveal,readings,series,results,reading,setReading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples}),[matching,stratigraphy,mode,enter,own,layering,layers,interpretation.rocks,curves,snap,setSnap,snapTo,step,place,boundary,chosen,choose,clearChosen,add,move,merge,remove,edit,undo,redo,canUndo,canRedo,message,depthText,reveal,readings,series,results,reading,readCurves,dropColumn,setMethod,setInset,readByHand,readBySamples]);
   return {tools,onKey,onPanelKey};
 }
 export type PickingTools=ReturnType<typeof usePicking>['tools'];

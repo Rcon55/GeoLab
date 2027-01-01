@@ -4,6 +4,7 @@ import {fillMessage,useLanguage} from '../i18n';
 import Field,{numberOf} from './Field';
 import {rockName} from './layering';
 import {movesAnything} from './matching';
+import {bedHorizon} from './stratigraphy';
 import {isCore,methodNames,problemText} from './readings';
 import type {BedReading,ReadingColumn} from './readings';
 import {Swatch} from './RockList';
@@ -29,7 +30,7 @@ function ReadingCell({tools,column,bed,label,found}:{tools:PickingTools;column:R
 /** Everything that the pointer does on the tracks can be done here. */
 function BedTable({tools}:{tools:PickingTools}){
   const {t}=useLanguage();
-  const {layers:{boundaries,beds},rocks,chosen,move,remove,edit,add,reveal,choose,clearChosen,readings:{columns},results,matching}=tools;
+  const {layers:{boundaries,beds},rocks,chosen,move,remove,edit,add,reveal,choose,clearChosen,readings:{columns},results,matching,stratigraphy:{strata,units},layers}=tools,dated=strata.tops.length>0;
   const [depth,setDepth]=useState('');
   const plain=(value:number)=>String(value);
   const at=(id:string,label:string,value:number)=><Field numeric label={label} value={plain(value)} save={text=>move(id,numberOf(text))}/>;
@@ -38,7 +39,7 @@ function BedTable({tools}:{tools:PickingTools}){
     {boundaries.length===1&&<p className="note">{fillMessage(t('One boundary at {depth} m. Add another one to get a bed.'),{depth:boundaries[0].depth})}</p>}
     {columns.length>0&&movesAnything(matching.match)&&<p className="note">{t(matching.on?'Readings are taken at the depths after matching.':'The depth match is switched off. Readings are taken at the depths of the files.')}</p>}
     {beds.length>0&&<div className="bed-scroll" tabIndex={0} role="region" aria-label={t('Bed table')}><table>
-      <thead><tr><th>{t('No.')}</th><th>{t('Name')}</th><th>{t('Top, m')}</th><th>{t('Base, m')}</th><th>{t('Thickness, m')}</th><th>{t('Lithology')}</th>{columns.map(({id,name,unit,method})=><th key={id}>{name}{unit&&` [${unit}]`}<small>{t(methodNames[method])}</small></th>)}<th>{t('Note')}</th><th>{t('Not interpreted')}</th></tr></thead>
+      <thead><tr><th>{t('No.')}</th><th>{t('Name')}</th><th>{t('Top, m')}</th><th>{t('Base, m')}</th><th>{t('Thickness, m')}</th><th>{t('Lithology')}</th>{dated&&<th>{t('Horizon')}</th>}{columns.map(({id,name,unit,method})=><th key={id}>{name}{unit&&` [${unit}]`}<small>{t(methodNames[method])}</small></th>)}<th>{t('Note')}</th><th>{t('Not interpreted')}</th></tr></thead>
       <tbody>{beds.map((bed,index)=>{
         const number=index+1,top=boundaries[index],base=boundaries[index+1],label=(text:string)=>t(text)+': '+number;
         return <tr key={bed.id} aria-selected={chosen.includes(bed.id)}>
@@ -48,6 +49,7 @@ function BedTable({tools}:{tools:PickingTools}){
           <td><span className="bed-depth">{at(base.id,label('Base, m'),base.depth)}{index===beds.length-1&&drop(base.id,label('Delete the base boundary'))}</span></td>
           <td className="bed-value">{plain(Number((base.depth-top.depth).toFixed(4)))}</td>
           <td><span className="bed-rock"><Swatch rock={rocks.find(rock=>rock.id===bed.rock)}/><select aria-label={label('Lithology')} value={bed.rock??''} onChange={event=>edit([bed.id],{rock:event.target.value||null})}><option value="">{t('Not set')}</option>{rocks.map(rock=><option key={rock.id} value={rock.id}>{rockName(rock,t)}</option>)}</select></span></td>
+          {dated&&<td>{bedHorizon(layers,index,strata,units,t)||'—'}</td>}
           {columns.map(column=><ReadingCell key={column.id} tools={tools} column={column} bed={bed.id} label={column.name+': '+number} found={results.get(column.id)?.get(bed.id)}/>)}
           <td><Field wide label={label('Note')} value={bed.note} save={note=>{edit([bed.id],{note:note.trim()});return true;}}/></td>
           <td><input type="checkbox" aria-label={label('Not interpreted')} checked={bed.skip} onChange={event=>edit([bed.id],{skip:event.target.checked})}/></td></tr>;

@@ -27,12 +27,14 @@ import {mapLocalCurves,previewRelation} from '../workspace/relations.ts';
 import type {CurveMapping,IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
 import type {MappedCurves} from '../workspace/CurveMappingDialog.tsx';
 import type {WorkspaceUnits} from '../workspace/unitSystem.ts';
-import {checkLayers,checkTies,readingMethods} from '../../../../src/geolab/log_picking.ts';
+import {checkTops,checkLayers,checkTies,readingMethods} from '../../../../src/geolab/log_picking.ts';
 import type {Layers,ReadingMethod} from '../../../../src/geolab/log_picking.ts';
 import {initialRocks,keepsRocks,noInterpretation,patterns} from '../picking/layering.ts';
 import type {Interpretation,Layering,Pattern,Rock} from '../picking/layering.ts';
 import {keepsMatch} from '../picking/matching.ts';
 import type {CoreRun,CurveRef,DepthMatch} from '../picking/matching.ts';
+import {initialUnits,keepsStrata,keepsUnits} from '../picking/stratigraphy.ts';
+import type {Strata,Unit} from '../picking/stratigraphy.ts';
 import {keepsReadings,maxColumns,noReadings} from '../picking/readings.ts';
 import type {ReadingColumn,Readings} from '../picking/readings.ts';
 
@@ -112,6 +114,9 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
   for(const log of session.logs)for(const {id,name,fileName,parts} of log.images)put('image',id,{logId:log.id,name,fileName,manifest:parts.manifest});
   for(const layering of layerings){const {id,readings,...rest}=layering;put('layering',id,{...rest,...keepsReadings(layering)&&{readings}});}
   for(const match of session.interpretation.matches)if(keepsMatch(match)){const {id,...rest}=match;put('depth-match',id,rest);}
+  const {units,strata}=session.interpretation;
+  for(const item of strata)if(keepsStrata(item)){const {id,...rest}=item;put('stratigraphy',id,rest);}
+  if(keepsUnits(units,strata))put('horizons','horizons',{items:units});
   if(keepsRocks(session.interpretation))put('rocks','rocks',{items:rocks});
   return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last,...last&&{layerings:last}}),objects};
 }
@@ -240,6 +245,8 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   if(layerings.some(({beds})=>beds.some(({rock})=>rock!==null&&!rocks.some(item=>item.id===rock))))fail();
   const matches=bodies('depth-match').map(value=>readMatch(value,logs));
   if(ids(matches).size!==new Set(matches.map(match=>match.logId)).size)fail();
+  const horizons=readUnits(bodies('horizons')),strata=bodies('stratigraphy').map(value=>readStrata(value,logs,horizons));
+  if(ids(strata).size!==new Set(strata.map(item=>item.logId)).size)fail();
   const cores:Record<string,string>={},stored=bodies('chart'),models=new Map(stored.filter(value=>isModelKind(value.kind)).map(value=>[value.id,value])),storedScreens=bodies('screen'),knownScreens=ids(storedScreens);
   const items=stored.map((value):ChartObject=>{
     const sourceId=string(value.sourceId),kind=string(value.kind),{version,values}=record(value.settings),screen=optional(value.screen);
@@ -283,9 +290,9 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,
     charts:{items,last:Object.fromEntries((Object.keys(chartTitles) as ChartKind[]).flatMap(kind=>last[kind]===undefined?[]:[[kind,count(last[kind])]]))},
     screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active,
-    interpretation:{layerings,matches,rocks,last:workspace.layerings===undefined?0:count(workspace.layerings)},unread:content.objects.filter(({kind})=>!knownKinds.has(kind)).length};
+    interpretation:{layerings,matches,units:horizons,strata,rocks,last:workspace.layerings===undefined?0:count(workspace.layerings)},unread:content.objects.filter(({kind})=>!knownKinds.has(kind)).length};
 }
-const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks','depth-match']);
+const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks','depth-match','horizons','stratigraphy']);
 const maxBoundaries=10000;
 function readLayering(value:Record<string,unknown>&{id:string},logs:readonly LogSource[]):Layering{
   const logId=string(value.logId),boundaries=array(value.boundaries).map(item=>{const {id,depth}=record(item);return {id:identifier(id),depth:typeof depth==='number'?depth:fail()};});
@@ -329,6 +336,18 @@ function readReadings(value:Record<string,unknown>,{beds}:Layers):Readings{
   if(inset<0||columns.length>maxColumns||new Set(columns.map(column=>column.id)).size!==columns.length||new Set(manual.map(({column,bed})=>column+'\n'+bed)).size!==manual.length||
     manual.some(({column,bed,top,base})=>top>=base||!beds.some(item=>item.id===bed)||!columns.some(item=>item.id===column&&!('core' in item))))fail();
   return {inset,columns,manual,last};
+}
+function readStrata(value:Record<string,unknown>&{id:string},logs:readonly LogSource[],units:readonly Unit[]):Strata{
+  const logId=string(value.logId),base=value.base===null?null:finite(value.base),tops=array(value.tops).map(item=>{const {unit,depth,sure}=record(item);return {unit:identifier(unit),depth:finite(depth),sure:flag(sure)};});
+  if(!logs.some(log=>log.id===logId)||tops.some(({unit})=>!units.some(({id})=>id===unit)))fail();
+  checkTops(tops,base);
+  return {id:value.id,logId,tops,base};
+}
+/** The order of the list is the order of ages. */
+function readUnits([value,...more]:Record<string,unknown>[]):readonly Unit[]{
+  if(!value)return initialUnits;
+  const items=array(value.items).map((item):Unit=>{const unit=record(item);return {id:identifier(unit.id),index:string(unit.index),name:string(unit.name),color:color(unit.color),note:string(unit.note,65536)};});
+  return more.length||new Set(items.map(item=>item.id)).size!==items.length?fail():items;
 }
 function readRocks([value,...more]:Record<string,unknown>[]):readonly Rock[]{
   if(!value)return initialRocks;

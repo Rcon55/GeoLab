@@ -15,6 +15,7 @@ import {settingsChanged} from './chartSettings';
 import {useInterpretation} from '../picking/useInterpretation';
 import type {Layering} from '../picking/layering';
 import type {DepthMatch} from '../picking/matching';
+import type {Strata} from '../picking/stratigraphy';
 
 export type Category={id:string;name:string;color:string};
 export const categoryColors=['#7c3aed','#be185d','#047857','#c2410c','#0369a1','#a16207'];
@@ -28,7 +29,8 @@ export type Removed=
   |RemovedChart
   |{type:'screen';screen:Screen;index:number;set?:ViewSet}
   |{type:'layering';layering:Layering;index:number;/** Charts of its readings leave together with it, in this order. */charts:readonly RemovedChart[]}
-  |{type:'match';match:DepthMatch};
+  |{type:'match';match:DepthMatch}
+  |{type:'strata';strata:Strata};
 /** What a screen keeps while it is not in memory. Changed in place. */
 export type ScreenMemory={selected?:string[]|null;height?:number|null;axisLinks?:ReadonlyMap<string,string>};
 type ScreenCommands={
@@ -40,7 +42,7 @@ type Waiting={screen:string;run:(commands:Partial<ScreenCommands>)=>boolean};
 
 /** Subsets, categories and their checkboxes. They belong to the session, not to one screen. */
 export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categories'|'assigned'|'views'|'charts'|'screens'|'cores'|'memory'|'missing'|'results'|'interpretation'>){
-  const picking=useInterpretation(initial.interpretation),{takeLayering,returnLayering,dropLayerings,takeMatch,returnMatch}=picking;
+  const picking=useInterpretation(initial.interpretation),{takeLayering,returnLayering,dropLayerings,takeMatch,returnMatch,takeStrata,returnStrata}=picking;
   const [subsets,setSubsets]=useState(initial.subsets);
   const [categories,setCategories]=useState(initial.categories);
   // One category for a row. Stable identities let one category hold rows of several datasets.
@@ -96,7 +98,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     changeCharts(dropCharts(latestCharts.current,sourceId));
     changeScreens(dropDataset(keepOnScreens(latestScreens.current,tab=>!leaving.includes(tab)&&!ids.includes(tab.slice('subset-'.length))),sourceId,name));
     dropLayerings(sourceId);
-    setRemoved(previous=>previous?.type==='layering'?previous.layering.logId===sourceId?undefined:previous:previous?.type==='match'?previous.match.logId===sourceId?undefined:previous:previous?.type==='chart'?previous.chart.sourceId===sourceId||readPickingSource(previous.chart.sourceId)?.logId===sourceId||leaving.some(id=>previous.chart.sourceId.startsWith('model:'+id+':'))?undefined:clean(previous,ids,sourceId):
+    setRemoved(previous=>previous?.type==='layering'?previous.layering.logId===sourceId?undefined:previous:previous?.type==='match'?previous.match.logId===sourceId?undefined:previous:previous?.type==='strata'?previous.strata.logId===sourceId?undefined:previous:previous?.type==='chart'?previous.chart.sourceId===sourceId||readPickingSource(previous.chart.sourceId)?.logId===sourceId||leaving.some(id=>previous.chart.sourceId.startsWith('model:'+id+':'))?undefined:clean(previous,ids,sourceId):
       previous&&(previous.screen.dataset===sourceId?undefined:clean(previous,ids,sourceId)));
   },[changeCharts,changeScreens,dropLayerings]);
 
@@ -221,6 +223,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     setRemoved(undefined);
     if(removed.type==='layering')returnLayering(removed.layering,removed.index);
     if(removed.type==='match'){returnMatch(removed.match);return undefined;}
+    if(removed.type==='strata'){returnStrata(removed.strata);return undefined;}
     if(removed.type==='screen'){
       const {screen,index,set}=removed,{current}=latestScreens;
       const layout=keepTabs(screen.layout!,tab=>!!findChart(latestCharts.current,tab));
@@ -238,9 +241,10 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
       }
     }
     return undefined;
-  },[changeCharts,changeScreens,removed,returnLayering,returnMatch]);
+  },[changeCharts,changeScreens,removed,returnLayering,returnMatch,returnStrata]);
   const deleteLayering=useCallback((id:string)=>{const taken=takeLayering(id);if(taken)setRemoved({type:'layering',...taken,charts:chartsOfLayering(latestCharts.current,id).map(takeChart)});},[takeLayering,takeChart]);
   const deleteMatch=useCallback((logId:string)=>{const match=takeMatch(logId);if(match)setRemoved({type:'match',match});},[takeMatch]);
+  const deleteStrata=useCallback((logId:string)=>{const strata=takeStrata(logId);if(strata)setRemoved({type:'strata',strata});},[takeStrata]);
   const forgetRemoved=useCallback(()=>setRemoved(undefined),[]);
   const chooseCore=useCallback((chart:string,sourceId:string|null)=>setCores(({[chart]:_,...rest})=>sourceId?{...rest,[chart]:sourceId}:rest),[]);
   const remember=useCallback((screen:string)=>{
@@ -248,10 +252,10 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     return memory.get(screen)!;
   },[memory]);
 
-  return useMemo(()=>({...picking,deleteLayering,deleteMatch,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
+  return useMemo(()=>({...picking,deleteLayering,deleteMatch,deleteStrata,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
     removeSource,register,command,charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
     subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,setMissing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult}),
-    [picking,deleteLayering,deleteMatch,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
+    [picking,deleteLayering,deleteMatch,deleteStrata,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
       charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
       subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult]);
 }

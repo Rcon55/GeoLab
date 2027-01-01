@@ -87,3 +87,31 @@
 .pick-toolbar .match-similar{margin:0;font-variant-numeric:tabular-nums}
 .match-name{display:flex;align-items:center;gap:4px;min-width:0}
 .studio-content .tracks .match-name .bp6-button{min-width:22px;min-height:22px;padding:0}
+.strata-active{pointer-events:auto;cursor:default}
+.strata-active.pick-cross{cursor:crosshair}
+.strata-active.pick-held{cursor:ns-resize}
+.strata-active .strata-column{pointer-events:none}
+.strata-unit{position:absolute;left:0;right:0;overflow:hidden;display:grid;place-items:center;text-align:center}
+.strata-unit>span{display:grid;max-width:calc(100% - 4px);padding:0 3px;overflow:hidden;border-radius:2px;background:color-mix(in srgb,var(--studio-panel) 88%,transparent);color:var(--studio-text);font-size:11px;line-height:13px}
+.strata-unit small{overflow:hidden;font-size:10px;line-height:12px;overflow-wrap:anywhere;max-height:36px}
+.strata-top{position:absolute;right:0;height:0;margin-top:-2px;border-top:4px double var(--studio-text);pointer-events:none}
+.strata-top.strata-supposed{margin-top:-1px;border-top:2px dashed var(--studio-text)}
+.strata-top.pick-active{border-top-color:var(--studio-link)}
+.strata-top.strata-ghost{margin-top:-1px;border-top:1.5px dashed var(--studio-link)}
+.pick-toolbar .pick-division{width:130px}
+.pick-toolbar .strata-choice{width:190px;max-width:190px}
+.strata-swatch{display:inline-block;flex:none;width:18px;height:14px;border:1px solid var(--studio-muted)}
+.strata-none{color:var(--studio-muted)}
+.strata-warning{display:flex;align-items:center;gap:6px}
+.strata-warning .bp6-icon{color:var(--studio-alert)}
+.units-dialog{width:760px}
+.units-dialog .unit-index{width:58px}
+.units-dialog .unit-actions{white-space:nowrap}
+.units-dialog .bp6-dialog-body{max-height:min(560px,64vh)}
+/* The form fills the dialog: ordinary forms of the page stand in two columns. */
+.rocks-dialog form{display:flex;flex-direction:column;gap:0;min-height:0;margin:0;padding:0;border:0;background:none}
+.rocks-dialog td>input:not([type=color]):not(.unit-index){width:100%}
+.strata-table th[scope=row] .bp6-button{justify-content:flex-start}
+.strata-table th[scope=row]{text-align:left}
+.bed-add .strata-all{margin-left:12px}
+.bed-add .strata-all input{width:auto}

@@ -1,5 +1,5 @@
 /**
- * Bed boundaries that a person marks on a log, readings of curves in beds and depth matching.
+ * Beds that a person marks on a log, readings of curves, depth matching and stratigraphic tops.
  * `log_picking.py` is the reference; both run on `tests/fixtures/log_picking.json`.
  * N boundaries make N - 1 beds. Nothing lies above the first boundary or below the last one.
  * Depths are metres on the scale of the log file. No function changes its arguments or the curves.
@@ -240,4 +240,32 @@ export function agreement(depths: ArrayLike<number>, values: ArrayLike<number>, 
   for (let index = 0; index < count; index++) {const a = one[index] - left, b = two[index] - right; product += a * b; first += a * a; second += b * b;}
   if (first <= (1e-12 * left) ** 2 * count || second <= (1e-12 * right) ** 2 * count) return {r: null, count};
   return {r: Math.max(-1, Math.min(1, product / Math.sqrt(first * second))), count};
+}
+
+/** Top of a stratigraphic unit in one well. The unit belongs to the list of the project. */
+export type Top = {unit: string; depth: number; /** False for a supposed top. */ sure: boolean};
+/** A marked unit from its top down. Without a base its thickness is not known. */
+export type Horizon = {unit: string; top: number; base: number | null};
+/**
+ * Refuses repeated units, repeated depths and a base that is not below every top.
+ * Any order of ages is allowed, because faults and overturned folds turn it over.
+ */
+export function checkTops(tops: readonly Top[], base: number | null = null) {
+  if (!tops.every(({depth}) => Number.isFinite(depth)) || base !== null && !Number.isFinite(base)) refuse('The depth is not a number.');
+  if (new Set(tops.map(({unit}) => unit)).size !== tops.length) refuse('A unit has one top in a well.');
+  if (new Set(tops.map(({depth}) => depth)).size !== tops.length) refuse('Two tops stand at one depth.');
+  if (base !== null && tops.some(({depth}) => depth >= base)) refuse('The base lies below every top.');
+}
+/** Marked units in the order of depth. Each one goes on to the next marked top. */
+export function horizons(tops: readonly Top[], base: number | null = null): Horizon[] {
+  const down = [...tops].sort((a, b) => a.depth - b.depth);
+  return down.map(({unit, depth}, index) => ({unit, top: depth, base: down[index + 1]?.depth ?? base}));
+}
+/** Unit at a depth. A top belongs to its own unit. Nothing is known above the first top. */
+export const horizonAt = (tops: readonly Top[], depth: number, base: number | null = null) =>
+  horizons(tops, base).find(item => item.top <= depth && (item.base === null || depth < item.base))?.unit ?? null;
+/** Neighbouring marked units where the older one lies above. `units` go from young to old. */
+export function reversals(units: readonly string[], tops: readonly Top[]): [above: string, below: string][] {
+  const down = horizons(tops), age = (unit: string) => units.indexOf(unit);
+  return down.slice(1).flatMap(({unit}, index): [string, string][] => age(down[index].unit) > age(unit) ? [[down[index].unit, unit]] : []);
 }
