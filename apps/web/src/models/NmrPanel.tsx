@@ -1,19 +1,19 @@
-import {useMemo,useState} from 'react';
-import {Button,Callout} from '@blueprintjs/core';
+import {useMemo} from 'react';
+import {Callout} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
-import CoreLinkForm from '../logs/CoreLinkForm';
 import {useSession} from '../workspace/dataSession';
 import {chartName,findChart} from '../workspace/screens';
 import {MatchWarning} from './MatchWarning';
 import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,useModelCharts} from './ModelFrame';
 import NmrTheory,{SdrTheory} from './NmrTheory';
-import {boundCurves,comparedModel,nmrBases,nmrChartSettings,nmrCharts,nmrPorosities,nmrRocks,nmrSpectra,spectrumId,suggestNmr,timeCurves,timed} from './nmrModel';
+import {boundCurves,comparedModel,fromCore,nmrBases,nmrChartSettings,nmrCharts,nmrPorosities,nmrRocks,nmrSpectra,spectrumId,suggestNmr,timeCurves,timed} from './nmrModel';
 import type {NmrChart,NmrParameter,NmrSettings} from './nmrModel';
+import NmrCoreBlock from './NmrCoreBlock';
 import {coreOverlay} from './permeabilityLogModel';
 import {usePageCalculation} from './useLogCalculation';
 import {useModelContext} from './useModels';
 
-const MD=9.869233e-16,noRoles={porosity:'',permeability:''};
+const MD=9.869233e-16;
 const reasonLabels:Record<string,string>={missing_porosity:'no porosity',wrong_porosity:'porosity is outside 0–1',missing_bound:'no bound fluid',bound_not_positive:'bound fluid is zero or less',
   no_free_fluid:'no free fluid',missing_relaxation:'no mean T2',relaxation_not_positive:'mean T2 is zero or less',missing_spectrum:'no spectrum',negative_amplitude:'a negative amplitude in the spectrum'};
 const parameterLabels:Record<NmrParameter,{label:string;help:string}>={
@@ -33,10 +33,10 @@ const sdrLabels:Partial<typeof parameterLabels>={
 export default function NmrPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage();
   const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,sources,nmrOf}=useModelContext(),state=nmrOf(id);
-  const prepared=state?.prepared,stored=state?.stored,others=charts.items.filter(item=>item.kind==='nmrPermeability'&&item.id!==id&&item.sourceId===chart?.sourceId),calculation=usePageCalculation(id,visible),[linking,setLinking]=useState(false);
-  const cores=useMemo(()=>sources.filter(item=>coreOverlay(item,noRoles)),[sources]),link=state?.settings.well,core=cores.find(item=>item.id===link?.sourceId),overlay=core&&coreOverlay(core,noRoles);
+  const prepared=state?.prepared,stored=state?.stored,others=charts.items.filter(item=>item.kind==='nmrPermeability'&&item.id!==id&&item.sourceId===chart?.sourceId),calculation=usePageCalculation(id,visible);
+  const link=state?.settings.well,measured=state?.settings.fit?.field??'',overlay=useMemo(()=>link&&coreOverlay(sources.find(item=>item.id===link.sourceId),{porosity:'',permeability:measured}),[sources,link,measured]);
   const create=useModelCharts<NmrChart>(id,screen,chart?chartName(chart,t):'',spec=>nmrChartSettings(id,spec,state!.source!,stored!,link&&overlay?{link,overlay}:undefined,[chart,findChart(charts,comparedModel(spec.part)??'')].flatMap(item=>item?[chartName(item,t)]:[])));
-  const against=(part:string)=>{const other=comparedModel(part);return other!==undefined&&!nmrOf(other)?.stored?'Calculate the other model first.':undefined;};
+  const against=(part:string)=>{const other=comparedModel(part);return part==='core'?stored?.fit?.pairs.length?undefined:'Choose core in the “Core and the coefficient” block first.':other!==undefined&&!nmrOf(other)?.stored?'Calculate the other model first.':undefined;};
   if(!chart||!state||!prepared)return null;
   const {settings,source,outdated}=state,{values,equation}=settings,sdr=equation==='sdr',labels=sdr?{...parameterLabels,...sdrLabels}:parameterLabels,result=stored?.result,used=stored?.input,spectra=source?nmrSpectra(source):[],chosen=spectrumId(settings.input),pores=source?nmrPorosities(source):[],seconds=source?sdr?timeCurves(source):boundCurves(source):[],open=sdr&&spectra.find(item=>item.id===chosen)?.edgesMs?.[0]===null;
   const change=(patch:Partial<NmrSettings>)=>session.updateChart(id,{nmrPermeability:{...settings,...patch}});
@@ -54,10 +54,11 @@ export default function NmrPanel({id,visible,screen}:{id:string;/** The screen i
   const rocks=Object.entries(nmrRocks[equation]).filter(([,rock])=>chosen!==undefined||rock.values.coefficient),filled=(key:NmrParameter,value='')=>!value||Number(values[key].replace(',','.'))===Number(value)&&!!values[key].trim();
   const rock=rocks.find(([,rock])=>filled('coefficient',rock.values.coefficient)&&(chosen===undefined||filled('cutoff',rock.values.cutoff)&&filled('clayCutoff',rock.values.clayCutoff)))?.[0],typed=!!(values.coefficient+values.cutoff).trim();
   const {range}=prepared,known=!settings.input||settings.input==='curves'||spectra.some(item=>item.id===chosen);
+  const origin=fromCore(settings);
   const divided=result?.equation==='coates'&&[[result.dividedBin,used?.cutoff],[result.dividedClayBin,used?.clayCutoff]].filter(([bin,value])=>bin!==null&&value!==undefined);
   return <ModelFrame name={chartName(chart,t)} theory={sdr?SdrTheory:NmrTheory} missing={({part})=>against(part)}
     charts={[...nmrCharts,...others.map(item=>({title:t('Compare with')+': '+chartName(item,t),kind:'crossplot' as const,part:'with-'+item.id}))]} ready={!!result&&!!source} create={create}>
-    <ModelBlock title={t('NMR log')} number={1}><MatchWarning logId={chart.sourceId}/>
+    <ModelBlock title={t('NMR log')} number={1}><MatchWarning logId={chart.sourceId} fit={!!settings.fit}/>
       <div className="model-fields"><label>{t('File')}<select value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,nmrPermeability:{...suggestNmr(next,equation),values,...!sdr&&{basis:settings.basis}}});}}>
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <ModelField id={id+'input'} label={t(sdr?'Mean T2 from':'Bound fluid from')} help={t(sdr?'The spectrum gives total porosity and mean T2. When the file has a ready curve of mean T2, take it: it was made from a more detailed spectrum.':'The spectrum gives porosity and bound fluid with the cutoff that you set. Curves of the file hold what the logging company has already calculated, with its own cutoff.')}>{fieldId=>
@@ -78,7 +79,8 @@ export default function NmrPanel({id,visible,screen}:{id:string;/** The screen i
           <select id={fieldId} value={rock??''} onChange={event=>{const next=nmrRocks[equation][event.target.value].values;place({values:{...values,...next}});}}>{!rock&&<option value="">{t(typed?'Own value':'Choose…')}</option>}
             {rocks.map(([key,{label,values:{coefficient,cutoff}}])=><option key={key} value={key}>{t(label)}: {[...chosen!==undefined&&cutoff?[cutoff+' '+t('ms')]:[],coefficient?(sdr?'a = ':'C = ')+coefficient:t('C is yours')].join(', ')}</option>)}</select>}</ModelField>
         {open&&parameter('firstEdge')}{!sdr&&chosen!==undefined&&parameter('cutoff')}{!sdr&&chosen!==undefined&&settings.basis==='effective'&&parameter('clayCutoff')}{parameter('coefficient')}{parameter('m')}{parameter('n')}</div>
-      {rock==='carbonate'&&<p className="note">{t('There is no generally accepted C for carbonates. Take it from core.')}</p>}
+      {origin&&<p className="note" role="status">{fillMessage(t('{coefficient} is fitted to core: {core}, samples: {count}.'),{coefficient:sdr?'a':'C',core:origin.core,count:number(origin.pairs)})}</p>}
+      {rock==='carbonate'&&<p className="note">{t('There is no generally accepted C for carbonates. Enter any number to start, for example 10, and take the coefficient from core below.')}</p>}
       {sdr&&<p className="note">{t('There is no usual value for carbonates: published ones differ many times and come with other exponents.')}</p>}
       <label className="check"><input type="checkbox" checked={settings.confirmed} onChange={event=>change({confirmed:event.target.checked})}/>{t('The values fit this interval')}</label></ModelBlock>
     <ModelBlock title={t('Result')} number={3} mark={outdated&&<OutdatedTag/>}>
@@ -88,11 +90,8 @@ export default function NmrPanel({id,visible,screen}:{id:string;/** The screen i
             <tr key={label}><th scope="row">{t(label)}</th><td>{format(shares.p10)}</td><td>{format(shares.median)}</td><td>{format(shares.p90)}</td><td>{number(result.used)}</td></tr>)}</tbody></table></div>
         {Object.keys(result.excludedCounts).length>0&&<p className="note" data-testid="model-excluded">{t('Depths without a value:')} {Object.entries(result.excludedCounts).map(([reason,count])=>t(reasonLabels[reason]??reason)+' — '+number(count)).join(', ')}.</p>}
         {divided&&divided.map(([bin,value])=><p className="note" key={value}>{fillMessage(t('The cutoff of {value} ms is inside bin {bin}, so the bin is divided by the logarithm of time.'),{value:number(value!,2),bin:number(bin!+1)})}</p>)}
-        <p className="note">{t('This is an estimate. Until the coefficient is fitted to core, permeability can be wrong many times over.')}</p></>}
+        {!origin&&<p className="note">{t('This is an estimate. Until the coefficient is fitted to core, permeability can be wrong many times over.')}</p>}</>}
       <Callout compact intent="primary" className="model-beyond">{t(sdr?'Use it only where pores hold water. Oil and oil filtrate shift mean T2 and make permeability too high, gas makes it too low. Fractures and vugs are not described.':'Gas makes NMR porosity and permeability too low. Heavy oil looks like bound fluid. Fractures and vugs are not described.')}</Callout></ModelBlock>
-    <ModelBlock title={t('Core on the depth plot')} number={4}>
-      {linking&&cores.length?<CoreLinkForm cores={cores} preferred="" well={source?.logs.well??''} cancel={()=>setLinking(false)} confirm={well=>{change({well});setLinking(false);}}/>:
-        core&&link?<div className="model-check"><span>{core.name}{link.well&&' · '+link.well}</span><Button small onClick={()=>change({well:undefined})}>{t('Remove core')}</Button></div>:
-        <p className="note">{t(cores.length?'Measured permeability of this well can stand beside the curve. All measurements of the well are shown, also those of other test conditions.':'There is no table of core with depth and permeability in declared units.')} {cores.length>0&&<Button small onClick={()=>setLinking(true)}>{t('Choose core')}</Button>}</p>}</ModelBlock>
+    <NmrCoreBlock id={id} log={source} settings={settings} change={change} sources={sources} fit={stored?.fit} waiting={outdated||!!prepared.problem}/>
   </ModelFrame>;
 }

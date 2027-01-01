@@ -13,6 +13,7 @@ import {MAX_LIMITS,defaultPermeability,equationTitles as permeabilityTitles,flow
 import type {PermeabilityRole,PermeabilitySettings,PermeabilityStored} from './permeabilityModel.ts';
 import {nmrTitles} from './nmrTitles.ts';
 import {defaultNmr,nmrBases,spectrumId} from './nmrModel.ts';
+import type {StoredFit} from './nmrCore.ts';
 import type {NmrParameter,NmrSettings,NmrStored} from './nmrModel.ts';
 import type {PermeabilityLogSettings,PermeabilityLogStored} from './permeabilityLogModel.ts';
 import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
@@ -236,15 +237,28 @@ export function readPermeabilityLogResult(value:unknown,source:LogSource|undefin
   return {fingerprint:string(fingerprint,100),input:input as unknown as PermeabilityLogStored['input'],result:result as unknown as PermeabilityLogStored['result']};
 }
 
+const coreFit=(value:unknown)=>{const fit=value===undefined?undefined:record(value);return fit&&{fit:{field:string(fit.field),window:typedText(fit.window)}};};
+const coreOrigin=(value:unknown)=>{const from=value===undefined?undefined:record(value);return from&&{fitted:{before:typedText(from.before),value:typedText(from.value),m:typedText(from.m),n:typedText(from.n),core:string(from.core),pairs:position(from.pairs)}};};
+/** Points of the chart against core stand on logarithmic axes, so every value must be positive. */
+function readFit(value:unknown):StoredFit{
+  const fit=record(value),pairs=list(fit.pairs).map(record),positive=(numbers:unknown[])=>numbers.every(item=>Number.isFinite(item)&&Number(item)>0)||fail(),enough=fit.coefficient!==null;
+  for(const {ref,depth,logDepth,core,calculated,count} of pairs){string(ref);numbers([depth,logDepth],2);positive([core,calculated,count]);}
+  positive([fit.window]);
+  if(enough)positive([fit.coefficient,fit.scatter]);else if(fit.scatter!==null||fit.correlation!==null)fail();
+  if(fit.correlation!==null&&!(Math.abs(Number(fit.correlation))<=1)||enough!==(position(fit.places)>=5)||Number(fit.places)>pairs.length)fail();
+  position(fit.unread);flag(fit.weak);string(fit.version);string(fit.source);string(fit.field);
+  const reasons=record(fit.excludedCounts);numbers(Object.values(reasons),Object.keys(reasons).length);
+  return fit as unknown as StoredFit;
+}
 const nmrSource=(value:unknown)=>{const input=string(value);return !input||input==='curves'||spectrumId(input)?input:fail();};
 export function readNmr(value:unknown):NmrSettings{
-  const {equation,input,porosity,bound,relaxation,basis,values,from,to,confirmed,well}=record(value);
+  const {equation,input,porosity,bound,relaxation,basis,values,from,to,confirmed,well,fit,fitted}=record(value);
   if(!Object.hasOwn(nmrTitles,string(equation))||basis!==''&&!Object.hasOwn(nmrBases,string(basis)))fail();
   return {equation:equation as NmrSettings['equation'],input:nmrSource(input),porosity:position(porosity),bound:position(bound),relaxation:position(relaxation??0),basis:basis as NmrSettings['basis'],
-    values:/** Files of the first version have no boundary. */fields<NmrParameter,string>(defaultNmr.values,{firstEdge:'',...record(values)},typedText),from:typedText(from),to:typedText(to),confirmed:flag(confirmed),...coreWell(well)};
+    values:/** Files of the first version have no boundary. */fields<NmrParameter,string>(defaultNmr.values,{firstEdge:'',...record(values)},typedText),from:typedText(from),to:typedText(to),confirmed:flag(confirmed),...coreWell(well),...coreFit(fit),...coreOrigin(fitted)};
 }
 export function readNmrResult(value:unknown,source:LogSource|undefined):NmrStored|undefined{
-  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),parameters=record(input.parameters),reasons=record(result.excludedCounts),sdr=result.equation==='sdr',means=record(sdr?result.means:result.fluids);
+  const {fingerprint,result:stored,input:from,fit}=record(value),result=record(stored),input=record(from),interval=record(input.interval),parameters=record(input.parameters),reasons=record(result.excludedCounts),sdr=result.equation==='sdr',means=record(sdr?result.means:result.fluids);
   if(string(input.source)!==source?.id)return undefined;
   const start=position(input.start),{length}=list(result.permeability),spectrum=spectrumId(nmrSource(input.from))!==undefined,positions=list(input.positions).map(position);
   if(!Object.hasOwn(nmrTitles,string(result.equation))||!Object.hasOwn(nmrBases,string(result.basis))||!input.from||start+length>source.logs.depthsM.length||positions.length<2||!positions.every(item=>item>0&&item<=source.logs.curves.length))fail();
@@ -264,5 +278,5 @@ export function readNmrResult(value:unknown,source:LogSource|undefined):NmrStore
     for(const bin of [result.dividedBin,result.dividedClayBin])if(bin!==null&&position(bin)>=positions.length)fail();
   }else if(input.cutoff!==undefined||input.clayCutoff!==undefined)fail();
   numbers(Object.values(reasons),Object.keys(reasons).length);string(result.version);
-  return {fingerprint:string(fingerprint,100),input:input as unknown as NmrStored['input'],result:result as unknown as NmrStored['result']};
+  return {fingerprint:string(fingerprint,100),...fit!==undefined&&{fit:readFit(fit)},input:input as unknown as NmrStored['input'],result:result as unknown as NmrStored['result']};
 }

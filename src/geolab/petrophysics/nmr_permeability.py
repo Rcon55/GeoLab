@@ -5,15 +5,21 @@ in m². Research model: equations and limits are described in docs/science/nmr-p
 the standard library is used, so the same file runs in native Python and in the browser.
 """
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
-from math import exp, isfinite, log
+from math import exp, isfinite, log, log10, sqrt
 from typing import Any
 
 FORMULA_VERSION = "nmr-permeability-1"
+FIT_VERSION = "nmr-core-fit-1"
 MILLIDARCY = 9.869233e-16
 BASES = ("total", "effective")
 EQUATIONS = ("coates", "sdr")
+# Core at fewer depths gives no coefficient. A weaker correlation asks to match depths first. Both are our
+# choices, not a standard.
+LEAST_DEPTHS = 5
+WEAK_CORRELATION = 0.5
 
 
 def _number(value: Any) -> float | None:
@@ -214,12 +220,103 @@ def _pair(data: Mapping[str, Any], name: str) -> dict[str, Any]:
     return {"porosity": porosity, name: other, "problems": [None] * len(porosity)}
 
 
+def _correlation(first: Sequence[float], second: Sequence[float]) -> float | None:
+    """Return the correlation of Pearson, or None when one of the series does not change."""
+    count = len(first)
+    if count < 2:
+        return None
+    middle, other = sum(first) / count, sum(second) / count
+    spread = sum((value - middle) ** 2 for value in first)
+    against = sum((value - other) ** 2 for value in second)
+    if spread < 1e-18 or against < 1e-18:
+        return None
+    both = sum((a - middle) * (b - other) for a, b in zip(first, second, strict=True))
+    return max(-1.0, min(1.0, both / sqrt(spread * against)))
+
+
+def fit_to_core(
+    permeability: Sequence[float | None],
+    core: Mapping[str, Any],
+    equation: str,
+    coefficient: float,
+    m: float,
+) -> dict[str, Any]:
+    """Return the coefficient that puts the calculated curve on core. Exponents do not change.
+
+    ``core`` has ``depths`` of the curve, ``samples`` with ``depth`` and ``permeability`` in m², and
+    ``window`` in the unit of depth. A sample is compared with the logarithmic mean of the curve in
+    the window around it. The coefficient comes from the median of log10(core / calculated), so one
+    fractured sample does not move it. ``scatter`` is the factor within which half of the samples
+    lie after the fit. It comes from the same samples and is not an error of prediction. One plug
+    measured at several pressures is several samples at one place, so places are counted apart.
+    """
+    window = _positive(core.get("window"), "The window of core")
+    depths = [_number(value) for value in core.get("depths") or ()]
+    if len(depths) != len(permeability) or any(depth is None for depth in depths):
+        raise ValueError("Every value of the curve needs a depth.")
+    known = sorted(
+        (depth, log10(value))
+        for depth, value in zip(depths, permeability, strict=True)
+        if value is not None and value > 0
+    )
+    sorted_depths, half = [depth for depth, _ in known], window / 2 + 1e-9
+    low, high = min(depths), max(depths)
+    pairs: list[dict[str, Any]] = []
+    excluded: dict[str, int] = {}
+    for index, sample in enumerate(core.get("samples") or ()):
+        depth, value = _number(sample.get("depth")), _number(sample.get("permeability"))
+        reason = None
+        inside: list[float] = []
+        if depth is None or value is None:
+            reason = "missing_core"
+        elif value <= 0:
+            reason = "core_not_positive"
+        elif not low <= depth <= high:
+            reason = "outside_interval"
+        else:
+            first, last = (
+                bisect_left(sorted_depths, depth - half),
+                bisect_right(sorted_depths, depth + half),
+            )
+            inside = [logarithm for _, logarithm in known[first:last]]
+            reason = None if inside else "nothing_calculated"
+        if reason is not None:
+            excluded[reason] = excluded.get(reason, 0) + 1
+            continue
+        calculated = 10 ** (sum(inside) / len(inside))
+        pairs.append({"sample": index, "calculated": calculated, "depths": len(inside)})
+    measured = [log10(core["samples"][pair["sample"]]["permeability"]) for pair in pairs]
+    calculated = [log10(pair["calculated"]) for pair in pairs]
+    ratios = sorted(a - b for a, b in zip(measured, calculated, strict=True))
+    places = len({core["samples"][pair["sample"]]["depth"] for pair in pairs})
+    enough = places >= LEAST_DEPTHS
+    middle = percentile(ratios, 0.5) if enough else None
+    correlation = _correlation(measured, calculated) if enough else None
+    fitted = scatter = None
+    if middle is not None:
+        power = -1 / m if equation == "coates" else 1.0
+        fitted = coefficient * 10 ** (middle * power)
+        scatter = 10 ** percentile(sorted(abs(ratio - middle) for ratio in ratios), 0.5)
+    return {
+        "version": FIT_VERSION,
+        "window": window,
+        "pairs": pairs,
+        "places": places,
+        "excludedCounts": excluded,
+        "coefficient": fitted,
+        "scatter": scatter,
+        "correlation": correlation,
+        "weak": enough and (correlation is None or correlation < WEAK_CORRELATION),
+    }
+
+
 def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
     """Calculate permeability for every depth in the order of the input.
 
     ``equation`` is ``coates`` or ``sdr``. The input has either ``spectrum`` or the curve
     ``porosity`` with ``bound`` for Coates or ``relaxation`` in ms for SDR. ``basis`` tells whether
-    porosity holds clay water. Every depth gets a value or one reason.
+    porosity holds clay water. Every depth gets a value or one reason. With ``core`` the result also
+    has ``fit``, see ``fit_to_core``. It never changes the curve itself.
     """
     equation = data.get("equation")
     if equation not in EQUATIONS:
@@ -274,6 +371,8 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
         "excludedCounts": reasons,
         "summary": chosen(permeability),
     }
+    if data.get("core") is not None:
+        result["fit"] = fit_to_core(permeability, data["core"], equation, coefficient, m)
     if not coates:
         relaxation = found["relaxation"]
         means = {"porosity": chosen(found["porosity"]), "relaxation": chosen(relaxation)}

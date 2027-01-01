@@ -14,7 +14,8 @@ import {modelTable} from './modelTables';
 import type {ModelPart} from './modelTables';
 import {bedSource,bedSteps,bedTable,readBeds,withBeds} from './bedInput';
 import type {BedRows} from './bedInput';
-import {coreShift} from '../picking/matching';
+import {sourceDepth} from '../../../../src/geolab/log_picking';
+import {coreShift,tiesOf} from '../picking/matching';
 import {noInterpretation} from '../picking/layering';
 import type {LogSource} from '../logs/logSource';
 import type {TrackMark} from '../logs/trackModel';
@@ -27,8 +28,9 @@ import type {PreparedSaturation,SaturationSettings,SaturationStored} from './sat
 import {defaultPermeability,noCoreRows,permeabilityTable,preparePermeability,readCore} from './permeabilityModel';
 import type {CoreRows,PermeabilitySettings,PermeabilityStored,PreparedPermeability} from './permeabilityModel';
 
-import {comparedModel,defaultNmr,nmrComparison,nmrLog,nmrMarks,nmrTable,prepareNmr} from './nmrModel';
+import {comparedModel,defaultNmr,fromCore,nmrComparison,nmrLog,nmrMarks,nmrTable,prepareNmr,spectrumId} from './nmrModel';
 import type {NmrSettings,NmrStored,PreparedNmr} from './nmrModel';
+import {nmrCoreTable,readNmrCore} from './nmrCore';
 import {defaultPermeabilityLog,permeabilityLog,permeabilityLogTable,preparePermeabilityLog} from './permeabilityLogModel';
 import type {ClassSupply,PermeabilityLogSettings,PermeabilityLogStored,PreparedPermeabilityLog} from './permeabilityLogModel';
 
@@ -61,8 +63,8 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
   // Reading a large release takes longer than typing a number, so rows are kept while only conditions change.
   const read=useRef(new Map<string,{parts:unknown[];rows:ModelRows;checked?:CheckedRows}>());
   const divided=useRef(new Map<string,{parts:unknown[];source:LogSource}>()),stepped=useRef(new WeakMap<LogSource,LogSource>()),drawnBeds=useRef(new WeakMap<BedRows,{file:LogSource;source:LogSource}>());
-  // Without models that read beds an edit of a boundary changes nothing here.
-  const byBeds=charts.items.some(({shale,porosity,saturation})=>(shale??porosity??saturation)?.beds!==undefined)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=byBeds?session.interpretation:noInterpretation;
+  // Without models that read beds or matched core an edit of a boundary changes nothing here.
+  const interpreted=charts.items.some(({shale,porosity,saturation,nmrPermeability})=>(shale??porosity??saturation)?.beds!==undefined||!!nmrPermeability?.fit)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=interpreted?session.interpretation:noInterpretation;
   const cores=useRef(new Map<string,{parts:unknown[];state:PermeabilityState}>()),coreRows=useRef(new Map<string,{parts:unknown[];rows:CoreRows;checked?:CheckedRows}>());
   const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),flows=useRef(new Map<string,{parts:unknown[];state:PermeabilityLogState}>()),resonances=useRef(new Map<string,{parts:unknown[];state:NmrState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
   return useMemo(()=>{
@@ -162,9 +164,12 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
     function nmrOf(id:string):NmrState|undefined{
       const chart=findChart(charts,id);
       if(chart?.kind!=='nmrPermeability')return undefined;
-      const source=logs.find(item=>item.id===chart.sourceId),parts=[chart.nmrPermeability,source,results],known=resonances.current.get(id);
+      const settings=chart.nmrPermeability??defaultNmr,{well,fit}=settings,source=logs.find(item=>item.id===chart.sourceId),core=fit&&well&&analysisSources.find(item=>item.id===well.sourceId),match=core&&matches.find(item=>item.logId===chart.sourceId);
+      const parts=[settings,source,results,core?.local,core?.scientific,match],known=resonances.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
-      const settings=chart.nmrPermeability??defaultNmr,prepared=prepareNmr(source,settings),{own,same}=resultFor(id,prepared.fingerprint);
+      // A match moves core and the curves of the log. The model stays at the depths of the file, so core comes to them.
+      const spectrum=source?.spectra.find(item=>item.id===spectrumId(settings.input)),ties=tiesOf(match,{logId:chart.sourceId,position:spectrum?.positions[0]??settings.porosity});
+      const prepared=prepareNmr(source,settings,readNmrCore(core,well,fit,depth=>sourceDepth(ties,depth+coreShift(match,well!,depth)))),{own,same}=resultFor(id,prepared.fingerprint);
       const kept=(same??own) as NmrStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:NmrState={kind:'nmrPermeability',source,settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       resonances.current.set(id,{parts,state});
       return state;
@@ -309,11 +314,13 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const resonance=nmrOf(found.model);
       if(model&&resonance){
         const {stored,source:log,outdated}=resonance,name=chartName(model,t),other=comparedModel(found.part),against=other===undefined?undefined:nmrOf(other),second=against?.source===log?against?.stored:undefined;
-        const compared=other!==undefined&&stored&&log&&second?nmrComparison(model.id,other,name,[name,chartName(findChart(charts,other)!,t)],log,stored,second,t):undefined,table=other!==undefined?compared?.table:stored&&log&&nmrTable(model.id,name,log,stored,t);
+        const compared=other!==undefined&&stored&&log&&second?nmrComparison(model.id,other,name,[name,chartName(findChart(charts,other)!,t)],log,stored,second,t):found.part==='core'&&stored?.fit?nmrCoreTable(model.id,name,stored.fit,t):undefined,table=other!==undefined||found.part==='core'?compared?.table:stored&&log&&nmrTable(model.id,name,log,stored,t);
+        const {pairs,...fit}=stored?.fit??{},base=found.part==='core'?analysisSources.find(item=>item.id===stored?.fit?.source):undefined,local=base?.original??base?.local,measured=local?.identity.fields.indexOf(stored!.fit!.field)??-1,taken=fromCore(resonance.settings);
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
-          model:{id:model.id,outdated:outdated||!!second&&against!.outdated,lines:compared?.lines??[],describe:stored&&{model:'nmr-permeability',formulas:stored.result.version,equation:stored.result.equation,basis:stored.result.basis,...stored.input,outdated,
+          model:{id:model.id,outdated:outdated||!!second&&against!.outdated,lines:compared?.lines??[],describe:stored&&{model:'nmr-permeability',formulas:stored.result.version,equation:stored.result.equation,basis:stored.result.basis,...stored.input,...!outdated&&taken&&{coefficientFrom:{core:taken.core,samples:taken.pairs}},...pairs&&{fit:{...fit,pairs:pairs.length}},outdated,
               ...second&&{against:{equation:second.result.equation,basis:second.result.basis,...second.input,outdated:against!.outdated}}},
-            origins:row=>!log||!stored?[]:[...new Set([...stored.input.positions,...second?.input.positions??[]])].map(position=>{
+            origins:row=>!log||!stored?[]:found.part==='core'?[...local&&measured>=0?localOrigins(local,local.identity.rows.indexOf(table!.identity.rows[row]),[measured]):[],...pairs?.slice(row,row+1).map(({ref,logDepth,calculated,count})=>(
+              {source:log.fileName,locator:[-1,1].map(side=>Number((logDepth+side*stored.fit!.window/2).toFixed(4))).join('–')+' m',context:t('Mean by logarithm')+' · '+t('depth samples')+': '+count,field:t('Permeability, calculated'),value:calculated/9.869233e-16,unit:'mD',id:ref,checksum:log.checksum||null}))??[]]:[...new Set([...stored.input.positions,...second?.input.positions??[]])].map(position=>{
               const {name:field,unit,values}=log.logs.curves[position-1],at=Number(table!.identity.ordinals[row])-1;
               return {source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null};
             })}};

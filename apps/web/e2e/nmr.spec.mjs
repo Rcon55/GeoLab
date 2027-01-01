@@ -182,3 +182,85 @@ test('SDR takes a ready mean or an open spectrum, and both models meet on one ch
   await expect(cells(next)).toHaveCount(12);await expect(outdated(next)).toHaveCount(0);
   await other.close();
 });
+
+test('the coefficient is fitted to core at matched depths, applied and returned',async({page,browser},info)=>{
+  const problems=[];page.on('pageerror',error=>problems.push(error.message));
+  await start(page,null);
+  await field(page,'Which porosity').selectOption('total');
+  await field(page,'Usual values').selectOption('sandstone');
+  await field(page,'The values fit this interval').check();
+  await expect(cells(page)).toHaveCount(12,{timeout:60000});
+  const own=model(page),before=await median(page),fit=own.getByTestId('core-fit'),button=name=>own.getByRole('button',{name,exact:true});
+  await expect(button('Permeability and core')).toBeDisabled();
+  await expect(own).toContainText('There is no table of core with depth and permeability in declared units.');
+  // Core of rock whose C is 20, five metres higher than in the log.
+  const plugs=Array.from({length:14},(_,index)=>{const i=52+index*10,values=bins(i).map(value=>Number(value.toFixed(3))),sum=values.reduce((a,b)=>a+b),held=values[0]+values[1];return `P${index};${995+i/10};${((sum/20)**4*((sum-held)/held)**2).toPrecision(5)}`;});
+  await openImport(page);
+  const source=page.locator('#local-import');
+  await source.getByLabel('Local data file').setInputFiles({name:'core.csv',mimeType:'text/csv',buffer:Buffer.from(['Plug;depth;k',...plugs,'P99;900;5','P98;1001;0'].join('\n'))});
+  for(const [column,quantity,unit] of [['depth','depth_m','m'],['k','absolute_permeability_m2','mD']]){
+    await source.getByLabel(column+' quantity',{exact:true}).selectOption(quantity);await source.getByLabel(column+' source unit',{exact:true}).selectOption(unit);
+  }
+  await source.getByRole('button',{name:'Confirm and build chart',exact:true}).click();
+  await expect(object(page,'core.csv')).toBeVisible();
+  const open=()=>object(page,'Permeability by Timur and Coates 1').click();
+  await open();
+  await button('Choose core').click();
+  await own.getByLabel('Well column').selectOption('');
+  await own.getByRole('button',{name:'Confirm and show core'}).click();
+  await expect(fit).toContainText('hardly related',{timeout:30000});
+  await expect(fit).toContainText('outside the interval — 1');await expect(fit).toContainText('permeability is zero or less — 1');
+  await expect(field(page,'Averaging window, m')).toHaveValue('0.5');
+  // The core moves down on the tracks, and the fit follows.
+  const tracks=sessionDock(page).getByTestId('dock-panel-tracks').filter({visible:true});
+  await object(page,'Depth tracks 1').click();
+  await tracks.getByRole('button',{name:'Show core'}).click();
+  const form=tracks.getByRole('form',{name:'Core of this well'});
+  await form.getByLabel('Well column').selectOption('');
+  await form.getByRole('button',{name:'Confirm and show core'}).click();
+  await tracks.getByRole('button',{name:'Depth match',exact:true}).click();
+  await tracks.getByRole('button',{name:/^Core: /}).click();
+  await tracks.getByText(/^Core intervals: /).click();
+  for(const number of [1,2]){await tracks.getByLabel('Shift, m: '+number,{exact:true}).fill('5');await tracks.getByLabel('Shift, m: '+number,{exact:true}).press('Enter');}
+  await open();
+  await expect(fit).not.toContainText('hardly related',{timeout:30000});
+  await expect(own).toContainText('The fit to core uses it.');
+  await expect(button('Apply C = 20')).toBeEnabled();
+  expect(await median(page)).toBe(before);
+  await button('Apply C = 20').click();
+  await expect(field(page,'Coefficient C')).toHaveValue('20');
+  await expect(own).toContainText('C is fitted to core: core.csv, samples: 14.');
+  await expect.poll(()=>median(page),{timeout:30000}).toBeLessThan(before/15);
+  await expect(button('Apply C = 20')).toBeDisabled();
+  await fit.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath('fit.png')});
+  await button('Return C = 10').click();
+  await expect.poll(()=>median(page),{timeout:30000}).toBe(before);
+  await expect(own).not.toContainText('C is fitted to core');
+  await button('Apply C = 20').click();
+  await expect(outdated(page)).toHaveCount(0,{timeout:30000});
+  await button('Permeability and core').click();
+  const title='Permeability and core · Permeability by Timur and Coates 1',plot=chart(page,title);
+  await expect(plot).toContainText('14 rows');await expect(plot.getByRole('alert')).toHaveCount(0);
+  await expect(plot.getByLabel('Log₁₀ X',{exact:true})).toBeChecked();await expect(plot.getByLabel('Log₁₀ Y',{exact:true})).toBeChecked();
+  await page.screenshot({path:info.outputPath('core.png')});
+  await open();
+  const shown=await fit.textContent();
+  await saveSession(page);
+  const saved=await chosenFile(page);
+  expect(problems).toEqual([]);
+
+  const other=await browser.newContext(),next=await other.newPage();
+  await other.route('**/pyodide.mjs',route=>route.abort());
+  await next.setViewportSize({width:1440,height:900});
+  await next.goto('/import');
+  await expect(next.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  await openFile(next,saved);
+  await object(next,title).click({timeout:30000});
+  await expect(chart(next,title)).toContainText('14 rows');
+  await object(next,'Permeability by Timur and Coates 1').click();
+  await expect(outdated(next)).toHaveCount(0);
+  expect(await model(next).getByTestId('core-fit').textContent()).toBe(shown);
+  await expect(model(next).getByRole('button',{name:'Return C = 10',exact:true})).toBeVisible();
+  await other.close();
+});

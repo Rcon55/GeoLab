@@ -163,3 +163,97 @@ def test_an_empty_spectrum_has_no_mean():
         sdr_run(spectrum=given, basis="effective")
     with pytest.raises(ValueError, match="mean T2"):
         sdr_run(porosity=[0.2], relaxation=[None])
+
+
+def fitted(samples, equation="coates", window=0.5, step=0.1, **change):
+    """Fit a curve of 144 mD at even depths and 9 mD at odd ones, 1 m each."""
+    count = round(12 / step)
+    depths = [100 + index * step for index in range(count)]
+    data = {"equation": equation, "basis": "total", "parameters": PARAMETERS, **change}
+    porosity = [0.2 if int(index * step + 1e-9) % 2 == 0 else 0.1 for index in range(count)]
+    second = {"bound": [value / 4 for value in porosity]}
+    if equation == "sdr":
+        second, data["parameters"] = {"relaxation": [50.0] * count}, SDR
+    given = [{"depth": depth, "permeability": value} for depth, value in samples]
+    core = {"depths": depths, "window": window, "samples": given}
+    return run({**data, "porosity": porosity, **second, "core": core})
+
+
+def centers(*values):
+    return [(100.5 + index, value * MD) for index, value in enumerate(values)]
+
+
+def test_coefficient_moves_the_curve_to_core():
+    # Core is sixteen times more permeable, so C is twice as small: (20 / 5)^4 * 9 = 16 * 144.
+    fit = fitted(centers(*[2304, 144] * 3))["fit"]
+    assert [round(pair["calculated"] / MD) for pair in fit["pairs"]] == [144, 9] * 3
+    assert fit["coefficient"] == pytest.approx(5)
+    assert fit["scatter"] == pytest.approx(1)
+    assert fit["correlation"] == pytest.approx(1)
+    assert not fit["weak"]
+    # The coefficient of SDR stands before the equation, so it grows by the same factor.
+    sdr_fit = fitted(centers(*[16 * 2.5, 2.5] * 3), "sdr")["fit"]
+    assert sdr_fit["coefficient"] == pytest.approx(4 * 2.5)
+
+
+def test_applied_coefficient_fits_again_to_itself():
+    samples = centers(300, 20, 100, 5, 900, 12, 200)
+    first = fitted(samples)
+    again = fitted(samples, parameters={**PARAMETERS, "coefficient": first["fit"]["coefficient"]})
+    assert again["fit"]["coefficient"] == pytest.approx(first["fit"]["coefficient"])
+    assert again["fit"]["scatter"] == pytest.approx(first["fit"]["scatter"])
+    # The fit only tells. The curve of the first run is the one without core.
+    assert first["permeability"][0] == pytest.approx(144 * MD)
+
+
+def test_one_fractured_sample_does_not_move_the_coefficient():
+    even = fitted(centers(*[144, 9] * 4))["fit"]
+    cracked = fitted([*centers(*[144, 9] * 4), (108.5, 144e4 * MD)])["fit"]
+    assert even["coefficient"] == pytest.approx(10)
+    assert cracked["coefficient"] == pytest.approx(10)
+
+
+def test_the_window_is_averaged_by_logarithms():
+    # Half a metre on both sides of the boundary: five or six values of 144 and as many of 9 mD.
+    pair = fitted([(101.0 - 0.05, 30 * MD)], window=1.0)["fit"]["pairs"][0]
+    assert pair["depths"] == 10
+    assert pair["calculated"] == pytest.approx(36 * MD)
+
+
+def test_few_samples_give_no_coefficient():
+    fit = fitted(centers(144, 9, 144, 9))["fit"]
+    assert len(fit["pairs"]) == 4
+    assert fit["coefficient"] is None and fit["scatter"] is None and fit["correlation"] is None
+    assert not fit["weak"]
+
+
+def test_one_plug_at_many_pressures_is_one_place():
+    fit = fitted([(100.5, value * MD) for value in (150, 144, 140, 130, 120, 100)])["fit"]
+    assert (len(fit["pairs"]), fit["places"], fit["coefficient"]) == (6, 1, None)
+
+
+def test_unrelated_core_is_told():
+    fit = fitted(centers(9, 144, 9, 144, 9, 144))["fit"]
+    assert fit["correlation"] == pytest.approx(-1)
+    assert fit["weak"]
+    # Core that does not change cannot be related to anything.
+    even = fitted(centers(*[50] * 6))["fit"]
+    assert even["correlation"] is None and even["weak"]
+
+
+def test_samples_without_a_pair_have_reasons():
+    samples = [(99.0, MD), (100.5, 0.0), (100.5, None), (None, MD), (113.0, MD), (104.5, MD)]
+    assert fitted(samples)["fit"]["excludedCounts"] == {
+        "outside_interval": 2, "core_not_positive": 1, "missing_core": 2,
+    }  # fmt: skip
+    # A window narrower than the step of the log can hold no value at all.
+    sparse = fitted([(104.5, MD)], window=0.2, step=1.0)["fit"]
+    assert sparse["excludedCounts"] == {"nothing_calculated": 1}
+
+
+def test_wrong_core_is_refused():
+    with pytest.raises(ValueError, match="window"):
+        fitted([(100, MD)], window=0)
+    core = {"depths": [1], "window": 1, "samples": []}
+    with pytest.raises(ValueError, match="depth"):
+        curves([0.2, 0.2], [0.05, 0.05], core=core)
