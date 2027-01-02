@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from geolab.petrophysics.relative_permeability import corey, normalized, run
+from geolab.petrophysics.relative_permeability import (
+    _chance,
+    corey,
+    let,
+    normalized,
+    run,
+)
 
 CASES = Path(__file__).parent / "fixtures" / "relative_permeability_cases.json"
 LAST = {name: {"from": "last"} for name in ("s1r", "s2r", "kr1", "kr2")}
@@ -174,3 +180,80 @@ def test_curve_without_measurements():
 def test_shared_fixture():
     for case in json.loads(CASES.read_text(encoding="utf-8"))["cases"]:
         assert json.loads(json.dumps(run(case["input"]))) == case["result"]
+
+
+SHARES = (0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1)
+
+
+def s_shaped(shapes=((3, 4, 1.5), (2, 1, 2)), shares=SHARES):
+    rows = core(shares)
+    rows["kr1"] = [let(x, 0.4, *shapes[0]) for x in shares]
+    rows["kr2"] = [let(1 - x, 0.9, *shapes[1]) for x in shares]
+    return rows
+
+
+def test_reference_let():
+    # 0.5^2 / (0.5^2 + 1 * 0.5^2) = 0.5, and the end is 0.5.
+    assert let(0.5, 0.5, 2, 1, 2) == pytest.approx(0.25)
+    assert (let(0, 0.5, 2, 1, 2), let(1, 0.5, 2, 1, 2)) == (0, 0.5)
+
+
+@pytest.mark.parametrize("weights", ["log", "linear"])
+def test_known_let_comes_back_and_beats_corey(weights):
+    for curve, known in zip(
+        fit(s_shaped(), equation="let", weights=weights)["curves"],
+        ((3, 4, 1.5), (2, 1, 2)),
+        strict=True,
+    ):
+        assert list(curve["shape"].values()) == pytest.approx(known, rel=1e-4)
+        assert (curve["bound"], curve["loose"]) == ([], [])
+        assert curve["rival"]["clear"] is True
+        assert curve["rival"]["adjusted"][weights] > curve["adjusted"][weights]
+        assert curve["shifted"][0] > curve["shape"]["L"] > curve["shifted"][1]
+
+
+def test_let_is_not_preferred_on_corey_data():
+    rows = core(SHARES)
+    noise = (1, 1.15, 0.9, 1.1, 0.88, 1.12, 0.93, 1)
+    rows["kr1"] = [value * factor for value, factor in zip(rows["kr1"], noise, strict=True)]
+    for curve in fit(rows, equation="let")["curves"]:
+        assert curve["rival"]["clear"] is False
+    water = fit(rows, equation="let")["curves"][0]
+    alone = fit(rows)["curves"][0]
+    # The same points give the same Corey curve.
+    assert water["rival"]["shape"] == alone["shape"]
+    assert water["rival"]["line"] == alone["line"]
+    assert alone["rival"] is None
+    # sqrt(sum / (6 - 1)) against sqrt(sum / 6).
+    assert alone["adjusted"]["log"] == pytest.approx(alone["errors"]["log"] * (6 / 5) ** 0.5)
+
+
+def test_chance_of_a_gain():
+    # Halved error at 7 points: F = (4 - 1) / 2 / (1 / 4) = 6, and P(F(2, 4) > 6) = 1 / 16.
+    assert _chance(7, 0.2, 0.1) == pytest.approx(1 / 16)
+    assert _chance(5, 0.2, 0.1) == pytest.approx(1 / 4)
+    assert (_chance(7, 0.1, 0.1), _chance(7, 1e-9, 1e-12)) == (1, 1)
+
+
+def test_let_needs_five_points_and_marks_its_parameters():
+    with pytest.raises(ValueError, match="No curve has enough points"):
+        fit(core(), equation="let")
+    # A step: the curve is steeper than the limits allow.
+    rows = core(SHARES)
+    rows["kr1"] = [0, 1e-9, 1e-6, 1e-4, 0.3, 0.399, 0.3999, 0.4]
+    assert fit(rows, equation="let")["curves"][0]["bound"]
+    # All points lie near the residual saturation, so nothing tells T.
+    near = (0, 0.02, 0.04, 0.06, 0.08, 0.1, 1)
+    rows = s_shaped(((2, 2, 2), (2, 1, 2)), near)
+    rows["kr1"] = [v * f for v, f in zip(rows["kr1"], (1, 1.2, 0.85, 1.1, 0.9, 1.1, 1), strict=True)]
+    water = fit(rows, equation="let")["curves"][0]
+    assert "T" in water["loose"] + water["bound"]
+
+
+def test_let_from_typed_parameters():
+    shapes = [{"L": 2, "E": 1, "T": 2}, {"L": 3, "E": 2, "T": 1}]
+    ends = {"s1r": 0.2, "s2r": 0.2, "kr1": 0.5, "kr2": 1}
+    water, _ = run({"equation": "let", "ends": ends, "shapes": shapes})["curves"]
+    assert dict(map(tuple, water["line"]))[0.5] == pytest.approx(0.25)
+    with pytest.raises(ValueError, match="positive"):
+        run({"equation": "let", "ends": ends, "shapes": [{"L": 2, "E": 0, "T": 2}, shapes[1]]})

@@ -11,6 +11,7 @@ import {equationTitles} from '../models/permeabilityModel.ts';
 import type {PermeabilitySettings} from '../models/permeabilityModel.ts';
 import {nmrTitles} from '../models/nmrTitles.ts';
 import type {NmrSettings} from '../models/nmrModel.ts';
+import {relativeTitles} from '../models/relativeModel.ts';
 import type {RelativeSettings} from '../models/relativeModel.ts';
 import type {PermeabilityLogSettings} from '../models/permeabilityLogModel.ts';
 
@@ -46,8 +47,8 @@ export const noCharts:Charts={items:[],last:{}};
 
 export const findChart=(charts:Charts,id:string|undefined)=>charts.items.find(chart=>chart.id===id);
 /** The default name before its number. A porosity is named by its method, a permeability by its equation. */
-export const defaultTitle=({kind,porosity,permeability,nmrPermeability}:Pick<ChartObject,'kind'|'porosity'|'permeability'|'nmrPermeability'>)=>nmrPermeability?nmrTitles[nmrPermeability.equation]:porosity?porosityTitles[porosity.method]:permeability?equationTitles[permeability.equation]:chartTitles[kind];
-export const chartName=(chart:Pick<ChartObject,'name'|'kind'|'number'|'porosity'|'permeability'|'nmrPermeability'>,t:(text:string)=>string)=>chart.name||t(defaultTitle(chart))+' '+chart.number;
+export const defaultTitle=({kind,porosity,permeability,nmrPermeability,relativePermeability}:Pick<ChartObject,'kind'|'porosity'|'permeability'|'nmrPermeability'|'relativePermeability'>)=>relativePermeability?relativeTitles[relativePermeability.equation]:nmrPermeability?nmrTitles[nmrPermeability.equation]:porosity?porosityTitles[porosity.method]:permeability?equationTitles[permeability.equation]:chartTitles[kind];
+export const chartName=(chart:Pick<ChartObject,'name'|'kind'|'number'|'porosity'|'permeability'|'nmrPermeability'|'relativePermeability'>,t:(text:string)=>string)=>chart.name||t(defaultTitle(chart))+' '+chart.number;
 
 export function createChart(charts:Charts,chart:Omit<ChartObject,'number'|'name'|'settings'>&{name?:string;settings?:KeptSettings}):Charts{
   const number=(charts.last[chart.kind]??0)+1;

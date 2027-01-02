@@ -1,6 +1,6 @@
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {RowRef} from '../../../../src/geolab/identity.ts';
-import type {EndName,EndRule,FitWeights,RelativeCurve,RelativeEquation,RelativeInput,RelativePhase,RelativeResult,RelativeRows,TypedRelativeInput} from '../adapters/compute/relativePermeability.ts';
+import type {EndName,EndRule,FitWeights,RelativeCurve,RelativeEquation,RelativeInput,RelativePhase,RelativeResult,RelativeRows,Shape,ShapeName,TypedRelativeInput} from '../adapters/compute/relativePermeability.ts';
 import {numberCell} from '../data.ts';
 import {unitFactor} from '../explorerData.ts';
 import {buildCurves,curveAxes} from '../curveModel.ts';
@@ -25,6 +25,11 @@ export const phasePairs={
 export type PhasePair=keyof typeof phasePairs;
 export const references={absolute:'Absolute permeability',effective:'Permeability to a phase at the end of its curve',other:'Another or unknown'} as const;
 export type Reference=keyof typeof references;
+export const relativeTitles:Readonly<Record<RelativeEquation,string>>={corey:'Relative permeability by Corey',let:'Relative permeability by LET'};
+/** Parameters of one phase. */
+export const shapeNames:Readonly<Record<RelativeEquation,readonly ShapeName[]>>={corey:['n'],let:['L','E','T']};
+export const letNames=['L1','E1','T1','L2','E2','T2'] as const;
+export type LetName=typeof letNames[number];
 export const relativeRoles=['sample','saturation','kr1','kr2','branch','experiment'] as const;
 export type RelativeRole=typeof relativeRoles[number];
 export const endNames=['s1r','s2r','kr1','kr2'] as const satisfies readonly EndName[];
@@ -38,12 +43,12 @@ export type RelativeSettings={
   /** Phase of the saturation in the data. Empty means not chosen. */axis:RelativePhase|'';
   /** Identity of a field or of a curve axis. Empty means not chosen. */roles:Readonly<Record<RelativeRole,string>>;
   ends:Readonly<Record<EndName,EndChoice>>;weights:FitWeights;
-  /** Exponents of a calculation without measurements. */n1:string;n2:string;
+  /** Exponents of a calculation without measurements. */n1:string;n2:string;/** The same for LET: the name of a parameter and the number of a phase. */shapes:Readonly<Record<LetName,string>>;
   /** The user has checked the phases and the end points. Changing them takes the consent back. */confirmed:boolean;
 };
 const noEnd:EndChoice={from:'',value:''};
 export const defaultRelative:RelativeSettings={equation:'corey',input:'data',pair:'',reference:'',axis:'',roles:{sample:'',saturation:'',kr1:'',kr2:'',branch:'',experiment:''},
-  ends:{s1r:noEnd,s2r:noEnd,kr1:noEnd,kr2:noEnd},weights:'log',n1:'',n2:'',confirmed:false};
+  ends:{s1r:noEnd,s2r:noEnd,kr1:noEnd,kr2:noEnd},weights:'log',n1:'',n2:'',shapes:{L1:'',E1:'',T1:'',L2:'',E2:'',T2:''},confirmed:false};
 export const lastPoints:RelativeSettings['ends']={s1r:{from:'last',value:''},s2r:{from:'last',value:''},kr1:{from:'last',value:''},kr2:{from:'last',value:''}};
 
 const quantityOf=(role:RelativeRole|EndName|'end')=>role==='saturation'||role==='s1r'||role==='s2r'?['water_saturation_fraction']:role==='kr1'||role==='kr2'?['relative_permeability_fraction']:undefined;
@@ -127,11 +132,11 @@ export function prepareRelative(source:AnalysisSource|undefined,settings:Relativ
   const done=(input:RelativeInput|TypedRelativeInput,refs:readonly string[]):PreparedRelative=>({data,input,fingerprint:hash(JSON.stringify(['relative',pair,settings.reference,input,refs]))});
   if(mode==='typed'){
     if(!pair)return problem('Choose the pair of phases.');
-    const [s1r,s2r,kr1,kr2]=endNames.map(number),n1=typed(settings.n1),n2=typed(settings.n2);
+    const [s1r,s2r,kr1,kr2]=endNames.map(number),shapes=([1,2] as const).map((phase):Shape=>Object.fromEntries(shapeNames[equation].map(name=>[name,typed(name==='n'?settings[`n${phase}`]:settings.shapes[`${name}${phase}`])??0])));
     if(s1r===undefined||s2r===undefined||kr1===undefined||kr2===undefined)return problem('Enter both residual saturations and both ends of the curves.');
     if(s1r+s2r>=1)return problem('The sum of the residual saturations must be less than 100 percent.');
-    if(n1===null||n1<=0||n2===null||n2<=0)return problem('Enter positive exponents of both phases.');
-    return done({equation,ends:{s1r,s2r,kr1,kr2},shapes:[{n:n1},{n:n2}]},[]);
+    if(shapes.some(shape=>Object.values(shape).some(value=>value<=0)))return problem(equation==='let'?'Enter positive L, E and T of both phases.':'Enter positive exponents of both phases.');
+    return done({equation,ends:{s1r,s2r,kr1,kr2},shapes:shapes as [Shape,Shape]},[]);
   }
   if(!source)return problem('The data of the model are not loaded.');
   const known=(role:RelativeRole)=>relativeOptions(source,role).some(option=>option.key===roles[role]),phases=(['kr1','kr2'] as const).filter(known);
@@ -168,6 +173,9 @@ export const keepRelative=({fingerprint,data}:PreparedRelative,{pair,reference,w
 
 export const phaseNames=(pair:PhasePair|'')=>pair?phasePairs[pair].phases:['Phase 1','Phase 2'] as const;
 const colors:Record<string,string>={Water:'#1f6fb2',Oil:'#15803d',Gas:'#c2410c'};
+/** Lines of Corey next to LET: another shade of the phase. */
+const shades:Record<string,string>={Water:'#8b5cf6',Oil:'#b45309',Gas:'#0f766e'};
+const rivalColor=(pair:PhasePair,phase:RelativePhase)=>shades[phasePairs[pair].phases[phase-1]];
 export const phaseColor=(pair:PhasePair,phase:RelativePhase)=>colors[phasePairs[pair].phases[phase-1]];
 /** Branches of published datasets have known names, and a cycle stands after them. */
 export const branchLabel=(branch:string|null|undefined,t:Translate)=>{if(!branch)return '';const [name,cycle]=branch.split('#');return t(name)+(cycle===undefined?'':' · '+t('cycle')+' '+cycle);};
@@ -178,8 +186,8 @@ export function curveLabel(curve:RelativeCurve,curves:readonly RelativeCurve[],t
 }
 export const samplesOf=(result:RelativeResult)=>[...new Set(result.curves.filter(curve=>curve.shape).flatMap(curve=>curve.sample??[]))];
 
-/** Tables of a result: a row for every point, for every curve, and for every place of the calculated lines. */
-export type RelativePart='points'|'parameters'|'curves';
+/** Tables of a result: a row for every point, for every curve, and for every place of the calculated lines. `compare` is the points with the lines of LET and Corey. */
+export type RelativePart='points'|'compare'|'parameters'|'curves';
 /** One sample of a part. The name can hold any characters. */
 export const partOf=(part:RelativePart,sample:string)=>sample?part+'@'+encodeURIComponent(sample):part;
 export function readPart(value:string):{part:RelativePart;sample:string}{
@@ -189,9 +197,10 @@ export function readPart(value:string):{part:RelativePart;sample:string}{
 /** Numbers of the fields never change, so charts keep their axes. */
 const fields=['Sample','Experiment','Branch of the test','Phase','Saturation [%]','Normalized saturation','Relative permeability','Relative permeability, calculated','In the fit'];
 const parameterFields=['Sample','Experiment','Branch of the test','Phase','Exponent n','Residual saturation 1 [%]','Residual saturation 2 [%]','End of the curve','Points in the fit','Error of log₁₀ kr','Error of kr'];
+const letFields=['Sample','Experiment','Branch of the test','Phase','L','E','T','Residual saturation 1 [%]','Residual saturation 2 [%]','End of the curve','Points in the fit','Error of log₁₀ kr','Error of kr','Error with the number of parameters: LET','Error with the number of parameters: Corey','Exponent n by Corey','Probability of a chance gain'];
 const percent={quantity:'water_saturation_fraction',unit:'%'},fraction={quantity:'relative_permeability_fraction',unit:'fraction'};
 const dashes=[[],[8,5],[2,4],[9,4,2,4]];
-export function relativeTable(model:string,name:string,place:string,{pair,result,refs}:RelativeStored,t:Translate):{table:IdentifiedTable;lines:PlotLine[]}{
+export function relativeTable(model:string,name:string,place:string,{pair,weights,result,refs}:RelativeStored,t:Translate):{table:IdentifiedTable;lines:PlotLine[]}{
   const {part,sample}=readPart(place),{phases,axis}=phasePairs[pair],id=modelSourceId(model,place),own=localSourceRef(id),all=result.curves;
   const numbered=all.map((curve,number)=>({curve,number})).filter(({curve})=>!sample||curve.sample===sample),wanted=new Set(numbered.map(({number})=>number));
   const experiments=all.some(curve=>curve.experiment),branches=all.some(curve=>curve.branch),measured=all.some(curve=>curve.sample!==undefined);
@@ -203,15 +212,17 @@ export function relativeTable(model:string,name:string,place:string,{pair,result
     identity:{source:own,rows:rowRefs as RowRef[],fields:shown.map(index=>fieldRef(own,index)),ordinals:rows.map((_,index)=>String(index+1)),checksum:null,parsing:{}}});
   const madeUp=(rows:readonly unknown[])=>rows.map((_,index)=>rowRef(own,String(index+1)));
   if(part==='parameters'){
-    const rows=numbered.map(({curve})=>[...about(curve),cellText(curve.shape?.n??null),...[curve.s1r,curve.s2r].map(value=>cellText(value===null?null:value*100)),cellText(curve.end),String(curve.points??0),cellText(curve.errors?.log??null),cellText(curve.errors?.linear??null)]);
-    const own=phases.map(phase=>`${t('Residual saturation')}: ${t(phase).toLowerCase()} [%]`),named=parameterFields.map((field,index)=>index===5||index===6?own[index-5]:field);
-    return {lines:[],table:make(named,parameterFields.map((_,index)=>index).filter(index=>optional(index)&&(measured||index<8)),rows,madeUp(rows),{5:percent,6:percent,7:fraction})};
+    const shape=shapeNames[result.equation],isLet=result.equation==='let',names=isLet?letFields:parameterFields,at=4+shape.length;
+    const rows=numbered.map(({curve})=>[...about(curve),...shape.map(name=>cellText(curve.shape?.[name]??null)),...[curve.s1r,curve.s2r].map(value=>cellText(value===null?null:value*100)),cellText(curve.end),String(curve.points??0),cellText(curve.errors?.log??null),cellText(curve.errors?.linear??null),...isLet?[curve.adjusted?.[weights],curve.rival?.adjusted[weights],curve.rival?.shape.n,curve.rival?.chance].map(value=>cellText(value??null)):[]]);
+    const own=phases.map(phase=>`${t('Residual saturation')}: ${t(phase).toLowerCase()} [%]`),named=names.map((field,index)=>index===at||index===at+1?own[index-at]:field);
+    return {lines:[],table:make(named,names.map((_,index)=>index).filter(index=>optional(index)&&(measured||index<at+3)),rows,madeUp(rows),{[at]:percent,[at+1]:percent,[at+2]:fraction})};
   }
   const shownNames=fields.map((field,index)=>index===4?axis:field),units={4:percent,6:fraction,7:fraction};
   // Two branches of a sample differ by dashes, two phases by color.
   const kinds=[...new Set(numbered.map(({curve})=>curve.branch??''))];
   const curves=numbered.filter(({curve})=>curve.shape),lines=curves.map(({curve,number}):PlotLine=>({id:'curve-'+number,name:[phaseOf(curve),curveLabel(curve,all,t)].filter(Boolean).join(' · '),
     ...curves.length<=2&&{series:phaseOf(curve)},color:phaseColor(pair,curve.phase),dash:dashes[kinds.indexOf(curve.branch??'')%dashes.length],x:-1,y:-1,points:curve.line.map(([saturation,kr])=>[saturation*100,kr])}));
+  const rivals=part!=='compare'?[]:curves.flatMap(({curve,number}):PlotLine[]=>curve.rival?[{id:'rival-'+number,name:[t('Corey'),phaseOf(curve),curveLabel(curve,all,t)].filter(Boolean).join(' · '),color:rivalColor(pair,curve.phase),dash:dashes[kinds.indexOf(curve.branch??'')%dashes.length],x:-1,y:-1,points:curve.rival.line.map(([saturation,kr])=>[saturation*100,kr])}]:[]);
   const placed=(shown:number[],lines:PlotLine[])=>lines.map(line=>line.x<0?{...line,x:shown.indexOf(4),y:shown.indexOf(6)}:line);
   if(part==='curves'){
     const shown=[0,1,2,3,4,5,6].filter(optional),rows=curves.flatMap(({curve})=>curve.line.map(([saturation,kr])=>{
@@ -223,14 +234,15 @@ export function relativeTable(model:string,name:string,place:string,{pair,result
   const shown=fields.map((_,index)=>index).filter(optional),points=result.points.map((point,index)=>({point,ref:refs[index]})).filter(({point})=>wanted.has(point.curve)).sort((a,b)=>a.point.phase-b.point.phase);
   const values=points.flatMap(({point})=>[point.kr,point.calculated??0]).filter(value=>value>0),limits=values.length?[Math.min(...values),Math.max(...values)]:[.01,1];
   return {table:make(shownNames,shown,points.map(({point})=>[...about(all[point.curve]),cellText(point.s1*100),cellText(point.share),cellText(point.kr),cellText(point.calculated),t(point.fitted?'Yes':'No')]),points.map(({ref})=>ref),units),
-    lines:[...placed(shown,lines),{id:'equal',name:t('Exact match'),color:'#6b7280',dash:[],x:shown.indexOf(6),y:shown.indexOf(7),points:limits.map((value):[number,number]=>[value,value])}]};
+    lines:part==='compare'?placed(shown,[...lines.map(({series:_,...line})=>({...line,name:'LET · '+line.name})),...rivals]):[...placed(shown,lines),{id:'equal',name:t('Exact match'),color:'#6b7280',dash:[],x:shown.indexOf(6),y:shown.indexOf(7),points:limits.map((value):[number,number]=>[value,value])}]};
 }
 
 export type RelativeChart={title:string;kind:ChartKind;part:string;x?:number;y?:number;logX?:boolean;logY?:boolean};
 /** Buttons of the page. Without measurements the charts are drawn from the calculated curves. */
-export const relativeCharts=(input:RelativeSettings['input'],sample:string):readonly RelativeChart[]=>{
+export const relativeCharts=({input,equation,weights}:Pick<RelativeSettings,'input'|'equation'|'weights'>,sample:string):readonly RelativeChart[]=>{
   const of=(part:RelativePart)=>partOf(part,input==='typed'?'':sample),part=of(input==='typed'?'curves':'points');
   return [{title:'Relative permeability',kind:'crossplot',part,x:4,y:6},{title:'Relative permeability, logarithmic',kind:'crossplot',part,x:4,y:6,logY:true},
+    ...input==='typed'||equation==='corey'?[]:[{title:'LET and Corey',kind:'crossplot',part:of('compare'),x:4,y:6,logY:weights==='log'} satisfies RelativeChart],
     ...input==='typed'?[]:[{title:'Calculated and measured kr',kind:'crossplot',part,x:6,y:7,logX:true,logY:true} satisfies RelativeChart],
     {title:'Table of parameters',kind:'table',part:of('parameters')},{title:'Table of curves',kind:'table',part:of('curves')}];
 };

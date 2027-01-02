@@ -4,8 +4,8 @@ import {chosenFile,object,openCatalog,openFile,openImport,replaceDialog,saveSess
 
 // Python is downloaded from the CDN for the first calculation.
 test.describe.configure({timeout:150000});
-const {cases:[{input:{rows}}]}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/relative_permeability_cases.json',import.meta.url),'utf8'));
-const csv='sample;branch;sw;krw;kro\n'+rows.sample.map((sample,i)=>[sample,rows.branch[i],Number((rows.saturation[i]*100).toFixed(6)),rows.kr1[i],rows.kr2[i]].join(';')).join('\n');
+const {cases:[{input:{rows}},,,{input:{rows:curved}}]}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/relative_permeability_cases.json',import.meta.url),'utf8'));
+const csvOf=rows=>'sample;branch;sw;krw;kro\n'+rows.sample.map((sample,i)=>[sample,rows.branch[i],Number((rows.saturation[i]*100).toFixed(6)),rows.kr1[i],rows.kr2[i]].join(';')).join('\n');
 const model=page=>sessionDock(page).getByTestId('dock-panel-model').filter({visible:true});
 const chart=(page,name)=>sessionDock(page).locator(`.dock-panel[aria-label="${name}"]`).filter({visible:true});
 const outdated=scope=>scope.getByText('Outdated',{exact:true});
@@ -19,20 +19,12 @@ const painted=(scope,color)=>canvas(scope).evaluate((canvas,color)=>{
   for(let i=0;i<data.length;i+=4)if(data[i+3]>200&&wanted.every((value,channel)=>Math.abs(data[i+channel]-value)<3))count++;
   return count;
 },color);
-async function create(page){
-  await openCatalog(page);
-  await page.getByRole('button',{name:'Create: Relative permeability by Corey',exact:true}).click();
-  await expect(model(page).getByRole('heading',{name:'Relative permeability by Corey 1',exact:true})).toBeVisible();
-}
-
-test('core is fitted by Corey, and the charts come back with the project',async({page,browser})=>{
-  const problems=[];page.on('pageerror',error=>problems.push(error.message));
-  await page.setViewportSize({width:1440,height:900});
+async function load(page,rows){
   await page.goto('/import');
   await replaceDialog(page);
   await openImport(page);
   const importer=page.locator('#local-import');
-  await importer.getByLabel('Local data file').setInputFiles({name:'kr.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+  await importer.getByLabel('Local data file').setInputFiles({name:'kr.csv',mimeType:'text/csv',buffer:Buffer.from(csvOf(rows))});
   // The headers name the quantities, and the unit is always chosen by the user.
   for(const [header,quantity,unit] of [['sw','water_saturation_fraction','%'],['krw','relative_permeability_fraction','fraction'],['kro','relative_permeability_fraction','fraction']]){
     if(header!=='sw')await expect(importer.getByLabel(header+' quantity',{exact:true})).toHaveValue(quantity);
@@ -40,6 +32,17 @@ test('core is fitted by Corey, and the charts come back with the project',async(
     await importer.getByLabel(header+' source unit',{exact:true}).selectOption(unit);
   }
   await importer.getByRole('button',{name:'Confirm and build chart',exact:true}).click();
+}
+async function create(page,equation='Corey'){
+  await openCatalog(page);
+  await page.getByRole('button',{name:'Create: Relative permeability by '+equation,exact:true}).click();
+  await expect(model(page).getByRole('heading',{name:`Relative permeability by ${equation} 1`,exact:true})).toBeVisible();
+}
+
+test('core is fitted by Corey, and the charts come back with the project',async({page,browser})=>{
+  const problems=[];page.on('pageerror',error=>problems.push(error.message));
+  await page.setViewportSize({width:1440,height:900});
+  await load(page,rows);
   await expect(object(page,'kr.csv')).toBeVisible();
   await create(page);
   const own=model(page);
@@ -132,5 +135,51 @@ test('curves are made from typed parameters without any data',async({page,browse
   await object(next,'Relative permeability by Corey 1').click({timeout:30000});
   await expect(field(next,'Exponent n: gas')).toHaveValue('3');
   await other.close();
+  expect(problems).toEqual([]);
+});
+
+test('LET is fitted next to Corey and says where Corey is enough',async({page,browser})=>{
+  const problems=[];page.on('pageerror',error=>problems.push(error.message));
+  await page.setViewportSize({width:1440,height:900});
+  await load(page,curved);
+  await expect(object(page,'kr.csv')).toBeVisible();
+  await create(page,'LET');
+  const own=model(page),rivals=scope=>scope.locator('.model-rivals tbody tr');
+  await field(page,'Pair of phases').selectOption('water-oil');
+  await field(page,'Saturation in the data').selectOption('1');
+  await field(page,'Values are divided by').selectOption('absolute');
+  await own.getByRole('button',{name:'Take all from the last points'}).click();
+  await field(page,'The phases and the end points fit my data').check();
+  await expect(curves(page)).toHaveCount(4,{timeout:60000});
+  await expect(own.getByTestId('let-check')).toHaveText('LET describes the points better than Corey in 2 of 4 curves. For the others Corey is enough.');
+  expect(await rivals(own).evaluateAll(rows=>rows.map(row=>row.lastChild.textContent))).toEqual(['LET','LET','Corey is enough','Corey is enough']);
+  await field(page,'Samples on new charts').selectOption('S');
+  await own.getByRole('button',{name:'LET and Corey',exact:true}).click();
+  const name='LET and Corey · S · Relative permeability by LET 1',plot=chart(page,name);
+  await expect(plot).toContainText('16 rows');
+  await expect(plot.getByLabel('Log₁₀ Y',{exact:true})).toBeChecked();
+  for(const color of ['#1f6fb2','#15803d','#8b5cf6','#b45309'])await expect.poll(()=>painted(plot,color)).toBeGreaterThan(60);
+  await object(page,'Relative permeability by LET 1').click();
+  await model(page).getByRole('button',{name:'Theory',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('the fraction is 0.25 / (0.25 + 0.25) = 0.5');
+  await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).last().click();
+  await saveSession(page);
+  const saved=await chosenFile(page);
+  const other=await browser.newContext(),next=await other.newPage();
+  await other.route('**/pyodide.mjs',route=>route.abort());
+  await next.setViewportSize({width:1440,height:900});
+  await next.goto('/import');
+  await expect(next.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  await openFile(next,saved);
+  await object(next,'Relative permeability by LET 1').click({timeout:30000});
+  await expect(rivals(model(next))).toHaveCount(4);
+  await expect(outdated(model(next))).toHaveCount(0);
+  await object(next,name).click();
+  await expect.poll(()=>painted(chart(next,name),'#8b5cf6')).toBeGreaterThan(60);
+  await other.close();
+  // The same page takes six numbers instead of measurements.
+  await own.getByRole('radio',{name:'Parameters without measurements'}).check();
+  await expect(own).toContainText('Enter both residual saturations');
+  await expect(field(page,'T: oil')).toBeVisible();
   expect(problems).toEqual([]);
 });

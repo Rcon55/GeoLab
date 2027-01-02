@@ -471,6 +471,23 @@ async function workflow() {
   await until('chart of relative permeability', async () => (await text('.dock-panel[aria-label="Relative permeability · Relative permeability by Corey 1"]')).includes('210 rows'));
   console.log('relative permeability calculated and drawn');
 
+  // LET has three parameters for each phase.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('LET in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Relative permeability by LET"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const flexible = '.dock-panel[aria-label="Relative permeability by LET 2"]';
+  await until('parameters of LET by hand', () => run(`const choice = document.querySelectorAll(arguments[0] + ' input[type=radio]')[1];
+    choice?.click();
+    return !!choice;`, flexible));
+  await fillModel(flexible, [['Pair of phases', 'water-oil'], ['Residual saturation: water, %', '20'], ['Residual saturation: oil, %', '25'], ['End of the curve: water', '0.3'], ['End of the curve: oil', '1'],
+    ['L: water', '3'], ['E: water', '4'], ['T: water', '1.5'], ['L: oil', '2'], ['E: oil', '1'], ['T: oil', '2']], false);
+  await until('curves by LET', () => run(`return [...document.querySelectorAll(arguments[0] + ' .model-charts button')].some(button => !button.disabled)`, flexible), 60000);
+  await click('Relative permeability', flexible);
+  await until('chart of LET', async () => (await text('.dock-panel[aria-label="Relative permeability · Relative permeability by LET 2"]')).includes('210 rows'));
+  console.log('relative permeability by LET calculated and drawn');
+
   // Core of a rock with C of 20 gives this number back.
   const plugs = ['depth;k', ...Array.from({length: 8}, (_, index) => {
     const i = 10 + index * 25, porosity = Number((20 + 3 * Math.sin(i / 9)).toFixed(2)), bound = Number((6 + 2 * Math.cos(i / 20)).toFixed(2));

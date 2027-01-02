@@ -16,9 +16,9 @@ import {defaultNmr,nmrBases,spectrumId} from './nmrModel.ts';
 import type {StoredFit} from './nmrCore.ts';
 import type {NmrParameter,NmrSettings,NmrStored} from './nmrModel.ts';
 import type {PermeabilityLogSettings,PermeabilityLogStored} from './permeabilityLogModel.ts';
-import {defaultRelative,phasePairs,references} from './relativeModel.ts';
-import type {EndChoice,PhasePair,Reference,RelativeRole,RelativeSettings,RelativeStored} from './relativeModel.ts';
-import type {EndName} from '../adapters/compute/relativePermeability.ts';
+import {defaultRelative,phasePairs,references,relativeTitles,shapeNames} from './relativeModel.ts';
+import type {EndChoice,LetName,PhasePair,Reference,RelativeRole,RelativeSettings,RelativeStored} from './relativeModel.ts';
+import type {EndName,RelativeEquation} from '../adapters/compute/relativePermeability.ts';
 import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
 import type {LogSource} from '../logs/logSource.ts';
@@ -286,17 +286,18 @@ export function readNmrResult(value:unknown,source:LogSource|undefined):NmrStore
 
 const oneOf=(known:object,value:unknown)=>value===''||Object.hasOwn(known,string(value))?value:fail();
 const weightsOf=(value:unknown)=>value==='log'||value==='linear'?value:fail();
-const onlyCorey=(value:unknown):'corey'=>value==='corey'?value:fail();
+const relativeEquation=(value:unknown)=>Object.hasOwn(relativeTitles,string(value))?value as RelativeEquation:fail();
 export function readRelative(value:unknown):RelativeSettings{
-  const {equation,input,pair,reference,axis,roles,ends,weights,n1,n2,confirmed}=record(value);
+  const {equation,input,pair,reference,axis,roles,ends,weights,n1,n2,shapes,confirmed}=record(value);
   if(input!=='data'&&input!=='typed'||axis!==''&&axis!==1&&axis!==2)fail();
-  return {equation:onlyCorey(equation),input:input as RelativeSettings['input'],pair:oneOf(phasePairs,pair) as PhasePair|'',reference:oneOf(references,reference) as Reference|'',axis:axis as RelativeSettings['axis'],
+  return {equation:relativeEquation(equation),input:input as RelativeSettings['input'],pair:oneOf(phasePairs,pair) as PhasePair|'',reference:oneOf(references,reference) as Reference|'',axis:axis as RelativeSettings['axis'],
     roles:fields<RelativeRole,string>(defaultRelative.roles,roles,item=>string(item)),ends:fields<EndName,EndChoice>(defaultRelative.ends,ends,item=>{const {from,value}=record(item);return {from:string(from),value:typedText(value)};}),
-    weights:weightsOf(weights),n1:typedText(n1),n2:typedText(n2),confirmed:flag(confirmed)};
+    weights:weightsOf(weights),n1:typedText(n1),n2:typedText(n2),shapes:/** Files of the first version know only Corey. */shapes===undefined?defaultRelative.shapes:fields<LetName,string>(defaultRelative.shapes,shapes,typedText),confirmed:flag(confirmed)};
 }
 export function readRelativeResult(value:unknown):RelativeStored{
   const {fingerprint,pair,reference,weights,result:stored,refs}=record(value),result=record(stored),names=list(refs).map(item=>string(item)),curves=list(result.curves).map(record),points=list(result.points).map(record);
-  onlyCorey(result.equation);string(result.version);oneOf(references,reference);weightsOf(weights);
+  const shapes=shapeNames[relativeEquation(result.equation)],isLet=result.equation==='let',pairOf=(value:unknown)=>{const {log,linear}=record(value);numbers([log,linear],2);};
+  string(result.version);oneOf(references,reference);weightsOf(weights);
   if(!pair||!oneOf(phasePairs,pair)||points.length!==names.length||!curves.some(curve=>curve.shape!==null))fail();
   for(const curve of curves){
     if(curve.phase!==1&&curve.phase!==2)fail();
@@ -308,8 +309,17 @@ export function readRelativeResult(value:unknown):RelativeStored{
     for(const point of list(curve.line))numbers(point,2);
     numbers([curve.s1r,curve.s2r,curve.end],3,true);
     if(curve.shape===null){if(typeof curve.reason!=='string')fail();continue;}
-    numbers([record(curve.shape).n,curve.s1r,curve.s2r,curve.end],4);
-    if(points.length){const errors=record(curve.errors);numbers([errors.log,errors.linear],2);}
+    const shape=record(curve.shape);
+    numbers([...shapes.map(name=>shape[name]),curve.s1r,curve.s2r,curve.end],shapes.length+3);
+    if(!points.length)continue;
+    pairOf(curve.errors);
+    // Results of the first version have no errors with the number of parameters.
+    if(isLet||curve.adjusted!==undefined)pairOf(curve.adjusted);
+    if(curve.loose!==undefined)list(curve.loose).map(item=>string(item));
+    if(!isLet)continue;
+    const rival=record(curve.rival);
+    pairOf(rival.errors);pairOf(rival.adjusted);numbers([record(rival.shape).n,rival.chance],2);flag(rival.clear);
+    for(const point of list(rival.line))numbers(point,2);
   }
   for(const point of points){
     position(point.row);numbers([point.s1,point.share,point.kr],3);numbers([point.calculated],1,true);flag(point.fitted);

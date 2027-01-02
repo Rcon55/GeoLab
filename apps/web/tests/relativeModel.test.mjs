@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {keepRelative,lastPoints,partOf,prepareRelative,readPart,readRelative as readRows,relativeChartSettings,relativeCharts,relativeTable,suggestRelative} from '../src/models/relativeModel.ts';
+import {defaultRelative,keepRelative,lastPoints,partOf,prepareRelative,readPart,readRelative as readRows,relativeChartSettings,relativeCharts,relativeTable,suggestRelative} from '../src/models/relativeModel.ts';
 import {readRelative,readRelativeResult} from '../src/models/modelFile.ts';
 import {sourceIdentity} from '../src/explorerData.ts';
 
-const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/relative_permeability_cases.json',import.meta.url),'utf8')),[{input,result},,byHand]=cases,{rows}=input,t=text=>text;
+const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/relative_permeability_cases.json',import.meta.url),'utf8')),[{input,result},,byHand,letCase,letByHand]=cases,{rows}=input,t=text=>text;
 /** The fixture as a table in percent. */
 function core(){
   const table={headers:['Sample','Branch','Sw','krw','kro','Sor'],rows:rows.sample.map((name,i)=>[name,rows.branch[i],String(rows.saturation[i]*100),String(rows.kr1[i]),String(rows.kr2[i]),'25'])};
@@ -69,7 +69,7 @@ test('tables and lines keep their fields and share rows with the source',()=>{
   assert.notDeepEqual(one.lines[0].dash,one.lines[2].dash);
   const headers=all.table.table.headers,[line]=all.lines;
   assert.deepEqual([headers[line.x],headers[line.y]],['Water saturation [%]','Relative permeability']);
-  const chart=relativeCharts('data','A')[1],kept=relativeChartSettings('m','water-oil',chart);
+  const chart=relativeCharts(settings(source),'A')[1],kept=relativeChartSettings('m','water-oil',chart);
   assert.deepEqual(kept.get('axes'),{x:one.table.identity.fields[line.x],y:one.table.identity.fields[line.y],logX:false,logY:true});
   const parameters=relativeTable('m','Model','parameters',own,t).table.table;
   assert.equal(parameters.rows.length,8);
@@ -107,4 +107,32 @@ test('a published release gives both phases, its branches and experiments',()=>{
   // Every value stands in its own row with its saturation.
   assert.deepEqual(rows.saturation.map((gas,index)=>rows.kr1[index]??rows.kr2[index]).length,12);
   assert.ok(rows.saturation.every((gas,index)=>rows.kr1[index]===null||Math.abs(rows.kr1[index]-(1-gas)**2)<1e-12));
+});
+
+test('LET keeps its comparison with Corey, and files of the first version still open',()=>{
+  const again=value=>JSON.parse(JSON.stringify(value)),{result}=letCase,chosen={...defaultRelative,equation:'let',pair:'water-oil',reference:'absolute'};
+  const kept=keepRelative({fingerprint:'f',data:{rows:letCase.input.rows,refs:result.points.map(({row})=>'r'+row)}},chosen,result);
+  assert.deepEqual(readRelativeResult(again(kept)),again(kept));
+  const {table,lines}=relativeTable('m','Model',partOf('compare','S'),{...kept,refs:result.points.map(({row})=>'r'+row)},t);
+  assert.equal(table.table.rows.length,16);
+  assert.deepEqual(lines.map(line=>line.name),['LET · Water · S · drainage','LET · Oil · S · drainage','Corey · Water · S · drainage','Corey · Oil · S · drainage']);
+  assert.equal(new Set(lines.map(line=>line.color)).size,4);
+  const parameters=relativeTable('m','Model','parameters',kept,t).table,at=name=>parameters.table.headers.indexOf(name);
+  assert.equal(Number(parameters.table.rows[0][at('L')]).toFixed(3),result.curves[0].shape.L.toFixed(3));
+  assert.deepEqual(Object.keys(parameters.units).map(index=>parameters.table.headers[index]),['Residual saturation: water [%]','Residual saturation: oil [%]','End of the curve']);
+  assert.ok(Number(parameters.table.rows[0][at('Probability of a chance gain')])<.05);
+  assert.deepEqual(relativeCharts(chosen,'').map(chart=>chart.part),['points','points','compare','points','parameters','curves']);
+  for(const change of [copy=>{copy.result.curves[0].rival=null;},copy=>{delete copy.result.curves[0].shape.E;},copy=>{copy.result.curves[1].rival.clear=1;}]){const copy=again(kept);change(copy);assert.throws(()=>readRelativeResult(copy),/damaged/);}
+  // The first version saved neither parameters of LET nor the errors with the number of parameters.
+  const source=core(),{shapes:_,...old}=settings(source);
+  assert.deepEqual(readRelative(again(old)),settings(source));
+  const first=again(stored(source));for(const curve of first.result.curves)for(const name of ['adjusted','loose','rival'])delete curve[name];
+  assert.deepEqual(readRelativeResult(first),first);
+});
+
+test('LET from typed parameters asks for all six numbers',()=>{
+  const ends=Object.fromEntries([['s1r','20'],['s2r','20'],['kr1','0,5'],['kr2','1']].map(([name,value])=>[name,{from:'',value}]));
+  const own={...suggestRelative(undefined,'let'),pair:'water-gas',ends,shapes:{L1:'2',E1:'1',T1:'2',L2:'3',E2:'2',T2:''}},none=readRows({local:undefined,scientific:undefined},own);
+  assert.match(prepareRelative(undefined,own,none).problem,/L, E and T/);
+  assert.deepEqual(prepareRelative(undefined,{...own,shapes:{...own.shapes,T2:'1'}},none).input,letByHand.input);
 });
