@@ -413,6 +413,23 @@ async function workflow() {
   await until('depth plot of the porosity', async () => (await text('.dock-panel[aria-label="Depth plot · Density porosity 1"]')).includes('PHIE'));
   console.log('porosity calculated after shale volume and drawn');
 
+  // Own formulas are calculated at once from a curve of the file and a result of a model.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('calculation in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Curve calculation"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const formulas = '.dock-panel[aria-label="Curve calculation 1"]';
+  await until('text of the formulas', () => run(`const field = document.querySelector(arguments[0] + ' textarea');
+    if (!field) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, 'phi = (2.65 - RHOB) / 1.65\\nsum = phi + Vsh');
+    field.dispatchEvent(new Event('input', {bubbles: true}));
+    return true;`, formulas));
+  await until('curves by own formulas', () => run(`return [...document.querySelectorAll(arguments[0] + ' [data-testid=formula-results] tbody tr')].map(row => row.cells[3].textContent).join()`, formulas).then(found => found === '201,201'));
+  await click('Depth plot', formulas);
+  await until('depth plot of own formulas', async () => (await text('.dock-panel[aria-label="Depth plot · Curve calculation 1"]')).includes('phi'));
+  console.log('curves calculated by own formulas and drawn');
+
   // Water saturation takes both results.
   await run(`document.querySelector('button[aria-label="New model"]').click()`);
   await until('water saturation in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Water saturation"]');

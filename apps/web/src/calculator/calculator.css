@@ -1,0 +1,17 @@
+.formula-text{display:block;color:inherit;background:var(--studio-panel);border:1px solid var(--studio-border);border-radius:6px;padding:8px 10px;width:100%;box-sizing:border-box;min-height:132px;resize:vertical;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre;overflow:auto}
+.formula-tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:6px}
+.formula-tools label{display:flex;align-items:center;gap:6px;margin:0;min-width:0;white-space:nowrap}
+.formula-tools select{max-width:320px;min-width:0}
+.formula-errors{margin:6px 0 0;padding:0;list-style:none}
+.formula-errors li{margin:3px 0}
+.formula-place{white-space:nowrap}
+.formula-table{width:100%}
+.formula-table td,.formula-table th{padding:4px 10px 4px 0;text-align:left;vertical-align:middle}
+.formula-table tbody th{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;white-space:nowrap}
+.formula-table select,.formula-table input{width:100%;min-width:120px;box-sizing:border-box}
+.formula-table input{min-width:72px}
+.formula-table .formula-number{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.formula-table .note{margin:2px 0 0}
+.formula-language code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.formula-language td,.formula-language th{padding:3px 16px 3px 0;text-align:left;vertical-align:top;font-weight:400}
+.formula-language pre{margin:6px 0;padding:8px 12px;overflow-x:auto;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:4px}

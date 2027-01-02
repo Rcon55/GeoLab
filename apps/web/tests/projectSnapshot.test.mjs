@@ -215,3 +215,16 @@ test('an own display system is kept without its set, and a unit that does not fi
   assert.deepEqual(JSON.parse(writeSession(session).workspace).units,units);
   for(const wrong of [{dimensions:{pressure:'m'},quantities:{}},{dimensions:{}},'own',null])assert.throws(()=>open(file=>{file.workspace.units=wrong;}),JSON.stringify(wrong));
 });
+
+test('own formulas come back as typed without results, and a circle is an error of the file',()=>{
+  const add=(file,id,text,source)=>file.objects.push({kind:'chart',id,body:{id,kind:'calculator',number:1,name:'',sourceId:file.sources.find(({kind})=>kind==='log').id,core:null,settings:{version:1,values:{}},
+    calculator:{language:'curve-formula-1',text,inputs:[{name:'x',number:1,source,unit:''}],results:[{name:'a',number:2,quantity:'porosity_fraction',unit:'%'}],last:2}}});
+  const session=open(file=>{add(file,'chart-a','a = x\nunfinished = (','model:chart-b:2');add(file,'chart-b','a = x','curve:1');});
+  const [first]=session.charts.items.filter(({kind})=>kind==='calculator');
+  assert.equal(first.calculator.text,'a = x\nunfinished = (');
+  const written=writeSession(session);
+  assert.equal(written.objects.filter(({kind,id})=>kind==='model-result'&&['chart-a','chart-b'].includes(id)).length,0);
+  assert.deepEqual(readSession(written,new Map()).charts.items.find(({id})=>id==='chart-a').calculator,first.calculator);
+  assert.throws(()=>open(file=>{add(file,'chart-a','a = x','model:chart-b:2');add(file,'chart-b','a = x','model:chart-a:2');}),/damaged/);
+  assert.throws(()=>open(file=>add(file,'chart-a','a = x','curve:999')),/damaged/);
+});

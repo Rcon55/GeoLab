@@ -9,7 +9,7 @@ import type {PickingTools} from './usePicking';
 export default function MatchControls({tools,sources}:{tools:PickingTools;sources:readonly LogSource[]}){
   const {t,language}=useLanguage();
   const {match,on,moving,set,coreMoves,chosen,untie,add,unlink,setReference,toggle,compared,nameOf}=tools.matching;
-  const files=sources.map(from=>({from,curves:from.logs.curves.filter(curve=>curve.values.length===from.logs.depthsM.length).map(({position}):CurveRef=>({logId:from.id,position}))})).filter(({curves})=>curves.length);
+  const files=sources.map(from=>({from,curves:from.logs.curves.filter(({origin,values})=>values.length===from.logs.depthsM.length&&(origin!=='derived'||values.some(value=>!Number.isNaN(value)))).map(({position}):CurveRef=>({logId:from.id,position}))})).filter(({curves})=>curves.length);
   const held=(curve:CurveRef)=>!!set?.curves.some(item=>sameCurve(item,curve)),find=(key:string)=>files.flatMap(({curves})=>curves).find(curve=>curveKey(curve)===key)??null;
   const options=(wanted:(curve:CurveRef)=>boolean)=>files.map(({from,curves})=>{const own=curves.filter(wanted);return own.length>0&&<optgroup key={from.id} label={from.name}>{own.map(curve=><option key={curveKey(curve)} value={curveKey(curve)}>{from.logs.curves[curve.position-1].name}</option>)}</optgroup>;});
   const file=moving&&'curve' in moving?files.find(({from})=>from.id===moving.curve.logId):undefined,rest=file?.curves.filter(curve=>!held(curve)&&!isReference(match,setOf(match,curve)))??[];

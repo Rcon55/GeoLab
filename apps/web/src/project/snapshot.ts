@@ -19,8 +19,9 @@ import {readSettings,saveSettings} from '../workspace/chartSettings.ts';
 import type {SavedSettings} from '../workspace/chartSettings.ts';
 import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
 import type {AreaTree} from '../workspace/layout.ts';
-import {readChain,readNmr,readNmrResult,readJoint,readJointResult,readPermeability,readPermeabilityLog,readPermeabilityLogResult,readPermeabilityResult,readResult,readModel,readPorosity,readPorosityResult,readRelative,readRelativeResult,readSaturation,readSaturationResult,readShale,readShaleResult} from '../models/modelFile.ts';
+import {readCalculator,readChain,readNmr,readNmrResult,readJoint,readJointResult,readPermeability,readPermeabilityLog,readPermeabilityLogResult,readPermeabilityResult,readResult,readModel,readPorosity,readPorosityResult,readRelative,readRelativeResult,readSaturation,readSaturationResult,readShale,readShaleResult} from '../models/modelFile.ts';
 import type {StoredResult} from '../models/useModels.ts';
+import {findCircle} from '../calculator/calculatorModel.ts';
 import {soundChains} from '../models/chainModel.ts';
 import {chartTitles,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource,readPickingSource} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
@@ -86,11 +87,11 @@ const describeLog=({id,name,fileName,checksum,logs,quantities,spectra}:LogSource
   curves:logs.curves.map(({values:_,...curve})=>({...curve,quantity:quantities[curve.position]??null})),spectra:spectra.map(spectrum=>({...spectrum}))});
 
 /** Own quantities that the open tables and curves declare. */
-export const usedQuantities=({datasets,logs}:Pick<SessionSnapshot,'datasets'|'logs'>)=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({quantity})=>quantity)),
-  ...logs.flatMap(({quantities})=>Object.values(quantities))].filter(isOwnQuantity));
+export const usedQuantities=({datasets,logs,charts}:Pick<SessionSnapshot,'datasets'|'logs'>&{charts?:Charts})=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({quantity})=>quantity)),
+  ...logs.flatMap(({quantities})=>Object.values(quantities)),...charts?.items.flatMap(({calculator})=>calculator?.results.map(({quantity})=>quantity)??[])??[]].filter(isOwnQuantity));
 
 /** Codes of own units that the open tables and curves declare. */
-export const usedUnits=({datasets,logs}:Pick<SessionSnapshot,'datasets'|'logs'>)=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({unit})=>unit)),...logs.flatMap(({logs})=>logs.curves.map(({unit})=>unit))].filter(unit=>readOwnUnit(unit)));
+export const usedUnits=({datasets,logs,charts}:Pick<SessionSnapshot,'datasets'|'logs'>&{charts?:Charts})=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({unit})=>unit)),...logs.flatMap(({logs})=>logs.curves.map(({unit})=>unit)),...charts?.items.flatMap(({calculator})=>calculator?[...calculator.results,...calculator.inputs].map(({unit})=>unit):[])??[]].filter(unit=>readOwnUnit(unit)));
 
 /** What a file says about the objects, without measurements. Equal texts mean that nothing was changed. */
 export function describeObjects(session:SessionSnapshot):{workspace:string;objects:StoredObject[]}{
@@ -268,15 +269,15 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
     if(!(derived?models.has(derived.model)&&!isModelKind(kind):picked?layerings.some(item=>item.id===picked.layering&&item.logId===picked.logId)&&['crossplot','histogram','table'].includes(kind):known.has(sourceId)||kind==='relativePermeability'&&!sourceId)||!Object.hasOwn(chartTitles,kind)||!value.id.startsWith('chart-'))fail();
     if(value.core!==null){const core=string(value.core);if(!known.has(core))fail();cores[value.id]=core;}
     const layering=value.layering===undefined||value.layering===''?value.layering:divided.has(string(value.layering))?value.layering as string:fail();
-    return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},...kind==='saturation'&&{saturation:readSaturation(value.saturation)},...kind==='permeability'&&{permeability:readPermeability(value.permeability)},...kind==='permeabilityLog'&&{permeabilityLog:readPermeabilityLog(value.permeabilityLog)},...kind==='nmrPermeability'&&{nmrPermeability:readNmr(value.nmrPermeability)},...kind==='chain'&&{chain:readChain(value.chain)},...kind==='joint'&&{joint:readJoint(value.joint)},...kind==='relativePermeability'&&{relativePermeability:readRelative(value.relativePermeability)},
+    return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},...kind==='saturation'&&{saturation:readSaturation(value.saturation)},...kind==='permeability'&&{permeability:readPermeability(value.permeability)},...kind==='permeabilityLog'&&{permeabilityLog:readPermeabilityLog(value.permeabilityLog)},...kind==='nmrPermeability'&&{nmrPermeability:readNmr(value.nmrPermeability)},...kind==='chain'&&{chain:readChain(value.chain)},...kind==='calculator'&&{calculator:readCalculator(value.calculator,logs.find(log=>log.id===sourceId))},...kind==='joint'&&{joint:readJoint(value.joint)},...kind==='relativePermeability'&&{relativePermeability:readRelative(value.relativePermeability)},
       settings:readSettings({version,values:record(values)} as SavedSettings)};
   }),charts=ids(items);
-  if(!soundChains({items,last:{}}))fail();
+  if(!soundChains({items,last:{}})||items.some(({id})=>findCircle(items,id,id)))fail();
   const results=new Map<string,StoredResult>();
   for(const value of bodies('model-result')){
     const model=models.get(value.id)??fail();
-    // A chain calculates nothing of its own.
-    if(model.kind==='chain')fail();
+    // A chain calculates nothing of its own, and own formulas are calculated on opening.
+    if(model.kind==='chain'||model.kind==='calculator')fail();
     const log=logs.find(log=>log.id===model.sourceId);
     const result=model.kind==='shale'?readShaleResult(value,log):model.kind==='porosity'?readPorosityResult(value,log):model.kind==='saturation'?readSaturationResult(value,log):model.kind==='permeabilityLog'?readPermeabilityLogResult(value,log):model.kind==='nmrPermeability'?readNmrResult(value,log):model.kind==='joint'?readJointResult(value,log):model.kind==='relativePermeability'?readRelativeResult(value):model.kind==='permeability'?readPermeabilityResult(value,items.find(item=>item.id===value.id)!.permeability!.equation):readResult(value);
     if(result)results.set(value.id,result);

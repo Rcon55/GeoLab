@@ -5,6 +5,9 @@ from pathlib import Path
 import pytest
 
 from geolab.curve_formula import MESSAGES, calculate_curves, read_formula
+from geolab.petrophysics.log_porosity import density_porosity
+from geolab.petrophysics.shale_volume import gamma_ray_index, shale_volume
+from geolab.petrophysics.water_saturation import archie
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures/curve_formula.json").read_text(encoding="utf-8")
@@ -58,3 +61,25 @@ def test_messages_name_the_place():
     error = read_formula("a = sin(1)").errors[0]
     assert str(error) == "Line 1, column 5: There is no function sin."
     assert all(text.isascii() for text in MESSAGES.values())
+
+
+def test_formulas_repeat_models_of_the_catalog():
+    gamma, density, resistivity = [40.0, 75.0, 110.0], [2.3, 2.4, 2.5], [20.0, 5.0, 2.0]
+    text = """
+vsh = (GR - 30) / 90
+stieber = vsh / (3 - 2 * vsh)
+phi = (2.65 - RHOB) / (2.65 - 1.05)
+sw = (0.62 * 0.05 / (phi^2.15 * RT))^(1 / 2)
+"""
+    inputs = {"GR": gamma, "RHOB": density, "RT": resistivity}
+    found = {
+        item.name: item.values for item in calculate_curves(read_formula(text), inputs, [1, 2, 3])
+    }
+    for row in range(3):
+        index = gamma_ray_index(gamma[row], 30, 120)
+        assert found["vsh"][row] == pytest.approx(shale_volume(index), rel=1e-12)
+        assert found["stieber"][row] == pytest.approx(shale_volume(index, "stieber"), rel=1e-12)
+        pores = density_porosity(density[row], 2.65, 1.05)
+        assert found["phi"][row] == pytest.approx(pores, rel=1e-12)
+        water = archie(resistivity[row], pores, 0.05, 0.62, 2.15)
+        assert found["sw"][row] == pytest.approx(water, rel=1e-12)
