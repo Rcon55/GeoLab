@@ -7,7 +7,7 @@ import type {TrackScale} from './trackModel';
 
 export type CoreField={ref:string;name:string;quantity?:string;unit?:string};
 /** One core measurement drawn over the curves of a track. */
-export type CoreView={id:string;field:string;color:string;scale:TrackScale};
+export type CoreView={id:string;field:string;color:string;/** In the unit of the dataset. */scale:TrackScale;/** Null follows the unit system of the workspace. Projects of earlier versions have nothing here and keep the unit of the dataset. */unit?:null};
 export type CorePoint={ref:string;depth:number;value:number};
 /** Which rows of a core dataset belong to the well of the logs. Set only by the person. */
 export type CoreLink={sourceId:string;wellField:string;well:string};

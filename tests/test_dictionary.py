@@ -13,8 +13,11 @@ from geolab.units.dictionary import (
     is_own_quantity,
     log_unit,
     log_unit_factor,
-    unit_entries,
+    log_unit_rule,
+    read_own_unit,
+    unit_conversion,
     unit_factor,
+    unit_rules,
     written_units,
 )
 from geolab.well_logs import suggest_log_quantity
@@ -63,6 +66,27 @@ def test_own_quantities_describe_their_units(quantity, base, unit, factor, writt
         assert log_unit(quantity, written) == meant
 
 
+@pytest.mark.parametrize("value,source,target,expected", FIXTURE["temperature"])
+def test_units_with_an_offset(value, source, target, expected):
+    there = unit_conversion("temperature_k", source, target).apply(value)
+    assert there == pytest.approx(expected, abs=1e-9)
+    assert unit_conversion("temperature_k", target, source).apply(there) == pytest.approx(value, abs=1e-9)
+
+
+def test_an_offset_is_not_dropped():
+    with pytest.raises(ValueError, match="One factor is not enough"):
+        unit_factor("temperature_k", "°C")
+    with pytest.raises(ValueError, match="One factor is not enough"):
+        log_unit_factor("temperature_k", "DEGF")
+    assert log_unit_rule("temperature_k", "DEGC") == (1, 273.15)
+
+
+@pytest.mark.parametrize("code,symbol,dimension,factor,offset", FIXTURE["units"])
+def test_own_units_describe_themselves(code, symbol, dimension, factor, offset):
+    expected = None if symbol is None else (symbol, dimension, (factor, offset))
+    assert read_own_unit(code) == expected
+
+
 def test_former_factors_are_kept():
     for quantity, units in FORMER["projects"].items():
         for unit, factor in units.items():
@@ -95,8 +119,8 @@ def test_dictionary_is_consistent():
     las, headers = [], []
     for quantity, entry in DICTIONARY.items():
         assert entry["group"] in GROUPS
-        units = unit_entries(quantity)
-        assert next(iter(units.values())) == 1
+        units = unit_rules(quantity)
+        assert next(iter(units.values())) == (1, 0)
         known = set(units)
         assert set(entry.get("display", [])) | set(entry.get("units", [])) <= known
         systems = entry.get("systems", DIMENSIONS[entry["dimension"]].get("systems", {}))
@@ -113,4 +137,5 @@ def test_dictionary_is_consistent():
             assert DIMENSIONS[DICTIONARY[dimension["usual"]]["dimension"]] is dimension
         for unit in dimension["units"].values():
             assert unit["factor"] > 0
+            assert "offset" not in unit or dimension["offsets"]
             assert all(item == item.lower() for item in unit.get("las", []))

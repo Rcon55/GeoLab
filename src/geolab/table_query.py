@@ -3,6 +3,7 @@ import math
 import re
 
 from geolab.identity import field_ref, local_measurement_ref, row_ref
+from geolab.units.dictionary import UnitRule, unit_conversion
 
 
 def parse_number(raw: str, decimal: str) -> float | None:
@@ -13,10 +14,10 @@ def parse_number(raw: str, decimal: str) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def table_cell(source: str, ordinal: int, column: int, raw: str, decimal: str, factor: float | None):
+def table_cell(source: str, ordinal: int, column: int, raw: str, decimal: str, rule: UnitRule | None):
     number = parse_number(raw, decimal)
-    value = number * factor if number is not None and factor is not None else None
-    status = 'missing' if not raw.strip() else 'invalid' if number is None else 'unknown' if factor is None else 'valid' if math.isfinite(value) else 'invalid'
+    value = rule.apply(number) if number is not None and rule is not None else None
+    status = 'missing' if not raw.strip() else 'invalid' if number is None else 'unknown' if rule is None else 'valid' if math.isfinite(value) else 'invalid'
     return {'field': field_ref(source, column), 'measurement': local_measurement_ref(row_ref(source, ordinal), field_ref(source, column)), 'raw': raw, 'value': value if status == 'valid' else None, 'status': status}
 
 
@@ -42,19 +43,18 @@ def query_table(schema: dict, records: list[dict], query: dict) -> dict:
     def raw(record, index):
         return record['cells'][index] if index < len(record['cells']) else ''
 
-    def factor(field):
-        from geolab.units.dictionary import unit_factor
+    def rule_of(field):
         try:
-            return unit_factor(field['quantity'], field.get('inputUnit') or field['unit']) / unit_factor(field['quantity'], field['analysisUnit'])
+            return unit_conversion(field['quantity'], field.get('inputUnit') or field['unit'], field['analysisUnit'])
         except (KeyError, TypeError):
             return None
 
     def value(record, index, normalized=False):
         result = parse_number(raw(record, index), decimal)
-        scale = factor(fields[index]) if normalized else 1
-        if result is None or scale is None or not math.isfinite(result * scale):
+        rule = rule_of(fields[index]) if normalized else UnitRule(1)
+        if result is None or rule is None or not math.isfinite(rule.apply(result)):
             return None
-        return result * scale
+        return rule.apply(result)
 
     if not query['fields'] or len(set(query['fields'])) != len(query['fields']):
         raise ValueError('Unknown table field.')
@@ -119,7 +119,7 @@ def query_table(schema: dict, records: list[dict], query: dict) -> dict:
             text = raw(record, index)
             original = record.get('original', record['cells'])
             field = fields[index]
-            cell = table_cell(source, int(record['ordinal']), index, text, decimal, factor(field))
+            cell = table_cell(source, int(record['ordinal']), index, text, decimal, rule_of(field))
             cell.update(raw=original[index] if index < len(original) else '', effective=text, unit=field.get('unit'), analysisUnit=field.get('analysisUnit'))
             cells.append(cell)
         output.append({'ordinal': record['ordinal'], 'ref': ref(record), 'cells': cells})

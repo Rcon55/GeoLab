@@ -1,3 +1,5 @@
+import {applyRule} from '../../../../src/geolab/units/dictionary.ts';
+import type {UnitRule} from '../../../../src/geolab/units/dictionary.ts';
 import {sampleIdentity} from '../scientificIdentity.ts';
 import type {Group} from '../scientificQuery';
 import type {Table,Decimal} from '../data';
@@ -15,7 +17,7 @@ function paint(values:Map<string,number|null>,counts:Summary,log:boolean,extent?
   return {min:scale.min,max:scale.max,...counts,colors};
 }
 
-export function scalarColor(samples:{index:number;sample:string}[],group:Group,log:boolean,factor=1){
+export function scalarColor(samples:{index:number;sample:string}[],group:Group,log:boolean,rule:UnitRule={factor:1,offset:0}){
   const matches=new Map<string,Group['rows']>();
   for(const row of group.rows){
     const ref=sampleIdentity(row);
@@ -26,7 +28,7 @@ export function scalarColor(samples:{index:number;sample:string}[],group:Group,l
   for(const {index,sample} of samples){
     const candidates=matches.get(sample)??[];
     const v=candidates[0]?.value;
-    const amount=typeof v==='number'?v*factor:null;
+    const amount=typeof v==='number'?applyRule(v,rule):null;
     let value:number|null=null;
     if(candidates.length>1)counts.ambiguous++;
     else if(v==null||v==='')counts.missing++;
@@ -37,11 +39,11 @@ export function scalarColor(samples:{index:number;sample:string}[],group:Group,l
   return paint(values,counts,log);
 }
 
-export function fieldColors(points:Point[],table:Table,index:number,decimal:Decimal,log:boolean,factor:number,window?:DiskWindow){
+export function fieldColors(points:Point[],table:Table,index:number,decimal:Decimal,log:boolean,rule:UnitRule,window?:DiskWindow){
   const counts={missing:0,invalid:0,ambiguous:0,valid:0},values=new Map<string,number|null>();
   for(const point of points){
     const raw=table.rows[point.rowId]?.[index]??'';
-    const n=numberCell(raw,decimal),value=n===null?null:n*factor;
+    const n=numberCell(raw,decimal),value=n===null?null:applyRule(n,rule);
     if(!raw.trim())counts.missing++;
     else if(value===null||!Number.isFinite(value)||(log&&value<=0))counts.invalid++;
     else counts.valid++;
@@ -49,6 +51,6 @@ export function fieldColors(points:Point[],table:Table,index:number,decimal:Deci
   }
   const stats=window?.colorSummary;
   return paint(values,stats??counts,log,stats&&{
-    min:stats.min===null?null:stats.min*factor,max:stats.max===null?null:stats.max*factor,
+    min:stats.min===null?null:applyRule(stats.min,rule),max:stats.max===null?null:applyRule(stats.max,rule),
   });
 }

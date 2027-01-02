@@ -182,12 +182,12 @@ export function nmrChartSettings(model:string,{kind,part}:NmrChart,source:LogSou
     return kept;
   }
   if(kind!=='tracks')return kept;
-  const id=()=>crypto.randomUUID(),log=modelSourceId(model,'log'),view=(position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:id(),logId:log,position,color,scale,unit:''});
+  const id=()=>crypto.randomUUID(),log=modelSourceId(model,'log'),view=(position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:id(),logId:log,position,color,scale,unit:null});
   const {p10,p90}=result.summary,low=10**(Math.floor(Math.log10(p10/MD))-1),high=10**(Math.ceil(Math.log10(p90/MD))+1),pores={left:.5,right:0,log:false},overlay=core?.overlay,spectrum=source.spectra.find(item=>item.id===spectrumId(input.from));
   const sdr=result.equation==='sdr',times=spectrum&&timeScale(spectrum);
   kept.set('tracks',[...spectrum?[{...spectrumTrack(source,spectrum),curves:sdr&&times?[view(2,'#e11d48',times)]:[]}]:sdr?[{id:id(),core:[],curves:[view(2,'#e11d48',{left:.3,right:3000,log:true})]}]:[],
-    {id:id(),core:overlay?.porosity?[{id:id(),field:overlay.porosity.field,color:'#c2410c',scale:{left:.5/overlay.porosity.factor,right:0,log:false}}]:[],curves:sdr?[view(3,'#0f766e',pores)]:[view(4,'#0f766e',pores),view(2,'#7a5a1f',pores)]},
-    {id:id(),core:overlay?[{id:id(),field:overlay.permeability.field,color:'#c2410c',scale:{left:low*MD/overlay.permeability.factor,right:high*MD/overlay.permeability.factor,log:true}}]:[],curves:[view(1,'#1f6fb2',{left:low,right:high,log:true})]},
+    {id:id(),core:overlay?.porosity?[{id:id(),field:overlay.porosity.field,color:'#c2410c',scale:{left:.5/overlay.porosity.factor,right:0,log:false},unit:null}]:[],curves:sdr?[view(3,'#0f766e',pores)]:[view(4,'#0f766e',pores),view(2,'#7a5a1f',pores)]},
+    {id:id(),core:overlay?[{id:id(),field:overlay.permeability.field,color:'#c2410c',scale:{left:low*MD/overlay.permeability.factor,right:high*MD/overlay.permeability.factor,log:true},unit:null}]:[],curves:[view(1,'#1f6fb2',{left:low,right:high,log:true})]},
   ] satisfies Track[]);
   kept.set('interval',{...input.interval});
   if(core)kept.set('link',core.link);

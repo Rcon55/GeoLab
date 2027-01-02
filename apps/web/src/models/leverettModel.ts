@@ -1,4 +1,4 @@
-import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {projectRelation} from '../../../../src/geolab/identity.ts';
 import type {RowRef} from '../../../../src/geolab/identity.ts';
 import type {LeverettForm,LeverettInput,LeverettResult} from '../adapters/compute/leverett.ts';
@@ -53,7 +53,7 @@ export function roleOptions({source,related}:ModelSource,role:Role):RoleOption[]
   if(local){
     const own=(table:IdentifiedTable,suffix='')=>table.table.headers.flatMap((name,index)=>{
       const mapping=table.units?.[index];
-      return quantityOf[role]&&!quantityOf[role].includes(baseQuantity(mapping?.quantity)??'')?[]:[{key:table.identity.fields[index],label:name+suffix,...mapping&&{unit:mapping.unit}}];
+      return quantityOf[role]&&!quantityOf[role].includes(baseQuantity(mapping?.quantity)??'')?[]:[{key:table.identity.fields[index],label:name+suffix,...mapping&&{unit:unitLabel(mapping.unit)}}];
     });
     return [...own(local),...related&&(role==='porosity'||role==='permeability'||role==='well')?own(related.table,' · '+related.table.name):[]];
   }

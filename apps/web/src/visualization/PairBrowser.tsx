@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {useEffect,useState} from 'react';
 import type {Point} from './model';
 import type {Exclusion} from '../../../../src/geolab/crossplot_query';
@@ -91,7 +92,7 @@ export function MarginalControls({axis,options,unit,onChange,positive}:{
   const t=useTranslation();
   const update=(patch:Partial<MarginalOptions>)=>onChange({...options,...patch});
   return <fieldset>
-    <legend>{axis} · {t('Marginal distribution')} {unit?'['+unit+']':''}</legend>
+    <legend>{axis} · {t('Marginal distribution')} {unit?'['+unitLabel(unit)+']':''}</legend>
     <label>{axis} · {t('Bins')}<input type="number" min={1} max={100} value={options.bins}
       onChange={event=>{const bins=event.target.valueAsNumber;if(Number.isInteger(bins)&&bins>0&&bins<=100)update({bins});}}/></label>
     <label>{axis} · {t('Bin spacing')}<select value={!positive&&options.scale==='log'?'linear':options.scale} onChange={e=>update({scale:e.target.value as MarginalOptions['scale']})}>

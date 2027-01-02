@@ -6,8 +6,8 @@ import type {LogSpectrum} from '../../../../src/geolab/log_spectra.ts';
 import {readProjectIdentifier as identifier,readProjectInteger as integer,readProjectRecord as record,readProjectString as string} from '../../../../src/geolab/project_io/source.ts';
 import {projectV2,readSessionSource} from '../../../../src/geolab/project_io/session.ts';
 import type {SessionLog,SessionRelease,SessionSource,SessionTable} from '../../../../src/geolab/project_io/session.ts';
-import {isOwnQuantity,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
-import {checkQuantity} from '../dictionary/set.ts';
+import {isOwnQuantity,readOwnUnit,unitRule} from '../../../../src/geolab/units/dictionary.ts';
+import {checkQuantity,readDisplay} from '../dictionary/set.ts';
 import type {OwnQuantity} from '../dictionary/set.ts';
 import {operators,sourceIdentity,unitSystems} from '../explorerData.ts';
 import type {TableSource} from '../explorerData.ts';
@@ -75,7 +75,7 @@ const ordinalOf=(ref:string)=>String(JSON.parse(ref)[3]);
 function describeTable({id,name,decimal,units,identity,table}:TableSource,history:History|undefined):SessionTable{
   return {kind:'local',id,name,decimal,checksum:identity?.checksum??null,parsing:{...identity?.parsing},
     columns:table.headers.map((name,index)=>{
-      const mapping=units?.[index],known=mapping&&unitFactor(mapping.quantity,mapping.unit)!==undefined;
+      const mapping=units?.[index],known=mapping&&!!unitRule(mapping.quantity,mapping.unit);
       return {name,quantity:known?mapping.quantity:null,unit:known?mapping.unit:null};
     }),
     history:history?.operations.length?{current:history.current,redo:[...history.redo],
@@ -88,6 +88,9 @@ const describeLog=({id,name,fileName,checksum,logs,quantities,spectra}:LogSource
 /** Own quantities that the open tables and curves declare. */
 export const usedQuantities=({datasets,logs}:Pick<SessionSnapshot,'datasets'|'logs'>)=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({quantity})=>quantity)),
   ...logs.flatMap(({quantities})=>Object.values(quantities))].filter(isOwnQuantity));
+
+/** Codes of own units that the open tables and curves declare. */
+export const usedUnits=({datasets,logs}:Pick<SessionSnapshot,'datasets'|'logs'>)=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({unit})=>unit)),...logs.flatMap(({logs})=>logs.curves.map(({unit})=>unit))].filter(unit=>readOwnUnit(unit)));
 
 /** What a file says about the objects, without measurements. Equal texts mean that nothing was changed. */
 export function describeObjects(session:SessionSnapshot):{workspace:string;objects:StoredObject[]}{
@@ -298,8 +301,8 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   }
   const assigned=new Map(content.assignments.map(([category,row])=>knownCategories.has(category)?[row,category]:fail()));
   const {relation,mapped}=readRelation(bodies('relation'),datasets);
-  const workspace=record(JSON.parse(content.workspace)),units=string(workspace.units),last=record(workspace.charts);
-  if(units!=='source'&&!Object.hasOwn(unitSystems,units))fail();
+  const workspace=record(JSON.parse(content.workspace)),units=typeof workspace.units==='string'?workspace.units:readDisplay(workspace.units)??fail(),last=record(workspace.charts);
+  if(typeof units==='string'&&units!=='source'&&!Object.hasOwn(unitSystems,units))fail();
   const active=workspace.active===null?undefined:identifier(workspace.active);
   if(active!==undefined&&!knownScreens.has(active))fail();
   return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,

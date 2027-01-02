@@ -1,8 +1,8 @@
-import {dictionary,logUnit,unitEntries,unitFactor,writtenUnits} from '../../../../src/geolab/units/dictionary.ts';
+import {dictionary,logUnit,unitCodes,unitRule,writtenUnits} from '../../../../src/geolab/units/dictionary.ts';
 import {recognizeTable} from '../../../../src/geolab/table_import.ts';
 import {delimited} from '../workspace/tableExport.ts';
 import {problemIssue} from '../import/draft.ts';
-import {checkMnemonic,checkSet,isBuiltIn,nameKey,sameMnemonic,SetError} from './set.ts';
+import {checkMnemonic,checkSet,isBuiltIn,nameKey,ownUnit,sameMnemonic,SetError} from './set.ts';
 import type {DictionarySet,Mnemonic} from './set.ts';
 
 /** Mnemonics as a table. Other parts of a set travel only in its own file. */
@@ -25,7 +25,7 @@ export function reviewMnemonics(set:DictionarySet,bytes:Uint8Array,translations:
   const named=new Map<string,Set<string>>(),name=(text:string,id:string)=>{const key=nameKey(text);named.set(key,(named.get(key)??new Set()).add(id));};
   for(const [id,{label}] of Object.entries(dictionary)){name(id,id);name(label,id);for(const t of translations)name(t(label),id);}
   for(const {id,name:own} of set.quantities){name(id,id);name(own,id);}
-  const own=new Set(set.quantities.map(item=>item.id));
+  const own=new Set(set.quantities.map(item=>item.id)),units=new Set(set.units.map(({code})=>code));
   const present=new Map<string,Mnemonic[]>();
   for(const item of set.mnemonics){const key=nameKey(item.name);present.set(key,[...present.get(key)??[],item]);}
   const earlier=new Map<string,{row:number;mnemonic:Mnemonic}[]>();
@@ -35,10 +35,10 @@ export function reviewMnemonics(set:DictionarySet,bytes:Uint8Array,translations:
     const found=[...named.get(nameKey(shown.quantity))??[]];
     if(!found.length)return error('The quantity is not found.');
     if(found.length>1)return error('Several quantities have this name.');
-    const [quantity]=found,unit=shown.unit&&unitOf(quantity,shown.unit);
+    const [quantity]=found,unit=shown.unit&&unitOf(set,quantity,shown.unit);
     if(unit===undefined)return error('The unit does not fit the quantity.');
     const mnemonic:Mnemonic={name:shown.name,quantity,...unit&&{unit}},key=nameKey(shown.name);
-    try{checkMnemonic(mnemonic,own);}catch(problem){if(problem instanceof SetError)return error(problem.message,problem.values);throw problem;}
+    try{checkMnemonic(mnemonic,own,units);}catch(problem){if(problem instanceof SetError)return error(problem.message,problem.values);throw problem;}
     const clash=earlier.get(key)?.find(item=>(item.mnemonic.unit??'')===unit);
     if(clash)return error(sameMnemonic(clash.mnemonic,mnemonic)?'Row {row} says the same.':'Row {row} gives this name to another quantity.',{row:clash.row});
     earlier.set(key,[...earlier.get(key)??[],{row:shown.row,mnemonic}]);
@@ -51,9 +51,11 @@ export function reviewMnemonics(set:DictionarySet,bytes:Uint8Array,translations:
   return {rows,ignored:table.headers.filter((_,index)=>!used.has(index))};
 }
 /** A code, a spelling in tables or one in LAS files. */
-const unitOf=(quantity:string,text:string)=>unitEntries(quantity).find(([code])=>code===text)?.[0]
+const unitOf=(set:DictionarySet,quantity:string,text:string)=>unitCodes(quantity).find(code=>code===text)
+  ??set.units.find(({code})=>code===text)?.code??ownUnit(set,quantity,text)
   ??writtenUnits(quantity).find(([,list])=>list.includes(text))?.[0]??logUnit(quantity,text)
-  ??unitEntries(quantity).find(([,factor])=>unitFactor(quantity,text)===factor)?.[0];
+  // Another code of a built-in unit, such as md.
+  ??unitCodes(quantity).find(code=>JSON.stringify(unitRule(quantity,code))===JSON.stringify(unitRule(quantity,text)));
 
 /** Loads the correct rows. The person has seen the others. */
 export function applyMnemonics(set:DictionarySet,{rows}:CsvReview):DictionarySet{

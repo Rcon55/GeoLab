@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {depthIn,lasNames,writeLas} from '../../../../src/geolab/las_export.ts';
 import type {DepthUnit,LasLogs} from '../../../../src/geolab/las_export.ts';
 import type {LogCurve} from '../../../../src/geolab/well_logs.ts';
@@ -28,7 +29,7 @@ export function exportLogs({logs}:LogSource,chosen:readonly ExportCurve[],from:n
   while(!inside(depthsM[last-1]))last--;
   return {well:logs.well,depthName:logs.depthName,depthKind:logs.depthKind,depthsM:depthsM.subarray(first,last),curves:chosen.map(({curve,model})=>{
     const values=curve.values.subarray(first,last);
-    return {name:curve.name,unit:curve.unit,description:[curve.description,model].filter(Boolean).join(' · '),values:model===undefined?values:calculatedValues(values)};
+    return {name:curve.name,unit:unitLabel(curve.unit),description:[curve.description,model].filter(Boolean).join(' · '),values:model===undefined?values:calculatedValues(values)};
   })};
 }
 export const exportedNames=(logs:LogSource['logs'],chosen:readonly ExportCurve[])=>lasNames(logs.depthName,chosen.map(({curve})=>curve.name)).slice(1);

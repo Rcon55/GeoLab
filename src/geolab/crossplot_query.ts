@@ -1,8 +1,9 @@
-import {cellValue,factor,fieldIndex,parseNumber,tableRecords,validateQuery} from './table_query.ts';
+import {analysisRule,cellValue,fieldIndex,parseNumber,tableRecords,validateQuery} from './table_query.ts';
 import type {RawRecord,TableQuery,TableSchema} from './table_query.ts';
 import {rowRef} from './identity.ts';
 
-import {baseQuantity,unitFactor} from './units/dictionary.ts';
+import {applyRule,baseQuantity,unitConversion} from './units/dictionary.ts';
+import type {UnitRule} from './units/dictionary.ts';
 import type {Cell} from './table_query.ts';
 
 export type Range = {min:number;max:number};
@@ -63,19 +64,17 @@ export function validateCrossplot(schema:TableSchema,query:CrossplotQuery,adapte
     if(!['raw','normalized'].includes(axis.domain)||!['linear','log'].includes(axis.scale))throw new Error('Invalid crossplot axis.');
     const index=fieldIndex(schema,axis.field),field=schema.fields[index];
     const unit=axis.unit??(axis.domain==='normalized'?field.analysisUnit:field.unit);
-    const from=axis.domain==='normalized'?factor(field):1;
-    if(from===undefined)throw new Error('Unknown analytical field unit.');
-    let multiplier=from;
+    let rule=axis.domain==='normalized'?analysisRule(field):{factor:1,offset:0};
+    if(!rule)throw new Error('Unknown analytical field unit.');
     const native=axis.domain==='normalized'?field.analysisUnit:field.unit;
     if(unit!==native){
-      const input=field.quantity&&native?unitFactor(field.quantity,native):undefined;
-      const output=field.quantity&&unit?unitFactor(field.quantity,unit):undefined;
-      if(!input||!output)throw new Error('Incompatible crossplot unit.');
-      multiplier*=input/output;
+      const shown=field.quantity&&native&&unit?unitConversion(field.quantity,native,unit):undefined;
+      if(!shown)throw new Error('Incompatible crossplot unit.');
+      rule={factor:rule.factor*shown.factor,offset:applyRule(rule.offset,shown)};
     }
     const b=axis.bounds;
     if(b&&(!Number.isFinite(b.min)||!Number.isFinite(b.max)||b.min>=b.max||(axis.scale==='log'&&b.min<=0)))throw new Error('Invalid crossplot bounds.');
-    return {index,multiplier,unit,quantity:field.quantity};
+    return {index,rule,unit,quantity:field.quantity};
   }
   return {x:resolve(query.x),y:resolve(query.y)};
 }
@@ -84,7 +83,7 @@ export function physicallyInvalid(value:number,quantity?:string){
   const known=baseQuantity(quantity);
   if(!known)return false;
   if(['porosity_fraction','water_saturation_fraction'].includes(known))return value<0||value>1;
-  return ['absolute_permeability_m2','relative_permeability_fraction','resistivity_ohm_m'].includes(known)&&value<0;
+  return ['absolute_permeability_m2','relative_permeability_fraction','resistivity_ohm_m','temperature_k'].includes(known)&&value<0;
 }
 
 type Projection={
@@ -111,16 +110,16 @@ export function queryCrossplot(schema:TableSchema,records:readonly RawRecord[],q
   const counts=emptyDiagnostics(),points:CrossplotPoint[]=[],diagnostics:Diagnostic[]=[];
   let excluded=0;
   const inside=(v:number,b?:Range|null)=>!b||(v>=b.min&&v<=b.max);
-  const fx=factor(schema.fields[axisX.index]),fy=factor(schema.fields[axisY.index]);
-  const physical=(n:number|null,i:number,f:number|undefined)=>
-    n!==null&&f!==undefined&&physicallyInvalid(n*f,schema.fields[i].quantity);
+  const fx=analysisRule(schema.fields[axisX.index]),fy=analysisRule(schema.fields[axisY.index]);
+  const physical=(n:number|null,i:number,rule:UnitRule|undefined)=>
+    n!==null&&!!rule&&physicallyInvalid(applyRule(n,rule),schema.fields[i].quantity);
   const position=query.table.filters.length||query.table.sort.length||query.table.rowRefs?new Map(records.map((r,i)=>[r,i])):null;
   for(const [offset,record] of scoped.entries()){
     const index=position?.get(record)??offset;
     const scalar=options.scalar?.[index];
     const rawX=record.cells[axisX.index]??'',rawY=record.cells[axisY.index]??'';
     const a=parseNumber(rawX,schema.decimal),b=parseNumber(rawY,schema.decimal);
-    const x=a===null?null:a*axisX.multiplier,y=b===null?null:b*axisY.multiplier;
+    const x=a===null?null:applyRule(a,axisX.rule),y=b===null?null:applyRule(b,axisY.rule);
     const status=pairStatus(x,y,query.x.scale,query.y.scale,!rawX.trim()||!rawY.trim());
     let reason:Projection['status']=scalar?.status??'eligible';
     if(reason==='eligible'){

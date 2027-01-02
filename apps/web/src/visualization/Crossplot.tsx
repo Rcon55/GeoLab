@@ -34,6 +34,7 @@ import AxisUnitPicker,{displayedAxisLabel,displayedAxisUnit} from './AxisUnitPic
 import {useAxisLink,type AxisUnit} from '../workspace/AxisLinks';
 import type {OriginRecord} from '../workspace/OriginDialog';
 import {pairsBySample} from '../project/scalarPairs';
+import {applyRule} from '../../../../src/geolab/units/dictionary.ts';
 import {WorkspaceUnitsContext,systemUnit} from '../workspace/unitSystem';
 
 type ExportSource={source:string;revision:string;fields:readonly string[];rowRefs:readonly string[];origins:(index:number,fields:number[])=>OriginRecord[];/** Where calculated values come from. */model?:object};
@@ -182,11 +183,11 @@ export default function CrossplotView({lines,kept,onlySeries,overlayColors,pairC
   const colorValues=useMemo(()=>{
     if(colorGroup&&data.scalar){
       const samples=visible.map(point=>({index:point.rowId,sample:data.scalar![point.rowId].sample}));
-      return scalarColor(samples,colorGroup,logColor,colorDisplay.factor);
+      return scalarColor(samples,colorGroup,logColor,colorDisplay.rule);
     }
     if(colorField<0)return undefined;
-    return fieldColors(visible,table,colorField,disk?'.':decimal,logColor,colorDisplay.factor,snapshot);
-  },[visible,table,colorField,decimal,logColor,colorGroup,colorDisplay.factor,snapshot,data.scalar,!!disk]);
+    return fieldColors(visible,table,colorField,disk?'.':decimal,logColor,colorDisplay.rule,snapshot);
+  },[visible,table,colorField,decimal,logColor,colorGroup,colorDisplay.rule,snapshot,data.scalar,!!disk]);
   const fullMarginals=useMemo(()=>{
     if(!histX&&!histY)return undefined;
     if(disk&&!snapshot)return undefined;
@@ -351,8 +352,8 @@ export default function CrossplotView({lines,kept,onlySeries,overlayColors,pairC
  const overlaid=useMemo(()=>lines?.flatMap(line=>{
    const straight=line.x===x&&line.y===y;
    if(!straight&&!(line.x===y&&line.y===x))return [];
-   return [{...line,points:line.points.map(([a,b]):[number,number]=>straight?[a*xDisplay.factor,b*yDisplay.factor]:[b*xDisplay.factor,a*yDisplay.factor])}];
- }),[lines,x,y,xDisplay.factor,yDisplay.factor]);
+   return [{...line,points:line.points.map(([a,b]):[number,number]=>straight?[applyRule(a,xDisplay.rule),applyRule(b,yDisplay.rule)]:[applyRule(b,xDisplay.rule),applyRule(a,yDisplay.rule)])}];
+ }),[lines,x,y,xDisplay.rule,yDisplay.rule]);
  const graph=(popup:boolean)=> <div className="chart-plot">
     {(!settingsTarget||popup)&&scales()}
     {grouped.error?<p role="alert">{grouped.error}</p>:visible.length?<ScatterChart key={chartRevision} lines={overlaid} series={plotted} seriesStyles={seriesStyles} fullMarginals={fullMarginals} pointColors={colorValues?.colors} config={{x:{label:snapshot?displayedAxisLabel(originalTable.headers[data.schema.fields.findIndex(f=>f.ref===effectiveRequest.x.field)]??'',{unit:effectiveRequest.x.unit}):xLabel,scale:effectiveRequest.x.scale,inverse:inverseX,...bx},

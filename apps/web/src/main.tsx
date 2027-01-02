@@ -52,7 +52,7 @@ import ProjectWorkspace from './project/ProjectWorkspace';
 import WorkspacePage from './workspace/WorkspacePage';
 import {scalarPair,useSessionTables} from './workspace/sessionTables';
 import {onSettingsChange} from './workspace/chartSettings';
-import {describeChanges,emptySession,usedQuantities} from './project/snapshot';
+import {describeChanges,emptySession,usedQuantities,usedUnits} from './project/snapshot';
 import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
 import {layeringName} from './picking/layering';
@@ -91,7 +91,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const [logs,setLogs]=useState(initial.logs);
   const [quantities,setQuantities]=useState(initial.quantities),activeSet=useActiveSet()?.set;
   useEffect(()=>{void dictionaryStore.load();},[]);
-  const usedIds=useMemo(()=>usedQuantities({datasets,logs}),[datasets,logs]);
+  const usedIds=useMemo(()=>usedQuantities({datasets,logs}),[datasets,logs]),ownUnits=useMemo(()=>usedUnits({datasets,logs}),[datasets,logs]);
   // The session takes its own copy of what it uses, so another set does not rename open data.
   const lacking=activeSet?.quantities.filter(({id})=>usedIds.has(id)&&!quantities.some(item=>item.id===id))??[];
   if(lacking.length)setQuantities(previous=>[...previous,...lacking]);
@@ -444,7 +444,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     </div>
     <div className="module-page" hidden={page!=='/capillary'}><CapillaryLab datasets={publicDatasets} openImport={followImport}/></div>
     <div className="module-page" hidden={page!=='/models'}><ModelCatalog choose={({action})=>{if(action.type==='page')navigate(action.page);else addModel(action);}}/></div>
-    <div className="module-page" hidden={page!=='/dictionary'}><DictionaryPage logs={logs} used={ownQuantities} rename={quantity=>setQuantities(previous=>previous.map(item=>item.id===quantity.id?quantity:item))}/></div>
+    <div className="module-page" hidden={page!=='/dictionary'}><DictionaryPage logs={logs} used={ownQuantities} usedUnits={ownUnits} rename={quantity=>setQuantities(previous=>previous.map(item=>item.id===quantity.id?quantity:item))}/></div>
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}

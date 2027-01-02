@@ -1,3 +1,4 @@
+import {applyRule} from '../../../../src/geolab/units/dictionary.ts';
 import {createContext,useContext,useMemo,useState} from 'react';
 import type {ComponentProps,ReactNode} from 'react';
 import {Button} from '@blueprintjs/core';
@@ -25,7 +26,7 @@ import type {ValueLine} from '../models/shaleModel';
 import {useWorkspaceSelection} from './WorkspaceSelection';
 import {localOrigins,observationOrigins} from './OriginDialog';
 import type {OriginRecord} from './OriginDialog';
-import {WorkspaceUnitsContext,displayFactor,headerInUnit} from './unitSystem';
+import {WorkspaceUnitsContext,displayRule,headerInUnit} from './unitSystem';
 
 export type AnalysisSources=readonly AnalysisSource[];
 /** Datasets that a chart can compare, and the way to describe a new subset. */
@@ -203,7 +204,7 @@ export function HistogramPanel({marks,kept,table,decimal,columns,fields,rowIds,r
   const [column,setColumn]=useKept(kept,'column',editor.initialColumn??0,fieldCodec(names));
   const selected=useWorkspaceSelection(rowIds)?.selected??null;
   const shown=useMemo<Table>(()=>{
-    const factors=columns.map(({quantity,unit})=>displayFactor(system,quantity,unit));
+    const factors=columns.map(({quantity,unit})=>displayRule(system,quantity,unit));
     // A declared unit is always named, whether or not the values are converted.
     const headers=table.headers.map((name,index)=>{
       const unit=factors[index]?.unit??columns[index]?.unit;
@@ -213,7 +214,7 @@ export function HistogramPanel({marks,kept,table,decimal,columns,fields,rowIds,r
     return {headers,
       rows:table.rows.map(row=>row.map((raw,index)=>{
         const factor=factors[index],value=factor?numberCell(raw,decimal):null;
-        return factor&&value!==null?String(Number((value*factor.factor).toPrecision(12))).replace('.',decimal):raw;
+        return factor&&value!==null?String(Number((applyRule(value,factor.rule)).toPrecision(12))).replace('.',decimal):raw;
       }))};
   },[table,columns,system,decimal]);
   const scope=useMemo(()=>selectRows(shown,linked?selected:null),[shown,linked,selected]);

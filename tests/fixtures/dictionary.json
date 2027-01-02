@@ -19,7 +19,8 @@
     ["depth_m", "mm", null],
     ["hole_diameter_m", "ft", null],
     ["porosity_fraction", "m", null],
-    ["unitless", "", 1]
+    ["capillary_pressure_pa", "kgf/cm² = 98066.5 Pa", 98066.5], ["own:pressure::7f3a", "kgf/cm² = 98066.5 Pa", 98066.5],
+    ["porosity_fraction", "kgf/cm² = 98066.5 Pa", null], ["unknown", "kgf/cm² = 98066.5 Pa", null], ["temperature_k", "K", 1], ["unitless", "", 1]
   ],
   "las": [
     ["PERM", "MD", "absolute_permeability_m2", "mD"],
@@ -37,7 +38,8 @@
     ["DT", "μs/ft", "slowness_s_m", "µs/ft"],
     ["SP", "MV", "spontaneous_potential_v", "mV"],
     ["PEF", "B/E", "photoelectric_factor_b_e", "b/e"],
-    ["RHOB", "lb/gal", null, null]
+    ["TEMP", "DEGC", "temperature_k", "°C"], ["TEMP", "degF", "temperature_k", "°F"], ["TEMP", "F", null, null], ["TEMP", "DEG", null, null],
+    ["RHOB", "lb/gal = 119.826427 kg/m³", "bulk_density_kg_m3", "lb/gal = 119.826427 kg/m³"], ["RHOB", "lb/gal", null, null]
   ],
   "headers": [
     ["Bulk density (g/cm³)", "bulk_density_kg_m3", "g/cm³"],
@@ -49,6 +51,18 @@
     ["Permeability (MD)", "absolute_permeability_m2", ""],
     ["Pressure (mPa)", "pressure_pa", ""],
     ["Pressure (MPa)", "pressure_pa", "MPa"],
-    ["Depth (mm)", "depth_m", ""]
+    ["Temperature (°C)", "temperature_k", "°C"], ["Температура, град С", "temperature_k", "°C"], ["Depth (mm)", "depth_m", ""]
+  ],
+  "temperature": [
+    [100, "°C", "K", 373.15], [100, "°C", "°F", 212], [212, "°F", "°C", 100], [0, "K", "°C", -273.15], [-40, "degF", "degC", -40], [20, "°C", "°C", 20],
+    [10, "°X = 0.5 K + 3", "K", 8], [8, "K", "°X = 0.5 K + 3", 10], [10, "°Ra = 0.5555555555555556 K", "°F", -449.67]
+  ],
+  "units": [
+    ["kgf/cm² = 98066.5 Pa", "kgf/cm²", "pressure", 98066.5, 0], ["lb/gal = 119.826427 kg/m³", "lb/gal", "density", 119.826427, 0],
+    ["sq ft = 9.290304e-2 m²", "sq ft", "permeability", 0.09290304, 0], ["°X = 0.5 K - 3", "°X", "temperature", 0.5, -3],
+    ["barg = 100000 Pa + 101325", null, null, null, null], ["zero = 0 Pa", null, null, null, null], ["minus = -1 Pa", null, null, null, null],
+    ["endless = 1e999 Pa", null, null, null, null], ["two = 1.2.3 Pa", null, null, null, null], ["what = 2 furlong", null, null, null, null],
+    [" = 2 Pa", null, null, null, null], ["a = b = 2 Pa", null, null, null, null], ["a[b = 2 Pa", null, null, null, null], ["share = 2 ", null, null, null, null],
+    ["a name of a unit too long = 2 Pa", null, null, null, null], ["Pa", null, null, null, null]
   ]
 }

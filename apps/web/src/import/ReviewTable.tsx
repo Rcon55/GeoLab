@@ -1,9 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {RefObject} from 'react';
 import {fillMessage,useTranslation} from '../i18n';
-import {unitEntries} from '../../../../src/geolab/units/dictionary.ts';
 import {suggestColumn} from '../dictionary/set';
-import {useActiveSet,useDictionary,useQuantities} from '../dictionary/quantities';
+import {useActiveSet,useDictionary,useQuantities,useUnits} from '../dictionary/quantities';
 import {canRemember} from '../dictionary/store';
 import type {Decimal,Table} from '../data';
 import {cellIssue} from './draft';
@@ -18,7 +17,7 @@ export default function ReviewTable({table,decimal,units,columns,update,target,r
   /** A row requested from the issue list. A new object asks again for the same row. */
   target:{row:number}|null;region:RefObject<HTMLDivElement|null>;
 }){
-  const t=useTranslation(),{nameOf,choices}=useQuantities(),set=useActiveSet()?.set,ready=canRemember(useDictionary());
+  const t=useTranslation(),{nameOf,choices}=useQuantities(),unitsOf=useUnits(),set=useActiveSet()?.set,ready=canRemember(useDictionary());
   const suggestions=useMemo(()=>table.headers.map(header=>suggestColumn(set,header)),[table,set]);
   const [offset,setOffset]=useState(0);
   const targetRow=useRef<HTMLTableRowElement>(null);
@@ -45,7 +44,7 @@ export default function ReviewTable({table,decimal,units,columns,update,target,r
           {mapping?<select aria-label={header+t(' source unit')} data-unit-column={index} aria-invalid={!mapping.unit} value={mapping.unit}
             onChange={event=>update({...units,[index]:{...mapping,unit:event.target.value,origin:'user'}})}>
             <option value="">{t('Choose unit')}</option>
-            {unitEntries(mapping.quantity).map(([unit])=><option key={unit} value={unit}>{unit}</option>)}
+            {unitsOf(mapping.quantity,mapping.unit).map(({code,label})=><option key={code} value={code}>{label}</option>)}
           </select>:<span className="import-no-unit">{t('no unit')}</span>}
           <small className="import-origin">{mapping&&t(!mapping.unit?'unit is needed':mapping.origin==='header'?'from the header':mapping.origin==='set'?'from the set':'set by you')}</small>
           {!mapping&&suggestion?.several&&<small>{t('Several')}: {suggestion.several.map(nameOf).join(', ')}</small>}

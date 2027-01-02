@@ -47,7 +47,7 @@ export async function writeSessionFile(content: SessionContent, {signal, progres
     }
     await connection.query(schema);
     await connection.query('BEGIN TRANSACTION');
-    await run('INSERT INTO studio_project VALUES (?, ?, ?, ?)', [projectV2.format, sessionVersion(content.sources), JSON.stringify(projectV2.source), content.workspace]);
+    await run('INSERT INTO studio_project VALUES (?, ?, ?, ?)', [projectV2.format, sessionVersion(content.sources, content.workspace, content.objects), JSON.stringify(projectV2.source), content.workspace]);
     await insert('project_sources', content.sources.map((source, position) => {
       const body = JSON.stringify(source);
       if (body.length > maxBodyChars) throw new Error('Studio project metadata is too large.');

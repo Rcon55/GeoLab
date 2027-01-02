@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DictionaryStore} from '../src/dictionary/store.ts';
 import {addMnemonic} from '../src/dictionary/set.ts';
 
-const set=(id='a',name='Company')=>({id,name,quantities:[],mnemonics:[]});
+const set=(id='a',name='Company')=>({id,name,quantities:[],mnemonics:[],units:[],display:{dimensions:{},quantities:{}}});
 const named=name=>value=>addMnemonic(value,{name,quantity:'gamma_ray_gapi'});
 const names=store=>store.active?.mnemonics.map(item=>item.name);
 function disk(){

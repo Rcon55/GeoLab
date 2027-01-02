@@ -1,6 +1,6 @@
 import manifest from './v2.json' with {type: 'json'};
 import {readProjectIdentifier, readProjectInteger, readProjectRecord, readProjectString, v1UnitFactor} from './source.ts';
-import {logUnitFactor, unitFactor} from '../units/dictionary.ts';
+import {logUnitRule, readOwnUnit, unitRule} from '../units/dictionary.ts';
 import type {PublicProjectSource} from './source.ts';
 
 /** Version 2 holds a whole session: several sources with their corrections, and the objects of Studio. */
@@ -62,7 +62,7 @@ export function readSessionSource(value: unknown): SessionSource {
     const columns = list(item.columns, manifest.maxColumns).map((value): SessionField => {
       const field = readProjectRecord(value), quantity = nullable(field.quantity, 256), unit = nullable(field.unit, 80);
       if ((quantity === null) !== (unit === null)) invalid();
-      if (quantity !== null && unitFactor(quantity, unit!) === undefined) throw new Error('Unknown analytical field unit.');
+      if (quantity !== null && unitRule(quantity, unit!) === undefined) throw new Error('Unknown analytical field unit.');
       return {name: readProjectString(field.name), quantity, unit};
     });
     const parsing = Object.fromEntries(Object.entries(readProjectRecord(item.parsing)).map(([key, value]) =>
@@ -78,7 +78,7 @@ export function readSessionSource(value: unknown): SessionSource {
     if (positions.has(position)) invalid();
     positions.add(position);
     const unit = readProjectString(curve.unit), quantity = nullable(curve.quantity, 256);
-    if (quantity !== null && logUnitFactor(quantity, unit) === undefined) throw new Error('Unknown unit of a curve.');
+    if (quantity !== null && logUnitRule(quantity, unit) === undefined) throw new Error('Unknown unit of a curve.');
     return {position, name: readProjectString(curve.name), unit, description: readProjectString(curve.description, 65536),
       shape: list(curve.shape, 8).map(size => readProjectInteger(size, 1, 1_000_000)),
       origin: oneOf(curve.origin, ['unknown', 'measured', 'derived']), quantity};
@@ -89,8 +89,13 @@ export function readSessionSource(value: unknown): SessionSource {
     spectra: list(item.spectra, manifest.maxObjects).map(readProjectRecord)};
 }
 
+/** Own units of charts and tables, and an own display system of the workspace. Readers of version 2 would show other values. */
+const ownUnits = (value: unknown): boolean => typeof value === 'string' ? readOwnUnit(value) !== undefined
+  : typeof value === 'object' && value !== null && Object.values(value).some(ownUnits);
 /** The earliest version whose readers understand every declared quantity and unit. */
-export function sessionVersion(sources: readonly SessionSource[]): number {
+export function sessionVersion(sources: readonly SessionSource[], workspace = '{}', objects: readonly {body: string}[] = []): number {
+  const { units } = JSON.parse(workspace) as { units?: unknown };
+  if (typeof units === 'object' || objects.some(({ body }) => body.includes(' = ') && ownUnits(JSON.parse(body)))) return projectV3;
   const curveUnits: Record<string, string[]> = manifest.curveUnits;
   const former = sources.every(source => source.kind === 'public' ||
     (source.kind === 'local' ? source.columns.every(({quantity, unit}) => quantity === null || v1UnitFactor(quantity, unit!) !== undefined)

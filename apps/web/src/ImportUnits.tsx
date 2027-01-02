@@ -1,14 +1,13 @@
 import {useTranslation} from "./i18n";
 import {useState} from 'react';
-import {unitEntries} from '../../../src/geolab/units/dictionary.ts';
-import {useQuantities} from './dictionary/quantities';
+import {useQuantities,useUnits} from './dictionary/quantities';
 import type {UnitMappings} from './explorerData';
 
 export default function ImportUnits({headers,units,update}:{
   headers:string[];units:UnitMappings;update:(units:UnitMappings)=>void;
 }){
  const t=useTranslation();
-  const {choices}=useQuantities();
+  const {choices}=useQuantities(),unitsOf=useUnits();
   const [open,setOpen]=useState(false);
   return <div className="explorer-block"><button type="button" className="secondary" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{t("Measurement quantities and source units")}</button>
     {open&&<>
@@ -29,7 +28,7 @@ export default function ImportUnits({headers,units,update}:{
           </select></label>
           <label>{header}{t(" source unit")}<select aria-label={header+t(" source unit")} value={mapping?.unit??''} disabled={!quantity} onChange={e=>update({...units,[index]:{...mapping,unit:e.target.value}})}>
             <option value="">{t("Choose unit")}</option>
-            {quantity&&unitEntries(quantity).map(([unit])=><option key={unit} value={unit}>{unit}</option>)}
+            {quantity&&unitsOf(quantity,mapping?.unit).map(({code,label})=><option key={code} value={code}>{label}</option>)}
           </select></label>
         </div>;
       })}

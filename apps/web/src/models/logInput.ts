@@ -1,4 +1,4 @@
-import {baseQuantity,logUnitFactor,usualQuantity} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,logUnit,unitLabel,usualQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import {nearestSample} from '../logs/trackModel.ts';
 import type {Interval} from '../logs/trackModel.ts';
@@ -9,7 +9,7 @@ export type CurveOption={position:number;name:string;unit:string;/** The quantit
 /** Declared curves, and curves whose unit usually means this quantity. Choosing one of those declares it for the model. */
 export const curveOptions=({logs,quantities}:LogSource,quantity:string):CurveOption[]=>logs.curves.flatMap(({position,name,unit})=>{
   const own=quantities[position],declared=baseQuantity(own)===quantity;
-  return logUnitFactor(quantity,unit)!==undefined&&(declared||!quantities[position]&&usualQuantity(unit)===quantity)?[{position,name,unit,declared,...declared&&own!==quantity&&{own}}]:[];
+  return logUnit(quantity,unit)!==undefined&&(declared||!quantities[position]&&usualQuantity(unit)===quantity)?[{position,name,unit:unitLabel(unit),declared,...declared&&own!==quantity&&{own}}]:[];
 });
 /** A single declared curve is clear. Otherwise the user chooses. Zero means not chosen. */
 export function clearCurve(source:LogSource,quantity:string){

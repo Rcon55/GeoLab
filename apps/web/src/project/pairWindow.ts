@@ -72,6 +72,7 @@ function compile(source:DiskSource,view:PlotWindow):SQL&{candidates?:SQL}{
     args:[...scoped.params,...candidate.args],
   }:candidate;
   if(!Number.isSafeInteger(view.page)||view.page<0)throw new Error('Invalid diagnostic window.');
+  // Projects of version 1 have no unit with an offset, so a factor is enough below.
   const checks:string[]=[];
   const bounds:number[]=[];
   for(const [axis,meta,role] of [[query.x,x,'x'],[query.y,y,'y']] as const){
@@ -86,7 +87,7 @@ function compile(source:DiskSource,view:PlotWindow):SQL&{candidates?:SQL}{
   for(const [axis,meta,role] of [[query.x,x,'x'],[query.y,y,'y']] as const){
     if(axis.bounds){
       checks.push("WHEN "+role+" NOT BETWEEN ? AND ? THEN 'outside'");
-      bounds.push(axis.bounds.min/meta.multiplier,axis.bounds.max/meta.multiplier);
+      bounds.push(axis.bounds.min/meta.rule.factor,axis.bounds.max/meta.rule.factor);
     }
   }
   // Stored analytical coordinates have already been normalized by the v1 adapter.
@@ -187,10 +188,10 @@ export async function readDiskWindow(input:DiskSource,view:PlotWindow,signal:Abo
   const total=Object.values(counts).reduce((a,b)=>a+b,0);
   const sample=batch?.filter(row=>row.section==='sample')??await fetch(`SELECT * FROM (${full.sql}) data ORDER BY ${order} LIMIT ?`,[...full.args,query.displayLimit]);
   const records=sample.map(item=>projectPoint(project,settings,item as unknown as PairRow));
-  const points=records.map((point,rowId)=>({x:point.x*x.multiplier,y:point.y*y.multiplier,rowId}));
+  const points=records.map((point,rowId)=>({x:point.x*x.rule.factor,y:point.y*y.rule.factor,rowId}));
   const display=(values:unknown[],multiplier:number,scale:Scale)=>autoBounds(values.filter(value=>value!=null).map(value=>Number(value)*multiplier),scale);
-  const automaticX=display([summary.min_x,summary.max_x],x.multiplier,query.x.scale);
-  const automaticY=display([summary.min_y,summary.max_y],y.multiplier,query.y.scale);
+  const automaticX=display([summary.min_x,summary.max_x],x.rule.factor,query.x.scale);
+  const automaticY=display([summary.min_y,summary.max_y],y.rule.factor,query.y.scale);
   const bx=query.x.bounds??automaticX,by=query.y.bounds??automaticY;
   const split=(scale:Scale,options:MarginalOptions)=>options.scale==='axis'?scale:options.scale;
   const histX=axisHistogram([],bx,bx.min<=0?'linear':split(query.x.scale,view.mx),view.mx.bins);
@@ -203,7 +204,7 @@ export async function readDiskWindow(input:DiskSource,view:PlotWindow,signal:Abo
       return 'list_count(list_filter(['+edges.map(()=>'?::DOUBLE').join(',')+']::DOUBLE[],lambda edge: edge<='+axis+'))';
     }
     const sql=`SELECT ix,iy,count(*) AS amount FROM (
-      SELECT ${index('x',histX,x.multiplier)} AS ix,${index('y',histY,y.multiplier)} AS iy
+      SELECT ${index('x',histX,x.rule.factor)} AS ix,${index('y',histY,y.rule.factor)} AS iy
       FROM (${base.sql}) eligible WHERE eligibility='eligible'
     ) indexed GROUP BY GROUPING SETS ((ix),(iy))`;
     for(const row of await fetch(sql,[...params,...base.args])){
@@ -275,7 +276,7 @@ export async function* exportDiskWindow(disk:DiskSource,view:PlotWindow,signal:A
         for(const row of batch){
           signal.throwIfAborted();
           const point=projectPoint(project,settings,row as unknown as PairRow);
-          yield {...point,x:point.x*x.multiplier,y:point.y*y.multiplier,rawX:String(row.raw_x??''),rawY:String(row.raw_y??''),
+          yield {...point,x:point.x*x.rule.factor,y:point.y*y.rule.factor,rawX:String(row.raw_x??''),rawY:String(row.raw_y??''),
             analyticalX:point.x,analyticalY:point.y};
         }
       }

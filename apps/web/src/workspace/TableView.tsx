@@ -1,3 +1,4 @@
+import {applyRule,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, DialogBody, DialogFooter, HTMLSelect } from '@blueprintjs/core';
 import { useTranslation,useLanguage,countLabel } from '../i18n';
@@ -10,7 +11,7 @@ import type {
 } from '../../../../src/geolab/table_query';
 import type { Request, History } from '../../../../src/geolab/corrections';
 import type { Filter } from '../explorerData';
-import { WorkspaceUnitsContext, displayFactor, headerInUnit } from './unitSystem';
+import { WorkspaceUnitsContext, displayRule, headerInUnit } from './unitSystem';
 import type { Table } from '../data';
 import MissingFields from '../visualization/MissingFields';
 import { useKept } from '../visualization/useKept';
@@ -224,7 +225,7 @@ export default function TableView({
     () =>
       new Map(
         schema.fields.flatMap((field) => {
-          const factor = displayFactor(system, field.quantity, field.unit);
+          const factor = displayRule(system, field.quantity, field.unit);
           return factor ? [[field.ref, factor] as const] : [];
         }),
       ),
@@ -243,7 +244,7 @@ export default function TableView({
       const conversion = mode === 'effective' ? converted.get(cell.field) : undefined;
       const number = conversion ? parseNumber(cell.effective, schema.decimal) : null;
       if (conversion && number !== null) {
-        const value = number * conversion.factor;
+        const value = applyRule(number, conversion.rule);
         return (
           digits === '' ? String(Number(value.toPrecision(12))) : value.toFixed(Number(digits))
         ).replace('.', schema.decimal);
@@ -386,7 +387,7 @@ export default function TableView({
             const field = schema.fields.find((item) => item.ref === ref)!;
             return exportMode === 'normalized' && field.analysisUnit
               ? headerInUnit(field.name, field.unit, field.analysisUnit)
-              : csvHeader(field.name, field.unit);
+              : csvHeader(field.name, field.unit, field.quantity);
           }),
           async (q) => await read(q),
           // Text and columns without a unit have no normalized value and keep what the source says.
@@ -960,7 +961,7 @@ export default function TableView({
                 {op.author}: {op.reason}
                 <p>
                   {op.patches
-                    .map((p) => `${p.previousValue} → ${p.newValue} ${p.unit}`)
+                    .map((p) => `${p.previousValue} → ${p.newValue} ${unitLabel(p.unit ?? '')}`)
                     .join(' · ')}
                 </p>
               </div>

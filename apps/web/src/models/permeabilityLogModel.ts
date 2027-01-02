@@ -97,14 +97,14 @@ export const permeabilityLogCharts:readonly PermeabilityLogChart[]=[{title:'Dept
 export function permeabilityLogChartSettings(model:string,{kind}:PermeabilityLogChart,source:LogSource,{input,result}:PermeabilityLogStored,core?:{link:CoreLink;overlay:NonNullable<ReturnType<typeof coreOverlay>>}):KeptSettings{
   const kept:KeptSettings=new Map();
   if(kind!=='tracks')return kept;
-  const id=()=>crypto.randomUUID(),view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:id(),logId,position,color,scale,unit:''});
+  const id=()=>crypto.randomUUID(),view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:id(),logId,position,color,scale,unit:null});
   const log=modelSourceId(model,'log'),porosityModel=inputModel(input.porosity),{p10,p90}=result.summary,low=10**(Math.floor(Math.log10(p10/MD))-1),high=10**(Math.ceil(Math.log10(p90/MD))+1);
   const percent=porosityModel===undefined&&source.logs.curves[Number(input.porosity.slice('curve:'.length))-1].unit.trim()==='%',pores={left:percent?50:.5,right:0,log:false};
   const overlay=core?.overlay;
   kept.set('tracks',[
-    {id:id(),core:overlay?.porosity?[{id:id(),field:overlay.porosity.field,color:'#c2410c',scale:{left:.5/overlay.porosity.factor,right:0,log:false}}]:[],
+    {id:id(),core:overlay?.porosity?[{id:id(),field:overlay.porosity.field,color:'#c2410c',scale:{left:.5/overlay.porosity.factor,right:0,log:false},unit:null}]:[],
       curves:[porosityModel===undefined?view(source.id,Number(input.porosity.slice('curve:'.length)),'#0f766e',pores):view(modelSourceId(porosityModel,'log'),input.pores==='effective'?2:1,'#0f766e',pores)]},
-    {id:id(),core:overlay?[{id:id(),field:overlay.permeability.field,color:'#c2410c',scale:{left:low*MD/overlay.permeability.factor,right:high*MD/overlay.permeability.factor,log:true}}]:[],
+    {id:id(),core:overlay?[{id:id(),field:overlay.permeability.field,color:'#c2410c',scale:{left:low*MD/overlay.permeability.factor,right:high*MD/overlay.permeability.factor,log:true},unit:null}]:[],
       curves:[view(log,1,'#1f6fb2',{left:low,right:high,log:true}),view(log,2,'#b91c1c',{left:low,right:high,log:true})]},
   ] satisfies Track[]);
   kept.set('interval',{...input.interval});

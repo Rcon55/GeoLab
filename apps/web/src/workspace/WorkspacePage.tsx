@@ -1,4 +1,6 @@
-import {useLanguage,countLabel} from "../i18n";
+import {fillMessage,useLanguage,countLabel} from "../i18n";
+import {hasDisplay} from '../dictionary/set';
+import {useActiveSet} from '../dictionary/quantities';
 import {useContext,useEffect,useRef,useState} from 'react';
 import {Button,Callout,NonIdealState,Tag} from '@blueprintjs/core';
 import type {TableSource} from '../explorerData';
@@ -14,7 +16,7 @@ import {baseSource,chartsOn,findChart,findScreen,screenName} from './screens';
 import type {Screen} from './screens';
 import {tabsOf} from './layout';
 import type {LogSource} from '../logs/logSource';
-import {WorkspaceUnitsContext} from './unitSystem';
+import {systemKey,WorkspaceUnitsContext} from './unitSystem';
 import type {WorkspaceUnits} from './unitSystem';
 
 function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;visible:boolean;publicDatasets:PublicSource[];logs:LogSource[];tables:SessionTables}){
@@ -36,6 +38,10 @@ function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;v
   const named=[...analysisSources,...logs,...missing],release=publicDatasets.find(source=>source.id===only),log=logs.find(source=>source.id===only);
   const nameOf=(id:string)=>named.find(source=>source.id===id)?.name;
   const name=screen.alone&&only!==undefined?nameOf(only)??'':screenName(screen,t,nameOf);
+  const active=useActiveSet()?.set,own:{system:WorkspaceUnits;label:string}[]=[];
+  // Open data keep the system they were given, also when the set has another one by now.
+  if(typeof units!=='string')own.push({system:units,label:t('Own system')});
+  if(active&&hasDisplay(active.display)&&!own.some(({system})=>systemKey(system)===systemKey(active.display)))own.push({system:active.display,label:own.length?fillMessage(t('Own system of the set “{name}”'),{name:active.name}):t('Own system')});
   const links=(id:string)=>shown.includes(id)||screen.dataset===id;
   return <div className="source-workspace" hidden={!visible}>
     <div className="workspace-heading">
@@ -44,9 +50,10 @@ function ScreenView({screen,visible,publicDatasets,logs,tables}:{screen:Screen;v
       {only!==undefined&&name!==nameOf(only)&&<span className="note">{nameOf(only)}</span>}
       {release&&<span className="note">{release.release.license_id}{t(' · Scientific review pending')}</span>}
       {activeRelation&&related&&links(activeRelation.leftId)&&<Tag minimal icon="link" data-testid="active-relation" title={t('Relationship between tables')}>{related.name} · {activeRelation.index.relation.cardinality}</Tag>}
-      {(shown.length?shown:[only]).some(id=>analysisSources.some(source=>source.id===id))&&<label>{t('Unit system')}<select value={units} onChange={event=>setUnits(event.target.value as WorkspaceUnits)}>
+      {(shown.length?shown:[only]).some(id=>[...analysisSources,...logs].some(source=>source.id===id))&&<label>{t('Unit system')}<select value={systemKey(units)} onChange={event=>setUnits(own.find(({system})=>systemKey(system)===event.target.value)?.system??event.target.value as WorkspaceUnits)}>
         <option value="source">{t('As in the source')}</option>
         {Object.entries(unitSystems).map(([key,preset])=><option key={key} value={key}>{t(preset.label)}</option>)}
+        {own.map(({system,label})=><option key={systemKey(system)} value={systemKey(system)}>{label}</option>)}
       </select></label>}
       {log&&<span className="note">{log.fileName}</span>}
     </div>

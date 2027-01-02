@@ -3,16 +3,17 @@ from pathlib import Path
 
 from geolab.identity import local_source_ref
 from geolab.table_query import parse_number, table_cell
+from geolab.units.dictionary import UnitRule
 
 
 def test_shared_s03_fixture():
     data = json.loads((Path(__file__).parent / 'fixtures/s03_table.json').read_text())
     source = local_source_ref('s03')
-    first = table_cell(source, int(data['ordinals'][0]), 2, data['rows'][0][2], ',', 100000)
+    first = table_cell(source, int(data['ordinals'][0]), 2, data['rows'][0][2], ',', UnitRule(100000))
     assert first['value'] == data['expected']['pressurePa']
-    assert table_cell(source, 29, 2, '0', ',', 100000)['value'] == 0
-    assert table_cell(source, 9007199254740993, 2, '', ',', 100000)['status'] == 'missing'
-    assert table_cell(source, 9007199254740994, 2, 'bad', ',', 100000)['status'] == 'invalid'
+    assert table_cell(source, 29, 2, '0', ',', UnitRule(100000))['value'] == 0
+    assert table_cell(source, 9007199254740993, 2, '', ',', UnitRule(100000))['status'] == 'missing'
+    assert table_cell(source, 9007199254740994, 2, 'bad', ',', UnitRule(100000))['status'] == 'invalid'
     assert table_cell(source, 29, 2, '0', ',', None)['status'] == 'unknown'
     assert parse_number('<0,05', ',') is None
     assert parse_number('0,1234567890123', ',') == 0.1234567890123

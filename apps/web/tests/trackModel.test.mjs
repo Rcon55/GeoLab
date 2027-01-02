@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parseLas} from '../../../src/geolab/well_logs.ts';
 import {quantitiesFor,suggestedQuantities,summarizeCurve,uniqueName} from '../src/logs/logSource.ts';
-import {curveLine,curveView,defaultScale,defaultTracks,displayFactor,fullInterval,hiddenSamples,limitInterval,nearestSample,trackPosition,zoomInterval} from '../src/logs/trackModel.ts';
+import {curveLine,curveView,defaultScale,defaultTracks,displayRule,drawnCore,drawnCurve,fullInterval,hiddenSamples,keptCoreScale,keptScale,limitInterval,nearestSample,trackPosition,zoomInterval} from '../src/logs/trackModel.ts';
 import {coreFields,corePoints,coreScale,firstCoreFields,wellValues} from '../src/logs/coreOverlay.ts';
 import {sourceIdentity} from '../src/explorerData.ts';
 
@@ -59,8 +59,8 @@ test('scales place reversed and logarithmic values and count what they cannot sh
   near(trackPosition({left:.45,right:-.15,log:false})(.15),.5);
   near(trackPosition({left:.2,right:2000,log:true})(20),.5);
   assert.ok(Number.isNaN(trackPosition({left:1,right:10,log:true})(0)));
-  assert.deepEqual(hiddenSamples(Float64Array.from([0,-1,NaN,.1,5,50]),1,{left:1,right:10,log:true}),{outside:2,nonpositive:2});
-  assert.deepEqual(hiddenSamples(Float64Array.from([.45,-.15,.5]),1,{left:.45,right:-.15,log:false}),{outside:1,nonpositive:0});
+  assert.deepEqual(hiddenSamples(Float64Array.from([0,-1,NaN,.1,5,50]),{factor:1,offset:0},{left:1,right:10,log:true}),{outside:2,nonpositive:2});
+  assert.deepEqual(hiddenSamples(Float64Array.from([.45,-.15,.5]),{factor:1,offset:0},{left:.45,right:-.15,log:false}),{outside:1,nonpositive:0});
 });
 
 test('customary scales follow the unit of the file and of the display',()=>{
@@ -69,8 +69,37 @@ test('customary scales follow the unit of the file and of the display',()=>{
   assert.deepEqual(defaultScale(logs,1,'kg/m³'),{left:1950,right:2950,log:false});
   assert.deepEqual(defaultScale(logs,2),{left:45,right:-15,log:false});
   assert.deepEqual(defaultScale(logs,3),{left:4.96,right:7.04,log:false});
-  near(displayFactor(logs,1,'kg/m³'),1000);
-  assert.equal(displayFactor(logs,3,'kg/m³'),1);
+  near(displayRule(logs,1,'kg/m³').factor,1000);
+  assert.deepEqual(displayRule(logs,3,'kg/m³'),{factor:1,offset:0});
+});
+
+test('a curve follows the unit system until a unit is chosen for it, and a scale is kept in the unit of the file',()=>{
+  const logs=source(['RHOB.K/M3 : density','TEMP.DEGC : temperature','XYZ. : unknown'],['1 2500 20 5','2 2600 21 7']),system={dimensions:{density:'g/cm³',temperature:'°F'},quantities:{}};
+  const density=curveView(logs,1,'#000'),shown=drawnCurve(logs,density,system);
+  assert.deepEqual([shown.unit,shown.scale],['g/cm³',{left:1.95,right:2.95,log:false}]);
+  assert.deepEqual(density.scale,{left:1950,right:2950,log:false});
+  assert.deepEqual(drawnCurve(logs,density,'source'),{...density,unit:''});
+  const typed=keptScale(logs,density,shown,{left:2,right:2.7,log:false});
+  assert.deepEqual([typed.unit,drawnCurve(logs,typed,system).scale],[null,{left:2,right:2.7,log:false}]);
+  near(drawnCurve(logs,typed,'source').scale.right,2700);
+  // A chosen unit and the curves of earlier projects stay as they are.
+  for(const unit of ['','kg/m³'])assert.deepEqual(drawnCurve(logs,{...density,unit},system),{...density,unit});
+  const heat=drawnCurve(logs,curveView(logs,2,'#000'),system),rule=displayRule(logs,2,'°F');
+  assert.deepEqual([heat.unit,heat.scale],['°F',{left:32,right:302,log:false}]);
+  near(20*rule.factor+rule.offset,68);
+  assert.deepEqual(keptScale(logs,curveView(logs,2,'#000'),heat,{left:33.8,right:212,log:false}).scale,{left:1,right:100,log:false});
+  assert.equal(drawnCurve(logs,{...curveView(logs,2,'#000'),scale:{left:-40,right:0,log:false}},{dimensions:{temperature:'K'},quantities:{}}).scale.right,273.15);
+  assert.deepEqual(hiddenSamples(Float64Array.from([-1,0,150,151]),rule,heat.scale),{outside:2,nonpositive:0});
+  assert.equal(drawnCurve(logs,curveView(logs,3,'#000'),system).unit,'');
+});
+
+test('core on a track follows the system, and core of an earlier project does not',()=>{
+  const system={dimensions:{fraction:'fraction'},quantities:{}},field={ref:'f',name:'Porosity',quantity:'porosity_fraction',unit:'%'},view={id:'c',field:'f',color:'#000',scale:{left:30,right:0,log:false}};
+  const shown=drawnCore(field,{...view,unit:null},system);
+  assert.deepEqual([shown.shown.unit,shown.scale],['fraction',{left:.3,right:0,log:false}]);
+  assert.deepEqual(keptCoreScale({...view,unit:null},shown,{left:.25,right:0,log:false}).scale,{left:25,right:0,log:false});
+  assert.deepEqual([drawnCore(field,view,system).shown.unit,drawnCore(field,view,system).scale],['%',view.scale]);
+  assert.equal(drawnCore({ref:'f',name:'x'},{...view,unit:null},system).shown.unit,'');
 });
 
 test('default tracks use declared quantities, otherwise the first filled curves',()=>{
@@ -78,7 +107,7 @@ test('default tracks use declared quantities, otherwise the first filled curves'
   assert.deepEqual(defaultTracks(known).map(track=>track.curves.map(curve=>curve.position)),[[1,2],[3],[4]]);
   const unknown=source(['A. :','B. :'],['1 -999.25 3','2 -999.25 4']);
   assert.deepEqual(defaultTracks(unknown).map(track=>track.curves.map(curve=>curve.position)),[[2]]);
-  assert.equal(curveView(known,1,'#000').unit,'');
+  assert.equal(curveView(known,1,'#000').unit,null);
 });
 
 test('a gamma ray scale widens for shales and a constant diameter gives way to a caliper',()=>{

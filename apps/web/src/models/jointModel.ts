@@ -172,7 +172,7 @@ export function jointChartSettings(model:string,{kind,part}:JointChart,source:Lo
   const kept:KeptSettings=new Map();
   if(kind!=='tracks')return kept;
   const {input}=stored,log=modelSourceId(model,'log'),at=places(source,stored),linear=(left:number,right:number)=>({left,right,log:false});
-  const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:''}),own=(key:Made['key'],color:string,scale:Track['curves'][number]['scale'])=>at.has(key)?[view(log,at.get(key)!,color,scale)]:[];
+  const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:null}),own=(key:Made['key'],color:string,scale:Track['curves'][number]['scale'])=>at.has(key)?[view(log,at.get(key)!,color,scale)]:[];
   const track=(curves:Track['curves']):Track=>({id:crypto.randomUUID(),core:[],curves});
   const tracks=part==='check'?jointLogNames.flatMap(item=>{
     const position=input.curves[item];

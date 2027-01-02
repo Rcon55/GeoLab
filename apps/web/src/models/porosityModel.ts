@@ -185,7 +185,7 @@ export function porosityChartSettings(model:string,{kind,part}:PorosityChart,sou
   const kept:KeptSettings=new Map(),names=part==='core'?coreTableFields:fields;
   const field=(index:number)=>({field:fieldRef(localSourceRef(modelSourceId(model,part)),index),name:names[index]});
   if(kind==='tracks'){
-    const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:''});
+    const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:null});
     const track=(curves:Track['curves'],more:Partial<Track>={}):Track=>({id:crypto.randomUUID(),core:[],curves,...more});
     const colors:Record<PorosityCurve,string>={density:'#b4234b',neutron:'#1f6fb2',slowness:'#7c3aed'},log=modelSourceId(model,'log'),{shale}=input,shaleModel=inputModel(shale);
     const scale=(position:number)=>defaultScale({...source,quantities:{...source.quantities,...Object.fromEntries(Object.entries(input.curves).map(([curve,at])=>[at,curveQuantities[curve as PorosityCurve]]))}},position);
@@ -193,7 +193,7 @@ export function porosityChartSettings(model:string,{kind,part}:PorosityChart,sou
       track(Object.entries(input.curves).map(([curve,position])=>view(source.id,position,colors[curve as PorosityCurve],scale(position)))),
       ...shale==='none'?[]:[track([shaleModel!==undefined?view(modelSourceId(shaleModel,'log'),1,'#7a5a1f',{left:0,right:1,log:false}):view(source.id,Number(shale.slice('curve:'.length)),'#7a5a1f',defaultScale(source,Number(shale.slice('curve:'.length))))])],
       track([view(log,1,'#6b7280',{left:.5,right:0,log:false}),view(log,2,'#0f766e',{left:.5,right:0,log:false})],
-        core&&{core:[{id:crypto.randomUUID(),field:core.choice.field,color:'#c2410c',scale:{left:.5/core.factor,right:0,log:false}}]})]);
+        core&&{core:[{id:crypto.randomUUID(),field:core.choice.field,color:'#c2410c',scale:{left:.5/core.factor,right:0,log:false},unit:null}]})]);
     kept.set('interval',{...input.interval});
     if(core){const {sourceId,wellField,well}=core.choice;kept.set('link',{sourceId,wellField,well});}
   }else if(kind==='crossplot'){

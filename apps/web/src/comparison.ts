@@ -1,6 +1,6 @@
 import {parseNumber,fieldsFor} from '../../../src/geolab/table_query.ts';
 import type {Decimal,RawRecord,TableSchema} from '../../../src/geolab/table_query.ts';
-import {baseQuantity,unitEntries,unitFactor} from '../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,applyRule,unitCodes,unitConversion,unitLabel,unitRule,unitFactor} from '../../../src/geolab/units/dictionary.ts';
 import type {Table} from './data';
 import type {Row} from './databaseQuery';
 import {pairGroups} from './scientificQuery.ts';
@@ -19,7 +19,7 @@ export function axisOptions(source:AnalysisSource):AxisOption[]{
   return source.scientific?sourceGroups(source.scientific).map(group=>({key:group.key,label:group.label+' ('+group.sampleCount+')',name:group.property,
     quantity:propertyQuantity(group.property),unit:group.unit,method:group.method,group})):[];
 }
-const convertible=(option:AxisOption)=>!!option.quantity&&!!option.unit&&unitFactor(option.quantity,option.unit)!==undefined;
+const convertible=(option:AxisOption)=>!!option.quantity&&!!option.unit&&!!unitRule(option.quantity,option.unit);
 
 /** Fields of the same quantity. Without them, kinds of one built-in quantity. */
 export function sameQuantity({quantity}:Pick<AxisOption,'quantity'>,options:readonly AxisOption[]){
@@ -45,12 +45,13 @@ export type Comparison={
 type Entry={x:string;y:string;series:ComparisonSeries;rowId:string;label:string;origin:Origin};
 
 function converter(option:AxisOption,axis:AxisOption,decimal:Decimal){
-  const factor=convertible(option)&&convertible(axis)&&option.unit!==axis.unit?unitFactor(option.quantity!,option.unit!)!/unitFactor(axis.quantity!,axis.unit!)!:1;
+  // An own unit belongs to both quantities, as their dimension is one.
+  const rule=convertible(option)&&convertible(axis)&&option.unit!==axis.unit?unitConversion(option.quantity!,option.unit!,axis.unit!)??{factor:1,offset:0}:{factor:1,offset:0};
   return (raw:string)=>{
     if(!raw.trim())return '';
     const value=parseNumber(raw,decimal);
     // The combined table uses a decimal point, so text that is not a number must not start to look like one.
-    return value===null?'#'+raw:String(value*factor);
+    return value===null?'#'+raw:String(applyRule(value,rule));
   };
 }
 
@@ -92,12 +93,12 @@ export function compareSeries(series:readonly ComparisonSeries[],axes:{x:AxisOpt
   const points=new Map(series.map(item=>[item.id,0]));
   for(const entry of entries)
     if(parseNumber(entry.x,'.')!==null&&parseNumber(entry.y,'.')!==null)points.set(entry.series.id,points.get(entry.series.id)!+1);
-  const header=(option:AxisOption)=>{const name=label(option).replace(/ \[.*\]$/,'');return option.unit?name+' ['+option.unit+']':name;};
+  const header=(option:AxisOption)=>{const name=label(option).replace(/ \[.*\]$/,'');return option.unit?name+' ['+unitLabel(option.unit)+']':name;};
   const table:Table={headers:[header(axes.x),header(axes.y),'Series ID','Series','Dataset','Record'],
     rows:entries.map(entry=>[entry.x,entry.y,entry.series.id,entry.series.name,entry.series.source.name,entry.label])};
   const schema:TableSchema={source:'comparison',revision:'original',decimal:'.',fields:fieldsFor('comparison',table.headers)};
   for(const [index,axis] of [axes.x,axes.y].entries()){
-    const canonical=convertible(axis)?unitEntries(axis.quantity!)[0][0]:undefined;
+    const canonical=convertible(axis)?unitCodes(axis.quantity!)[0]:undefined;
     Object.assign(schema.fields[index],{quantity:convertible(axis)?axis.quantity:undefined,unit:axis.unit,analysisUnit:canonical});
   }
   return {table,schema,excluded,points,overlay:new Map(series.map(item=>[item.id,item.name])),

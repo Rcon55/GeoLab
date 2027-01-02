@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Button,Dialog,DialogBody,DialogFooter} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -53,7 +54,7 @@ export default function LogExportDialog({source,close}:{source:LogSource;close:(
     <div className="export-choice"><strong>{t('Curves')}: {picked.length} / {curves.length}</strong>
       <Button small onClick={()=>setChosen(new Set(curves.map(({key})=>key)))}>{t('All')}</Button><Button small onClick={()=>setChosen(new Set())}>{t('Clear')}</Button></div>
     <div className="export-curves" role="group" aria-label={t('Curves')}>{curves.map(({key,curve,count,model,outdated})=><label key={key}><input type="checkbox" checked={chosen.has(key)} onChange={()=>toggle(key)}/>
-      <span><strong>{curve.name}</strong>{curve.unit&&' ['+curve.unit+']'} <small>{[model===undefined?curve.description:t('calculated')+': '+model,outdated&&t('Outdated'),!count&&t('no values')].filter(Boolean).join(' · ')}</small></span></label>)}</div>
+      <span><strong>{curve.name}</strong>{curve.unit&&' ['+unitLabel(curve.unit)+']'} <small>{[model===undefined?curve.description:t('calculated')+': '+model,outdated&&t('Outdated'),!count&&t('no values')].filter(Boolean).join(' · ')}</small></span></label>)}</div>
     {renamed.length>0&&<p className="note">{t('Names changed, because LAS allows no spaces, dots, colons or repeated names:')} {renamed.join(', ')}</p>}
     {movesAnything(interpretation.matches.find(item=>item.logId===source.id))&&<p className="note">{t('Depths of the file. The depth match is not applied here.')}</p>}
     {format==='las'&&<p className="note">{t('Studio keeps only the well name from the header of the source file. Company, field and other lines stay empty.')}</p>}
