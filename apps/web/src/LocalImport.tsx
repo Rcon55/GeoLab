@@ -47,6 +47,8 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
   const heading=useRef<HTMLHeadingElement>(null);
 
   function replace(next:Draft|null){setIssue(null);setDraft(next);}
+  /** Changes the draft the page shows. A file that has been read meanwhile stays. */
+  function revise(next:Draft){setIssue(null);setDraft(current=>current?.id===draft?.id?next:current);}
   async function load(read:()=>Promise<Draft>){
     if(busy)return;
     setBusy(true);setIssue(null);
@@ -94,7 +96,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
       setIssue({text:'Source units are locked by correction history. Import a new revision to remap.'});
       return;
     }
-    replace({...draft,units});
+    revise({...draft,units});
     if(registered&&!missingUnits(units).length)updateUnits(registered.id,declaredUnits(units));
   }
   function confirm(destination:'registry'|'workspace'){
@@ -129,9 +131,9 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     {shown&&<p role="alert">{fillMessage(t(shown.text),shown.values)}</p>}
     {draft&&!las&&<div data-testid="active-import-preview" className="import-draft">
       {draft.kind==='xlsx'
-        ?<SheetFormat draft={draft} change={(sheet,headerRow)=>replace(sheetDraft(draft.name,draft.sheets,draft.checksum,sheet,headerRow))}/>
-        :<><TextFormat draft={draft} change={choice=>replace(textDraft(draft.name,draft.bytes,draft.checksum,choice))}/>
-          <FormatQuestion draft={draft} change={choice=>replace(textDraft(draft.name,draft.bytes,draft.checksum,choice))}/></>}
+        ?<SheetFormat draft={draft} change={(sheet,headerRow)=>revise(sheetDraft(draft.name,draft.sheets,draft.checksum,sheet,headerRow))}/>
+        :<><TextFormat draft={draft} change={choice=>revise(textDraft(draft.name,draft.bytes,draft.checksum,choice))}/>
+          <FormatQuestion draft={draft} change={choice=>revise(textDraft(draft.name,draft.bytes,draft.checksum,choice))}/></>}
       {ready&&<ImportReview key={draft.id} table={ready.table} decimal={ready.decimal} units={draft.units} update={changeUnits}
         registered={!!registered} confirm={confirm}/>}
     </div>}

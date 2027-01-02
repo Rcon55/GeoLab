@@ -217,3 +217,30 @@ test('analysis of a dataset asks before leaving an open project and offers the w
   await expect(page.getByTestId('project-dock')).toBeVisible();
   await expect(openedObject(page)).toHaveAccessibleDescription('Project');
 });
+
+test('a change of the previous table does not cancel the file that has just been read', async ({page}) => {
+  await open(page, csv('first.csv', 'sw;k\n20;1\n40;2'));
+  const source = importer(page);
+  await expect(source.locator('.import-file')).toContainText('first.csv');
+  // The change arrives after the new file is accepted and before the page shows it.
+  await page.evaluate(() => {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    crypto.subtle.digest = async (...args) => {
+      const value = await digest(...args);
+      let left = 50;
+      const later = () => {
+        if (left--) return void Promise.resolve().then(later);
+        window.changed = document.querySelector('#local-import .import-file').innerText;
+        const select = document.querySelector('#local-import select[aria-label="sw quantity"]');
+        select.value = 'water_saturation_fraction';
+        select.dispatchEvent(new Event('change', {bubbles: true}));
+      };
+      later();
+      return value;
+    };
+  });
+  await source.locator('input[type=file]').setInputFiles(csv('second.csv', 'sw;krw\n20;0.1\n40;0.2'));
+  await expect.poll(() => page.evaluate(() => window.changed)).toContain('first.csv');
+  await expect(source.getByLabel('krw quantity')).toBeVisible();
+  await expect(source.locator('.import-file')).toContainText('second.csv');
+});

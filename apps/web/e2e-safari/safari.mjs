@@ -498,6 +498,8 @@ async function workflow() {
     const input = document.querySelector('#local-import input[type=file]');
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', {bubbles: true}));`, kr);
+  // The previous file has a column with the same name and stays on the page while this one is read.
+  await until('columns of kr', async () => (await text('#local-import .import-file')).includes('kr.csv'));
   for (const [column, quantity, unit] of [['sw', 'water_saturation_fraction', '%'], ['krw', 'relative_permeability_fraction', 'fraction'], ['kro', 'relative_permeability_fraction', 'fraction']]) {
     await select(column + ' quantity', quantity, '#local-import');
     await select(column + ' source unit', unit, '#local-import');
