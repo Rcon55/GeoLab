@@ -1,4 +1,4 @@
-import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {unitFactor,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {useCurveNote} from '../dictionary/quantities';
 import {useMemo} from 'react';
 import {Callout} from '@blueprintjs/core';
@@ -51,7 +51,7 @@ export default function NmrPanel({id,visible,screen}:{id:string;/** The screen i
   const curve=(key:'porosity'|'bound'|'relaxation',label:string,help:string,options:typeof pores)=><ModelField id={id+key} label={t(label)} help={t(help)}>{fieldId=>
     <select id={fieldId} value={settings[key]||''} onChange={event=>place({[key]:Number(event.target.value)})}><option value="" disabled>{t('Choose…')}</option>
       {settings[key]>0&&!options.some(({position})=>position===settings[key])&&<option value={settings[key]}>{t('Source is gone')}</option>}
-      {options.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unit}{curveNote(own)}</option>)}</select>}</ModelField>;
+      {options.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select>}</ModelField>;
   /** Without a spectrum there is no cutoff to fill. */
   const rocks=Object.entries(nmrRocks[equation]).filter(([,rock])=>chosen!==undefined||rock.values.coefficient),filled=(key:NmrParameter,value='')=>!value||Number(values[key].replace(',','.'))===Number(value)&&!!values[key].trim();
   const rock=rocks.find(([,rock])=>filled('coefficient',rock.values.coefficient)&&(chosen===undefined||filled('cutoff',rock.values.cutoff)&&filled('clayCutoff',rock.values.clayCutoff)))?.[0],typed=!!(values.coefficient+values.cutoff).trim();

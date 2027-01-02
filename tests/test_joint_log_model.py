@@ -234,6 +234,135 @@ def test_refuses_logs_without_uncertainty_or_readings():
         run(given(logs))
 
 
+FELDSPAR = {"gammaRay": 220.0, "density": 2520.0, "neutron": 0.0, "slowness": 69 * FOOT}
+
+
+def with_mineral(volumes, names=LOGS, noise=0.0, **change):
+    """Logs of (feldspar, shale, porosity) and the model that knows about feldspar."""
+    source = random.Random(8)
+    logs = logs_of([(shale, pores) for _, shale, pores in volumes], names)
+    for name, log in logs.items():
+        step = FELDSPAR[name] - PROPERTIES["rock"][name]
+        log["values"] = [
+            value + part[0] * step + source.gauss(0, UNCERTAINTIES[name]) * noise
+            for value, part in zip(log["values"], volumes, strict=True)
+        ]
+    data = given(logs, **change)
+    data["properties"]["mineral"] = FELDSPAR
+    return data
+
+
+@pytest.mark.parametrize("names", [LOGS, ("gammaRay", "density", "neutron")])
+def test_second_mineral_comes_back(names):
+    volumes = [(0.3, 0.2, 0.15), (0.0, 0.4, 0.1), (1.0, 0.0, 0.0), (0.2, 0.0, 0.25)]
+    result = run(with_mineral(volumes, names))
+    for depth, known in enumerate(volumes):
+        found = [result[name][depth] for name in ("mineral", "shaleVolume", "porosity")]
+        assert found == pytest.approx(list(known), abs=1e-9)
+        assert result["rock"][depth] == pytest.approx(1 - sum(known), abs=1e-9)
+    assert (result["misfit"] is None) == (len(names) == 3)
+    assert result["uncertainties"]["mineral"] > 0
+
+
+def test_one_rock_takes_feldspar_for_shale():
+    data = with_mineral([(0.3, 0.0, 0.2)])
+    both = run(data)
+    del data["properties"]["mineral"]
+    alone = run(data)
+    assert alone["mineral"] is None
+    assert both["shaleVolume"] == [pytest.approx(0, abs=1e-9)]
+    assert alone["shaleVolume"][0] > 0.15
+    assert alone["misfit"][0] > 4 > both["misfit"][0]
+
+
+def test_example_of_the_theory():
+    # 40% of quartz, 20% of feldspar, 20% of shale and 20% of pores, by hand.
+    logs = {"gammaRay": 80.0, "density": 2264.0, "neutron": 0.27, "slowness": 93.8 * FOOT}
+    data = with_mineral([(0.0, 0.0, 0.0)])
+    for name, value in logs.items():
+        data["logs"][name]["values"] = [value]
+    both = run(data)
+    shares = [both[name][0] for name in ("rock", "mineral", "shaleVolume", "porosity")]
+    assert shares == pytest.approx([0.4, 0.2, 0.2, 0.2], abs=1e-9)
+    del data["properties"]["mineral"]
+    alone = run(data)
+    assert alone["shaleVolume"][0] == pytest.approx(0.40, abs=0.005)
+    assert alone["porosity"][0] == pytest.approx(0.17, abs=0.005)
+
+
+def test_second_mineral_on_the_boundary_and_under_the_limit():
+    source = random.Random(2)
+    volumes = [(source.random() * 0.3, source.random() * 0.3, 0.3 * i / 30) for i in range(30)]
+    resistivity = [source.uniform(0.5, 4) for _ in volumes]
+    data = with_mineral(volumes, noise=1.5, resistivity=resistivity, limit=True)
+    result = run(data)
+    assert result["limited"] > 5
+    assert result["boundary"] > 5
+    names = ("rock", "mineral", "shale", "fluid")
+    rows = [[data["properties"][c][n] / UNCERTAINTIES[n] for c in names] for n in LOGS]
+    size = 24
+    for depth, measured in enumerate(resistivity):
+        values = [data["logs"][name]["values"][depth] / UNCERTAINTIES[name] for name in LOGS]
+
+        def total(point, values=values, measured=measured):
+            lack = max(0.0, 1 - measured * (point[3] ** 2 / 0.1 + point[2] / 4))
+            return (lack / 0.1) ** 2 + sum(
+                (value - sum(a * b for a, b in zip(row, point, strict=True))) ** 2
+                for row, value in zip(rows, values, strict=True)
+            )
+
+        found = [result[n][depth] for n in ("rock", "mineral", "shaleVolume", "porosity")]
+        assert sum(found) == pytest.approx(1)
+        assert min(found) >= 0
+        grid = min(
+            total([1 - (i + j + k) / size, i / size, j / size, k / size])
+            for i in range(size + 1)
+            for j in range(size + 1 - i)
+            for k in range(size + 1 - i - j)
+        )
+        assert total(found) <= grid + 1e-6
+
+
+def test_two_minerals_need_three_logs():
+    with pytest.raises(ValueError, match="three logs for two minerals"):
+        run(with_mineral([(0.1, 0.2, 0.2)], ("gammaRay", "density")))
+
+
+def test_every_log_is_predicted_from_the_others():
+    logs = logs_of([(0.1 * i, 0.05 * i) for i in range(6)])
+    plain = run(given(logs))
+    assert "checks" not in plain
+    result = run(given(logs, check=True))
+    assert {**result, "checks": None} == {**plain, "checks": None}
+    assert [check["log"] for check in result["checks"]] == list(LOGS)
+    for check in result["checks"]:
+        assert check["used"] == 6
+        assert check["predicted"] == pytest.approx(logs[check["log"]]["values"], rel=1e-9)
+        assert check["difference"]["median"] == pytest.approx(0, abs=1e-9)
+
+
+def test_a_shifted_log_is_found_by_the_check():
+    logs = logs_of([(0.3, 0.2)] * 3)
+    logs["density"]["values"] = [value + 100 for value in logs["density"]["values"][:2]] + [None]
+    check = run(given(logs, check=True))["checks"][1]
+    assert check["log"] == "density"
+    assert check["difference"]["median"] == pytest.approx(-100)
+    # Without density the third depth can be calculated, but there is nothing to compare.
+    assert check["used"] == 2
+    assert check["predicted"][2] is not None
+
+
+def test_the_check_says_when_the_others_cannot_replace_a_log():
+    # Without gamma ray density and neutron of this shale lie on the line from rock to fluid.
+    data = given(logs_of([(0.2, 0.2)], ("gammaRay", "density", "neutron")), check=True)
+    data["properties"]["shale"].update(density=2072.5, neutron=0.35)
+    first, *_ = run(data)["checks"]
+    assert first["predicted"] is None
+    assert "cannot tell" in first["problem"]
+    # No spare log, no check.
+    assert "checks" not in run(given(logs_of([(0.2, 0.2)], ("gammaRay", "density")), check=True))
+
+
 def test_equal_properties_on_an_edge_do_not_break_the_search():
     # Rock and shale look the same to these rows, and only the third tells them apart.
     volumes, edge = nearest_volumes([[1, 1, 9], [2, 2, 5], [0, 4, 0]], [0.5, 1.5, -3])

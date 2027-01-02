@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {BedChoice,BedNotes,OtherModels} from './BedChoice';
 import {useCurveNote} from '../dictionary/quantities';
 import {MatchWarning} from './MatchWarning';
@@ -72,7 +73,7 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
     return <ModelField id={id+key} label={t(label)} help={t(help)}>{fieldId=><select id={fieldId} disabled={!!chain&&key==='porosity'} value={value} onChange={event=>place({[key]:event.target.value})}>
       <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={value}>{t('Source is gone')}</option>}
       {made.map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
-      {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unit}{curveNote(own)}</option>)}</select>}</ModelField>;
+      {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select>}</ModelField>;
   };
   const {range}=prepared,limited=waterShale(settings,shaleOfPorosity)!==undefined,reply=estimate.current?.reply,hint=reply?.status==='success'?reply.result:undefined;
   const nothing=source&&(!models('porosity').length&&!readyPorosity(source).length?'This file has no porosity yet. Create a porosity model in the catalog first.':shaly&&!models('shale').length&&!shaleCurves(source).length?'This file has no shale volume yet. Create the shale volume model in the catalog first, or choose Archie.':undefined);
@@ -89,7 +90,7 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
           <select id={fieldId} value={equation} onChange={event=>place({equation:event.target.value as SaturationEquation})}>{Object.entries(equationTitles).map(([key,title])=><option key={key} value={key}>{t(title)}</option>)}</select>}</ModelField>
         <ModelField id={id+'resistivity'} label={t('Resistivity curve')} help={t('Resistivity of rock that the mud has not changed: a deep laterolog or induction curve. Shallow curves read the zone with mud filtrate and give a wrong saturation.')}>{fieldId=>
           <select id={fieldId} value={options.some(option=>option.position===settings.resistivity)?settings.resistivity:0} onChange={event=>place({resistivity:Number(event.target.value),...!chain&&{from:'',to:''}})}>
-            <option value={0}>{t(options.length?'Choose a curve…':'No curve in Ω·m')}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {option.unit}{curveNote(option)}</option>)}</select>}</ModelField>
+            <option value={0}>{t(options.length?'Choose a curve…':'No curve in Ω·m')}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {unitLabel(option.unit)}{curveNote(option)}</option>)}</select>}</ModelField>
         {from('porosity',shaly?'Effective porosity from':'Total porosity from',shaly?'Simandoux reads effective porosity. A porosity model gives it on its own. A ready curve must be effective porosity: Studio cannot check that.':'Archie reads total porosity. A porosity model gives it on its own. A ready curve must be total porosity: Studio cannot check that.')}
         {shaly&&from('shale','Shale volume from','Shale conducts current, so a part of low resistivity belongs to it and not to water. The result of another model follows its changes.')}
         {input('from','Interval from, m','Depth in the file where the interval starts. Choose an interval of one type of rock with one formation water: the values act on all of it. For another layer make a copy of the model.',settings.from,from=>place({from}),range&&number(range.from,2))}

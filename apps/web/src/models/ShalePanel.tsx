@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {BedChoice,BedNotes} from './BedChoice';
 import {useCurveNote} from '../dictionary/quantities';
 import {MatchWarning} from './MatchWarning';
@@ -43,7 +44,7 @@ export default function ShalePanel({id,visible,screen}:{id:string;/** The screen
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <BedChoice disabled={!!chain} id={id} logId={chart.sourceId} beds={settings.beds} choose={beds=>place({beds})}/>
         <label>{t('Gamma ray curve')}<select value={options.some(option=>option.position===settings.curve)?settings.curve:0} onChange={event=>place({curve:Number(event.target.value),...!chain&&{from:'',to:''}})}>
-          <option value={0}>{t(options.length?'Choose a curve…':'No curve in gAPI')}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {option.unit}{curveNote(option)}</option>)}</select></label>
+          <option value={0}>{t(options.length?'Choose a curve…':'No curve in gAPI')}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {unitLabel(option.unit)}{curveNote(option)}</option>)}</select></label>
         {input('from',t('Interval from, m'),t('Depth in the file where the interval starts. Choose an interval of one type of rock: the lines act on all of it. For another layer make a copy of the model.'),from=>place({from}),range&&number(range.from,2))}
         {input('to',t('Interval to, m'),t('Depth in the file where the interval ends. An empty field means the end of the curve.'),to=>place({to}),range&&number(range.to,2))}</div>
       {beds?<BedNotes source={source} count={prepared.readings.length} start={prepared.start} positions={[settings.curve]}/>:readings>0&&<p className="note" role="status">{fillMessage(t('Readings in the interval: {count}'),{count:number(readings)})}</p>}</ModelBlock>
