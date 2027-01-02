@@ -1,14 +1,6 @@
-import {execFile} from 'node:child_process';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {promisify} from 'node:util';
 import {expect, test} from '@playwright/test';
-import {chosenFile, object, openFile, openImport, openObject, openSettings, projectStatus, replaceDialog, saveSession, sessionDock} from './studio.mjs';
+import {chosenFile, describeInPython, object, openFile, openImport, openObject, openSettings, projectStatus, replaceDialog, saveSession, sessionDock} from './studio.mjs';
 
-const nativePython = process.env.GEOLAB_PROJECT_PYTHON;
-const driver = fileURLToPath(new URL('./project_interchange.py', import.meta.url));
 const file = (name, text) => ({name, mimeType: 'application/octet-stream', buffer: Buffer.from(text)});
 const rows = Array.from({length: 40}, (_, i) => `${1000 + i} ${(10 ** (i % 4)).toFixed(1)} 0.05 2650`);
 const las = ['~Version', 'VERS. 2.0 : version', 'WRAP. NO : one line', '~Well', 'NULL. -999.25 : null', 'WELL. Synthetic K : well',
@@ -40,17 +32,11 @@ test('permeability of a log and density of a table survive the file and keep the
   await replaceDialog(page);
   await saveSession(page);
   const saved = await chosenFile(page);
-  if (nativePython) {
-    const directory = await mkdtemp(join(tmpdir(), 'geolab-dictionary-'));
-    try {
-      const path = join(directory, 'session.geolab.duckdb');
-      await writeFile(path, saved.buffer);
-      const {stdout} = await promisify(execFile)(nativePython, [driver, 'describe', path]);
-      const read = JSON.parse(stdout);
-      expect(read.version).toBe(3);
-      expect(read.curves).toEqual({PERM: 'absolute_permeability_m2', RWA: 'water_resistivity_ohm_m', RHO: 'bulk_density_kg_m3'});
-      expect(read.values).toEqual([[2650, 2700], [2500, 2710], [null, 2690]]);
-    } finally {await rm(directory, {recursive: true, force: true});}
+  const read = await describeInPython(saved);
+  if (read) {
+    expect(read.version).toBe(3);
+    expect(read.curves).toEqual({PERM: 'absolute_permeability_m2', RWA: 'water_resistivity_ohm_m', RHO: 'bulk_density_kg_m3'});
+    expect(read.values).toEqual([[2650, 2700], [2500, 2710], [null, 2690]]);
   }
   await openFile(page, saved);
   await expect(projectStatus(page)).toHaveText('', {timeout: 60000});

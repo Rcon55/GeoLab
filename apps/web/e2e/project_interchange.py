@@ -80,7 +80,9 @@ def describe(source: Path) -> None:
                     for item in batch:
                         rows.setdefault(item.ordinal, []).append(item.value)
                 values += rows.values()
-        print(json.dumps({"version": project.version, "curves": curves, "values": values}))
+        names = {key: entry["name"] for key, entry in project.own_quantities().items()}
+        read = {"version": project.version, "curves": curves, "values": values, "own": names}
+        print(json.dumps(read))
 
 
 if __name__ == "__main__":

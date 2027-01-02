@@ -10,7 +10,7 @@ from typing import NamedTuple
 from geolab.corrections import effective_patches
 from geolab.identity import field_ref, local_measurement_ref, local_source_ref, row_ref
 from geolab.table_query import parse_number
-from geolab.units.dictionary import log_unit_factor, unit_factor
+from geolab.units.dictionary import is_own_quantity, log_unit_factor, unit_factor
 from geolab.well_logs import LogCurve, LogSet
 
 from .contract import ProjectFormatError, project_sql
@@ -250,6 +250,22 @@ class SessionReader:
                 [V2["maxBodyChars"]],
             ).fetchall()
         ]
+
+    def own_quantities(self) -> dict[str, dict]:
+        """Name and group of every quantity that a person added and the data use, by its id."""
+        found = {}
+        for item in self.objects():
+            if item.kind != "dictionary":
+                continue
+            try:
+                for entry in json.loads(item.body)["quantities"]:
+                    text = all(isinstance(entry[key], str) for key in ("id", "name", "group"))
+                    if not text or not is_own_quantity(entry["id"]) or entry["id"] in found:
+                        raise _invalid()
+                    found[entry["id"]] = {"name": entry["name"], "group": entry["group"]}
+            except (KeyError, TypeError, ValueError, RecursionError) as error:
+                raise error if isinstance(error, ProjectFormatError) else _invalid() from error
+        return found
 
     def export_copy(self, destination: str | Path, *, overwrite: bool = False) -> None:
         """Export this checkpointed file with every object, including the ones Core does not know."""

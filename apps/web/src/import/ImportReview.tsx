@@ -1,6 +1,6 @@
 import {useMemo,useRef,useState} from 'react';
 import {fillMessage,useTranslation} from '../i18n';
-import {quantities} from '../explorerData';
+import {useQuantities} from '../dictionary/quantities';
 import type {Decimal,Table} from '../data';
 import {exclusionLabels} from '../visualization/PairBrowser';
 import type {Exclusion} from '../../../../src/geolab/crossplot_query';
@@ -21,7 +21,7 @@ export default function ImportReview({table,decimal,units,update,registered,conf
   const preview=useMemo(()=>previewChart(table,decimal,units),[table,decimal,units]);
   const total=columns.reduce((sum,column)=>sum+(column.measured?column.missing+column.nonnumeric+column.outside:0),0);
   const missing=missingUnits(units);
-  const quantityName=(index:number)=>t(quantities.find(item=>item.key===units[index].quantity)!.label);
+  const {nameOf}=useQuantities(),quantityName=(index:number)=>nameOf(units[index].quantity);
   const excluded=preview?(Object.keys(exclusionLabels) as Exclusion[]).filter(key=>preview.counts[key]):[];
   function focusUnit(index:number){
     const select=region.current?.querySelector<HTMLSelectElement>('[data-unit-column="'+index+'"]');

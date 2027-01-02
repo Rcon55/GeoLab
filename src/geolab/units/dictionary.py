@@ -5,6 +5,7 @@ Units belong to a dimension. Two quantities of one dimension stay two quantities
 """
 
 import json
+import re
 from importlib.resources import files
 
 _SOURCE = json.loads(files(__package__).joinpath("dictionary-v1.json").read_text(encoding="utf-8"))
@@ -14,8 +15,33 @@ DICTIONARY: dict[str, dict] = _SOURCE["quantities"]
 AMBIGUOUS_UNITS: list[str] = _SOURCE["ambiguousUnits"]
 
 
+# A quantity of a person or a company: own:<dimension>:<built-in quantity or nothing>:<key>.
+_OWN = re.compile(r"own:([a-z_]+):([a-z0-9_]*):[0-9a-zA-Z-]{1,64}")
+
+
+def _own(quantity: str) -> tuple[str, str] | None:
+    match = _OWN.fullmatch(quantity)
+    if match is None or match[1] not in DIMENSIONS:
+        return None
+    dimension, base = match.groups()
+    known = not base or DICTIONARY.get(base, {}).get("dimension") == dimension
+    return (dimension, base) if known else None
+
+
+def is_own_quantity(quantity: str) -> bool:
+    """The id says what its units are, so values stay readable without the set of the person."""
+    return _own(quantity) is not None
+
+
+def base_quantity(quantity: str) -> str:
+    """The built-in quantity that an own one is a kind of. Any other id stays as it is."""
+    own = _own(quantity)
+    return own[1] if own and own[1] else quantity
+
+
 def _units(quantity: str) -> dict[str, dict]:
-    entry = DICTIONARY[quantity]
+    own = _own(quantity)
+    entry = {"dimension": own[0]} if own and not own[1] else DICTIONARY[base_quantity(quantity)]
     units = DIMENSIONS[entry["dimension"]]["units"]
     return {code: unit for code, unit in units.items() if code in entry.get("units", units)}
 

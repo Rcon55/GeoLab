@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import {addBoundary,mergeBoundary,moveBoundary,noLayers,removeBoundary,snapDepth} from '../../../../src/geolab/log_picking.ts';
@@ -36,11 +37,11 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
   const own=useMemo(()=>interpretation.layerings.filter(item=>item.logId===source.id),[interpretation.layerings,source.id]);
   const layering=shown===''?undefined:own.find(item=>item.id===shown)??own[0],layers:Division=layering??nothing;
   const curves=useMemo(()=>source.logs.curves.filter(curve=>curve.values.length===source.logs.depthsM.length),[source]);
-  const [snap,setSnap]=useKept<Snap>(kept,'snap',()=>({position:curves.find(curve=>source.quantities[curve.position]===gammaRay)?.position??0,reach:1}));
+  const [snap,setSnap]=useKept<Snap>(kept,'snap',()=>({position:curves.find(curve=>baseQuantity(source.quantities[curve.position])===gammaRay)?.position??0,reach:1}));
   const step=useMemo(()=>depthStep(source.logs.depthsM),[source]);
   const curve=curves.find(item=>item.position===snap.position);
   // A logarithmic track compares ratios, as the eye does.
-  const logarithmic=!!curve&&(tracks.flatMap(track=>track.curves).find(view=>view.logId===source.id&&view.position===curve.position)?.scale.log??source.quantities[curve.position]==='resistivity_ohm_m');
+  const logarithmic=!!curve&&(tracks.flatMap(track=>track.curves).find(view=>view.logId===source.id&&view.position===curve.position)?.scale.log??baseQuantity(source.quantities[curve.position])==='resistivity_ohm_m');
   const snapTo=useCallback((depth:number)=>curve?snapDepth(source.logs.depthsM,curve.values,depth,snap.reach,logarithmic):depth,[source,curve,snap.reach,logarithmic]);
 
   const match=interpretation.matches.find(item=>item.logId===source.id);

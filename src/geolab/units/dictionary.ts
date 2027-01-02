@@ -36,7 +36,40 @@ export const ambiguousUnits: readonly string[] = source.ambiguousUnits;
 
 const unitsByQuantity = new Map(Object.entries(dictionary).map(([key, { dimension, units }]) =>
   [key, Object.entries(dimensions[dimension].units).filter(([unit]) => !units || units.includes(unit))]));
-const unitsOf = (quantity: string) => unitsByQuantity.get(quantity) ?? [];
+
+/** A quantity of a person or a company: `own:<dimension>:<built-in quantity it is a kind of, or nothing>:<key>`. */
+const ownId = /^own:([a-z_]+):([a-z0-9_]*):[0-9a-zA-Z-]{1,64}$/;
+function readOwn(id: string) {
+  const [, dimension, base] = ownId.exec(id) ?? [];
+  const known = dimension !== undefined && Object.hasOwn(dimensions, dimension)
+    && (!base || Object.hasOwn(dictionary, base) && dictionary[base].dimension === dimension);
+  return known ? { dimension, base } : undefined;
+}
+/** The id says what its units are, so values stay readable without the set that the quantity came from. */
+export const isOwnQuantity = (id: string): boolean => readOwn(id) !== undefined;
+export function ownQuantityId(dimension: string, base: string, key: string): string {
+  const id = ['own', dimension, base, key].join(':');
+  if (!isOwnQuantity(id)) throw new RangeError('The quantity needs a known dimension and a base of the same dimension.');
+  return id;
+}
+/** The built-in quantity that an own one is a kind of. Any other id stays as it is. */
+export const baseQuantity = <T extends string | null | undefined>(quantity: T): T | string =>
+  (quantity ? readOwn(quantity)?.base : undefined) || quantity;
+/** Describes a built-in or an own quantity. An own one without a base has no name of its own here. */
+export function quantityOf(id: string): Quantity | undefined {
+  const own = readOwn(id);
+  return own && !own.base ? { label: '', group: 'other', dimension: own.dimension }
+    : Object.hasOwn(dictionary, baseQuantity(id)) ? dictionary[baseQuantity(id)] : undefined;
+}
+export const quantityDimensions: readonly { id: string; label: string; unit: string }[] =
+  Object.entries(dimensions).map(([id, { label, units }]) => ({ id, label, unit: Object.keys(units)[0] }));
+
+function unitsOf(quantity: string): [string, Unit][] {
+  const known = unitsByQuantity.get(baseQuantity(quantity));
+  if (known) return known;
+  const own = readOwn(quantity);
+  return own ? Object.entries(dimensions[own.dimension].units) : [];
+}
 
 /** Units of a quantity with their factors, the canonical one first. Empty for an unknown quantity. */
 export const unitEntries = (quantity: string): [string, number][] =>
@@ -62,11 +95,11 @@ export const writtenUnits = (quantity: string): [unit: string, spellings: string
 
 /** Units offered for a track. */
 export const displayUnits = (quantity: string): string[] =>
-  dictionary[quantity]?.display ?? unitsOf(quantity).map(([unit]) => unit);
+  quantityOf(quantity)?.display ?? unitsOf(quantity).map(([unit]) => unit);
 
 /** The unit of a quantity in a display system, or an empty text for an unknown quantity. */
 export function systemUnit(quantity: string, system: 'si' | 'metric' | 'us'): string {
-  const entry = dictionary[quantity];
+  const entry = quantityOf(quantity);
   if (!entry) return '';
   const own = system === 'si' ? undefined : (entry.systems ?? dimensions[entry.dimension].systems)?.[system];
   return own ?? unitsOf(quantity)[0][0];

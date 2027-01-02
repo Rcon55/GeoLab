@@ -6,7 +6,9 @@ import type {LogSpectrum} from '../../../../src/geolab/log_spectra.ts';
 import {readProjectIdentifier as identifier,readProjectInteger as integer,readProjectRecord as record,readProjectString as string} from '../../../../src/geolab/project_io/source.ts';
 import {projectV2,readSessionSource} from '../../../../src/geolab/project_io/session.ts';
 import type {SessionLog,SessionRelease,SessionSource,SessionTable} from '../../../../src/geolab/project_io/session.ts';
-import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {isOwnQuantity,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {checkQuantity} from '../dictionary/set.ts';
+import type {OwnQuantity} from '../dictionary/set.ts';
 import {operators,sourceIdentity,unitSystems} from '../explorerData.ts';
 import type {TableSource} from '../explorerData.ts';
 import type {PublicSource} from '../publicData.ts';
@@ -48,12 +50,13 @@ export type SessionSnapshot={
   subsets:Subset[];categories:Category[];assigned:ReadonlyMap<string,string>;
   charts:Charts;screens:Screens;views:ViewSets;cores:Readonly<Record<string,string>>;memory:ReadonlyMap<string,ScreenMemory>;
   /** Finished calculations of models. */results:ReadonlyMap<string,StoredResult>;
+  /** Own quantities that the data use. */quantities:readonly OwnQuantity[];
   /** Work of a person over log files. */interpretation:Interpretation;
   /** Screen in front. */active?:string;
   /** Objects of kinds that this Studio does not know. They would not be saved. */unread?:number;
 };
 export const emptySession:SessionSnapshot={datasets:[],publicDatasets:[],logs:[],missing:[],histories:{},units:'source',subsets:[],categories:[],
-  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map(),results:new Map(),interpretation:noInterpretation};
+  assigned:new Map(),charts:noCharts,screens:noScreens,views:noViews,cores:{},memory:new Map(),results:new Map(),quantities:[],interpretation:noInterpretation};
 
 export type StoredObject={kind:string;id:string;body:string};
 export type StoredTable={ordinals:readonly string[];rows:string[][]};
@@ -81,6 +84,10 @@ function describeTable({id,name,decimal,units,identity,table}:TableSource,histor
 const describeLog=({id,name,fileName,checksum,logs,quantities,spectra}:LogSource):SessionLog=>({kind:'log',id,name,fileName,checksum,version:logs.version,well:logs.well,
   depthName:logs.depthName,depthUnit:logs.depthUnit,depthKind:logs.depthKind,direction:logs.direction,
   curves:logs.curves.map(({values:_,...curve})=>({...curve,quantity:quantities[curve.position]??null})),spectra:spectra.map(spectrum=>({...spectrum}))});
+
+/** Own quantities that the open tables and curves declare. */
+export const usedQuantities=({datasets,logs}:Pick<SessionSnapshot,'datasets'|'logs'>)=>new Set([...datasets.flatMap(({units})=>Object.values(units??{}).map(({quantity})=>quantity)),
+  ...logs.flatMap(({quantities})=>Object.values(quantities))].filter(isOwnQuantity));
 
 /** What a file says about the objects, without measurements. Equal texts mean that nothing was changed. */
 export function describeObjects(session:SessionSnapshot):{workspace:string;objects:StoredObject[]}{
@@ -120,6 +127,8 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
   for(const item of strata)if(keepsStrata(item)){const {id,...rest}=item;put('stratigraphy',id,rest);}
   if(keepsUnits(units,strata))put('horizons','horizons',{items:units});
   if(keepsRocks(session.interpretation))put('rocks','rocks',{items:rocks});
+  const used=usedQuantities(session),own=session.quantities.filter(({id})=>used.has(id));
+  if(own.length)put('dictionary','dictionary',{quantities:own.map(({id,name,group})=>({id,name,group}))});
   return {workspace:JSON.stringify({units:session.units,active:screens.items.some(screen=>screen.id===session.active)?session.active:null,charts:charts.last,screens:screens.last,...last&&{layerings:last}}),objects};
 }
 
@@ -295,10 +304,20 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
   if(active!==undefined&&!knownScreens.has(active))fail();
   return {datasets,publicDatasets,logs,missing,histories,relation,mapped,units:units as WorkspaceUnits,subsets,categories,assigned,
     charts:{items,last:Object.fromEntries((Object.keys(chartTitles) as ChartKind[]).flatMap(kind=>last[kind]===undefined?[]:[[kind,count(last[kind])]]))},
-    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active,
+    screens:{items:screens,last:count(workspace.screens)},views:{screens:sets,own},cores,memory,results,active,quantities:readQuantities(bodies('dictionary')),
     interpretation:{layerings,matches,units:horizons,strata,rocks,last:workspace.layerings===undefined?0:count(workspace.layerings)},unread:content.objects.filter(({kind})=>!knownKinds.has(kind)).length};
 }
-const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks','depth-match','horizons','stratigraphy']);
+const knownKinds=new Set(['subset','category','chart','model-result','own-set','screen','relation','image','layering','rocks','depth-match','horizons','stratigraphy','dictionary']);
+/** Only names and groups: the id of a quantity says its units. One without a name here is still readable. */
+function readQuantities(objects:readonly Record<string,unknown>[]):OwnQuantity[]{
+  if(objects.length>1)fail();
+  const quantities=array(objects[0]?.quantities??[]).map((item):OwnQuantity=>{
+    const {id,name,group}=record(item),quantity={id:string(id),name:string(name),group:string(group)};
+    checkQuantity(quantity);
+    return quantity;
+  });
+  return new Set(quantities.map(({id})=>id)).size===quantities.length?quantities:fail();
+}
 const maxBoundaries=10000;
 function readLayering(value:Record<string,unknown>&{id:string},logs:readonly LogSource[]):Layering{
   const logId=string(value.logId),boundaries=array(value.boundaries).map(item=>{const {id,depth}=record(item);return {id:identifier(id),depth:typeof depth==='number'?depth:fail()};});

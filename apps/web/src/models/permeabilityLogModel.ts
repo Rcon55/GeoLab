@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {CurveInput,CurveResult,PermeabilityClass,PermeabilityEquation} from '../adapters/compute/corePermeability.ts';
 import {unitFactor} from '../explorerData.ts';
@@ -84,7 +85,7 @@ export function permeabilityLog(model:string,name:string,source:LogSource,{input
 /** Permeability and porosity of core with a depth and a declared unit. */
 export function coreOverlay(source:AnalysisSource|undefined,preferred:Readonly<Record<'porosity'|'permeability',string>>){
   const fields=source&&coreFields(source)?.values,find=(quantity:string,own:string)=>{
-    const known=fields?.flatMap(field=>{const factor=field.quantity===quantity?unitFactor(quantity,field.unit??''):undefined;return factor===undefined?[]:[{field:field.ref,factor}];})??[];
+    const known=fields?.flatMap(field=>{const factor=baseQuantity(field.quantity)===quantity?unitFactor(quantity,field.unit??''):undefined;return factor===undefined?[]:[{field:field.ref,factor}];})??[];
     return known.find(item=>item.field===own)??known[0];
   };
   const permeability=find('absolute_permeability_m2',preferred.permeability);

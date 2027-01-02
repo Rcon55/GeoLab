@@ -1,4 +1,4 @@
-import {logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {PorosityInput,PorosityMethod,PorosityResult} from '../adapters/compute/logPorosity.ts';
 import {unitFactor} from '../explorerData.ts';
@@ -139,7 +139,7 @@ export type CoreComparison={pairs:CorePair[];/** Deeper or shallower than the in
   /** Of total porosity minus core, as a fraction. */median?:number;mae?:number};
 /** Fields of core with a declared porosity. Others have no unit that could be compared. */
 export const corePorosities=(source:AnalysisSource)=>coreFields(source)?.values.flatMap(field=>{
-  const factor=field.quantity==='porosity_fraction'?unitFactor('porosity_fraction',field.unit??''):undefined;
+  const factor=baseQuantity(field.quantity)==='porosity_fraction'?unitFactor('porosity_fraction',field.unit??''):undefined;
   return factor===undefined?[]:[{...field,factor}];
 })??[];
 /** Every core point with the nearest depth of the log, no farther than one step, or with its bed. Nothing is averaged. */

@@ -2,7 +2,7 @@ import {cellValue,factor,fieldIndex,parseNumber,tableRecords,validateQuery} from
 import type {RawRecord,TableQuery,TableSchema} from './table_query.ts';
 import {rowRef} from './identity.ts';
 
-import {unitFactor} from './units/dictionary.ts';
+import {baseQuantity,unitFactor} from './units/dictionary.ts';
 import type {Cell} from './table_query.ts';
 
 export type Range = {min:number;max:number};
@@ -81,9 +81,10 @@ export function validateCrossplot(schema:TableSchema,query:CrossplotQuery,adapte
 }
 
 export function physicallyInvalid(value:number,quantity?:string){
-  if(!quantity)return false;
-  if(['porosity_fraction','water_saturation_fraction'].includes(quantity))return value<0||value>1;
-  return ['absolute_permeability_m2','relative_permeability_fraction','resistivity_ohm_m'].includes(quantity)&&value<0;
+  const known=baseQuantity(quantity);
+  if(!known)return false;
+  if(['porosity_fraction','water_saturation_fraction'].includes(known))return value<0||value>1;
+  return ['absolute_permeability_m2','relative_permeability_fraction','resistivity_ohm_m'].includes(known)&&value<0;
 }
 
 type Projection={

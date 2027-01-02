@@ -1,15 +1,15 @@
-import {logUnitFactor,usualQuantity} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,logUnitFactor,usualQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import {nearestSample} from '../logs/trackModel.ts';
 import type {Interval} from '../logs/trackModel.ts';
 import {numberCell} from '../data.ts';
 
 /** Input of every model that reads curves of one open LAS file. */
-export type CurveOption={position:number;name:string;unit:string;/** The quantity was confirmed at import. */declared:boolean};
+export type CurveOption={position:number;name:string;unit:string;/** The quantity was confirmed at import. */declared:boolean;/** Own quantity of the person that is a kind of the wanted one. */own?:string};
 /** Declared curves, and curves whose unit usually means this quantity. Choosing one of those declares it for the model. */
 export const curveOptions=({logs,quantities}:LogSource,quantity:string):CurveOption[]=>logs.curves.flatMap(({position,name,unit})=>{
-  const declared=quantities[position]===quantity;
-  return logUnitFactor(quantity,unit)!==undefined&&(declared||!quantities[position]&&usualQuantity(unit)===quantity)?[{position,name,unit,declared}]:[];
+  const own=quantities[position],declared=baseQuantity(own)===quantity;
+  return logUnitFactor(quantity,unit)!==undefined&&(declared||!quantities[position]&&usualQuantity(unit)===quantity)?[{position,name,unit,declared,...declared&&own!==quantity&&{own}}]:[];
 });
 /** A single declared curve is clear. Otherwise the user chooses. Zero means not chosen. */
 export function clearCurve(source:LogSource,quantity:string){

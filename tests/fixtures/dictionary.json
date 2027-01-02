@@ -1,4 +1,14 @@
 {
+  "own": [
+    ["own:fraction:porosity_fraction:7f3a", "porosity_fraction", "%", 0.01, "PU", "%"],
+    ["own:length:hole_diameter_m:7f3a", "hole_diameter_m", "ft", null, "FT", null],
+    ["own:resistivity::7f3a", "own:resistivity::7f3a", "Ω·m", 1, "OHMM", "Ω·m"],
+    ["own:resistivity:porosity_fraction:7f3a", null, "Ω·m", null, "OHMM", null],
+    ["own:resistivity:unknown:7f3a", null, "Ω·m", null, "OHMM", null],
+    ["own:mass::7f3a", null, "kg", null, "KG", null],
+    ["own:resistivity:7f3a", null, "Ω·m", null, "OHMM", null],
+    ["own:resistivity::", null, "Ω·m", null, "OHMM", null]
+  ],
   "codes": [
     ["bulk_density_kg_m3", "g/cm³", 1000],
     ["bulk_density_kg_m3", "g/cm3", 1000],

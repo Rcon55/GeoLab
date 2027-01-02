@@ -112,6 +112,34 @@ def test_corrections_keep_the_original_values(tmp_path):
         assert project.history("curves")["operations"] == []
 
 
+def test_own_quantities_are_read_without_a_set(tmp_path):
+    source = Path(__file__).parent / "fixtures/project_dictionary.json"
+    fixture = json.loads(source.read_text(encoding="utf-8"))
+
+    def change(file):
+        file["sources"][0]["columns"][1]["quantity"] = fixture["column"]
+        file["sources"][3]["curves"][0]["quantity"] = fixture["curve"]
+        file["objects"].append(fixture["object"])
+
+    path = tmp_path / "own.geolab.duckdb"
+    _write(path, _changed(change), 3)
+    with open_project(path) as project:
+        [values] = project.value_batches("core")
+        assert next(item.value for item in values if item[:2] == (1, 1)) == 0.125
+        names = project.own_quantities()
+        assert names[fixture["column"]] == {"name": "Пористость по методике", "group": "rock"}
+        assert len(names) == 2
+
+    def repeat(file):
+        change(file)
+        file["objects"][-1]["body"]["quantities"] *= 2
+
+    broken = tmp_path / "broken.geolab.duckdb"
+    _write(broken, _changed(repeat), 3)
+    with open_project(broken) as project, pytest.raises(ProjectFormatError):
+        project.own_quantities()
+
+
 def test_copy_keeps_objects_that_core_does_not_know(tmp_path):
     path, copy = tmp_path / "session.geolab.duckdb", tmp_path / "copy.geolab.duckdb"
     _write(path)

@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {unitFactor} from '../explorerData.ts';
 import type {NmrFit} from '../adapters/compute/nmrPermeability.ts';
 import {coreFields,corePoints} from '../logs/coreOverlay.ts';
@@ -17,7 +18,7 @@ export const defaultWindow='0.5';
 export type FittedCoefficient={before:string;value:string;m:string;n:string;/** Name of the core at that time. */core:string;pairs:number};
 
 export const corePermeabilities=(source:AnalysisSource|undefined)=>source&&coreFields(source)?.values.flatMap(field=>{
-  const factor=field.quantity==='absolute_permeability_m2'?unitFactor('absolute_permeability_m2',field.unit??''):undefined;
+  const factor=baseQuantity(field.quantity)==='absolute_permeability_m2'?unitFactor('absolute_permeability_m2',field.unit??''):undefined;
   return factor===undefined?[]:[{...field,factor}];
 })||[];
 

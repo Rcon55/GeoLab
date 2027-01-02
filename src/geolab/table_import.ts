@@ -194,10 +194,12 @@ export function recognizeTable(bytes: Uint8Array, choice: FormatChoice = {}): Re
 const spellings = new Set([...Object.keys(dictionary).flatMap((quantity) => writtenUnits(quantity).flatMap(([, list]) => list)), ...ambiguousUnits]);
 const suffixes = [...spellings].sort((a, b) => b.length - a.length);
 
-const normalizeName = (name: string) =>
+/** Names of columns are compared without case, punctuation and the difference between е and ё. */
+export const normalizeName = (name: string) =>
   name.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-function splitHeader(header: string): [name: string, unit: string | null] {
+/** The name and the recognized spelling of a unit. A spelling alone does not say which quantity it fits. */
+export function splitHeader(header: string): [name: string, unit: string | null] {
   const text = header.normalize('NFKC').trim().replace(/\s+/g, ' ');
   const written = /^(.+?) ?[([] ?([^()[\]]+?) ?[)\]]$/.exec(text) ?? /^(.+), ?([^,]+)$/.exec(text);
   if (written) return spellings.has(written[2]) ? [written[1], written[2]] : [text, null];

@@ -2,11 +2,10 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
-import {quantities} from '../explorerData';
+import {useQuantities} from '../dictionary/quantities';
 import {countLabel,fillMessage,useLanguage} from '../i18n';
-import {dictionary} from '../../../../src/geolab/units/dictionary.ts';
 import {chartTitles} from '../workspace/screens';
-import {categorySection,modelSection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
+import {categorySection,modelSection,objectTree,screenSection,pageNode,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
 import type {ChartKind} from '../workspace/screens';
 
@@ -45,6 +44,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
   /** Two local tables can be linked. */linkable:boolean;/** Dataset that starts the relationship. */linked:string;/** Name of the chart or screen that was just deleted. */removed?:string;closeProject:()=>void;busy:boolean;
 }){
   const {language,t}=useLanguage();
+  const {nameOf}=useQuantities();
   const [query,setQuery]=useState('');
   const [expanded,setExpanded]=useState<Record<string,boolean>>({});
   const [focused,setFocused]=useState<string>();
@@ -132,10 +132,10 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
 
   function caption(node:ObjectNode):{short:string;full:string}{
     if(node.kind==='field'){
-      const quantity=t(quantities.find(item=>item.key===node.quantity)?.label??'');
+      const quantity=node.quantity&&nameOf(node.quantity);
       return {short:node.unit??'',full:node.quantity?[quantity,node.unit].filter(Boolean).join(', '):t('No unit declared')};
     }
-    if(node.kind==='curve')return {short:node.unit??'',full:[node.quantity&&t(dictionary[node.quantity].label),node.unit].filter(Boolean).join(', ')||t('No unit declared')};
+    if(node.kind==='curve')return {short:node.unit??'',full:[node.quantity&&nameOf(node.quantity),node.unit].filter(Boolean).join(', ')||t('No unit declared')};
     if(node.kind==='project'){const text=t(node.unsaved?'Not saved':'Project');return {short:text,full:node.unsaved?t('Project')+' · '+text:text};}
     if(node.missing)return {short:t('Not loaded'),full:t('Public')+' · '+t('Not loaded')};
     const count=node.count?.toLocaleString(language)??'';
@@ -159,6 +159,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     if(node.kind==='match')return {short:(state.logs?.length??0)>1?node.source??'':count,full:[node.source,t('Ties and core shifts')+': '+count].filter(Boolean).join(' · ')};
     if(node.kind==='strata')return {short:(state.logs?.length??0)>1?node.source??'':count,full:[node.source,t('Tops')+': '+count].filter(Boolean).join(' · ')};
     if(node.kind==='log')return {short:count,full:t('Well logs')+' · '+count};
+    if(node.id===pageNode('/dictionary'))return {short:'',full:''};
     if(node.kind==='section'&&!node.children.length)return {short:t('Empty'),full:t('Empty')};
     return {short:count,full:count};
   }

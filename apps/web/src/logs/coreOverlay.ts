@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {numberCell} from '../data.ts';
 import {unitFactor} from '../explorerData.ts';
 import {subsetScope,sampleField} from '../subsets.ts';
@@ -17,7 +18,7 @@ export function coreFields(source:AnalysisSource){
   const scope=subsetScope(source);
   if(!scope)return undefined;
   const {fields,decimal}=scope.schema,published=!source.local;
-  const depth=fields.findIndex(field=>published?field.ref===sampleField('depth_m'):field.quantity==='depth_m');
+  const depth=fields.findIndex(field=>published?field.ref===sampleField('depth_m'):baseQuantity(field.quantity)==='depth_m');
   if(depth<0)return undefined;
   const factor=published?1:unitFactor('depth_m',fields[depth].unit??'');
   if(factor===undefined)return undefined;
@@ -70,6 +71,6 @@ export function coreScale(points:readonly CorePoint[],log:boolean):TrackScale{
 }
 /** Porosity and permeability where they are declared, otherwise the first measurement. */
 export function firstCoreFields(values:readonly CoreField[]){
-  const chosen=['porosity_fraction','absolute_permeability_m2'].flatMap(quantity=>values.find(field=>field.quantity===quantity)??[]);
+  const chosen=['porosity_fraction','absolute_permeability_m2'].flatMap(quantity=>values.find(field=>baseQuantity(field.quantity)===quantity)??[]);
   return chosen.length?chosen:values.slice(0,1);
 }

@@ -20,6 +20,7 @@ test('a new quantity or unit needs version 3',()=>{
   assert.equal(sessionVersion(column('bulk_density_kg_m3','g/cm³')),3);
   assert.equal(sessionVersion(curve('absolute_permeability_m2','MD')),3);
   assert.equal(sessionVersion(curve('slowness_s_m','s/m')),3);
+  assert.equal(sessionVersion(column('own:fraction:porosity_fraction:0c1f','%')),3);
 });
 
 test('a unit of another dimension is an error of the file',()=>{

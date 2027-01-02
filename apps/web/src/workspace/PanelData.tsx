@@ -2,8 +2,9 @@ import {createContext,useContext,useMemo,useState} from 'react';
 import type {ComponentProps,ReactNode} from 'react';
 import {Button} from '@blueprintjs/core';
 import {useLanguage,useTranslation,countLabel,fillMessage} from '../i18n';
-import {quantities} from '../explorerData';
-import {axisOptions,compareSeries,matchAxis} from '../comparison';
+import {quantityOf} from '../../../../src/geolab/units/dictionary.ts';
+import {useQuantities} from '../dictionary/quantities';
+import {axisOptions,compareSeries,matchAxis,sameQuantity} from '../comparison';
 import type {AxisMatch,AxisOption,Comparison,ComparisonSeries} from '../comparison';
 import {sourceGroups,subsetMembers,subsetScope} from '../subsets';
 import type {AnalysisSource,Subset,SubsetFilter,SubsetMembers} from '../subsets';
@@ -113,15 +114,15 @@ export function ComparisonPanel({target,panel,label,settingsTarget,kept,source,c
     return {choice,source:from,color:choice.color??subset?.color??ROWS_COLOR,name:subset?.name||(single?t('All rows'):from.name),...readMembers(from,subset),
       x:own?{option:x}:matchAxis(x,fields,choice.x),y:own?{option:y}:matchAxis(y,fields,choice.y)};
   }),[choices,source,sources,subsets,x,y,single,t]);
+  const {nameOf}=useQuantities();
   const comparison=useMemo<Comparison>(()=>{
     const series=resolved.flatMap<ComparisonSeries>(({choice,name,source,x,y,members,error})=>'option' in x&&'option' in y&&!error?
       [{id:choice.id,name,source,members:members?.ids,x:x.option,y:y.option}]:[]);
     const axisName=(option:AxisOption)=>{
-      const quantity=quantities.find(item=>item.key===option.quantity);
-      return !quantity||single&&!option.group?option.name:t(quantity.label);
+      return !option.quantity||!quantityOf(option.quantity)||single&&!option.group?option.name:nameOf(option.quantity);
     };
     return compareSeries(series,{x,y},axisName);
-  },[resolved,x,y,single,t]);
+  },[resolved,x,y,single,nameOf]);
   const colors=useMemo(()=>new Map(resolved.map(({choice,color})=>[choice.id,color])),[resolved]);
   const input=useMemo(()=>({schema:comparison.schema,records:comparison.records,labels:comparison.labels,excluded:comparison.excluded,
     inspectExcluded:(rows:Parameters<typeof observationOrigins>[0])=>onOrigins(observationOrigins(rows)),pairing:{kind:'wide' as const}}),[comparison,onOrigins]);
@@ -151,7 +152,7 @@ export function ComparisonPanel({target,panel,label,settingsTarget,kept,source,c
   const field=(entry:Resolved,role:'x'|'y')=>{
     const match=entry[role],primary=role==='x'?x:y;
     if('option' in match&&entry.choice.sourceId===source.id)return null;
-    const candidates='option' in match?axisOptions(entry.source).filter(option=>option.quantity===match.option.quantity):match.options;
+    const candidates='option' in match?sameQuantity(primary,axisOptions(entry.source)):match.options;
     if('problem' in match&&match.problem!=='choose')return <span role="alert">{role.toUpperCase()}: {match.problem==='undeclared'?
       fillMessage(t(source.local?'The unit of “{field}” is not declared, so other datasets cannot join this axis.':'“{field}” has no unit shared between datasets. Choose another measurement.'),{field:primary.name}):
       fillMessage(t('No field with the quantity of “{field}”. Declare its unit or choose another axis.'),{field:primary.name})} {(source.local||entry.source.local)&&<a href="/import">{t('Quantities and units')}</a>}</span>;

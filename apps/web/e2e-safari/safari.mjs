@@ -70,6 +70,16 @@ async function click(name, scope = 'body') {
   // A menu slides in. Safari clicks the place where the item was, so a moving menu can miss the click.
   if (scope === '[role=menu]') await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
     return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
+  // A dialog grows while it opens, so a click can miss its button as well.
+  if (scope === '.bp6-dialog') {
+    let last;
+    await until('still dialog', async () => {
+      const place = await run(`const box = document.querySelector('.bp6-dialog')?.getBoundingClientRect(); return box && [box.x, box.y, box.width, box.height].join();`);
+      const still = !!place && place === last;
+      last = place;
+      return still;
+    });
+  }
   await until('button ' + name, async () => {
     const element = await run(`
       const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
@@ -769,6 +779,25 @@ async function workflow() {
   // Row 3060 of the image, point 6 of 12. The number is the recorded one, not the average on the screen.
   await until('image reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('256 mV @ 2,030.'));
   console.log('borehole image imported and read at the cursor');
+
+  // A set of names goes to private storage through a worker, because Safari cannot stream into it.
+  const openDictionary = async () => {
+    await command('POST', session + '/url', {url: studio + '/dictionary'});
+    await until('dictionary page', () => run(`return !!document.querySelector('.dictionary-head button:enabled')`));
+  };
+  const mnemonic = () => run(`return document.querySelector('.dictionary-mine')?.textContent ?? ''`);
+  await openDictionary();
+  await click('New set', '.dictionary-head');
+  await click('Save', '.bp6-dialog');
+  await until('new set', () => run(`return !document.querySelector('.bp6-dialog') && !!document.querySelector('.dictionary-add')`));
+  await fill('.dictionary-add input', 'GR_OWN');
+  await click('Add', '.dictionary-add');
+  await until('own mnemonic', async () => (await mnemonic()).includes('GR_OWN'));
+  await run(`navigator.locks.request('geolab-dictionaries', () => {window.written = true;});`);
+  await until('saved set', () => run('return window.written === true'));
+  await openDictionary();
+  await until('set after a reload', async () => (await mnemonic()).includes('GR_OWN'));
+  console.log('set of names kept after leaving the page');
 }
 
 try {
@@ -780,7 +809,7 @@ try {
   console.error('Last gestures:', gestures.slice(-3).join('\n'));
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
-    for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]']) console.error(part, JSON.stringify(await text(part).catch(String)));
+    for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]', '.bp6-dialog', '.dictionary']) console.error(part, JSON.stringify(await text(part).catch(String)));
     await mkdir(evidence, {recursive: true});
     await command('GET', session + '/screenshot').then(data => writeFile(join(evidence, 'safari.png'), data, 'base64'), console.error);
   }

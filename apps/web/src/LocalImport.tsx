@@ -9,6 +9,8 @@ import type {PublicSource} from './publicData';
 import {checkFile,checkSheets,declaredUnits,draftParsing,draftTable,missingUnits,newDraftId,problemIssue,readIssue,sheetDraft,textDraft} from './import/draft';
 import type {Draft,DraftUnits,Issue} from './import/draft';
 import {FormatQuestion,SheetFormat,TextFormat} from './import/FormatControls';
+import {suggestColumn} from './dictionary/set';
+import {dictionaryStore,rememberChoices} from './dictionary/store';
 import ImportReview from './import/ImportReview';
 import LasImport from './logs/LasImport';
 import ImageImport from './logs/ImageImport';
@@ -21,18 +23,19 @@ async function sha256(bytes:Uint8Array<ArrayBuffer>){
 }
 async function readDraft(file:File):Promise<Draft>{
   checkFile(file);
+  await dictionaryStore.load();
   const bytes=new Uint8Array(await file.arrayBuffer());
   const checksum=await sha256(bytes);
-  if(!/\.xlsx$/i.test(file.name))return textDraft(file.name,bytes,checksum);
+  if(!/\.xlsx$/i.test(file.name))return textDraft(file.name,bytes,checksum,{},dictionaryStore.active);
   const sheets=await readExcelFile(file).catch(()=>{
     throw new Error('The Excel workbook cannot be read. Save it again as .xlsx or export the sheet to CSV.');
   });
   checkSheets(sheets);
-  return sheetDraft(file.name,sheets,checksum);
+  return sheetDraft(file.name,sheets,checksum,0,1,dictionaryStore.active);
 }
 
 export default function LocalImport({datasets,publicDatasets,confirmImport,updateUnits,remove,openAnalysis,samples=0,lockedIds=[],logs,addLogs,addImage}:{
-  logs:LogSource[];addLogs:(source:Omit<LogSource,'id'|'name'>)=>void;addImage:(image:Omit<ImageSource,'id'>,logId:string)=>void;
+  logs:LogSource[];/** False when the person stays in the open project. */addLogs:(source:Omit<LogSource,'id'|'name'>)=>boolean;addImage:(image:Omit<ImageSource,'id'>,logId:string)=>void;
   /** Each increase opens the synthetic table for review. */
   samples?:number;
   lockedIds?:string[];datasets:TableSource[];publicDatasets:PublicSource[];
@@ -66,7 +69,8 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
   };
   const openDemo=()=>void load(async()=>{
     const bytes=new TextEncoder().encode(demo);
-    return textDraft('Synthetic core sample',bytes,await sha256(bytes));
+    await dictionaryStore.load();
+    return textDraft('Synthetic core sample',bytes,await sha256(bytes),{},dictionaryStore.active);
   });
   useEffect(()=>{if(samples)openDemo();},[samples]);
   const drag={
@@ -102,8 +106,12 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
   function confirm(destination:'registry'|'workspace'){
     if(!draft||!ready||missingUnits(draft.units).length)return;
     const {table,decimal}=ready;
-    confirmImport({id:draft.id,name,table,decimal,units:declaredUnits(draft.units),
+    const added=confirmImport({id:draft.id,name,table,decimal,units:declaredUnits(draft.units),
       identity:registered?.identity??sourceIdentity(draft.id,table,draft.checksum,draftParsing(draft))},destination);
+    if(added)rememberChoices(Object.entries(draft.units).flatMap(([index,{quantity,unit,remember}])=>{
+      const name=table.headers[Number(index)];
+      return remember&&suggestColumn(dictionaryStore.active,name)?.quantity!==quantity?[{name,quantity,unit,table:true}]:[];
+    }),t('My set'));
   }
 
   const source=<>
@@ -121,7 +129,7 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
       </div>}
     </div>
     {las&&/\.geolab-image$/i.test(las.name)?<ImageImport key={las.name+las.lastModified+las.size} file={las} logs={logs} close={()=>setLas(null)} add={(image,logId)=>{setLas(null);addImage(image,logId);}}/>
-    :las&&<LasImport key={las.name+las.lastModified+las.size} file={las} close={()=>setLas(null)} add={source=>{setLas(null);addLogs(source);}}/>}
+    :las&&<LasImport key={las.name+las.lastModified+las.size} file={las} close={()=>setLas(null)} add={source=>{setLas(null);return addLogs(source);}}/>}
     {!draft&&!las&&<div className="import-drop">
       <p><strong>{t('Drop a CSV, TSV, Excel or LAS file here')}</strong></p>
       {source}
@@ -131,9 +139,9 @@ export default function LocalImport({datasets,publicDatasets,confirmImport,updat
     {shown&&<p role="alert">{fillMessage(t(shown.text),shown.values)}</p>}
     {draft&&!las&&<div data-testid="active-import-preview" className="import-draft">
       {draft.kind==='xlsx'
-        ?<SheetFormat draft={draft} change={(sheet,headerRow)=>revise(sheetDraft(draft.name,draft.sheets,draft.checksum,sheet,headerRow))}/>
-        :<><TextFormat draft={draft} change={choice=>revise(textDraft(draft.name,draft.bytes,draft.checksum,choice))}/>
-          <FormatQuestion draft={draft} change={choice=>revise(textDraft(draft.name,draft.bytes,draft.checksum,choice))}/></>}
+        ?<SheetFormat draft={draft} change={(sheet,headerRow)=>revise(sheetDraft(draft.name,draft.sheets,draft.checksum,sheet,headerRow,dictionaryStore.active))}/>
+        :<><TextFormat draft={draft} change={choice=>revise(textDraft(draft.name,draft.bytes,draft.checksum,choice,dictionaryStore.active))}/>
+          <FormatQuestion draft={draft} change={choice=>revise(textDraft(draft.name,draft.bytes,draft.checksum,choice,dictionaryStore.active))}/></>}
       {ready&&<ImportReview key={draft.id} table={ready.table} decimal={ready.decimal} units={draft.units} update={changeUnits}
         registered={!!registered} confirm={confirm}/>}
     </div>}

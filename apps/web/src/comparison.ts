@@ -1,6 +1,6 @@
 import {parseNumber,fieldsFor} from '../../../src/geolab/table_query.ts';
 import type {Decimal,RawRecord,TableSchema} from '../../../src/geolab/table_query.ts';
-import {unitEntries,unitFactor} from '../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,unitEntries,unitFactor} from '../../../src/geolab/units/dictionary.ts';
 import type {Table} from './data';
 import type {Row} from './databaseQuery';
 import {pairGroups} from './scientificQuery.ts';
@@ -21,11 +21,16 @@ export function axisOptions(source:AnalysisSource):AxisOption[]{
 }
 const convertible=(option:AxisOption)=>!!option.quantity&&!!option.unit&&unitFactor(option.quantity,option.unit)!==undefined;
 
+/** Fields of the same quantity. Without them, kinds of one built-in quantity. */
+export function sameQuantity({quantity}:Pick<AxisOption,'quantity'>,options:readonly AxisOption[]){
+  const known=options.filter(convertible),exact=known.filter(option=>option.quantity===quantity);
+  return exact.length?exact:known.filter(option=>baseQuantity(option.quantity)===baseQuantity(quantity));
+}
 export type AxisMatch={option:AxisOption}|{problem:'undeclared'|'none'|'choose';options:AxisOption[]};
 /** Finds the field of another source for the quantity of an axis. Several candidates are left to the user. */
 export function matchAxis(primary:AxisOption,options:readonly AxisOption[],chosen?:string):AxisMatch{
   if(!convertible(primary))return {problem:'undeclared',options:[]};
-  const matches=options.filter(option=>option.quantity===primary.quantity&&convertible(option));
+  const matches=sameQuantity(primary,options);
   const option=matches.find(item=>item.key===chosen)??(matches.length===1?matches[0]:undefined);
   return option?{option}:{problem:matches.length?'choose':'none',options:matches};
 }

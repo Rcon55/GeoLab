@@ -2,7 +2,9 @@ import {MAX_BYTES,sheetTable,summarize,numberCell} from '../data.ts';
 import type {Decimal,Table} from '../data.ts';
 import {unitFactor} from '../explorerData.ts';
 import type {SourceIdentity,TableSource,UnitMapping,UnitMappings} from '../explorerData.ts';
-import {recognizeTable,suggestQuantity} from '../../../../src/geolab/table_import.ts';
+import {suggestColumn} from '../dictionary/set.ts';
+import type {DictionarySet} from '../dictionary/set.ts';
+import {recognizeTable} from '../../../../src/geolab/table_import.ts';
 import type {FormatChoice,Problem,Recognition} from '../../../../src/geolab/table_import.ts';
 import {createQuery,memoryRecords,memorySchema} from '../workspace/tableAdapter.ts';
 import {physicallyInvalid,queryCrossplot} from '../../../../src/geolab/crossplot_query.ts';
@@ -10,7 +12,7 @@ import type {CrossplotResult} from '../../../../src/geolab/crossplot_query.ts';
 import {firstChart} from '../visualization/firstChart.ts';
 import type {FirstChart} from '../visualization/firstChart.ts';
 
-export type DraftUnits=Record<number,UnitMapping&{origin:'header'|'user'}>;
+export type DraftUnits=Record<number,UnitMapping&{/** `set` is a name that the active set knows. */origin:'header'|'set'|'user';/** The name of the column goes to the active set with the table. */remember?:boolean}>;
 export type Sheet={sheet:string;data:unknown[][]};
 /** A message template with its values. The template is also the translation key. */
 export type Issue={text:string;values?:Record<string,string|number>};
@@ -24,22 +26,22 @@ export type Draft=TextDraft|SheetDraft;
 
 export const newDraftId=()=>'local:'+crypto.randomUUID();
 
-export function headerUnits(table:Table|null):DraftUnits{
+export function headerUnits(table:Table|null,set?:DictionarySet):DraftUnits{
   return Object.fromEntries((table?.headers??[]).flatMap((header,index)=>{
-    const suggestion=suggestQuantity(header);
-    return suggestion?[[index,{...suggestion,origin:'header' as const}]]:[];
+    const suggestion=suggestColumn(set,header);
+    return suggestion?.quantity?[[index,{quantity:suggestion.quantity,unit:suggestion.unit,origin:suggestion.from==='set'?'set' as const:'header' as const}]]:[];
   }));
 }
 
-export function textDraft(name:string,bytes:Uint8Array,checksum:string,choice:FormatChoice={}):TextDraft{
+export function textDraft(name:string,bytes:Uint8Array,checksum:string,choice:FormatChoice={},set?:DictionarySet):TextDraft{
   const recognition=recognizeTable(bytes,choice);
-  return {kind:'text',id:newDraftId(),name,bytes,checksum,choice,recognition,units:headerUnits(recognition.table)};
+  return {kind:'text',id:newDraftId(),name,bytes,checksum,choice,recognition,units:headerUnits(recognition.table,set)};
 }
 
-export function sheetDraft(name:string,sheets:Sheet[],checksum:string,sheet=0,headerRow=1):SheetDraft{
+export function sheetDraft(name:string,sheets:Sheet[],checksum:string,sheet=0,headerRow=1,set?:DictionarySet):SheetDraft{
   let table:Table|null=null,issue:Issue|null=null;
   try{table=sheetTable(sheets[sheet].data,headerRow);}catch(error){issue=readIssue(error);}
-  return {kind:'xlsx',id:newDraftId(),name,sheets,checksum,sheet,headerRow,table,issue,units:headerUnits(table)};
+  return {kind:'xlsx',id:newDraftId(),name,sheets,checksum,sheet,headerRow,table,issue,units:headerUnits(table,set)};
 }
 
 export const readIssue=(error:unknown):Issue=>({text:error instanceof Error?error.message:String(error)});
