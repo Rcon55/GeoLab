@@ -17,6 +17,9 @@ import {defaultNmr,nmrBases,spectrumId} from './nmrModel.ts';
 import type {StoredFit} from './nmrCore.ts';
 import type {NmrParameter,NmrSettings,NmrStored} from './nmrModel.ts';
 import type {PermeabilityLogSettings,PermeabilityLogStored} from './permeabilityLogModel.ts';
+import {asked,defaultJoint,jointComponents,jointCurves,jointLogNames,neededLogs} from './jointModel.ts';
+import type {JointSettings,JointStored} from './jointModel.ts';
+import type {JointLog} from '../adapters/compute/jointLogModel.ts';
 import {defaultRelative,phasePairs,references,relativeTitles,shapeNames} from './relativeModel.ts';
 import type {EndChoice,LetName,PhasePair,Reference,RelativeRole,RelativeSettings,RelativeStored} from './relativeModel.ts';
 import type {EndName,RelativeEquation} from '../adapters/compute/relativePermeability.ts';
@@ -345,4 +348,38 @@ export function readRelativeResult(value:unknown):RelativeStored{
   const reasons=record(result.excludedCounts);
   numbers(Object.values(reasons),Object.keys(reasons).length);
   return {fingerprint:string(fingerprint,100),pair:pair as PhasePair,reference:reference as Reference|'',weights:weightsOf(weights),refs:names,result:result as unknown as RelativeStored['result']};
+}
+
+export function readJoint(value:unknown):JointSettings{
+  const {curves,errors,properties,resistivity,water,limit,resistivityError,largeMisfit,from,to,confirmed}=record(value),given=record(properties),texts=(start:Readonly<Record<JointLog,string>>,item:unknown)=>fields<JointLog,string>(start,item,typedText);
+  return {curves:fields<JointLog,number>(defaultJoint.curves,curves,position),errors:texts(defaultJoint.errors,errors),properties:Object.fromEntries(jointComponents.map(component=>[component,texts(defaultJoint.properties[component],given[component])])) as JointSettings['properties'],
+    resistivity:position(resistivity),water:fields<SaturationParameter,string>(defaultJoint.water,water,typedText),limit:flag(limit),resistivityError:typedText(resistivityError),largeMisfit:typedText(largeMisfit),from:typedText(from),to:typedText(to),confirmed:flag(confirmed)};
+}
+export function readJointResult(value:unknown,source:LogSource|undefined):JointStored|undefined{
+  const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),curves=record(input.curves),calculated=record(result.calculated),errors=record(result.errors),uncertainties=record(input.uncertainties),properties=record(input.properties);
+  if(string(input.source)!==source?.id)return undefined;
+  const start=position(input.start),{length}=list(result.rock),used=jointLogNames.filter(log=>curves[log]!==undefined),spare=used.length>neededLogs,positive=(values:unknown[])=>values.every(item=>Number.isFinite(item)&&Number(item)>0)||fail();
+  if(used.length<neededLogs||Object.keys(curves).length!==used.length||start+length>source.logs.depthsM.length||!used.every(log=>jointCurves(source,log).some(option=>option.position===curves[log])))fail();
+  for(const series of [result.rock,result.shaleVolume,result.porosity,...used.map(log=>calculated[log])])numbers(series,length,true);
+  positive([input.largeMisfit,...used.map(log=>uncertainties[log])]);
+  numbers([interval.from,interval.to,result.used,result.boundary,record(result.uncertainties).shaleVolume,record(result.uncertainties).porosity,...used.map(log=>errors[log])],6+used.length);
+  for(const component of jointComponents){const own=record(properties[component]);numbers(used.filter(log=>asked(component,log)).map(log=>own[log]),used.filter(log=>asked(component,log)).length);}
+  const shares=(value:unknown)=>{const {p10,median,p90}=record(value);numbers([p10,median,p90],3);};
+  shares(summary.shaleVolume);shares(summary.porosity);
+  if(spare){numbers(result.misfit,length,true);numbers([result.largeMisfit],1);shares(summary.misfit);if(!used.some(log=>log===result.worst))fail();}
+  else if(result.misfit!==null||result.largeMisfit!==null||result.worst!==null)fail();
+  const electric=input.resistivity===undefined?undefined:record(input.resistivity);
+  if((result.saturation!==undefined)!==!!electric)fail();
+  if(electric){
+    const parameters=record(electric.parameters),limited=flag(electric.limit);
+    if(!resistivityCurves(source).some(option=>option.position===electric.position))fail();
+    positive([...Object.keys(defaultJoint.water).map(name=>parameters[name]),...limited?[electric.uncertainty]:[]]);
+    numbers(result.saturation,length,true);numbers([result.aboveOne],1);if(summary.saturation!==null)shares(summary.saturation);
+    const waterless=record(result.saturationExcludedCounts);numbers(Object.values(waterless),Object.keys(waterless).length);
+    if(limited!==(result.porosityWithoutLimit!==undefined))fail();
+    if(limited){numbers(result.porosityWithoutLimit,length,true);numbers([result.limited],1);shares(summary.porosityWithoutLimit);}
+  }
+  const reasons=record(result.excludedCounts);
+  numbers(Object.values(reasons),Object.keys(reasons).length);string(result.version);
+  return {fingerprint:string(fingerprint,100),input:input as unknown as JointStored['input'],result:result as unknown as JointStored['result']};
 }

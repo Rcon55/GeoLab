@@ -457,6 +457,29 @@ async function workflow() {
   await until('two permeabilities on one chart', async () => (await text('.dock-panel[aria-label="Compare with: Permeability by Timur and Coates 1 · Permeability by SDR 2"]')).includes('201 rows'));
   console.log('permeability by SDR calculated and compared');
 
+  // Gamma ray and density are enough for the volumes.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('joint model in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Joint log interpretation"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const joint = '.dock-panel[aria-label="Joint log interpretation 1"]';
+  // Without resistivity the only box on the page confirms the values.
+  await fillModel(joint, [['Resistivity curve', '0'], ['Rock: usual values', 'sandstone'], ['Fluid: usual values', 'fresh']], false);
+  for (const [label, value] of [['Rock: Gamma ray', '20'], ['Shale: Gamma ray', '140'], ['Shale: Density', '2.45']]) await until(label, () => run(`const field = document.querySelector(arguments[0] + ' input[aria-label="' + arguments[1] + '"]');
+    if (!field) return false;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, arguments[2]);
+    field.dispatchEvent(new Event('input', {bubbles: true}));
+    return true;`, joint, label, value));
+  await until('confirmed joint model', () => run(`const boxes = document.querySelectorAll(arguments[0] + ' .check input');
+    if (boxes.length !== 1) return false;
+    boxes[0].click();
+    return true;`, joint));
+  await until('volumes', () => run(`return document.querySelectorAll(arguments[0] + ' .model-volumes tbody tr').length === 2`, joint), 60000);
+  await click('Plot of volumes', joint);
+  await until('plot of volumes', async () => (await text('.dock-panel[aria-label="Plot of volumes · Joint log interpretation 1"]')).includes('VROCK'));
+  console.log('joint model of logs calculated and drawn');
+
   // A chain creates the three models at once. Numbers are set on their pages and confirmed on the page of the chain.
   await run(`document.querySelector('button[aria-label="New model"]').click()`);
   await until('chain in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Log interpretation"]');

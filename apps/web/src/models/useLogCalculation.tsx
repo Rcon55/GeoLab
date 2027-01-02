@@ -12,6 +12,8 @@ import {keepPorosity} from './porosityModel';
 import {keepPermeabilityLog} from './permeabilityLogModel';
 import {keepSaturation} from './saturationModel';
 import {keepShale} from './shaleModel';
+import {calculateJointLogModel} from '../adapters/compute/jointLogModel';
+import {keepJoint} from './jointModel';
 import {useModelContext} from './useModels';
 import type {LogModelState,StoredResult} from './useModels';
 
@@ -29,6 +31,7 @@ async function calculate(state:LogModelState,signal:AbortSignal):Promise<ModelOu
   if(state.kind==='saturation')return kept(await calculateWaterSaturation(state.prepared.input!,signal),result=>held(keepSaturation(state.prepared,result,source,state.settings)));
   if(state.kind==='permeabilityLog')return kept(await calculatePermeabilityCurve(state.prepared.input!,signal),result=>keepPermeabilityLog(state.prepared,result,source,state.settings));
   if(state.kind==='nmrPermeability')return kept(await calculateNmrPermeability(state.prepared.input!,signal),result=>keepNmr(state.prepared,result,state.source!,state.settings));
+  if(state.kind==='joint')return kept(await calculateJointLogModel(state.prepared.input!,signal),result=>keepJoint(state.prepared,result,source,state.settings));
   return kept(await calculateLogPorosity(state.prepared.input!,signal),result=>held(keepPorosity(state.prepared,result,source,state.settings)));
 }
 function useRun(id:string,state:LogModelState|undefined,wanted:boolean){
