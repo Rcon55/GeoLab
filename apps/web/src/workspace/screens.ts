@@ -60,7 +60,7 @@ export function copyChart(charts:Charts,id:string,copy:{id:string;name:string}):
   const chart=findChart(charts,id);
   return chart?createChart(charts,{...chart,...copy,settings:copySettings(chart.settings),/* Subsets belong to the model that made them. */...chart.permeability&&{permeability:{...chart.permeability,subsets:[]}}}):charts;
 }
-export const changeChart=(charts:Charts,id:string,patch:Partial<Pick<ChartObject,'name'|'sourceId'|'screen'|'model'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'|'layering'>>):Charts=>
+export const changeChart=(charts:Charts,id:string,patch:Partial<Pick<ChartObject,'name'|'sourceId'|'screen'|'chain'|'model'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'|'layering'>>):Charts=>
   ({...charts,items:charts.items.map(chart=>chart.id===id?{...chart,...patch}:chart)});
 export const removeChart=(charts:Charts,id:string):Charts=>({...charts,items:charts.items.filter(chart=>chart.id!==id)});
 /** Puts a removed chart back at its place in the list. */

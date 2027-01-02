@@ -5,7 +5,7 @@ import {chosenFile,object,openCatalog,openFile,replaceDialog,saveSession,session
 test.describe.configure({timeout:150000});
 const porosity=i=>.2+.05*Math.sin(i/40);
 /** Synthetic well, 601 depths. Five depths have no resistivity. */
-const las=['~Version','VERS. 2.0 : version','WRAP. NO : one line','~Well','NULL. -999.25 : null','WELL. Synthetic 1 : well',
+const las=(well='Synthetic 1')=>['~Version','VERS. 2.0 : version','WRAP. NO : one line','~Well','NULL. -999.25 : null',`WELL. ${well} : well`,
   '~Curve','DEPT.M : Measured depth','GR.GAPI : Gamma ray','RHOB.G/CC : Bulk density','RT.OHMM : Deep resistivity','~A',
   ...Array.from({length:601},(_,i)=>[(1000+i/10).toFixed(1),(50-20*Math.cos(i/60)).toFixed(3),(2.65-1.65*porosity(i)).toFixed(4),i>=400&&i<405?'-999.25':(.07/(porosity(i)**2*(i<300?.09:1))).toFixed(4)].join(' '))].join('\n');
 const page1=page=>sessionDock(page).getByTestId('dock-panel-model').filter({visible:true});
@@ -16,7 +16,7 @@ async function start(page){
   await page.setViewportSize({width:1440,height:900});
   await page.goto('/import');
   await replaceDialog(page);
-  await page.locator('#local-import input[type=file]').setInputFiles({name:'well.las',mimeType:'application/octet-stream',buffer:Buffer.from(las)});
+  await page.locator('#local-import input[type=file]').setInputFiles({name:'well.las',mimeType:'application/octet-stream',buffer:Buffer.from(las())});
   await page.getByTestId('las-import').getByRole('button',{name:'Add and open the logs'}).click();
   await expect(object(page,'Synthetic 1')).toBeVisible();
   await openCatalog(page);
@@ -117,4 +117,60 @@ test('a chain leaves with its models, comes back by undo, and can be taken apart
   await object(page,'Density porosity 1').click();
   await expect(model(page,'Density porosity 1').getByLabel('Interval to, m',{exact:true})).toHaveValue('1050');
   await expect(model(page,'Density porosity 1').getByLabel('Interval to, m',{exact:true})).toBeEnabled();
+});
+
+test('a copy is a variant, both stand on one depth plot, and another well takes the numbers without confirmation',async({page})=>{
+  await start(page);
+  await fill(page);
+  await expect(result(page)).toHaveCount(3,{timeout:90000});
+  await page1(page).getByRole('button',{name:'Make a copy'}).click();
+  const copy=model(page,'Log interpretation 2'),rows=copy.locator('.chain-result tbody tr');
+  // The result comes with the copy.
+  await expect(rows).toHaveCount(3);
+  await expect(copy.getByText('Up to date',{exact:true})).toHaveCount(3);
+  await expect(object(page,'Shale volume 2')).toHaveAttribute('aria-level','3');
+  await copy.getByLabel('Relation').selectOption('larionov_older');
+  await expect(copy.getByText('Up to date',{exact:true})).toHaveCount(3,{timeout:60000});
+  await copy.getByRole('button',{name:'Compare with: Log interpretation 1'}).click();
+  const plot=model(page,'Compare with: Log interpretation 1 · Log interpretation 2');
+  for(const name of ['Log interpretation 1','Log interpretation 2'])await expect(plot.locator('.track-chain',{hasText:name})).toHaveCount(3);
+  await expect(plot.locator('.track-legend')).toHaveCount(9);
+  await back(page);
+  await expect(page1(page).getByText('Outdated',{exact:true})).toHaveCount(0);
+  await expect(step(page,'Shale volume').getByLabel('Relation')).toHaveValue('linear');
+  await expect(page1(page).getByRole('button',{name:'Apply to another well'})).toBeDisabled();
+
+  await page.getByRole('link',{name:'Import',exact:true}).click();
+  await page.locator('#local-import input[type=file]').setInputFiles({name:'second.las',mimeType:'application/octet-stream',buffer:Buffer.from(las('Synthetic 2'))});
+  await page.getByTestId('las-import').getByRole('button',{name:'Add and open the logs'}).click();
+  await expect(object(page,'Synthetic 2')).toBeVisible();
+  await back(page);
+  await page1(page).getByRole('button',{name:'Apply to another well'}).click();
+  await page.getByRole('menuitem',{name:'Synthetic 2'}).click();
+  const next=model(page,'Log interpretation 3');
+  await expect(next).toContainText('The first numbers came from Log interpretation 1, well Synthetic 1.');
+  for(const text of ['Check for this well','Gamma ray: GR','Clean line, gAPI: 30','Water resistivity Rw, Ω·m: 0.07'])await expect(next).toContainText(text);
+  await expect(next.getByRole('checkbox',{name:/^The values fit/,checked:true})).toHaveCount(0);
+  await expect(next.locator('.chain-result')).toHaveCount(0);
+  for(const name of ['Shale volume','Porosity','Water saturation'])await next.getByRole('checkbox',{name:'The values fit this interval: '+name}).check();
+  await expect(next.locator('.chain-result tbody tr')).toHaveCount(3,{timeout:60000});
+  await expect(next).not.toContainText('Check for this well');
+});
+
+test('ready models become a chain, and a difference in the interval is a choice',async({page})=>{
+  await start(page);
+  await page1(page).getByRole('button',{name:'Take the chain apart'}).click();
+  await object(page,'Water saturation 1').click();
+  await model(page,'Water saturation 1').getByRole('button',{name:'Make a chain'}).click();
+  await expect(model(page,'Log interpretation 2')).toBeVisible();
+  await expect(object(page,'Density porosity 1')).toHaveAttribute('aria-level','3');
+  await model(page,'Log interpretation 2').getByRole('button',{name:'Take the chain apart'}).click();
+  await object(page,'Shale volume 1').click();
+  await model(page,'Shale volume 1').getByLabel('Interval from, m',{exact:true}).fill('1020');
+  await object(page,'Water saturation 1').click();
+  const water=model(page,'Water saturation 1');
+  await expect(water).toContainText('To make a chain, choose one interval for all its models');
+  await expect(water).toContainText('Density porosity 1, Water saturation 1: start of the curves – end of the curves');
+  await water.locator('p',{hasText:'Shale volume 1: 1020'}).getByRole('button',{name:'Take this interval'}).click();
+  await expect(model(page,'Log interpretation 3').getByLabel('Interval from, m',{exact:true})).toHaveValue('1020');
 });

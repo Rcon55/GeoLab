@@ -478,6 +478,12 @@ async function workflow() {
   await click('Depth plot of the chain', chain);
   await until('depth plot of the chain', async () => (await text('.dock-panel[aria-label="Depth plot of the chain · Log interpretation 1"]')).includes('PHIE'));
   console.log('chain of three models calculated and drawn');
+  await click('Make a copy', chain);
+  const variant = '.dock-panel[aria-label="Log interpretation 2"]';
+  await until('result of the copy', () => run(`return document.querySelectorAll(arguments[0] + ' .chain-result tbody tr').length === 3`, variant));
+  await click('Compare with: Log interpretation 1', variant);
+  await until('two chains on one plot', () => run(`return document.querySelectorAll('.dock-panel[aria-label="Compare with: Log interpretation 1 · Log interpretation 2"] .track-chain').length === 6`));
+  console.log('chain copied and compared');
 
   // Relative permeability is drawn from typed parameters, without measurements.
   await run(`document.querySelector('button[aria-label="New model"]').click()`);
