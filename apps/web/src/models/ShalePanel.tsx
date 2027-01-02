@@ -7,6 +7,8 @@ import type {ShaleRelation} from '../adapters/compute/shaleVolume';
 import {fillMessage,useLanguage} from '../i18n';
 import {useSession} from '../workspace/dataSession';
 import {chartName,findChart} from '../workspace/screens';
+import ChainNote from './ChainNote';
+import {chainOf} from './chainModel';
 import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,useModelCharts} from './ModelFrame';
 import ShaleTheory from './ShaleTheory';
 import {gammaRayCurves,lineHint,prepareShale,relationTitles,shaleChartSettings,shaleCharts,shaleRelations,suggestShale} from './shaleModel';
@@ -23,6 +25,8 @@ export default function ShalePanel({id,visible,screen}:{id:string;/** The screen
   const create=useModelCharts<ShaleChart>(id,screen,chart?chartName(chart,t):'',spec=>shaleChartSettings(id,spec,logs.find(item=>item.id===chart!.sourceId)!,stored!));
   const beds=state?.settings.beds!==undefined,file=beds?logs.find(item=>item.id===chart?.sourceId):undefined,sampled=useMemo(()=>file&&state?prepareShale(file,state.settings).readings:undefined,[file,state]);
   if(!chart||!state||!prepared)return null;
+  /** A chain keeps one interval for its models, so another curve does not reset it. */
+  const chain=chainOf(session.charts,id);
   const {settings,source,outdated}=state,options=source?gammaRayCurves(source):[],hint=lineHint(sampled??prepared.readings),result=stored?.result,made=!!stored?.input.beds;
   const change=(patch:Partial<ShaleSettings>)=>session.updateChart(id,{shale:{...settings,...patch}});
   /** Other readings need other lines, so the user checks them again. */
@@ -30,14 +34,14 @@ export default function ShalePanel({id,visible,screen}:{id:string;/** The screen
   const number=(value:number,digits=1)=>value.toLocaleString(language,{maximumFractionDigits:digits}),percent=(value:number)=>number(value*100)+'%';
   const field=(key:string,label:string,help:string,control:(id:string)=>ReactNode)=><ModelField id={id+key} label={label} help={help}>{control}</ModelField>;
   const input=(key:'from'|'to'|'clean'|'shale',label:string,help:string,write:(value:string)=>void,placeholder?:string)=>field(key,label,help,id=>
-    <input id={id} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={settings[key]} onChange={event=>write(event.target.value)}/>);
+    <input id={id} disabled={!!chain&&(key==='from'||key==='to')} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={settings[key]} onChange={event=>write(event.target.value)}/>);
   const {range}=prepared,readings=prepared.readings.filter(value=>value!==null).length;
   return <ModelFrame name={chartName(chart,t)} theory={ShaleTheory} charts={shaleCharts} ready={!!result&&!!source} create={create}>
-    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/>
-      <div className="model-fields"><label>{t('Well logs')}<select value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,shale:{...settings,...suggestShale(next),relation:settings.relation,beds:undefined}});}}>
+    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/><ChainNote chain={chain} screen={screen} id={id}/>
+      <div className="model-fields"><label>{t('Well logs')}<select disabled={!!chain} value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,shale:{...settings,...suggestShale(next),relation:settings.relation,beds:undefined}});}}>
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-        <BedChoice id={id} logId={chart.sourceId} beds={settings.beds} choose={beds=>place({beds})}/>
-        <label>{t('Gamma ray curve')}<select value={options.some(option=>option.position===settings.curve)?settings.curve:0} onChange={event=>place({curve:Number(event.target.value),from:'',to:''})}>
+        <BedChoice disabled={!!chain} id={id} logId={chart.sourceId} beds={settings.beds} choose={beds=>place({beds})}/>
+        <label>{t('Gamma ray curve')}<select value={options.some(option=>option.position===settings.curve)?settings.curve:0} onChange={event=>place({curve:Number(event.target.value),...!chain&&{from:'',to:''}})}>
           <option value={0}>{t(options.length?'Choose a curve…':'No curve in gAPI')}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {option.unit}{option.declared?'':' · '+t('quantity not declared')}</option>)}</select></label>
         {input('from',t('Interval from, m'),t('Depth in the file where the interval starts. Choose an interval of one type of rock: the lines act on all of it. For another layer make a copy of the model.'),from=>place({from}),range&&number(range.from,2))}
         {input('to',t('Interval to, m'),t('Depth in the file where the interval ends. An empty field means the end of the curve.'),to=>place({to}),range&&number(range.to,2))}</div>

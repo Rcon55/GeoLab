@@ -10,6 +10,8 @@ import {addBeside,addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from 
 import type {Layout} from './layout';
 import type {SessionSnapshot} from '../project/snapshot';
 import type {StoredResult} from '../models/useModels';
+import {chainMembers,suggestChain} from '../models/chainModel';
+import type {LogSource} from '../logs/logSource';
 import type {KeptSettings} from './chartSettings';
 import {settingsChanged} from './chartSettings';
 import {useInterpretation} from '../picking/useInterpretation';
@@ -130,6 +132,15 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     return id;
   },[changeCharts]);
   const updateChart=useCallback((id:string,patch:Parameters<typeof changeChart>[2])=>changeCharts(changeChart(latestCharts.current,id,patch)),[changeCharts]);
+  /** Changes several objects in one step. */
+  const editCharts=useCallback((edit:(charts:Charts)=>Charts)=>changeCharts(edit(latestCharts.current)),[changeCharts]);
+  /** Three connected models and the chain that holds them. */
+  const addChain=useCallback((source:LogSource)=>{
+    const [id,shale,porosity,saturation]=Array.from({length:4},()=>'chart-'+crypto.randomUUID()),chain={shale,porosity,saturation},parts=suggestChain(source,chain),own={sourceId:source.id};
+    changeCharts(createChart(createChart(createChart(createChart(latestCharts.current,{id,kind:'chain',...own,chain}),{id:shale,kind:'shale',...own,shale:parts.shale}),
+      {id:porosity,kind:'porosity',...own,porosity:parts.porosity}),{id:saturation,kind:'saturation',...own,saturation:parts.saturation}));
+    return id;
+  },[changeCharts]);
   /** Copies the settings and the own set. */
   const duplicateChart=useCallback((id:string,name:string)=>{
     const copy='chart-'+crypto.randomUUID();
@@ -205,9 +216,11 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   const deleteChart=useCallback((id:string)=>{
     const chart=findChart(latestCharts.current,id);
     if(!chart)return;
-    const charts=chartsOf(latestCharts.current,id).map(takeChart);
+    // A chain leaves with its models, the last one first.
+    const charts=[...chainMembers(chart).reverse(),id].flatMap(model=>[...chartsOf(latestCharts.current,model).map(takeChart),...model===id?[]:[findChart(latestCharts.current,model)].flatMap(item=>item?[takeChart(item)]:[])]);
     setRemoved({...takeChart(chart),...charts.length>0&&{charts}});
   },[takeChart]);
+  const takeApart=useCallback((id:string)=>{const chart=findChart(latestCharts.current,id);if(chart?.chain)takeChart(chart);},[takeChart]);
   /** Charts and data stay. */
   const deleteScreen=useCallback((id:string)=>{
     const {current}=latestScreens,screen=findScreen(current,id);
@@ -253,10 +266,10 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   },[memory]);
 
   return useMemo(()=>({...picking,deleteLayering,deleteMatch,deleteStrata,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
-    removeSource,register,command,charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
+    removeSource,register,command,charts,addChart,updateChart,editCharts,addChain,takeApart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
     subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,setMissing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult}),
     [picking,deleteLayering,deleteMatch,deleteStrata,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
-      charts,addChart,updateChart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
+      charts,addChart,updateChart,editCharts,addChain,takeApart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
       subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult]);
 }
 /** A deletion that is kept for undo, without a removed dataset or subset. */

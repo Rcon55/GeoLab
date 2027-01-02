@@ -32,6 +32,8 @@ import {comparedModel,defaultNmr,fromCore,nmrComparison,nmrLog,nmrMarks,nmrTable
 import type {NmrSettings,NmrStored,PreparedNmr} from './nmrModel';
 import {nmrCoreTable,readNmrCore} from './nmrCore';
 import {defaultPermeabilityLog,permeabilityLog,permeabilityLogTable,preparePermeabilityLog} from './permeabilityLogModel';
+import {chainOf,chainResults,chainTable,fileColumn} from './chainModel';
+import type {ChainColumn} from './chainModel';
 import type {ClassSupply,PermeabilityLogSettings,PermeabilityLogStored,PreparedPermeabilityLog} from './permeabilityLogModel';
 import {defaultRelative,noRelative,prepareRelative,readRelative,relativeTable} from './relativeModel';
 import type {PreparedRelative,RelativeData,RelativeSettings,RelativeStored} from './relativeModel';
@@ -282,6 +284,16 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const bed=log.beds?.rows[at],manual=log.beds?.curves.find(curve=>curve.position===position)?.manual.includes(at);
       return {locator:bed?bed.top+'–'+bed.base+' m':log.logs.depthsM[at]+' m',...bed&&{context:t('Reading of the bed')+(manual?' · '+t('By hand'):'')}};
     };
+    /** Results of the models that saturation was made from, beside its own, in the same rows. */
+    function wholeTable(id:string,name:string,log:LogSource,stored:SaturationStored){
+      const print=(source:LogSource|undefined)=>JSON.stringify(source?.beds?.rows.map(({id,top,base})=>[id,top,base])),rows=print(log);
+      /** A result of another division has other rows. */
+      const column=(model:string|undefined,position:number):ChainColumn=>{const state=model===undefined?undefined:logModelOf(model),from=state&&'drawn' in state?state.drawn:undefined;return from?.id===log.id&&print(from)===rows?rowsOf(model!)?.logs.curves[position]:undefined;};
+      const curve=(setting:string)=>setting.startsWith('curve:')?Number(setting.slice('curve:'.length)):undefined,pores=inputModel(stored.input.porosity),ready=curve(stored.input.porosity),readyColumn=fileColumn(log,'porosity_fraction',ready),shaly=stored.result.equation==='simandoux';
+      const chosen=shaly?stored.input.shale:pores===undefined?'none':porosityOf(pores)?.stored?.input.shale??'none',shale=inputModel(chosen);
+      return chainTable(id,name,log,stored.input.start,stored.result.saturation.length,[fileColumn(log,'gamma_ray_gapi',shale===undefined?undefined:shaleOf(shale)?.stored?.input.curve),fileColumn(log,'resistivity_ohm_m',stored.input.resistivity),
+        shale===undefined?fileColumn(log,'shale_volume_fraction',curve(chosen)):column(shale,0),ready?shaly?undefined:readyColumn:column(pores,0),ready?shaly?readyColumn:undefined:column(pores,1),rowsOf(id)?.logs.curves[0]],t);
+    }
     function sourceOf(id:string):PanelSource|undefined{
       const found=readModelSource(id);
       if(!found)return tables.sourceOf(id);
@@ -317,7 +329,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
             }}};
       }
       if(model&&saturation){
-        const {stored,drawn:log,outdated}=saturation,name=chartName(model,t),made=stored&&log&&bedTable(saturationTable(model.id,name,log,stored,t),log,stored.input.start,{depth:0,results:[4],marks:[5]},divisionOf(log),rocks,t),table=made?.table;
+        const {stored,drawn:log,outdated}=saturation,whole=found.part==='chain',name=chartName(whole?chainOf(charts,model.id)??model:model,t),made=stored&&log&&(whole?bedTable(wholeTable(model.id,name,log,stored),log,stored.input.start,{depth:0,results:chainResults},divisionOf(log),rocks,t):bedTable(saturationTable(model.id,name,log,stored,t),log,stored.input.start,{depth:0,results:[4],marks:[5]},divisionOf(log),rocks,t)),table=made?.table;
         const {shaleVolume:_,porosityValues:__,...input}=stored?.input??{};
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
           model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'water-saturation',formulas:stored.result.version,equation:stored.result.equation,...told(input),outdated},
@@ -379,6 +391,6 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       drawn.set(id,source);
       return source;
     }
-    return {sources:analysisSources,dataOf,stateOf,permeabilityOf,relativeOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(logModelOf(id)??permeabilityOf(id)??relativeOf(id)??stateOf(id))?.stored)};
+    return {sources:analysisSources,dataOf,stateOf,permeabilityOf,relativeOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>{const chain=findChart(charts,id)?.chain;return !!(chain?saturationOf(chain.saturation)?.stored:results.has(id)||(logModelOf(id)??permeabilityOf(id)??relativeOf(id)??stateOf(id))?.stored);}};
   },[logs,charts,subsets,views,results,layerings,matches,rocks,analysisSources,activeRelation,tables.sourceOf,t]);
 }

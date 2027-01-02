@@ -1,3 +1,4 @@
+import type {ChainSettings} from './chainModel.ts';
 import {leverettForms,fluidSystems,roles} from './leverettModel.ts';
 import type {LeverettSettings,ModelResult,Phase} from './leverettModel.ts';
 
@@ -132,6 +133,10 @@ const fields=<Key extends string,Value>(start:Readonly<Record<Key,Value>>,item:u
 const position=(value:unknown)=>Number.isInteger(value)&&Number(value)>=0?value as number:fail();
 /** The input model may be gone: the page then asks for another one. */
 const modelSource=(value:unknown)=>/^$|^none$|^curve:\d+$|^model:./.test(string(value,200))?value as string:fail();
+export function readChain(value:unknown):ChainSettings{
+  const {shale,porosity,saturation}=record(value);
+  return {shale:string(shale,200),porosity:string(porosity,200),saturation:string(saturation,200)};
+}
 export function readPorosity(value:unknown):PorositySettings{
   const {method,curves,shale,from,to,values,confirmed,core,beds}=record(value),empty=defaultPorosity('density');
   if(!Object.hasOwn(porosityTitles,string(method)))fail();
@@ -140,12 +145,13 @@ export function readPorosity(value:unknown):PorositySettings{
     values:fields<PorosityParameter,string>(empty.values,values,item=>string(item,100)),confirmed:flag(confirmed),...divisionOf(beds),
     ...choice&&{core:{sourceId:string(choice.sourceId),wellField:string(choice.wellField),well:string(choice.well),field:string(choice.field)}}};
 }
-export function readPorosityResult(value:unknown,file:LogSource|undefined,method:PorosityMethod):PorosityStored|undefined{
+/** A chain can change the method, and the result of the former one waits as outdated. */
+export function readPorosityResult(value:unknown,file:LogSource|undefined):PorosityStored|undefined{
   const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),curves=record(input.curves),used=record(result.used),counts=record(result.excludedCounts),summary=record(result.summary);
   if(!file||string(input.source)!==file.id)return undefined;
   const source=rowsOf(input,file);
-  const start=position(input.start),{length}=list(result.total),needed=methodCurves[method];
-  if(result.method!==method||Object.keys(curves).length!==needed.length||!needed.every(curve=>porosityCurves(source,curve).some(option=>option.position===curves[curve]))||start+length>source.logs.depthsM.length)fail();
+  const start=position(input.start),{length}=list(result.total),method=Object.hasOwn(porosityTitles,string(result.method))?result.method as PorosityMethod:fail(),needed=methodCurves[method];
+  if(Object.keys(curves).length!==needed.length||!needed.every(curve=>porosityCurves(source,curve).some(option=>option.position===curves[curve]))||start+length>source.logs.depthsM.length)fail();
   numbers(result.total,length,true);numbers(result.effective,length,true);
   if(input.shaleVolume!==undefined)numbers(input.shaleVolume,length,true);
   if((input.shaleVolume!==undefined)!==(modelSource(input.shale)!=='none')||input.shale==='')fail();
