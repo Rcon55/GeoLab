@@ -16,7 +16,7 @@ import MatchLayer from '../picking/MatchLayer';
 import MatchTable from '../picking/MatchTable';
 import StrataLayer,{strataWidth} from '../picking/StrataLayer';
 import StrataTable from '../picking/StrataTable';
-import UnitsDialog from '../picking/UnitsDialog';
+import {ListDialog} from '../dictionary/ListSection';
 import TrackChart,{depthAxisWidth,plotMargin,trackGap} from './TrackChart';
 import type {TrackDrawing} from './TrackChart';
 import TrackSettings from './TrackSettings';
@@ -32,7 +32,6 @@ import {ImageHeading,ImageProblems} from './ImageReading';
 import PickingOverlay,{columnWidth} from '../picking/PickingOverlay';
 import PickingToolbar from '../picking/PickingToolbar';
 import BedTable from '../picking/BedTable';
-import RocksDialog from '../picking/RocksDialog';
 import ReadingHeading from '../picking/ReadingHeading';
 import ReadingLayer from '../picking/ReadingLayer';
 import {bedRow,readingChartSettings,shiftText} from '../picking/readingTable';
@@ -227,8 +226,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
     <PickingToolbar tools={tools} sources={sources} logId={source.id} show={showLayering} editRocks={editRocks} editUnits={()=>setUnitsOpen(true)} readAll={readAll} createChart={kind=>tools.layering&&createChart(tools.layering,kind,readingChartSettings(tools.layering,kind,id=>tools.series.get(id)?.quantity))}/>
-    {unitsOpen&&<UnitsDialog wellName={id=>sources.find(item=>item.id===id)?.name??t('Not in the session')} close={()=>setUnitsOpen(false)}/>}
-    {rocksOpen&&<RocksDialog close={()=>setRocksOpen(false)}/>}
+    {(unitsOpen||rocksOpen)&&<ListDialog kind={unitsOpen?'horizons':'rocks'} wellName={id=>sources.find(item=>item.id===id)?.name??t('Not in the session')} close={()=>{setUnitsOpen(false);setRocksOpen(false);}}/>}
     {linking&&<CoreLinkForm cores={usable} preferred={preferredCore} well={source.logs.well} confirm={confirmCore} cancel={()=>setLinking(false)}/>}
     {core&&link&&<p className="note" role="status">{t('Core')}: {core.name}{link.wellField&&' · '+link.well}. {coreShifts&&(coreShifts.least||coreShifts.most)?shiftNote([coreShifts.least,coreShifts.most])+'.':t('Core is shown at the depth given by its source. No depth shift is applied.')}</p>}
     {[...new Set([...pictured.values()].map(({image})=>image))].map(image=><ImageProblems key={image.id} image={image}/>)}

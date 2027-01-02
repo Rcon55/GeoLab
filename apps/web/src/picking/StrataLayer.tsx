@@ -1,14 +1,16 @@
 import {memo,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {PointerEvent} from 'react';
-import {horizons} from '../../../../src/geolab/log_picking.ts';
+import {nestedHorizons} from '../../../../src/geolab/log_picking.ts';
 import {useLanguage} from '../i18n';
 import type {Interval} from '../logs/trackModel';
-import {unitLabel,unitName} from './stratigraphy';
+import {levelsOf,parentsOf,unitLabel,unitName} from './stratigraphy';
 import {useDrag} from './useDrag';
 import {useDragEdges} from './useDragEdges';
 import type {PickingTools} from './usePicking';
 
 export const strataWidth=78;
+/** Nested units step to the right. Deeper levels share the last step. */
+const stripWidth=20,maxLevel=2;
 const grab=6,join=3;
 type Press={y:number;moved:boolean;/** Unit whose top was taken. */id?:string;/** From the top to the pointer, px. */offset:number};
 
@@ -72,19 +74,21 @@ function StrataLayer({tools,interval,full,setInterval,margin,axis}:{tools:Pickin
     else if(!start.id&&Math.abs(y-start.y)<join&&y>=margin&&y<=height+margin)add(unit,depthAt(y),event.altKey);
   };
 
-  const unitOf=new Map(units.map(item=>[item.id,item])),tops=drag?strata.tops.map(item=>item.unit===drag.id?{...item,depth:drag.depth}:item):strata.tops,column=horizons(tops,strata.base);
+  const unitOf=new Map(units.map(item=>[item.id,item])),tops=drag?strata.tops.map(item=>item.unit===drag.id?{...item,depth:drag.depth}:item):strata.tops,column=nestedHorizons(tops,strata.base,parentsOf(units)),levels=levelsOf(units);
   const held=drag?.id??hover.id,named=held??(active?unit:''),ghost=!drag&&!hover.id?hover.depth:undefined;
   const depth=ghost??tops.find(item=>item.unit===named)?.depth,own=unitOf.get(named);
   return <div ref={area} className={'pick-layer'+(active?' strata-active':'')+(held?' pick-held':active&&unit?' pick-cross':'')} data-testid="strata-layer"
     onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={cancel} onPointerLeave={()=>{if(!press.current)setHover({});}}>
     <div className="pick-window" style={{top:margin,bottom:margin}}>
       <div className="pick-column strata-column" style={{left:axis,width:strataWidth-6}}>
-        {column.map(({unit:id,top,base})=>{
+        {column.map(({unit:id,top,base,implied},place)=>{
           const own=unitOf.get(id),from=Math.max(top,interval.from),to=Math.min(base??interval.to,interval.to);
           if(!own||to<=from)return null;
-          const size=(to-from)/perPixel;
-          return <div key={id} className="strata-unit" data-unit={id} style={{top:topOf(from),height:size,backgroundColor:own.color}} title={[unitLabel(own,t),depthText(top)+'–'+(base===null?'? ':depthText(base)+' ')+t('m'),base===null&&t('The base is not set'),own.note].filter(Boolean).join(' · ')}>
-            {size>=15&&<span>{own.index&&<strong>{own.index}</strong>}{(size>=46||!own.index)&&<small>{unitName(own,t).replace(/ \(.*\)$/,'')}</small>}</span>}</div>;
+          const size=(to-from)/perPixel,level=Math.min(maxLevel,levels.get(id)??0),next=column[place+1],inside=next&&(levels.get(next.unit)??0)>(levels.get(id)??0)?(next.top-from)/perPixel:Infinity;
+          // What the unit holds covers it on the right. A narrow strip is left for its index.
+          const room=Math.min(size,inside),strip=room<15&&level<maxLevel&&size>=15;
+          return <div key={id} className={'strata-unit'+(implied?' strata-implied':'')} data-unit={id} style={{top:topOf(from),height:size,left:level*stripWidth,backgroundColor:own.color,...room<size&&!strip&&{alignItems:'start'}}} title={[unitLabel(own,t),depthText(top)+'–'+(base===null?'? ':depthText(base)+' ')+t('m'),base===null&&t('The base is not set'),implied&&t('from the horizons inside'),own.note].filter(Boolean).join(' · ')}>
+            {strip?own.index&&<span className="strata-strip" style={{width:stripWidth}}><strong>{own.index}</strong></span>:room>=15&&<span>{own.index&&<strong>{own.index}</strong>}{(room>=46||!own.index)&&<small>{unitName(own,t).replace(/ \(.*\)$/,'')}</small>}</span>}</div>;
         })}
       </div>
       {tops.map(({unit:id,depth,sure})=>seen(depth)&&<div key={id} className={'strata-top'+(sure?'':' strata-supposed')+(id===named?' pick-active':'')} style={{left:axis,top:topOf(depth)}} data-unit={id} data-depth={depth}/>)}

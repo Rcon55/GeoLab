@@ -13,7 +13,7 @@ export type Layering=Division&{id:string;/** Belongs to the default name and is 
   /** Log file whose depths the boundaries use. */logId:string};
 export const patterns={dots:'Dots',dashdots:'Dots and dashes',lines:'Lines',dashes:'Short dashes',bricks:'Bricks',slanted:'Slanted bricks',marl:'Bricks with dashes',solid:'Plain',crosses:'Crosses',grid:'Grid'} as const;
 export type Pattern=keyof typeof patterns;
-export type Rock={id:string;/** Empty for a rock of the initial list, which has a translated name. */name:string;color:string;pattern:Pattern};
+export type Rock={id:string;/** Short code of a company. Absent when there is none. */code?:string;/** Empty for a rock of the initial list, which has a translated name. */name:string;color:string;pattern:Pattern};
 export type Interpretation={layerings:readonly Layering[];rocks:readonly Rock[];/** Last number given to a default name. */last:number;/** One for a log file. */matches:readonly DepthMatch[];
   /** Horizons of the project from young to old. */units:readonly Unit[];/** Their tops, one object for a log file. */strata:readonly Strata[]};
 
@@ -24,7 +24,9 @@ export const initialRocks:readonly Rock[]=[initial('sandstone','#f4d976','dots')
 export const noInterpretation:Interpretation={layerings:[],rocks:initialRocks,last:0,matches:[],units:initialUnits,strata:[]};
 export const isInitialRock=(id:string)=>Object.hasOwn(initialNames,id);
 type Translate=(key:string)=>string;
-export const rockName=({id,name}:Rock,t:Translate)=>name||t(initialNames[id]??'Rock');
+export const rockName=({id,name}:Pick<Rock,'id'|'name'>,t:Translate)=>name||t(initialNames[id]??'Rock');
+/** The name with the code of the rock before it. */
+export const rockLabel=(rock:Rock,t:Translate)=>[rock.code,rockName(rock,t)].filter(Boolean).join(' ');
 export const layeringName=({name,number}:Pick<Layering,'name'|'number'>,t:Translate)=>name||t('Beds')+' '+number;
 /** The rock list goes to the file when beds can use it or it was changed. */
 export const keepsRocks=({layerings,rocks}:Interpretation)=>layerings.length>0||JSON.stringify(rocks)!==JSON.stringify(initialRocks);
@@ -53,6 +55,11 @@ export function rockStyle({color,pattern}:Pick<Rock,'color'|'pattern'>):CSSPrope
 export function withKnownRocks<T extends Layers>(layers:T,rocks:readonly Rock[]):T{
   const known=new Set(rocks.map(rock=>rock.id)),lost=layers.beds.some(({rock})=>rock!==null&&!known.has(rock));
   return lost?{...layers,beds:layers.beds.map(bed=>bed.rock!==null&&!known.has(bed.rock)?{...bed,rock:null}:bed)}:layers;
+}
+/** Gives beds another rock of the list. Null leaves them without a rock. */
+export function moveRocks<T extends Pick<Layers,'beds'>>(layers:T,moves:ReadonlyMap<string,string|null>):T{
+  const touched=(rock:string|null):rock is string=>rock!==null&&moves.has(rock);
+  return layers.beds.some(({rock})=>touched(rock))?{...layers,beds:layers.beds.map(bed=>touched(bed.rock)?{...bed,rock:moves.get(bed.rock)!}:bed)}:layers;
 }
 export const usedRocks=(layerings:readonly Layering[])=>new Set(layerings.flatMap(({beds})=>beds.flatMap(({rock})=>rock??[])));
 

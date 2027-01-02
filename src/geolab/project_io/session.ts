@@ -93,9 +93,11 @@ export function readSessionSource(value: unknown): SessionSource {
 const ownUnits = (value: unknown): boolean => typeof value === 'string' ? readOwnUnit(value) !== undefined
   : typeof value === 'object' && value !== null && Object.values(value).some(ownUnits);
 /** The earliest version whose readers understand every declared quantity and unit. */
-export function sessionVersion(sources: readonly SessionSource[], workspace = '{}', objects: readonly {body: string}[] = []): number {
+export function sessionVersion(sources: readonly SessionSource[], workspace = '{}', objects: readonly {kind?: string; body: string}[] = []): number {
   const { units } = JSON.parse(workspace) as { units?: unknown };
   if (typeof units === 'object' || objects.some(({ body }) => body.includes(' = ') && ownUnits(JSON.parse(body)))) return projectV3;
+  // A reader of version 2 would show a nested horizon beside its parent.
+  if (objects.some(({ kind, body }) => kind === 'horizons' && (JSON.parse(body) as { items: { parent?: unknown }[] }).items.some(({ parent }) => parent !== undefined))) return projectV3;
   const curveUnits: Record<string, string[]> = manifest.curveUnits;
   const former = sources.every(source => source.kind === 'public' ||
     (source.kind === 'local' ? source.columns.every(({quantity, unit}) => quantity === null || v1UnitFactor(quantity, unit!) !== undefined)

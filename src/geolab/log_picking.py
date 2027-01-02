@@ -5,7 +5,7 @@ N boundaries make N - 1 beds. Nothing lies above the first boundary or below the
 Depths are metres on the scale of the log file. No function changes its arguments or the curves.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from math import exp, fsum, isfinite, log, log10
@@ -395,9 +395,7 @@ def horizons(tops: Sequence[Top], base: float | None = None) -> tuple[Horizon, .
     """Marked units in the order of depth. Each one goes on to the next marked top."""
     down = sorted(tops, key=lambda item: item.depth)
     ends = [*(item.depth for item in down[1:]), base]
-    return tuple(
-        Horizon(item.unit, item.depth, end) for item, end in zip(down, ends, strict=False)
-    )
+    return tuple(Horizon(item.unit, item.depth, end) for item, end in zip(down, ends, strict=False))
 
 
 def horizon_at(tops: Sequence[Top], depth: float, base: float | None = None) -> str | None:
@@ -408,11 +406,94 @@ def horizon_at(tops: Sequence[Top], depth: float, base: float | None = None) -> 
     return None
 
 
-def reversals(units: Sequence[str], tops: Sequence[Top]) -> tuple[tuple[str, str], ...]:
-    """Neighbouring marked units where the older one lies above. `units` go from young to old."""
+NO_PARENTS: Mapping[str, str] = {}
+
+
+def _lineage(unit: str, parents: Mapping[str, str]) -> list[str]:
+    """Return the unit and everything that holds it, from the inside out."""
+    line = [unit]
+    while (holder := parents.get(line[-1])) is not None:
+        if holder in line:
+            raise PickingError("Units hold each other in a circle.")
+        line.append(holder)
+    return line
+
+
+def check_parents(units: Sequence[str], parents: Mapping[str, str]) -> None:
+    """Refuse a circle, an unknown unit and a nested unit that stands apart from its parent.
+
+    `units` go from young to old. A parent goes first, and everything inside it follows at once.
+    """
+    if not {*parents, *parents.values()} <= set(units):
+        raise PickingError("A parent is a unit of the list.")
+    for unit in parents:
+        _lineage(unit, parents)
+    opened: list[str] = []
+    for unit in units:
+        holder = parents.get(unit)
+        while opened and opened[-1] != holder:
+            opened.pop()
+        if holder is not None and not opened:
+            raise PickingError("A nested unit stands in the list inside its parent.")
+        opened.append(unit)
+
+
+@dataclass(frozen=True)
+class NestedHorizon:
+    """A unit with everything inside it. `implied` means that only units inside it are marked."""
+
+    unit: str
+    top: float
+    base: float | None
+    implied: bool
+
+
+def nested_horizons(
+    tops: Sequence[Top], base: float | None, parents: Mapping[str, str]
+) -> tuple[NestedHorizon, ...]:
+    """Marked units and their parents in the order of depth, a parent before what it holds.
+
+    A unit goes on to the first top of a unit outside it. A parent without its own top is shown from
+    the first marked unit inside it, and this depth is not its top.
+    """
+    down = horizons(tops, base)
+    lines = [_lineage(item.unit, parents) for item in down]
+    marked = {item.unit for item in down}
+    found: dict[str, NestedHorizon] = {}
+    for index, item in enumerate(down):
+        for unit in reversed(lines[index]):
+            if unit in found or (unit in marked and unit != item.unit):
+                continue
+            outside = (
+                below.top
+                for below, line in zip(down[index + 1 :], lines[index + 1 :], strict=True)
+                if unit not in line
+            )
+            found[unit] = NestedHorizon(unit, item.top, next(outside, base), unit not in marked)
+    return tuple(found.values())
+
+
+def early_tops(tops: Sequence[Top], parents: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
+    """Marked units whose top stands above the top of a unit that holds them."""
+    depth = {item.unit: item.depth for item in tops}
+    return tuple(
+        (item.unit, holder)
+        for item in horizons(tops)
+        for holder in _lineage(item.unit, parents)[1:]
+        if holder in depth and item.top < depth[holder]
+    )
+
+
+def reversals(
+    units: Sequence[str], tops: Sequence[Top], parents: Mapping[str, str] = NO_PARENTS
+) -> tuple[tuple[str, str], ...]:
+    """Neighbouring marked units where the older one lies above. `units` go from young to old.
+
+    A unit and its parent have no order of ages. `early_tops` finds what is wrong between them.
+    """
     age = {unit: index for index, unit in enumerate(units)}
     return tuple(
         (above.unit, below.unit)
         for above, below in pairwise(horizons(tops))
-        if age[above.unit] > age[below.unit]
+        if age[above.unit] > age[below.unit] and below.unit not in _lineage(above.unit, parents)
     )

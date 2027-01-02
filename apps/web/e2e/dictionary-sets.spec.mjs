@@ -27,7 +27,7 @@ async function addQuantity(page) {
   await page_(page).getByRole('button', {name: 'New quantity'}).click();
   await page_(page).getByLabel('Name', {exact: true}).fill('Porosity by our method');
   await page_(page).getByLabel('Kind of').selectOption({label: 'Porosity'});
-  await page_(page).getByRole('button', {name: 'Save', exact: true}).click();
+  await page_(page).getByRole('button', {name: 'Save', exact: true}).first().click();
   await expect(page_(page).getByRole('button', {name: 'Porosity by our method'})).toBeFocused();
 }
 const stored = page => page_(page).getByText('Stored in this browser', {exact: false});
@@ -126,12 +126,12 @@ test('a set survives a reload, moves as a file and is not overwritten by another
   await expect(second.getByRole('button', {name: 'Remove the mnemonic G3'})).toHaveCount(0);
   await second.close();
 
-  await page_(page).getByRole('button', {name: 'Undo'}).click();
+  await page_(page).getByRole('button', {name: 'Undo', exact: true}).click();
   await expect(page_(page).getByRole('button', {name: 'Remove the mnemonic G2'})).toHaveCount(0);
   page.on('dialog', prompt => prompt.accept());
   await page_(page).getByRole('button', {name: 'Restore the built-in entry'}).click();
   await expect(page_(page).getByText('None yet.')).toBeVisible();
-  await page_(page).getByRole('button', {name: 'Undo'}).click();
+  await page_(page).getByRole('button', {name: 'Undo', exact: true}).click();
 
   await page.evaluate(() => {delete window.showSaveFilePicker;});
   const [download] = await Promise.all([page.waitForEvent('download'), page_(page).getByRole('button', {name: 'Save to a file'}).click()]);
@@ -199,7 +199,7 @@ test('CSV shows every wrong row before the right ones are loaded', async ({page}
   await input.setInputFiles(file('names.csv', 'mnemonic;quantity;unit\nG1;Gamma ray;\nG2;No such thing;\nK1;absolute_permeability_m2;mD'));
   await expect(dialog(page)).toContainText('The quantity is not found.');
   await dialog(page).getByRole('button', {name: 'Cancel'}).click();
-  await expect(page_(page).getByRole('button', {name: 'Save as CSV'})).toBeDisabled();
+  await expect(page_(page).getByRole('button', {name: 'Save as CSV'}).first()).toBeDisabled();
   await input.setInputFiles(file('names.csv', 'mnemonic;quantity;unit\nG1;Gamma ray;\nG2;No such thing;\nK1;absolute_permeability_m2;mD'));
   await dialog(page).getByRole('button', {name: 'Load rows: 2'}).click();
   await expect(page_(page).getByRole('button', {name: 'Remove the mnemonic G1'})).toBeVisible();
