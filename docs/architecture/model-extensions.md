@@ -2,7 +2,7 @@
 
 Status: proposed architecture; no commercial implementation or paid resources approved.
 
-GeoLab-owned core remains Apache-2.0. Keep future proprietary implementations and weights in separately controlled repositories/artifacts, with independent licenses and documented dependency compliance. Do not publish proprietary code or weights to the public repository or ship them to a browser if secrecy is required. Existing Apache releases remain reusable. Third-party data rights, patents and contributor ownership require independent review.
+GeoLab-owned core remains Apache-2.0; Studio is licensed separately, see [licensing](../../LICENSING.md). Keep future proprietary implementations and weights in separately controlled repositories/artifacts, with independent licenses and documented dependency compliance. Do not publish proprietary code or weights to the public repository or ship them to a browser if secrecy is required. Existing Apache releases remain reusable. Third-party data rights, patents and contributor ownership require independent review.
 
 Use a small versioned model contract: model ID/version, input schema and units, parameter schema, capability/availability, output schema, diagnostics, physical assumptions, validity bounds, uncertainty, provenance and execution mode (local native / browser / remote). Validate errors explicitly. Open implementations must remain usable without a paid service. Remote adapters must explain which fields leave the device and require authorization, with no automatic reuse for training.
 

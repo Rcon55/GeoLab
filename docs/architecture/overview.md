@@ -16,7 +16,7 @@ Vercel serves the browser application as static files. Studio runs the shared Co
 
 Local native Python remains the reference implementation. Future backend is an adapter, not a new numerical implementation. Use Parquet for reviewed tabular data; CSV for small fixtures. Version code and dataset metadata independently.
 
-Confirmed: Apache-2.0 for project code. Vercel Hobby is provisional for eligible non-commercial use, with static hosting as the fallback.
+Confirmed: Apache-2.0 for project code except Studio, which uses PolyForm Noncommercial 1.0.0 from 2027-01-02. See [licensing](../../LICENSING.md). Vercel Hobby is provisional for eligible non-commercial use, with static hosting as the fallback.
 
 Новые задачи, спецификации и документацию пишем в первую очередь на русском. Переводы привязываем к исходнику и версии. В пользовательских интерфейсах возможность переключения языка учитываем при проектировании. См. [правила Studio](studio.md) и [руководство OpenSpec](../development/openspec.md).
 

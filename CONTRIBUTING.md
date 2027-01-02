@@ -8,4 +8,12 @@ Scientific changes require source references, assumptions, unit conventions, val
 
 Keep shared contributor and agent rules in the repository. Keep personal model choices, account connections, local permissions and experimental profiles in your local Codex settings. Store credentials in a secret store. The shared [Codex configuration](.codex/config.toml) sets the project instruction size limit.
 
-GeoLab code contributions are accepted under Apache-2.0; submit only work you have authority to license. No separate contributor agreement is currently adopted. Data contributions are governed separately and must not be attached to public issues or pull requests unless explicitly cleared for public release. See the proposed [data contribution workflow](docs/architecture/data-contributions.md).
+## Лицензия правок
+
+Отправляя правку в любую часть GeoLab, включая Studio в `apps/web`, вы предоставляете её под [Apache-2.0](LICENSE). Сама Studio распространяется под [PolyForm Noncommercial](apps/web/LICENSE), и ваша правка может войти также в её коммерческую версию. Авторские права остаются у вас. Границы лицензий описаны в [LICENSING.md](LICENSING.md).
+
+Отправляйте только то, на что у вас есть права. Если код написан по работе, сначала получите согласие работодателя. Подтвердите это строкой `Signed-off-by` в каждом коммите (`git commit -s`) по правилам [Developer Certificate of Origin](https://developercertificate.org/).
+
+## Data contributions
+
+Data contributions are governed separately and must not be attached to public issues or pull requests unless explicitly cleared for public release. See the proposed [data contribution workflow](docs/architecture/data-contributions.md).

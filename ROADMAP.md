@@ -57,7 +57,7 @@ Use separate changes and PRs. Core owns the scientific contracts. Studio owns th
 ## Sprint 01 — Foundation (v0.0.1)
 Goal: public prototype, reproducible local development, CI, data governance and a browser Python feasibility experiment.
 - GL-001: vision, roadmap and architectural decisions.
-- GL-002: Apache-2.0 approved by maintainer on 2026-12-11; document contribution policy and code/data separation.
+- GL-002: Apache-2.0 approved by maintainer on 2026-12-11; document contribution policy and code/data separation. Studio moved to PolyForm Noncommercial 1.0.0 by maintainer decision on 2027-01-02, see [licensing](LICENSING.md).
 - GL-003: monorepo and minimal Python and web scaffolds.
 - GL-004: AGENTS.md and scientific quality rules.
 - GL-005: Python dependency lock, lint and tests.
