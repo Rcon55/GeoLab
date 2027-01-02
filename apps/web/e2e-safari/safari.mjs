@@ -794,7 +794,7 @@ async function workflow() {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, 'bed = mean(GR)');
     field.dispatchEvent(new Event('input', {bubbles: true}));
     return true;`, formulas));
-  await until('a curve by beds', () => run(`return Number(document.querySelector(arguments[0] + ' [data-testid=formula-results] tbody tr')?.cells[3].textContent) > 0`, formulas));
+  await until('a curve by beds', () => run(`return Number(document.querySelector(arguments[0] + ' [data-testid=formula-results] tbody tr')?.cells[3].textContent.replaceAll(',', '')) > 0`, formulas));
   await until('depths outside beds', async () => (await text(formulas + ' [data-testid=formula-results]')).includes('Outside beds'));
   console.log('curve by beds calculated by own formulas');
 
