@@ -9,6 +9,8 @@ from geolab.units.dictionary import (
     DICTIONARY,
     DIMENSIONS,
     GROUPS,
+    base_quantity,
+    is_own_quantity,
     log_unit,
     log_unit_factor,
     unit_entries,
@@ -43,6 +45,22 @@ def test_las_names_and_units(name, written, quantity, unit):
 def test_table_headers(header, quantity, unit):
     expected = {"quantity": quantity, "unit": unit} if quantity else None
     assert suggest_quantity(header) == expected
+
+
+@pytest.mark.parametrize("quantity,base,unit,factor,written,meant", FIXTURE["own"])
+def test_own_quantities_describe_their_units(quantity, base, unit, factor, written, meant):
+    assert is_own_quantity(quantity) is (base is not None)
+    assert base_quantity(quantity) == (base or quantity)
+    if factor is None:
+        with pytest.raises(KeyError):
+            unit_factor(quantity, unit)
+    else:
+        assert unit_factor(quantity, unit) == factor
+    if base is None:
+        with pytest.raises(KeyError):
+            log_unit(quantity, written)
+    else:
+        assert log_unit(quantity, written) == meant
 
 
 def test_former_factors_are_kept():

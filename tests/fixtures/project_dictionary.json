@@ -1,0 +1,14 @@
+{
+  "column": "own:fraction:porosity_fraction:0c1f",
+  "curve": "own:fraction::77ab",
+  "object": {
+    "kind": "dictionary",
+    "id": "dictionary",
+    "body": {
+      "quantities": [
+        {"id": "own:fraction:porosity_fraction:0c1f", "name": "Пористость по методике", "group": "rock"},
+        {"id": "own:fraction::77ab", "name": "Доля песчаника", "group": "Литология компании"}
+      ]
+    }
+  }
+}
