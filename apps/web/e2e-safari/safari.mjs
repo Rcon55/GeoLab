@@ -191,9 +191,11 @@ async function workflow() {
   console.log('project reopened with the same chart and rows');
 
   await click('Export table', '[data-testid=dock-panel-table]');
-  await run(`const select = [...document.querySelectorAll('[role=dialog] select')].find(node => [...node.options].some(option => option.value === 'traced'));
+  await until('export dialog', () => run(`const select = [...document.querySelectorAll('[role=dialog] select')].find(node => [...node.options].some(option => option.value === 'traced'));
+    if (!select) return false;
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'traced');
-    select.dispatchEvent(new Event('change', {bubbles: true}));`);
+    select.dispatchEvent(new Event('change', {bubbles: true}));
+    return true;`));
   await click('Export table', '[role=dialog]');
   const csv = await readFile(await downloaded(names[1]), 'utf8');
   if (csv.trim().split('\n').length !== 10) throw new Error('Unexpected table export: ' + csv.slice(0, 200));
@@ -481,10 +483,10 @@ async function workflow() {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, arguments[2]);
     field.dispatchEvent(new Event('input', {bubbles: true}));
     return true;`, joint, label, value));
-  await until('confirmed joint model', () => run(`const boxes = document.querySelectorAll(arguments[0] + ' .check input');
-    if (boxes.length !== 1) return false;
-    boxes[0].click();
-    return true;`, joint));
+  await until('confirmed joint model', () => run(`const box = [...document.querySelectorAll(arguments[0] + ' label.check')].find(label => label.textContent.includes('The values fit this interval'))?.querySelector('input');
+    if (!box) return false;
+    if (!box.checked) box.click();
+    return box.checked;`, joint));
   await until('volumes', () => run(`return document.querySelectorAll(arguments[0] + ' .model-volumes tbody tr').length === 2`, joint), 60000);
   await click('Plot of volumes', joint);
   await until('plot of volumes', async () => (await text('.dock-panel[aria-label="Plot of volumes · Joint log interpretation 1"]')).includes('VROCK'));
