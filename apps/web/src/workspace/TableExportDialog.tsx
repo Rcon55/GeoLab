@@ -17,7 +17,7 @@ export default function TableExportDialog({source,close}:{source:TableSource;clo
     setWriting(true);setProblem('');
     try{
       await writeDownload(exportName(source.name,'csv'),'text/csv;charset=utf-8',signal,async write=>{
-        let text=csvStart+csvRow(headers.map((name,index)=>csvHeader(name,units?.[index]?.unit)),format.delimiter);
+        let text=csvStart+csvRow(headers.map((name,index)=>csvHeader(name,units?.[index]?.unit,units?.[index]?.quantity)),format.delimiter);
         for(const row of rows){
           text+=csvRow(row.map(cell=>csvCell(cell,decimal,format.decimal)),format.delimiter);
           if(text.length>=1<<18){await write(text);text='';}

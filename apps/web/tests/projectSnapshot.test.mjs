@@ -208,3 +208,10 @@ test('a project keeps the own quantities that its data use, and no others',()=>{
   assert.deepEqual(open(file=>{change(file);file.objects.pop();}).quantities,[]);
   assert.throws(()=>open(file=>{change(file);file.objects.at(-1).body.quantities[0].id='own:mass::1';}),/damaged/);
 });
+
+test('an own display system is kept without its set, and a unit that does not fit is an error of the file',()=>{
+  const units={dimensions:{pressure:'kgf/cm² = 98066.5 Pa',temperature:'°F'},quantities:{porosity_fraction:'%'}},session=open(file=>{file.workspace.units=units;});
+  assert.deepEqual(session.units,units);
+  assert.deepEqual(JSON.parse(writeSession(session).workspace).units,units);
+  for(const wrong of [{dimensions:{pressure:'m'},quantities:{}},{dimensions:{}},'own',null])assert.throws(()=>open(file=>{file.workspace.units=wrong;}),JSON.stringify(wrong));
+});

@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import type {TableSource} from '../explorerData';
 import type {PublicSource} from '../publicData';
 import type {LogSource} from '../logs/logSource';
@@ -69,7 +70,7 @@ export const placedNode=(screen:string,id:string)=>'placed:'+id+':'+screen;
 export const subsetSection='section:subsets',categorySection='section:categories',screenSection='section:screens',modelSection='section:models';
 
 function field(owner:string,index:number,name:string,mapping?:{quantity:string;unit:string}):ObjectNode{
-  return {id:'field:'+index+':'+owner,kind:'field',name,children:[],...mapping};
+  return {id:'field:'+index+':'+owner,kind:'field',name,children:[],...mapping&&{...mapping,unit:unitLabel(mapping.unit)}};
 }
 
 /** Describes everything the session holds. The tree keeps no copy of it. */
@@ -87,7 +88,7 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
   for(const {id,name,logs:{curves},quantities,spectra,images} of logs)data.push({id:datasetNode(id),kind:'log',name,count:curves.length,action:{type:'dataset',id},
     children:[...spectra.map<ObjectNode>(spectrum=>({id:spectrum.id,kind:'spectrum',name:spectrum.name,unit:spectrum.unit||undefined,count:spectrum.positions.length,children:[],action:{type:'spectrum',id:spectrum.id,logId:id}})),
       ...images.map<ObjectNode>(image=>({id:image.id,kind:'image',name:image.name,unit:image.parts.manifest.unit||undefined,count:image.parts.manifest.points,children:[],action:{type:'image',id:image.id,logId:id}})),
-      ...curves.map<ObjectNode>(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unit||undefined,quantity:quantities[position]}))]});
+      ...curves.map<ObjectNode>(({position,name,unit})=>({id:'curve:'+position+':'+datasetNode(id),kind:'curve',name,children:[],unit:unitLabel(unit)||undefined,quantity:quantities[position]}))]});
   const sources=[...datasets,...publicDatasets,...missing,...logs],rows=new Map<string,number>();
   for(const id of assigned?.values()??[])rows.set(id,(rows.get(id)??0)+1);
   // Both sections appear with their first object.

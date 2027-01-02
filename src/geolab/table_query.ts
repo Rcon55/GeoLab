@@ -1,5 +1,6 @@
 import { fieldRef, localMeasurementRef, rowRef } from './identity.ts';
-import { unitFactor } from './units/dictionary.ts';
+import { applyRule, unitConversion } from './units/dictionary.ts';
+import type { UnitRule } from './units/dictionary.ts';
 
 export const TABLE_QUERY_VERSION = 1;
 export type Decimal = '.' | ',';
@@ -83,19 +84,18 @@ export function fieldIndex(schema: TableSchema, ref: string) {
   if (index < 0) throw new Error('Unknown table field.');
   return index;
 }
-export function factor(field: Field) {
+/** From the unit of a field to its analytical one. */
+export function analysisRule(field: Field): UnitRule | undefined {
   if (!field.quantity || field.unit == null || field.analysisUnit == null) return undefined;
-  const a = unitFactor(field.quantity, field.inputUnit ?? field.unit),
-    b = unitFactor(field.quantity, field.analysisUnit);
-  return a === undefined || b === undefined ? undefined : a / b;
+  return unitConversion(field.quantity, field.inputUnit ?? field.unit, field.analysisUnit);
 }
 export function cellValue(schema: TableSchema, record: RawRecord, index: number): Cell {
   const field = schema.fields[index],
     effective = record.cells[index] ?? '',
     raw = record.original?.[index] ?? effective,
     n = parseNumber(effective, schema.decimal),
-    f = factor(field),
-    value = n === null || f === undefined || !Number.isFinite(n * f) ? null : n * f;
+    rule = analysisRule(field),
+    value = n === null || !rule || !Number.isFinite(applyRule(n, rule)) ? null : applyRule(n, rule);
   return {
     field: field.ref,
     measurement: record.measurements
@@ -110,7 +110,7 @@ export function cellValue(schema: TableSchema, record: RawRecord, index: number)
       ? 'missing'
       : n === null
         ? 'invalid'
-        : f === undefined
+        : !rule
           ? 'unknown'
           : value === null
             ? 'invalid'
@@ -160,7 +160,7 @@ export function validateQuery(schema: TableSchema, q: TableQuery) {
         throw new Error('Enter valid numbers in ascending order using decimal “' + decimal + '”.');
       if (
         f.domain === 'normalized' &&
-        factor(schema.fields[fieldIndex(schema, f.field)]) === undefined
+        !analysisRule(schema.fields[fieldIndex(schema, f.field)])
       )
         throw new Error('Unknown analytical field unit.');
     }

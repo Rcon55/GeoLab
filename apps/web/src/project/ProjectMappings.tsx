@@ -54,7 +54,7 @@ export default function ProjectMappings({source, disabled, apply}: {
       </select></label>
       <label>{t('Source unit')}<select aria-label={t('Source unit')} value={unit} onChange={event => setUnit(event.target.value)} disabled={units.length === 0}>
         <option value="">{t('Choose unit')}</option>
-        {units.map(([name]) => <option value={name} key={name}>{name}</option>)}
+        {units.map(name => <option value={name} key={name}>{name}</option>)}
       </select></label>
       <Button type="submit" disabled={disabled || (units.length > 0 && !unit)}>{t('Apply field mapping')}</Button>
     </form>

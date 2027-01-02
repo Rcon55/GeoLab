@@ -42,5 +42,7 @@ test('one mark never separates both fields and fractions', () => {
   assert.deepEqual(defaultCsv('ru'), {delimiter: ';', decimal: ','});
   assert.deepEqual(['1.50', 'A.1', '1.2.3', ''].map(text => csvCell(text, '.', ',')), ['1,50', 'A.1', '1.2.3', '']);
   assert.deepEqual([csvHeader('k', 'mD'), csvHeader('k [mD]', 'mD'), csvHeader('k')], ['k [mD]', 'k [mD]', 'k']);
+  // A log file writes units in its own way. The text stays while it means the same unit.
+  assert.deepEqual([csvHeader('GR [GAPI]', 'gAPI', 'gamma_ray_gapi'), csvHeader('P [psi]', 'bar', 'pressure_pa'), csvHeader('P [KGF]', 'kgf/cm² = 98066.5 Pa', 'pressure_pa')], ['GR [GAPI]', 'P [bar]', 'P [kgf/cm²]']);
   assert.deepEqual([exportName('core.csv', 'csv'), exportName('a/b: 1', 'las'), exportName('..', 'csv')], ['core.csv', 'a_b_ 1.las', 'geolab.csv']);
 });

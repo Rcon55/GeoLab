@@ -109,7 +109,7 @@ export function shaleChartSettings(model:string,{kind}:ShaleChart,source:LogSour
     // The customary scale is doubled while the shale line would lie outside it.
     let right=150;
     while(right<Math.min(most,input.shale*1.1))right*=2;
-    const track=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale']):Track=>({id:crypto.randomUUID(),core:[],curves:[{id:crypto.randomUUID(),logId,position,color,scale,unit:''}]});
+    const track=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale']):Track=>({id:crypto.randomUUID(),core:[],curves:[{id:crypto.randomUUID(),logId,position,color,scale,unit:null}]});
     kept.set('tracks',[track(source.id,input.curve,'#047857',{left:0,right:right/factor,log:false}),track(modelSourceId(model,'log'),1,'#7a5a1f',{left:0,right:1,log:false})]);
     kept.set('interval',{...input.interval});
   }else if(kind==='histogram'){

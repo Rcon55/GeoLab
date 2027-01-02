@@ -28,6 +28,17 @@ test('single declared curves are taken and the numbers of the rock are left to t
   const poor=log(pair);poor.quantities={1:'gamma_ray_gapi'};poor.logs.curves[1].unit='MV';
   assert.equal(jointLacks(log(pair)),0);assert.equal(jointLacks(poor),1);
 });
+test('a curve in an own unit gives the model the same numbers',()=>{
+  const source=log(),own=log(),curve=own.logs.curves[1];
+  // The factor of an own unit stands in its code.
+  curve.unit='ρ₀ = 500 kg/m³';curve.values=curve.values.map(value=>value*2);
+  const [usual,converted]=[source,own].map(file=>prepareJoint(file,settings(file)));
+  assert.equal(converted.problem,undefined);assert.deepEqual(converted.input,usual.input);
+});
+test('depth plots follow the unit system of the workspace',()=>{
+  const source=log(),result=stored(),core={choice:{sourceId:'core',wellField:'',well:'',field:'f'},factor:.01};
+  for(const chart of jointCharts.filter(({kind})=>kind==='tracks'))for(const track of jointChartSettings('m',chart,source,result,{core}).get('tracks'))for(const view of [...track.curves,...track.core])assert.equal(view.unit,null);
+});
 test('the page names the first thing that is missing',()=>{
   const source=log(),problem=patch=>prepareJoint(source,settings(source,patch)).problem;
   assert.match(prepareJoint(undefined,defaultJoint).problem,/not loaded/);

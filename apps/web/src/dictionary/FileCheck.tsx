@@ -1,9 +1,9 @@
 import {useMemo,useState} from 'react';
-import {logUnit} from '../../../../src/geolab/units/dictionary.ts';
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {fillMessage,useTranslation} from '../i18n';
 import {quantitiesFor} from '../logs/logSource';
 import type {LogSource} from '../logs/logSource';
-import {remember,suggestCurve} from './set';
+import {meantUnit,remember,suggestCurve} from './set';
 import type {DictionarySet} from './set';
 import {useQuantities} from './quantities';
 
@@ -21,12 +21,12 @@ export default function FileCheck({logs,set,edit}:{logs:readonly LogSource[];set
       <p className="note">{t(set?'Choose a quantity, and the set will remember the name for the next files. The open file does not change.':'Choose or create a set to remember names of this file.')}</p>
       <div className="dictionary-table" tabIndex={0} role="region" aria-label={t('Curves of the file')}><table><thead><tr><th scope="col">{t('Curve')}</th><th scope="col">{t('Unit')}</th><th scope="col">{t('Description')}</th><th scope="col">{t('Quantity')}</th><th scope="col">{t('Entry')}</th></tr></thead>
         <tbody>{rows.slice(0,maxRows).map(({curve,suggestion})=>{
-          const fits=quantitiesFor(curve.unit,ids);
-          return <tr key={curve.position}><th scope="row">{curve.name}</th><td>{curve.unit||'—'}</td><td>{curve.description}</td>
+          const fits=quantitiesFor(curve.unit,ids,set);
+          return <tr key={curve.position}><th scope="row">{curve.name}</th><td>{unitLabel(curve.unit)||'—'}</td><td>{curve.description}</td>
             <td>{!fits.length?<span className="note">{t('Unit not recognized')}</span>:!set?suggestion?.quantity?nameOf(suggestion.quantity):'—'
               :<select aria-label={t('Quantity')+': '+curve.name+' '+curve.position} value={suggestion?.quantity??''} onChange={event=>{
                 const quantity=event.target.value;
-                if(quantity)edit(set=>remember(set,[{name:curve.name,quantity,unit:logUnit(quantity,curve.unit)!}]));
+                if(quantity)edit(set=>remember(set,[{name:curve.name,quantity,unit:meantUnit(set,quantity,curve.unit)!}]));
               }}><option value="" disabled>{t('Not recognized')}</option>{fits.map(id=><option key={id} value={id}>{label.get(id)}</option>)}</select>}</td>
             <td>{suggestion?.several?t('Several')+': '+suggestion.several.map(nameOf).join(', '):suggestion&&t(suggestion.from==='set'?'from the set':'built-in')}</td></tr>;
         })}</tbody></table></div>

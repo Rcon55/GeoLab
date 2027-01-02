@@ -201,7 +201,7 @@ export function jointChartSettings(model:string,{kind,part}:JointChart,source:Lo
   }
   if(kind!=='tracks')return kept;
   const {input}=stored,log=modelSourceId(model,'log'),at=places(source,stored),linear=(left:number,right:number)=>({left,right,log:false});
-  const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:''}),own=(key:Made['key'],color:string,scale:Track['curves'][number]['scale'])=>at.has(key)?[view(log,at.get(key)!,color,scale)]:[];
+  const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:null}),own=(key:Made['key'],color:string,scale:Track['curves'][number]['scale'])=>at.has(key)?[view(log,at.get(key)!,color,scale)]:[];
   const track=(curves:Track['curves'],more:Partial<Track>={}):Track=>({id:crypto.randomUUID(),core:[],curves,...more}),other=(id:string|undefined,position:number,color:string,scale:Track['curves'][number]['scale'])=>id===undefined?[]:[view(modelSourceId(id,'log'),position,color,scale)];
   const tracks=part==='check'||part==='without'?jointLogNames.flatMap(item=>{
     const position=input.curves[item];
@@ -210,7 +210,7 @@ export function jointChartSettings(model:string,{kind,part}:JointChart,source:Lo
     return [track([view(source.id,position,jointLogs[item].color,scale),...own(part==='without'?`without-${item}`:item,'#d97706',scale)])];
   }):chain?[track([...own('shale','#7a5a1f',linear(0,1)),...other(chain.shale,1,'#7c3aed',linear(0,1))]),track([...own('porosity','#0f766e',linear(.5,0)),...other(chain.porosity,2,'#c2410c',linear(.5,0))]),track([...own('saturation','#1f6fb2',linear(1.5,0)),...other(chain.saturation,1,'#a21caf',linear(1.5,0))])]:
     [track([...own('shale','#7a5a1f',linear(0,1)),...own('rock','#6b7280',linear(0,1)),...own('mineral','#7c3aed',linear(0,1))]),
-      track([...own('free','#9ca3af',linear(.5,0)),...own('porosity','#0f766e',linear(.5,0))],core&&{core:[{id:crypto.randomUUID(),field:core.choice.field,color:'#c2410c',scale:linear(.5/core.factor,0)}]}),track(own('saturation','#1f6fb2',linear(1.5,0)))];
+      track([...own('free','#9ca3af',linear(.5,0)),...own('porosity','#0f766e',linear(.5,0))],core&&{core:[{id:crypto.randomUUID(),field:core.choice.field,color:'#c2410c',scale:linear(.5/core.factor,0),unit:null}]}),track(own('saturation','#1f6fb2',linear(1.5,0)))];
   if(core&&part==='log'){const {sourceId,wellField,well}=core.choice;kept.set('link',{sourceId,wellField,well});}
   // The misfit stands on both plots: there it shows which depths to believe.
   kept.set('tracks',[...tracks,track(own('misfit','#be185d',linear(0,input.largeMisfit*3)))].filter(({curves})=>curves.length));

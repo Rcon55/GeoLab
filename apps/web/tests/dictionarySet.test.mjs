@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ownQuantityId} from '../../../src/geolab/units/dictionary.ts';
-import {addMnemonic,compareSets,entryState,groupOf,maxEntries,readSet,readSetText,remember,removeQuantity,restoreEntry,saveQuantity,suggestColumn,suggestCurve,writeSet} from '../src/dictionary/set.ts';
+import {addMnemonic,compareSets,curveUnit,entryState,groupOf,maxEntries,readDisplay,readSet,readSetText,remember,removeQuantity,removeUnit,restoreEntry,saveQuantity,saveUnit,showIn,suggestColumn,suggestCurve,writeSet} from '../src/dictionary/set.ts';
 import {applyMnemonics,mnemonicsCsv,reviewMnemonics} from '../src/dictionary/csv.ts';
 import {headerUnits} from '../src/import/draft.ts';
 import {curveOptions} from '../src/models/logInput.ts';
 import ru from '../src/ru.ts';
 
 const own=ownQuantityId('fraction','porosity_fraction','a1'),apparent=ownQuantityId('resistivity','','a2');
-const empty={id:'set-1',name:'Company',quantities:[],mnemonics:[]};
+const empty={id:'set-1',name:'Company',quantities:[],mnemonics:[],units:[],display:{dimensions:{},quantities:{}}};
 const set={...empty,quantities:[{id:own,name:'Пористость по методике',group:'rock'},{id:apparent,name:'Rwa',group:'Water'}],
   mnemonics:[{name:'PERM_MW',quantity:'absolute_permeability_m2'},{name:'KP_M',quantity:own},{name:'RWA',quantity:apparent},{name:'X1',quantity:apparent},{name:'x1',quantity:'resistivity_ohm_m'}]};
 const text=value=>new TextEncoder().encode(value),clone=value=>JSON.parse(JSON.stringify(value));
@@ -55,8 +55,9 @@ test('a file gives back the same set',()=>{
 test('a damaged file is refused whole',()=>{
   const file=writeSet(set),broken=(change,message)=>{const value=clone(file);change(value);assert.throws(()=>readSet(value),error=>{assert.match(error.message,message);assert.ok(ru[error.message],error.message);return true;});};
   broken(value=>{value.format='x';},/not a dictionary/);
-  broken(value=>{value.version=2;},/version/);
-  broken(value=>{value.units=[];},/does not know/);
+  broken(value=>{value.version=3;},/version/);
+  broken(value=>{value.version=1;},/does not know/);
+  broken(value=>{value.rocks=[];},/does not know/);
   broken(value=>{value.mnemonics[0].factor=0;},/does not know/);
   broken(value=>{delete value.mnemonics;},/damaged/);
   broken(value=>{value.quantities[1].id=value.quantities[0].id;},/repeated/);
@@ -104,4 +105,50 @@ test('CSV names every row that cannot be loaded',()=>{
 
 test('a built-in group is recognized by its name in both languages',()=>{
   assert.deepEqual(['Electrical logging','электрический каротаж',' Мои '].map(name=>groupOf(name,label=>ru[label]??label)),['electrical',ru['Electrical logging'].toLowerCase()==='электрический каротаж'?'electrical':'электрический каротаж','Мои']);
+});
+
+const force={code:'kgf/cm² = 98066.5 Pa',spellings:['кгс/см2','KGF']},heavy={code:'lbg = 119.826427 kg/m³',spellings:[]};
+const equipped=showIn(showIn(saveUnit(saveUnit(set,force),heavy),'dimensions','pressure',force.code),'quantities','porosity_fraction','fraction');
+
+test('a set of the first version is read, and units with a display system are kept in a file',()=>{
+  const {units,display,...old}=writeSet(set);
+  assert.deepEqual(readSet({...old,version:1}),set);
+  assert.deepEqual(readSetText(JSON.stringify(writeSet(equipped))),equipped);
+  assert.deepEqual(compareSets(set,equipped),{added:4,changed:0,same:7,absent:0});
+  assert.equal(entryState(equipped,'porosity_fraction'),'changed');
+  assert.deepEqual(restoreEntry(equipped,'porosity_fraction').display.quantities,{});
+});
+
+test('a unit that is taken, empty or repeated is refused with a translated reason',()=>{
+  const refused=(action,message)=>assert.throws(action,error=>{assert.match(error.message,message);assert.ok(ru[error.message],error.message);return true;});
+  for(const [code,message] of [['bar = 2 Pa',/already means/],['BAR = 2 Pa',/already means/],['mPa = 2 Pa',/already means/],['x = 0 Pa',/positive factor/],['barg = 100000 Pa + 101325',/positive factor/],['KGF/cm2 = 5 Pa',/repeated/]])refused(()=>saveUnit(equipped,{code,spellings:[]}),message);
+  refused(()=>saveUnit(equipped,{code:'ata = 98066.5 Pa',spellings:['кгс/см²']}),/repeated/);
+  refused(()=>showIn(set,'dimensions','pressure','m'),/does not fit/);
+  refused(()=>showIn(set,'quantities','pressure_pa',force.code),/does not fit/);
+});
+
+test('files are understood through the spellings of an own unit, and the curve keeps its text with the factor',()=>{
+  const named=addMnemonic(equipped,{name:'PRES',quantity:'pressure_pa'});
+  assert.deepEqual(suggestCurve(named,'PRES','KGF/CM2').quantity,'pressure_pa');
+  assert.equal(suggestCurve(set,'PRES','KGF/CM2'),undefined);
+  assert.equal(curveUnit(named,'pressure_pa','kgf'),'kgf = 98066.5 Pa');
+  assert.equal(curveUnit(named,'pressure_pa','psi'),'psi');
+  assert.equal(curveUnit(named,'porosity_fraction','kgf'),undefined);
+  assert.deepEqual(suggestColumn(named,'PRES, кгс/см²'),{quantity:'pressure_pa',unit:force.code,from:'set'});
+  // A built-in name takes an own unit too.
+  assert.deepEqual(suggestCurve(equipped,'RHOB','LBG').quantity,'bulk_density_kg_m3');
+  assert.equal(suggestColumn(equipped,'RHOB [lbg]')?.unit,heavy.code);
+});
+
+test('a corrected factor makes another unit everywhere in the set, and a deleted one leaves no traces',()=>{
+  const next=addMnemonic(equipped,{name:'P1',quantity:'pressure_pa',unit:force.code}),code='kgf/cm² = 98000 Pa',changed=saveUnit(next,{...force,code},force.code);
+  assert.deepEqual([changed.display.dimensions.pressure,changed.mnemonics.at(-1).unit,changed.units.length],[code,code,2]);
+  const without=removeUnit(next,force.code);
+  assert.deepEqual([without.display.dimensions,without.units,without.mnemonics.length],[{},[heavy],next.mnemonics.length-1]);
+  assert.deepEqual(readSet(writeSet(without)),without);
+});
+
+test('a project reads a display system without its set and refuses one that does not fit',()=>{
+  assert.deepEqual(readDisplay(equipped.display),equipped.display);
+  for(const wrong of [null,[],{dimensions:{}},{dimensions:{pressure:'m'},quantities:{}},{dimensions:{},quantities:{unknown:'m'}},{dimensions:{pressure:3},quantities:{}}])assert.equal(readDisplay(wrong),undefined,JSON.stringify(wrong));
 });

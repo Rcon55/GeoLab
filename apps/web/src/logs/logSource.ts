@@ -1,7 +1,7 @@
-import {suggestCurve} from '../dictionary/set.ts';
+import {curveUnit,suggestCurve} from '../dictionary/set.ts';
 import type {DictionarySet,Suggestion} from '../dictionary/set.ts';
 import {suggestLogQuantity} from '../../../../src/geolab/well_logs.ts';
-import {dictionary,logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {dictionary} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogCurve,LogSet} from '../../../../src/geolab/well_logs.ts';
 import type {BedRows} from '../models/bedInput.ts';
 import type {ImageParts} from './imageModel.ts';
@@ -40,7 +40,7 @@ export const curveSuggestions=(logs:LogSet,set?:DictionarySet):Record<number,Sug
 }));
 export const suggestedQuantities=(logs:LogSet,set?:DictionarySet):Record<number,string>=>Object.fromEntries(Object.entries(curveSuggestions(logs,set)).flatMap(([position,{quantity}])=>quantity?[[position,quantity]]:[]));
 /** Quantities that can be declared for a unit. Empty when the unit is not known. */
-export const quantitiesFor=(unit:string,known:readonly string[]=Object.keys(dictionary))=>known.filter(quantity=>logUnitFactor(quantity,unit)!==undefined);
+export const quantitiesFor=(unit:string,known:readonly string[]=Object.keys(dictionary),set?:DictionarySet)=>known.filter(quantity=>curveUnit(set,quantity,unit)!==undefined);
 
 /** Boundaries as typed. One number less than usual leaves the first bin open below. */
 export function readEdges(text:string,bins:number):(number|null)[]|null{

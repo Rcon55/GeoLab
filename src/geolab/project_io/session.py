@@ -10,7 +10,7 @@ from typing import NamedTuple
 from geolab.corrections import effective_patches
 from geolab.identity import field_ref, local_measurement_ref, local_source_ref, row_ref
 from geolab.table_query import parse_number
-from geolab.units.dictionary import is_own_quantity, log_unit_factor, unit_factor
+from geolab.units.dictionary import is_own_quantity, log_unit_rule, unit_rule
 from geolab.well_logs import LogCurve, LogSet
 
 from .contract import ProjectFormatError, project_sql
@@ -40,7 +40,7 @@ def _table(body: dict) -> None:
             raise _invalid()
         if column["quantity"] is not None:
             try:
-                unit_factor(column["quantity"], column["unit"])
+                unit_rule(column["quantity"], column["unit"])
             except KeyError as error:
                 raise _invalid("Unknown analytical field unit.") from error
     if history is not None:
@@ -88,7 +88,7 @@ class SessionReader:
                         raise _invalid()
                     for curve in body["curves"]:
                         quantity = curve["quantity"]
-                        if quantity and log_unit_factor(quantity, curve["unit"]) is None:
+                        if quantity and log_unit_rule(quantity, curve["unit"]) is None:
                             raise _invalid("Unknown unit of a curve.")
                 else:
                     raise _invalid()
@@ -183,18 +183,18 @@ class SessionReader:
     ) -> Iterator[list[AnalyticalValue]]:
         """Return typed values of the fields with a declared unit, in the first unit of the quantity."""
         body = self._source(source, "local")
-        factors = [
-            (index, unit_factor(column["quantity"], column["unit"]))
+        rules = [
+            (index, unit_rule(column["quantity"], column["unit"]))
             for index, column in enumerate(body["columns"])
             if column["quantity"] is not None
         ]
         for rows in self.row_batches(source, size, corrected=corrected):
             values = []
             for ordinal, cells in rows:
-                for index, factor in factors:
+                for index, rule in rules:
                     raw = cells[index] if index < len(cells) else ""
                     number = parse_number(raw, body["decimal"])
-                    value = None if number is None else number * factor
+                    value = None if number is None else rule.apply(number)
                     if value is not None and not math.isfinite(value):
                         value = None
                     status = (

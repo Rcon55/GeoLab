@@ -1,9 +1,9 @@
 import {numberCell} from './data.ts';
 import type {Decimal,Table} from './data.ts';
-import {dictionary,systemUnit,unitEntries} from '../../../src/geolab/units/dictionary.ts';
+import {dictionary,systemUnit,unitCodes} from '../../../src/geolab/units/dictionary.ts';
 import {localSourceRef,rowRef,fieldRef} from '../../../src/geolab/identity.ts';
 import type {SourceRevisionRef,RowRef,FieldRef} from '../../../src/geolab/identity.ts';
-export {unitFactor} from '../../../src/geolab/units/dictionary.ts';
+export {applyRule,unitConversion,unitFactor,unitRule} from '../../../src/geolab/units/dictionary.ts';
 
 export type UnitMapping = {quantity:string;unit:string};
 export type UnitMappings = Record<number,UnitMapping>;
@@ -30,8 +30,8 @@ export type Filter = {
 };
 
 /** Quantities that a column can hold. A number without a unit is not one of them. */
-export const quantities:readonly {key:string;label:string;units:[string,number][]}[] = Object.entries(dictionary)
-  .filter(([key])=>key!=='unitless').map(([key,{label}])=>({key,label,units:unitEntries(key)}));
+export const quantities:readonly {key:string;label:string;units:string[]}[] = Object.entries(dictionary)
+  .filter(([key])=>key!=='unitless').map(([key,{label}])=>({key,label,units:unitCodes(key)}));
 
 export const unitSystems = {si:{label:'SI'},metric:{label:'Metric oilfield'},us:{label:'US oilfield'}};
 export type UnitSystem=keyof typeof unitSystems;

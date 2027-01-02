@@ -1,5 +1,5 @@
 import {createContext,useContext,useMemo,useSyncExternalStore} from 'react';
-import {baseQuantity,dictionary,isOwnQuantity,quantityGroups,quantityOf} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,dictionary,isOwnQuantity,quantityGroups,quantityOf,readOwnUnit,unitCodes,unitLabel,unitRule} from '../../../../src/geolab/units/dictionary.ts';
 import {useTranslation} from '../i18n';
 import type {OwnQuantity} from './set.ts';
 import {dictionaryStore} from './store.ts';
@@ -23,6 +23,17 @@ export function useQuantities(){
     const choices:QuantityChoice[]=[...Object.keys(dictionary),...own.keys()].map(id=>({id,label:nameOf(id)}));
     return {nameOf,choices};
   },[t,session,active]);
+}
+/** Units that a quantity can be given: built-in ones, own ones of the active set, and the present one when it came from elsewhere. */
+export function useUnits(){
+  const own=useActiveSet()?.set.units;
+  return useMemo(()=>(quantity:string,present?:string|null)=>{
+    const codes=[...unitCodes(quantity),...own?.map(({code})=>code).filter(code=>unitRule(quantity,code))??[]];
+    if(present&&!codes.includes(present)&&readOwnUnit(present))codes.push(present);
+    // Two own units with one symbol differ by the factor, so both say it.
+    const alike=(code:string)=>codes.some(other=>other!==code&&unitLabel(other)===unitLabel(code));
+    return codes.map(code=>({code,label:alike(code)?code:unitLabel(code)}));
+  },[own]);
 }
 /** What the list of a model adds to a curve: the name of an own quantity, or a missing declaration. */
 export function useCurveNote(){

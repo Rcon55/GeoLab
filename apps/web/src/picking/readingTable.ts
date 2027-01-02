@@ -1,5 +1,5 @@
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
-import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {logUnit,unitLabel,unitRule} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import type {AnalysisSource} from '../subsets.ts';
 import type {KeptSettings} from '../workspace/chartSettings.ts';
@@ -26,7 +26,7 @@ const own={name:0,rock:1,top:2,base:3,thickness:4,inset:5,match:6,horizon:7},val
 /** A shift down is positive and says so. */
 export const shiftText=(shift:number,language?:string)=>{const value=Number(shift.toFixed(3)),size=Math.abs(value);return (value>0?'+':value<0?'−':'')+(language?size.toLocaleString(language,{minimumFractionDigits:2,maximumFractionDigits:3}):size);};
 const text=(value:number|null)=>value===null?'':String(Number(value.toPrecision(10)));
-const named=(name:string,unit:string)=>unit?`${name} [${unit}]`:name;
+const named=(name:string,unit:string)=>unit?`${name} [${unitLabel(unit)}]`:name;
 
 export type ReadingTable={table:IdentifiedTable;series:ReadonlyMap<number,Series|undefined>;readings:AllReadings;/** Places of the interpreted beds among all beds. */beds:readonly number[]};
 /** A row for every interpreted bed. The way, the number of samples and the value from samples stand beside each value. */
@@ -44,9 +44,11 @@ export function readingTable(layering:Layering,name:string,rocks:readonly Rock[]
     {number:own.thickness,header:named(t('Thickness'),'m'),cell:index=>{const {top,base}=boundsOf(layering,index);return text(base-top);}},
     ...columns.flatMap((column):Field[]=>{
       const of=(index:number)=>readings.get(column.id)!.get(layering.beds[index].id)!,{quantity}=series.get(column.id)??{},first=valueField(column.id);
+      // A curve keeps the text of its file, core has the code of its unit.
+      const code=quantity?unitRule(quantity,column.unit)?column.unit:logUnit(quantity,column.unit):undefined;
       // Two files can give curves with one name.
       const name=(columns.some(item=>item!==column&&item.name===column.name)?column.name+' #'+column.id:column.name);
-      return [{number:first,header:named(name,column.unit),cell:index=>text(of(index).value),unit:quantity&&unitFactor(quantity,column.unit)!==undefined?{quantity,unit:column.unit}:undefined},
+      return [{number:first,header:named(name,column.unit),cell:index=>text(of(index).value),unit:quantity&&code?{quantity,unit:code}:undefined},
         {number:first+1,header:name+': '+t('way'),cell:index=>{const {manual,value}=of(index);return manual?t('By hand'):value===null?'':t(methodNames[column.method]);}},
         {number:first+2,header:name+': '+t('depth samples'),cell:index=>{const {taken}=of(index);return taken?String(taken.count):'';}},
         {number:first+3,header:named(name+': '+t(methodNames[column.method]).toLocaleLowerCase(),column.unit),cell:index=>text(of(index).taken?.value??null)}];
@@ -66,7 +68,7 @@ export function readingOrigins({readings:{columns,inset},beds,boundaries}:Layeri
   return columns.map(column=>{
     const {taken,manual,value}=readings.get(column.id)!.get(bed.id)!,{source,checksum,ties,shifted}=series.get(column.id)??{},range=ties&&shiftRange(ties.map(tieShift)),edge=isCore(column)?0:inset;
     const from=Number((boundaries[index].depth+edge).toFixed(4)),to=Number((boundaries[index+1].depth-edge).toFixed(4));
-    return {source:source??t('Not in the session'),locator:taken?.depth!=null?taken.depth+' m':from<=to?from+'–'+to+' m':'',field:column.name,value,unit:column.unit,id:table.identity.rows[row],checksum,
+    return {source:source??t('Not in the session'),locator:taken?.depth!=null?taken.depth+' m':from<=to?from+'–'+to+' m':'',field:column.name,value,unit:unitLabel(column.unit),id:table.identity.rows[row],checksum,
       context:[t(manual?'By hand':methodNames[column.method]),manual&&taken?.value!=null&&t(methodNames[column.method])+': '+text(taken.value),taken&&t('depth samples')+': '+taken.count,(range||shifted)&&t('depths after matching')+(range?': '+[...new Set([range.least,range.most].map(shift=>shiftText(shift)))].join('…')+' m':'')].filter(Boolean).join(' · ')};
   });
 }

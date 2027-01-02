@@ -1,6 +1,6 @@
 import {MAX_BYTES,sheetTable,summarize,numberCell} from '../data.ts';
 import type {Decimal,Table} from '../data.ts';
-import {unitFactor} from '../explorerData.ts';
+import {applyRule,unitRule} from '../explorerData.ts';
 import type {SourceIdentity,TableSource,UnitMapping,UnitMappings} from '../explorerData.ts';
 import {suggestColumn} from '../dictionary/set.ts';
 import type {DictionarySet} from '../dictionary/set.ts';
@@ -95,7 +95,7 @@ export function problemIssue({code,record}:Problem,encoding:string|null):Issue{
 export const declaredUnits=(units:DraftUnits):UnitMappings=>
   Object.fromEntries(Object.entries(units).map(([index,{quantity,unit}])=>[index,{quantity,unit}]));
 export const missingUnits=(units:DraftUnits)=>Object.entries(units)
-  .flatMap(([index,{quantity,unit}])=>unitFactor(quantity,unit)===undefined?[Number(index)]:[]);
+  .flatMap(([index,{quantity,unit}])=>!unitRule(quantity,unit)?[Number(index)]:[]);
 
 export type CellIssue='empty'|'text'|'outside';
 export type ColumnReview=ReturnType<typeof summarize>[number]&{measured:boolean;outside:number};
@@ -103,23 +103,23 @@ export type ColumnReview=ReturnType<typeof summarize>[number]&{measured:boolean;
 /** Text or a gap matters only where the column holds measurements. */
 export function reviewColumns(table:Table,decimal:Decimal,units:DraftUnits):ColumnReview[]{
   return summarize(table,decimal).map((column,index)=>{
-    const factor=columnFactor(units,index);
+    const rule=columnRule(units,index);
     let outside=0;
-    if(factor!==undefined)for(const row of table.rows){
+    if(rule)for(const row of table.rows){
       const value=numberCell(row[index],decimal);
-      if(value!==null&&physicallyInvalid(value*factor,units[index].quantity))outside++;
+      if(value!==null&&physicallyInvalid(applyRule(value,rule),units[index].quantity))outside++;
     }
     return {...column,measured:!!units[index]||(column.numeric>0&&column.numeric>=column.nonnumeric),outside};
   });
 }
-const columnFactor=(units:DraftUnits,index:number)=>units[index]&&unitFactor(units[index].quantity,units[index].unit);
+const columnRule=(units:DraftUnits,index:number)=>units[index]&&unitRule(units[index].quantity,units[index].unit);
 
 export function cellIssue(raw:string,decimal:Decimal,units:DraftUnits,index:number):CellIssue|null{
   if(!raw.trim())return 'empty';
   const value=numberCell(raw,decimal);
   if(value===null)return 'text';
-  const factor=columnFactor(units,index);
-  return factor!==undefined&&physicallyInvalid(value*factor,units[index].quantity)?'outside':null;
+  const rule=columnRule(units,index);
+  return rule&&physicallyInvalid(applyRule(value,rule),units[index].quantity)?'outside':null;
 }
 
 export function listIssues(table:Table,decimal:Decimal,units:DraftUnits,columns:ColumnReview[],limit=100){
@@ -136,7 +136,7 @@ export function listIssues(table:Table,decimal:Decimal,units:DraftUnits,columns:
 /** Counts the first chart with the query that will draw it. */
 export function previewChart(table:Table,decimal:Decimal,units:DraftUnits):{chart:FirstChart;counts:CrossplotResult['counts']}|null{
   const chart=firstChart(table.headers.map((_,index)=>units[index]?.quantity));
-  if(!chart||[chart.x,chart.y].some(index=>columnFactor(units,index)===undefined))return null;
+  if(!chart||[chart.x,chart.y].some(index=>!columnRule(units,index)))return null;
   const source:TableSource={id:'preview',name:'',table,decimal,units:declaredUnits(units)};
   const schema=memorySchema(source);
   const axis=(index:number,log:boolean)=>({field:schema.fields[index].ref,domain:'raw' as const,scale:log?'log' as const:'linear' as const});

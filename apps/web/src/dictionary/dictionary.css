@@ -42,3 +42,11 @@
 .dictionary-review{width:860px;max-width:calc(100vw - 32px)}
 @media(max-width:1000px){.dictionary-body{grid-template-columns:minmax(0,1fr)}}
 .bp6-dialog .dictionary-name{display:block;margin:0;padding:0}
+.dictionary-units h3{margin:0 0 6px;font-size:16px}
+.dictionary-units p{margin:0 0 8px}
+.dictionary-units .dictionary-table{margin-bottom:8px}
+.dictionary-units td select{max-width:180px}
+.dictionary-unit{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.studio-content .dictionary .dictionary-unit-form{max-width:420px;border:1px solid var(--studio-border);border-radius:4px;padding:12px}
+.dictionary-unit-form h4{margin:0}
+.dictionary-side dd select{width:100%}

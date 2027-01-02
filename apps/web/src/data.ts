@@ -2,7 +2,7 @@ import {parseNumber as numberCell} from '../../../src/geolab/table_query.ts';
 import type {Decimal} from '../../../src/geolab/table_query.ts';
 import {parseDelimited} from '../../../src/geolab/table_import.ts';
 import type {Delimiter,Table} from '../../../src/geolab/table_import.ts';
-import {unitEntries} from '../../../src/geolab/units/dictionary.ts';
+import {unitCodes,unitFactor} from '../../../src/geolab/units/dictionary.ts';
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 export type {Delimiter,Table} from '../../../src/geolab/table_import.ts';
@@ -36,6 +36,7 @@ export function pairs(table: Table, x: number, y: number, decimal: Decimal, logY
   return result;
 }
 
+const unitEntries=(quantity:string):[string,number][]=>unitCodes(quantity).map(unit=>[unit,unitFactor(quantity,unit)!]);
 export const fields = [
   {key:'porosity_fraction', label:'Porosity', units:unitEntries('porosity_fraction'), min:0,max:1},
   {key:'absolute_permeability_m2', label:'Absolute permeability', units:unitEntries('absolute_permeability_m2'), min:0,max:Infinity},

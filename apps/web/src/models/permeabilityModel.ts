@@ -1,4 +1,4 @@
-import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {fieldRef,localSourceRef} from '../../../../src/geolab/identity.ts';
 import type {RowRef} from '../../../../src/geolab/identity.ts';
 import type {PermeabilityEquation,PermeabilityInput,PermeabilityKind,PermeabilityResult,PermeabilityRows,PresetInput} from '../adapters/compute/corePermeability.ts';
@@ -46,7 +46,7 @@ export function permeabilityOptions({local,scientific}:AnalysisSource,role:Perme
   const quantity=quantityOf[role];
   if(local)return local.table.headers.flatMap((label,index)=>{
     const mapping=local.units?.[index];
-    return quantity&&baseQuantity(mapping?.quantity)!==quantity?[]:[{key:local.identity.fields[index],label,...mapping&&{unit:mapping.unit}}];
+    return quantity&&baseQuantity(mapping?.quantity)!==quantity?[]:[{key:local.identity.fields[index],label,...mapping&&{unit:unitLabel(mapping.unit)}}];
   });
   if(!scientific||role!=='porosity'&&role!=='permeability')return [];
   const [property,unit]=role==='porosity'?['porosity','1']:['absolute_permeability','m2'];

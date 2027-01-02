@@ -5,8 +5,9 @@ import type {Tie} from '../../../../src/geolab/log_picking.ts';
 import {useLanguage} from '../i18n';
 import type {CorePoint} from '../logs/coreOverlay';
 import type {LogSource} from '../logs/logSource';
-import {curveLine,displayFactor,trackPosition} from '../logs/trackModel';
-import type {Interval,LinePoint,Track} from '../logs/trackModel';
+import {applyRule} from '../../../../src/geolab/units/dictionary.ts';
+import {curveLine,displayRule,trackPosition} from '../logs/trackModel';
+import type {DrawnTrack,Interval,LinePoint} from '../logs/trackModel';
 import {dragPlace,roundDepth} from './layering';
 import type {DragPlace} from './layering';
 import {coreShift,matchedDepths,moves,runAt,sameCurve,tieShift,tiesOf} from './matching';
@@ -21,7 +22,7 @@ type Drag={id:string}&(DragPlace|{shift:number});
 type Shape={line?:LinePoint[];points?:[x:number,depth:number][];color:string;track:number;alpha:number};
 
 /** Curves and core that are being matched. They are drawn here and not on the chart, so they follow the pointer. */
-function MatchLayer({tools,tracks,sources,points,interval,full,setInterval,margin,axis,gap}:{tools:PickingTools;tracks:readonly Track[];sources:readonly LogSource[];
+function MatchLayer({tools,tracks,sources,points,interval,full,setInterval,margin,axis,gap}:{tools:PickingTools;tracks:readonly DrawnTrack[];sources:readonly LogSource[];
   /** Core at the depths of its source, by measurement. */points:ReadonlyMap<string,{points:readonly CorePoint[]}>;interval:Interval;full:Interval;setInterval:(interval:Interval)=>void;
   margin:number;/** Space before the first track, px. */axis:number;/** Between tracks, px. */gap:number}){
   const {t,language}=useLanguage();
@@ -50,8 +51,8 @@ function MatchLayer({tools,tracks,sources,points,interval,full,setInterval,margi
   const curves=useMemo(()=>active?tracks.flatMap((track,index)=>track.curves.flatMap(curve=>{
     const from=sources.find(item=>item.id===curve.logId),own=from?.logs.curves[curve.position-1];
     if(!from||!own)return [];
-    const factor=displayFactor(from,curve.position,curve.unit),place=trackPosition(curve.scale),held=!!set?.curves.some(item=>sameCurve(item,curve));
-    const draw=(depths:Float64Array)=>curveLine(depths,own.values,value=>place(value*factor),interval,height).line;
+    const rule=displayRule(from,curve.position,curve.unit),place=trackPosition(curve.scale),held=!!set?.curves.some(item=>sameCurve(item,curve));
+    const draw=(depths:Float64Array)=>curveLine(depths,own.values,value=>place(applyRule(value,rule)),interval,height).line;
     return [{track:index,color:curve.color,held,ties:tiesOf(match,curve),depths:from.logs.depthsM,draw}];
   })):[],[active,tracks,sources,set,match,interval,height]);
   const ghosts=useMemo(()=>curves.filter(({held,ties})=>held&&drag&&'depth' in drag||moves(ties)).map(({draw,depths,color,track}):Shape=>({line:draw(depths),color,track,alpha:pale})),[curves,!!drag]);

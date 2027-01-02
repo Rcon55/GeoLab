@@ -2,9 +2,9 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {fillMessage,useLanguage} from '../i18n';
 import {maxBytes} from '../../../../src/geolab/well_logs.ts';
 import type {LasProblem,LogSet} from '../../../../src/geolab/well_logs.ts';
-import {logUnit} from '../../../../src/geolab/units/dictionary.ts';
+import {curveUnit,meantUnit} from '../dictionary/set';
 import type {Suggestion} from '../dictionary/set';
-import {useDictionary,useQuantities} from '../dictionary/quantities';
+import {useActiveSet,useDictionary,useQuantities} from '../dictionary/quantities';
 import {canRemember,dictionaryStore,rememberChoices} from '../dictionary/store';
 import type {Encoding} from '../../../../src/geolab/table_import.ts';
 import type {LasReply,LasRequest} from './las.worker';
@@ -42,7 +42,7 @@ type Problem={text:string;line?:number;encoding?:boolean};
 export default function LasImport({file,add,close}:{
   file:File;/** False when the file was not added. */add:(source:Omit<LogSource,'id'|'name'>)=>boolean;close:()=>void;
 }){
-  const {t,language}=useLanguage(),{nameOf,choices}=useQuantities(),ready=canRemember(useDictionary());
+  const {t,language}=useLanguage(),{nameOf,choices}=useQuantities(),ready=canRemember(useDictionary()),set=useActiveSet()?.set;
   const [encoding,setEncoding]=useState<Encoding>();
   const [loaded,setLoaded]=useState<Loaded>();
   const [problem,setProblem]=useState<Problem>();
@@ -88,10 +88,13 @@ export default function LasImport({file,add,close}:{
 
   const label=new Map(choices.map(item=>[item.id,item.label])),ids=choices.map(item=>item.id);
   function confirm(){
-    if(!loaded||!logs||!add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities,spectra,images:[]}))return;
+    if(!loaded||!logs)return;
+    // An own unit goes into the curve with its factor, so the file needs no set afterwards.
+    const declared=logs.curves.map(curve=>{const quantity=quantities[curve.position],unit=quantity&&curveUnit(set,quantity,curve.unit);return unit?{...curve,unit}:curve;});
+    if(!add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,curves:declared,depthKind},quantities,spectra,images:[]}))return;
     rememberChoices(logs.curves.flatMap(({position,name,unit})=>{
       const quantity=quantities[position];
-      return remembered.includes(position)&&quantity&&quantity!==suggested[position]?.quantity?[{name,quantity,unit:logUnit(quantity,unit)!}]:[];
+      return remembered.includes(position)&&quantity&&quantity!==suggested[position]?.quantity?[{name,quantity,unit:meantUnit(set,quantity,unit)!}]:[];
     }),t('My set'));
   }
 
@@ -113,7 +116,7 @@ export default function LasImport({file,add,close}:{
       <div className="import-review" tabIndex={0} role="region" aria-label={t('Curves of the file')}><table>
         <thead><tr><th>№</th><th>{t('Curve')}</th><th>{t('Quantity')}</th><th>{t('Unit')}</th><th>{t('Description')}</th><th className="import-number">{t('Values')}</th><th className="import-number">{t('Interval, m')}</th><th className="import-number">{t('Range')}</th></tr></thead>
         <tbody>{curves.map(({curve,count,from,to,min,max})=>{
-          const known=quantitiesFor(curve.unit,ids),suggestion=suggested[curve.position],chosen=quantities[curve.position];
+          const known=quantitiesFor(curve.unit,ids,set),suggestion=suggested[curve.position],chosen=quantities[curve.position];
           return <tr key={curve.position}><td>{curve.position}</td><th scope="row">{curve.name}</th>
             <td>{known.length?<select aria-label={t('Quantity')+': '+curve.name+' '+curve.position} value={quantities[curve.position]??''} onChange={event=>{
               const {[curve.position]:_,...rest}=quantities;

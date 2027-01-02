@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {Button,Callout} from '@blueprintjs/core';
 import type {JointComponent,JointLog} from '../adapters/compute/jointLogModel';
 import {useCurveNote} from '../dictionary/quantities';
@@ -78,7 +79,7 @@ export default function JointPanel({id,visible,screen}:{id:string;/** The screen
       <div className="table-scroll"><table className="model-result model-joint"><thead><tr><th>{t('Logging method')}</th><th>{t('Curve')}</th><th>{t('Uncertainty')} <ModelHelp label={t('Uncertainty')}>{t('How far a reading can be from the calculated one without a reason. It holds the error of the tool and of the equation. A log with a smaller uncertainty acts more strongly on the result.')}</ModelHelp></th></tr></thead>
         <tbody>{jointLogNames.map(log=>{const options=source?jointCurves(source,log):[],{unit}=jointLogs[log];return <tr key={log}><th scope="row">{curveName(log)} <ModelHelp label={curveName(log)}>{t(curveHelp[log])}</ModelHelp></th>
           <td><select aria-label={t('Curve')+': '+curveName(log)} disabled={!options.length} value={options.some(({position})=>position===curves[log])?curves[log]:0} onChange={event=>place({curves:{...curves,[log]:Number(event.target.value)}})}>
-            <option value={0}>{t(options.length?'Not used':'No such curve in the file')}</option>{options.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unit}{curveNote(own)}</option>)}</select></td>
+            <option value={0}>{t(options.length?'Not used':'No such curve in the file')}</option>{options.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select></td>
           <td><span className="model-unit"><input aria-label={t('Uncertainty')+': '+curveName(log)} inputMode="decimal" autoComplete="off" disabled={!curves[log]} value={errors[log]} onChange={event=>change({errors:{...errors,[log]:event.target.value}})}/> {t(unit)}</span></td></tr>;})}</tbody></table></div>
       <p className="note">{t('The starting uncertainties are our estimate. No expert has checked them yet.')}</p>
       {used.length===needed&&<p className="note">{t(settings.mineral?'Three logs are enough for two minerals, but nothing is left to check them. Add one more to see the misfit.':'Two logs are enough for the volumes, but nothing is left to check them. Add one more to see the misfit.')}</p>}
@@ -95,7 +96,7 @@ export default function JointPanel({id,visible,screen}:{id:string;/** The screen
     <ModelBlock title={t('Water saturation')} number={4}>
       <div className="model-fields"><ModelField id={id+'resistivity'} label={t('Resistivity curve')} help={t('Resistivity of rock that the mud has not changed: a deep laterolog or induction curve. Shallow curves read the zone with mud filtrate and give a wrong saturation.')}>{fieldId=>
           <select id={fieldId} disabled={!electric.length} value={electric.some(({position})=>position===settings.resistivity)?settings.resistivity:0} onChange={event=>place({resistivity:Number(event.target.value)})}>
-            <option value={0}>{t(electric.length?'Do not calculate saturation':'No curve in Ω·m')}</option>{electric.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unit}{curveNote(own)}</option>)}</select>}</ModelField>
+            <option value={0}>{t(electric.length?'Do not calculate saturation':'No curve in Ω·m')}</option>{electric.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select>}</ModelField>
         {settings.resistivity>0&&parametersOf('simandoux').map(key=>input(key,saturationLabels[key].label,saturationLabels[key].help,water[key],value=>change({water:{...water,[key]:value}})))}
         {settings.resistivity>0&&settings.limit&&input('doubt','Uncertainty of resistivity, share','How far resistivity can be from the calculated one, as a share of the reading. 0.1 means 10%. A smaller value moves porosity more strongly.',settings.resistivityError,resistivityError=>change({resistivityError}))}</div>
       {settings.resistivity>0&&<><label className="check"><input type="checkbox" checked={settings.limit} onChange={event=>change({limit:event.target.checked})}/>{t('Saturation is not above 100%, and porosity follows it')}</label>

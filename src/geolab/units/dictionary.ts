@@ -8,6 +8,7 @@ import source from './dictionary-v1.json' with { type: 'json' };
 type Unit = {
   /** Multiplies a value to give the canonical unit of the dimension. */
   factor: number;
+  /** Added after the multiplication. Only temperature has such units. */ offset?: number;
   /** Other codes of the unit in projects and published data. */ aliases?: string[];
   /** Spellings in headers of tables. Case matters. */ written?: string[];
   /** Spellings in LAS files, in lower case. */ las?: string[];
@@ -15,7 +16,7 @@ type Unit = {
 };
 type Systems = Partial<Record<'metric' | 'us', string>>;
 type Dimension = {
-  label: string; units: Record<string, Unit>; systems?: Systems;
+  label: string; units: Record<string, Unit>; systems?: Systems; /** Its units can differ by an offset. */ offsets?: boolean;
   /** The quantity that a curve with such a unit holds when nobody declared it. */ usual?: string;
 };
 export type Quantity = {
@@ -61,8 +62,31 @@ export function quantityOf(id: string): Quantity | undefined {
   return own && !own.base ? { label: '', group: 'other', dimension: own.dimension }
     : Object.hasOwn(dictionary, baseQuantity(id)) ? dictionary[baseQuantity(id)] : undefined;
 }
-export const quantityDimensions: readonly { id: string; label: string; unit: string }[] =
-  Object.entries(dimensions).map(([id, { label, units }]) => ({ id, label, unit: Object.keys(units)[0] }));
+export const quantityDimensions: readonly { id: string; label: string; /** The canonical unit. */ unit: string; offsets: boolean }[] =
+  Object.entries(dimensions).map(([id, { label, units, offsets }]) => ({ id, label, unit: Object.keys(units)[0], offsets: !!offsets }));
+/** Canonical value = value × factor + offset. */
+export type UnitRule = { factor: number; offset: number };
+
+/** A unit of a person or a company: `kgf/cm² = 98066.5 Pa`, or `°X = 0.5 K + 3` for temperature. */
+const ownUnitCode = /^([^\s=[\]](?:[^=[\]\n]{0,18}[^\s=[\]])?) = ([0-9][0-9.e+-]{0,24}) (\S{1,8})(?: ([+-]) ([0-9][0-9.e+-]{0,24}))?$/u;
+const canonical = new Map(quantityDimensions.filter(({ unit }) => unit).map(({ id, unit }) => [unit, id]));
+export type OwnUnit = UnitRule & { symbol: string; dimension: string };
+/** The code says what the unit is, so values stay readable without the set that the unit came from. */
+export function readOwnUnit(code: string): OwnUnit | undefined {
+  const [, symbol, multiplier, unit, sign, shift] = ownUnitCode.exec(code) ?? [], dimension = canonical.get(unit);
+  if (!dimension) return undefined;
+  const factor = Number(multiplier), offset = sign ? Number(shift) * (sign === '-' ? -1 : 1) : 0;
+  return Number.isFinite(factor) && factor > 0 && Number.isFinite(offset) && (!sign || dimensions[dimension].offsets)
+    ? { symbol, dimension, factor, offset } : undefined;
+}
+export function ownUnitCodeOf({ symbol, dimension, factor, offset }: OwnUnit): string {
+  const unit = quantityDimensions.find(({ id }) => id === dimension)?.unit;
+  const code = `${symbol} = ${factor} ${unit}${offset ? ` ${offset < 0 ? '-' : '+'} ${Math.abs(offset)}` : ''}`;
+  if (readOwnUnit(code)?.dimension !== dimension) throw new RangeError('The unit needs a symbol, a known dimension and a positive factor.');
+  return code;
+}
+/** What a person reads: an own unit by its symbol, any other one as it is. */
+export const unitLabel = <T extends string | null | undefined>(unit: T): T | string => (unit ? readOwnUnit(unit)?.symbol : undefined) ?? unit;
 
 function unitsOf(quantity: string): [string, Unit][] {
   const known = unitsByQuantity.get(baseQuantity(quantity));
@@ -71,18 +95,39 @@ function unitsOf(quantity: string): [string, Unit][] {
   return own ? Object.entries(dimensions[own.dimension].units) : [];
 }
 
-/** Units of a quantity with their factors, the canonical one first. Empty for an unknown quantity. */
-export const unitEntries = (quantity: string): [string, number][] =>
-  unitsOf(quantity).map(([unit, { factor }]) => [unit, factor]);
+/** Codes of the built-in units of a quantity, the canonical one first. Empty for an unknown quantity. */
+export const unitCodes = (quantity: string): string[] => unitsOf(quantity).map(([unit]) => unit);
 
-/** Factor to the canonical unit for a unit named by its code. */
-export const unitFactor = (quantity: string, unit: string): number | undefined =>
-  unitsOf(quantity).find(([code, { aliases }]) => code === unit || aliases?.includes(unit))?.[1].factor;
+/** How a unit named by its code turns into the canonical one. */
+export function unitRule(quantity: string, unit: string): UnitRule | undefined {
+  const known = unitsOf(quantity).find(([code, { aliases }]) => code === unit || aliases?.includes(unit))?.[1];
+  if (known) return { factor: known.factor, offset: known.offset ?? 0 };
+  const own = readOwnUnit(unit);
+  return own && own.dimension === quantityOf(quantity)?.dimension ? { factor: own.factor, offset: own.offset } : undefined;
+}
+/** From one unit of a quantity to another. */
+export function unitConversion(quantity: string, from: string, to: string): UnitRule | undefined {
+  const a = unitRule(quantity, from), b = unitRule(quantity, to);
+  return a && b && { factor: a.factor / b.factor, offset: (a.offset - b.offset) / b.factor };
+}
+export const applyRule = (value: number, { factor, offset }: UnitRule): number => offset ? value * factor + offset : value * factor;
+
+/** Factor to the canonical unit for a unit named by its code. Refuses a unit that needs an offset too. */
+export function unitFactor(quantity: string, unit: string): number | undefined {
+  const rule = unitRule(quantity, unit);
+  if (rule?.offset) throw new RangeError(`One factor is not enough for ${unit}: the unit has an offset.`);
+  return rule?.factor;
+}
 
 /** The unit that a LAS file means, or undefined. Letter case is ignored where it cannot change the unit. */
 export function logUnit(quantity: string, written: string): string | undefined {
   const key = written.toLowerCase().replace(/[µμ]/g, 'u');
-  return unitsOf(quantity).find(([, { las, lasExact }]) => las?.includes(key) || lasExact?.includes(written))?.[0];
+  return unitsOf(quantity).find(([, { las, lasExact }]) => las?.includes(key) || lasExact?.includes(written))?.[0]
+    ?? (readOwnUnit(written) && unitRule(quantity, written) ? written : undefined);
+}
+export function logUnitRule(quantity: string, written: string): UnitRule | undefined {
+  const unit = logUnit(quantity, written);
+  return unit === undefined ? undefined : unitRule(quantity, unit);
 }
 export function logUnitFactor(quantity: string, written: string): number | undefined {
   const unit = logUnit(quantity, written);

@@ -199,10 +199,10 @@ export const normalizeName = (name: string) =>
   name.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /** The name and the recognized spelling of a unit. A spelling alone does not say which quantity it fits. */
-export function splitHeader(header: string): [name: string, unit: string | null] {
+export function splitHeader(header: string, /** Spellings of own units. */ known: (spelling: string) => boolean = () => false): [name: string, unit: string | null] {
   const text = header.normalize('NFKC').trim().replace(/\s+/g, ' ');
   const written = /^(.+?) ?[([] ?([^()[\]]+?) ?[)\]]$/.exec(text) ?? /^(.+), ?([^,]+)$/.exec(text);
-  if (written) return spellings.has(written[2]) ? [written[1], written[2]] : [text, null];
+  if (written) return spellings.has(written[2]) || known(written[2]) ? [written[1], written[2]] : [text, null];
   for (const unit of suffixes) {
     const name = text.slice(0, -unit.length);
     if (text.endsWith(unit) && /[^ _-].*[ _-]$/.test(name)) return [name, unit];

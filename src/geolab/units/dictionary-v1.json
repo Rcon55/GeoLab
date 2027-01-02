@@ -106,6 +106,16 @@
         "b/e": {"factor": 1, "written": ["b/e", "б/э"], "las": ["b/e", "b/elec", "brne", "barn", "barns", "barns/e"]}
       }
     },
+    "temperature": {
+      "label": "Temperature",
+      "offsets": true,
+      "systems": {"metric": "°C", "us": "°F"},
+      "units": {
+        "K": {"factor": 1, "written": ["K", "degK", "К"], "las": ["k", "degk", "deg k"]},
+        "°C": {"factor": 1, "offset": 273.15, "aliases": ["degC"], "written": ["°C", "degC", "deg C", "°С", "град С", "град. С", "гр.С"], "las": ["degc", "deg c", "°c"]},
+        "°F": {"factor": 0.5555555555555556, "offset": 255.3722222222222, "aliases": ["degF"], "written": ["°F", "degF", "deg F"], "las": ["degf", "deg f", "°f"]}
+      }
+    },
     "number": {
       "label": "Number",
       "units": {
@@ -201,6 +211,16 @@
       "scale": {"left": 0.1524, "right": 0.4064, "log": false},
       "las": ["cal", "cali", "hcal", "calx", "caly", "bs", "bit"],
       "headers": ["hole diameter", "диаметр скважины"]
+    },
+    "temperature_k": {
+      "label": "Temperature",
+      "group": "borehole",
+      "dimension": "temperature",
+      "display": ["°C", "°F", "K"],
+      "scale": {"left": 273.15, "right": 423.15, "log": false},
+      "las": ["temp", "temperature", "mtem", "wtep"],
+      "headers": ["temperature", "температура"],
+      "symbols": ["temp"]
     },
     "angle_deg": {
       "label": "Angle", "group": "borehole", "dimension": "angle",

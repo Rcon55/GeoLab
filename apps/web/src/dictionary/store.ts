@@ -1,5 +1,5 @@
 import {copyFile,openLocalWriter} from '../adapters/browserFiles.ts';
-import {freeName,freshSet,maxEntries,readSet,remember,writeSet} from './set.ts';
+import {countEntries,freeName,freshSet,maxEntries,readSet,remember,writeSet} from './set.ts';
 import type {DictionarySet} from './set.ts';
 
 const directoryName='geolab-dictionaries',activeKey='geolab.dictionary';
@@ -180,7 +180,7 @@ export type Choice=Parameters<typeof remember>[1][number];
 /** A set that waits for a decision, or a full one, takes no names from an import. */
 export const canRemember=({conflict,active,sets}:StoreState,count=1)=>{
   const set=sets.find(({set})=>set.id===active)?.set;
-  return !set||conflict!==active&&set.quantities.length+set.mnemonics.length+count<=maxEntries;
+  return !set||conflict!==active&&countEntries(set)+count<=maxEntries;
 };
 /** Writes the names that the person asked to remember. Without a set of their own it makes one. */
 export function rememberChoices(choices:readonly Choice[],name:string,store=dictionaryStore){

@@ -1,4 +1,4 @@
-import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {unitFactor,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {useCurveNote} from '../dictionary/quantities';
 import {useState} from 'react';
 import {Button,Callout} from '@blueprintjs/core';
@@ -56,7 +56,7 @@ export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** 
           <select id={fieldId} value={settings.porosity} onChange={event=>place({porosity:event.target.value})}>
             <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={settings.porosity}>{t('Source is gone')}</option>}
             {models().map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
-            {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unit}{curveNote(own)}</option>)}</select>}</ModelField>
+            {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select>}</ModelField>
         {inputModel(settings.porosity)!==undefined&&<ModelField id={id+'pores'} label={t('Which porosity')} help={t('Effective porosity leaves out water held by shale, and flow goes through the rest. Core is often measured dry, and then its porosity is closer to total. Take the one that agrees with core on the porosity model. In shaly rock total porosity gives larger permeability.')}>{fieldId=>
           <select id={fieldId} value={settings.pores} onChange={event=>place({pores:event.target.value as PermeabilityLogSettings['pores']})}><option value="effective">{t('Effective')}</option><option value="total">{t('Total')}</option></select>}</ModelField>}
         {input('from','Interval from, m','Depth in the file where the rock of this class starts. For another rock make a copy of this calculation.',range&&number(range.from,2))}

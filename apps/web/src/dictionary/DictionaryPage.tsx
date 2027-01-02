@@ -1,18 +1,19 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {Button,Callout,Dialog,DialogBody,DialogFooter,FormGroup} from '@blueprintjs/core';
-import {dictionary,isOwnQuantity,ownQuantityId,baseQuantity,quantityDimensions,quantityGroups,quantityOf,unitEntries} from '../../../../src/geolab/units/dictionary.ts';
+import {dictionary,isOwnQuantity,ownQuantityId,baseQuantity,quantityDimensions,quantityGroups,quantityOf,unitCodes,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {chooseSaveTarget,copyFile} from '../adapters/browserFiles';
 import {fillMessage,useLanguage} from '../i18n';
 import russian from '../ru';
 import type {LogSource} from '../logs/logSource';
-import {addMnemonic,entryState,freeName,freshSet,groupOf,maxMnemonic,maxName,nameKey,readSetText,maxSetBytes,problemOf,removeMnemonic,removeQuantity,restoreEntry,sameMnemonic,saveQuantity,SetError,setExtension,writeSet} from './set';
+import {addMnemonic,entryState,freeName,freshSet,groupOf,maxMnemonic,maxName,nameKey,readSetText,maxSetBytes,problemOf,removeMnemonic,removeQuantity,restoreEntry,sameMnemonic,saveQuantity,showIn,SetError,setExtension,writeSet} from './set';
 import type {DictionarySet,Mnemonic,OwnQuantity,Problem} from './set';
 import {mnemonicsCsv} from './csv';
-import {groupName,useDictionary,useQuantities} from './quantities';
+import {groupName,useDictionary,useQuantities,useUnits} from './quantities';
 import {dictionaryStore as store} from './store';
 import {CsvDialog,SetFileDialog} from './ReviewDialogs';
 import FileCheck from './FileCheck';
+import UnitsSection from './UnitsSection';
 import './dictionary.css';
 
 /** A quantity in the form. Its dimension and base are fixed once it exists. */
@@ -24,7 +25,7 @@ async function save(name:string,type:string,text:string){
 }
 
 /** Own names and quantities of a person or a company next to the built-in ones. */
-export default function DictionaryPage({logs,used,rename}:{logs:readonly LogSource[];/** Own quantities of the open data. */used:readonly OwnQuantity[];/** Gives the open data the name and the group from the set. */rename:(quantity:OwnQuantity)=>void}){
+export default function DictionaryPage({logs,used,usedUnits,rename}:{logs:readonly LogSource[];/** Codes of own units in the open data. */usedUnits:ReadonlySet<string>;/** Own quantities of the open data. */used:readonly OwnQuantity[];/** Gives the open data the name and the group from the set. */rename:(quantity:OwnQuantity)=>void}){
   const {t,language}=useLanguage(),{sets,active,kept,conflict,undo,ready}=useDictionary(),{nameOf}=useQuantities();
   const stored=sets.find(({set})=>set.id===active),set=stored?.set;
   const [find,setFind]=useState(''),[chosen,setChosen]=useState('gamma_ray_gapi'),[draft,setDraft]=useState<Draft>();
@@ -39,6 +40,9 @@ export default function DictionaryPage({logs,used,rename}:{logs:readonly LogSour
     row?.scrollIntoView({block:'nearest'});row?.focus({preventScroll:true});
   });
   const setFile=useRef<HTMLInputElement>(null),csvFile=useRef<HTMLInputElement>(null);
+  // A form lower on the page can be the one that is wrong.
+  const alert=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(problem)alert.current?.scrollIntoView({block:'nearest'});},[problem]);
   const setNames=sets.map(({set})=>set.name);
   const own=set?.quantities??[];
   const name=(id:string)=>own.find(item=>item.id===id)?.name??nameOf(id);
@@ -123,7 +127,7 @@ export default function DictionaryPage({logs,used,rename}:{logs:readonly LogSour
     {conflict&&<Callout intent="warning" title={t('Another tab has a newer version of this set')}><p>{t('Your last change is not saved, and the other version is intact.')}</p>
       <Button small intent="primary" onClick={()=>void file(()=>store.resolve())}>{t('Read again')}</Button>{' '}
       {sets.some(({set})=>set.id===conflict)&&<Button small onClick={()=>void file(()=>store.resolve(mine=>({...mine,id:crypto.randomUUID(),name:freeName(mine.name,setNames)})))}>{t('Keep mine as another set')}</Button>}</Callout>}
-    {problem&&<Callout compact intent="danger" role="alert">{fillMessage(t(problem.text),problem.values)}</Callout>}
+    {problem&&<div ref={alert}><Callout compact intent="danger" role="alert">{fillMessage(t(problem.text),problem.values)}</Callout></div>}
     {differs.map(item=><Callout compact key={item.id}>{fillMessage(t('Open data call this quantity “{name}”, and the set “{other}”.'),{name:item.name,other:name(item.id)})}{' '}
       <Button small onClick={()=>rename(own.find(({id})=>id===item.id)!)}>{t('Use the name of the set')}</Button></Callout>)}
     <div className="dictionary-body">
@@ -136,7 +140,7 @@ export default function DictionaryPage({logs,used,rename}:{logs:readonly LogSour
             {ids.map(id=>{const state=entryState(set,id),mine=ownNames(id);return <tr key={id} className={!draft&&id===shown||draft?.id===id?'dictionary-chosen':undefined}>
               <td><button type="button" className="dictionary-pick" aria-current={id===shown&&!draft||draft?.id===id||undefined} onClick={()=>show(id)}>{name(id)}</button></td>
               <td>{mine.map(item=><strong key={item.name+item.unit}>{item.name} </strong>)}<span>{dictionary[id]?.las?.slice(0,6).map(item=>item.toUpperCase()).join(', ')}{(dictionary[id]?.las?.length??0)>6&&'…'}</span></td>
-              <td>{unitEntries(id)[0][0]}</td><td className={'dictionary-'+state}>{states[state]}</td></tr>;})}</tbody>)}
+              <td>{unitCodes(id)[0]}</td><td className={'dictionary-'+state}>{states[state]}</td></tr>;})}</tbody>)}
         </table>{!count&&<p className="note" role="status">{t('Nothing found.')}</p>}</div>
       </div>
       <div className="dictionary-side">{draft?<QuantityForm draft={draft} change={setDraft} groups={own.map(item=>item.group)} cancel={()=>{setDraft(undefined);setProblem(undefined);}}
@@ -154,6 +158,7 @@ export default function DictionaryPage({logs,used,rename}:{logs:readonly LogSour
       <Button small disabled={!set||!!conflict} onClick={()=>csvFile.current?.click()}>{t('Load from CSV')}</Button>
       <Button small disabled={!set?.mnemonics.length} onClick={()=>void file(()=>save(fileName(set!.name)+'.csv','text/csv;charset=utf-8',mnemonicsCsv(set!,name)))}>{t('Save as CSV')}</Button>
       <span className="note">{t('Columns: mnemonic, quantity, unit. The unit can be empty.')}</span></div>
+    <UnitsSection set={conflict?undefined:set} used={usedUnits} locked={!!conflict} edit={edit} fail={action=>{setProblem(undefined);try{action();}catch(error){setProblem(problemOf(error));}}}/>
     <FileCheck logs={logs} set={conflict?undefined:set} edit={edit}/>
     {naming&&<NameDialog title={t(naming.action==='new'?'New set':naming.action==='copy'?'Copy of the set':'Rename the set')} name={naming.name} taken={naming.action==='rename'?setNames.filter(item=>item!==set?.name):setNames} close={()=>setNaming(undefined)}
       save={name=>{
@@ -174,7 +179,7 @@ function Entry({id,name,set,locked,edit,createSet,change,remove,restore}:{
   id:string;name:string;set?:DictionarySet;/** Another tab changed the set. */locked:boolean;edit:(action:(set:DictionarySet)=>DictionarySet)=>boolean;createSet:()=>void;change:()=>void;remove:()=>void;restore:()=>void;
 }){
   const {t}=useLanguage(),[typed,setTyped]=useState(''),[unit,setUnit]=useState('');
-  const entry=quantityOf(id)!,own=set?.quantities.find(item=>item.id===id),state=entryState(set,id),base=baseQuantity(id),units=unitEntries(id);
+  const entry=quantityOf(id)!,own=set?.quantities.find(item=>item.id===id),state=entryState(set,id),base=baseQuantity(id),units=unitCodes(id),offered=useUnits()(id),general=set?.display.dimensions[entry.dimension];
   const mine=set?.mnemonics.filter(item=>item.quantity===id)??[];
   const clash=set?.mnemonics.find(item=>nameKey(item.name)===nameKey(typed)&&item.quantity!==id&&quantityOf(item.quantity)?.dimension===entry.dimension&&(item.unit??'')===unit);
   const {nameOf}=useQuantities();
@@ -182,16 +187,18 @@ function Entry({id,name,set,locked,edit,createSet,change,remove,restore}:{
       <dt>{t('Group')}</dt><dd>{groupName(own?.group??entry.group,t)}</dd>
       <dt>{t('Dimension')}</dt><dd>{t(quantityDimensions.find(item=>item.id===entry.dimension)!.label)}</dd>
       {own&&<><dt>{t('Kind of')}</dt><dd>{base===id?t('No built-in quantity'):nameOf(base)}</dd></>}
-      <dt>{t('Stored in')}</dt><dd>{units[0][0]}</dd>
-      <dt>{t('Units')}</dt><dd>{units.map(([unit])=>unit).join(', ')}</dd></dl>
+      <dt>{t('Stored in')}</dt><dd>{units[0]}</dd>
+      <dt>{t('Units')}</dt><dd>{offered.map(({label})=>label).join(', ')}</dd>
+      {set&&<><dt><label htmlFor="dictionary-shown">{t('Show in')}</label></dt><dd><select id="dictionary-shown" disabled={locked||offered.length<2} value={set.display.quantities[id]??''} onChange={event=>{const unit=event.target.value;edit(set=>showIn(set,'quantities',id,unit));}}>
+        <option value="">{t('As its dimension')+(general?': '+unitLabel(general):'')}</option>{offered.map(({code,label})=><option key={code} value={code}>{label}</option>)}</select></dd></>}</dl>
     {own&&<div className="dictionary-buttons"><Button small disabled={locked} onClick={change}>{t('Change')}</Button><Button small disabled={locked} onClick={remove}>{t('Delete')}</Button></div>}
     {!own&&<><h4>{t('Built-in names')}</h4><p className="dictionary-chips">{entry.las?.map(item=><span key={item}>{item.toUpperCase()}</span>)}{entry.headers?.map(item=><span key={'-'+item}>{item}</span>)}</p></>}
     <h4>{t('Own mnemonics')}</h4>
-    {mine.length>0?<p className="dictionary-chips">{mine.map(item=><span key={item.name+'\n'+item.unit} className="dictionary-mine">{item.name}{item.unit&&<small>{item.unit}</small>}
+    {mine.length>0?<p className="dictionary-chips">{mine.map(item=><span key={item.name+'\n'+item.unit} className="dictionary-mine">{item.name}{item.unit&&<small>{unitLabel(item.unit)}</small>}
       <button type="button" disabled={locked} aria-label={fillMessage(t('Remove the mnemonic {name}'),{name:item.name})} onClick={()=>edit(set=>removeMnemonic(set,item))}>×</button></span>)}</p>:<p className="note">{t('None yet.')}</p>}
     {set?<form className="dictionary-add" onSubmit={event=>{event.preventDefault();const item:Mnemonic={name:typed.trim(),quantity:id,...unit&&{unit}};if(edit(set=>addMnemonic(set,item))){setTyped('');setUnit('');}}}>
       <label>{t('Name in files')}<input value={typed} maxLength={maxMnemonic} onChange={event=>setTyped(event.target.value)}/></label>
-      <label>{t('Only in the unit')}<select value={unit} onChange={event=>setUnit(event.target.value)}><option value="">{t('any')}</option>{units.map(([unit])=><option key={unit}>{unit}</option>)}</select></label>
+      <label>{t('Only in the unit')}<select value={unit} onChange={event=>setUnit(event.target.value)}><option value="">{t('any')}</option>{offered.map(({code,label})=><option key={code} value={code}>{label}</option>)}</select></label>
       <Button small type="submit" disabled={locked||!typed.trim()||mine.some(item=>sameMnemonic(item,{name:typed,quantity:id,...unit&&{unit}}))}>{t('Add')}</Button>
       {clash&&<p className="note" role="status">{fillMessage(t('The set also gives this name to “{name}”. With both of them nothing will be suggested.'),{name:nameOf(clash.quantity)})}</p>}
     </form>:<p>{t('The built-in dictionary does not change. Create a set to add your own names and quantities.')} <Button small onClick={createSet}>{t('New set')}</Button></p>}

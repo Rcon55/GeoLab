@@ -1,3 +1,4 @@
+import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {BedChoice,BedNotes,OtherModels} from './BedChoice';
 import {useCurveNote} from '../dictionary/quantities';
 import {MatchWarning} from './MatchWarning';
@@ -67,7 +68,7 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
         {methodCurves[method].map(curve=>{
           const options=source?porosityCurves(source,curve):[],{label,empty,help}=curveLabels[curve],position=settings.curves[curve];
           return <ModelField key={curve} id={id+curve} label={t(label)} help={t(help)}>{fieldId=><select id={fieldId} value={options.some(option=>option.position===position)?position:0} onChange={event=>place({curves:{...settings.curves,[curve]:Number(event.target.value)},...!chain&&{from:'',to:''}})}>
-            <option value={0}>{t(options.length?'Choose a curve…':empty)}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {option.unit}{curveNote(option)}</option>)}</select>}</ModelField>;
+            <option value={0}>{t(options.length?'Choose a curve…':empty)}</option>{options.map(option=><option key={option.position} value={option.position}>{option.name}, {unitLabel(option.unit)}{curveNote(option)}</option>)}</select>}</ModelField>;
         })}
         {input('from','Interval from, m','Depth in the file where the interval starts. Choose an interval of one type of rock: the values of matrix and shale act on all of it. For another layer make a copy of the model.',settings.from,from=>place({from}),range&&number(range.from,2))}
         {input('to','Interval to, m','Depth in the file where the interval ends. An empty field means the end of the curves.',settings.to,to=>place({to}),range&&number(range.to,2))}</div>
@@ -77,7 +78,7 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
         <select id={fieldId} value={settings.shale} onChange={event=>change({shale:event.target.value})}>
           <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={settings.shale}>{t('Source is gone')}</option>}
           {shales.map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
-          {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unit}{curveNote(own)}</option>)}
+          {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unitLabel(unit)}{curveNote(own)}</option>)}
           <option value="none">{t('No shale correction')}</option></select>}</ModelField></div>
       <OtherModels kind="shale" logId={chart.sourceId} beds={settings.beds}/>
       {!shales.length&&!ready.length&&<p className="note">{t('This file has no shale volume yet. Create the shale volume model in the catalog, or calculate without the correction.')}</p>}</ModelBlock>

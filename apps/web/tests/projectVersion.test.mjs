@@ -28,3 +28,12 @@ test('a unit of another dimension is an error of the file',()=>{
   assert.throws(()=>curve('absolute_permeability_m2','OHMM'),/Unknown unit of a curve/);
   assert.throws(()=>curve('not_a_quantity','MD'),/Unknown unit of a curve/);
 });
+
+test('an own unit and an own display system need version 3',()=>{
+  const code='kgf/cm² = 98066.5 Pa',plain=sources.map(readSessionSource),body=value=>[{body:JSON.stringify(value)}];
+  assert.equal(sessionVersion(column('pressure_pa',code)),3);
+  assert.equal(sessionVersion(curve('pressure_pa',code)),3);
+  assert.equal(sessionVersion(plain,'{"units":"us"}',body({name:'k = 2 D',settings:{unit:''}})),2);
+  assert.equal(sessionVersion(plain,'{"units":{"dimensions":{},"quantities":{}}}'),3);
+  assert.equal(sessionVersion(plain,'{"units":"source"}',body({settings:{tracks:[{curves:[{unit:code}]}]}})),3);
+});

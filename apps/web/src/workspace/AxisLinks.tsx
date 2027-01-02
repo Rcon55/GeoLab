@@ -1,16 +1,15 @@
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {settingsChanged} from './chartSettings';
 import type {ReactNode} from 'react';
-import {baseQuantity,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {applyRule,baseQuantity,unitConversion} from '../../../../src/geolab/units/dictionary.ts';
 import type {Bounds,Scale} from '../visualization/scales';
 import {useTranslation} from '../i18n';
 
 export type AxisUnit={quantity?:string;unit?:string};
 type Axis=AxisUnit&{id:string;label:string;scale:Scale;apply:(bounds:Bounds|null)=>void};
-function multiplier(from:AxisUnit,to:AxisUnit){
+function linkRule(from:AxisUnit,to:AxisUnit){
   if(!from.quantity||baseQuantity(from.quantity)!==baseQuantity(to.quantity)||!from.unit||!to.unit)return;
-  const a=unitFactor(from.quantity,from.unit),b=unitFactor(from.quantity,to.unit);
-  if(a!==undefined&&b!==undefined)return a/b;
+  return unitConversion(from.quantity,from.unit,to.unit);
 }
 type Registry={
   axes:readonly Axis[];
@@ -41,7 +40,7 @@ export function AxisLinks({children,kept}:{children:ReactNode;kept?:{axisLinks?:
   },[]);
   function connect(from:string,to:string){
     const source=axes.find(a=>a.id===from),target=axes.find(a=>a.id===to);
-    if(to&&(!source||!target||source.scale!==target.scale||multiplier(source,target)===undefined))return;
+    if(to&&(!source||!target||source.scale!==target.scale||linkRule(source,target)===undefined))return;
     setLinks(previous=>{
       const next=new Map(previous);
       for(const id of [from,to]){
@@ -56,10 +55,10 @@ export function AxisLinks({children,kept}:{children:ReactNode;kept?:{axisLinks?:
   function publish(from:string,bounds:Bounds|null){
     const source=axes.find(a=>a.id===from),target=axes.find(a=>a.id===links.get(from));
     if(!source||!target)return;
-    const factor=multiplier(source,target);
-    if(factor===undefined)return;
+    const rule=linkRule(source,target);
+    if(!rule)return;
     if(!bounds){target.apply(null);return;}
-    const min=bounds.min*factor,max=bounds.max*factor;
+    const min=applyRule(bounds.min,rule),max=applyRule(bounds.max,rule);
     if(Number.isFinite(min)&&Number.isFinite(max)&&min<max&&(target.scale!=='log'||min>0))target.apply({min,max});
   }
   return <Context.Provider value={{axes,links,register,connect,publish}}>{children}</Context.Provider>;
@@ -75,7 +74,7 @@ export function useAxisLink(id:string|undefined,label:string,axis:AxisUnit|undef
     if(id&&quantity&&unit)return register?.({id,label,quantity,unit,scale,apply:bounds=>receiver.current(bounds)});
   },[id,label,quantity,unit,scale,register]);
   const candidates=useMemo(()=>context?.axes.filter(target=>target.id!==id&&target.scale===scale&&
-    multiplier({quantity,unit},target)!==undefined)??[],[context?.axes,id,quantity,unit,scale]);
+    linkRule({quantity,unit},target)!==undefined)??[],[context?.axes,id,quantity,unit,scale]);
   const t=useTranslation();
   return {
     publish:(bounds:Bounds|null)=>{if(id)context?.publish(id,bounds);},

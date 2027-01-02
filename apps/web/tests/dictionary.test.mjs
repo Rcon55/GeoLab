@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestQuantity} from '../../../src/geolab/table_import.ts';
-import {baseQuantity,dictionary,displayUnits,isOwnQuantity,logUnit,logUnitFactor,ownQuantityId,quantityGroups,quantityOf,systemUnit,unitEntries,unitFactor,usualQuantity} from '../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,dictionary,displayUnits,isOwnQuantity,logUnit,logUnitFactor,ownQuantityId,quantityGroups,quantityOf,systemUnit,applyRule,ownUnitCodeOf,readOwnUnit,unitCodes,unitConversion,unitFactor,unitLabel,usualQuantity} from '../../../src/geolab/units/dictionary.ts';
 import {suggestLogQuantity} from '../../../src/geolab/well_logs.ts';
 import ru from '../src/ru.ts';
 
@@ -21,7 +21,7 @@ test('codes, LAS units and table headers match Python',()=>{
 });
 
 test('former units, order of choices and display systems are kept',()=>{
-  for(const [quantity,units] of Object.entries(former.projects))assert.deepEqual(unitEntries(quantity),Object.entries(units));
+  for(const [quantity,units] of Object.entries(former.projects))assert.deepEqual(unitCodes(quantity).map(unit=>[unit,unitFactor(quantity,unit)]),Object.entries(units));
   for(const [quantity,{units,display}] of Object.entries(former.logs)){
     for(const [unit,factor] of Object.entries(units))assert.equal(logUnitFactor(quantity,unit),factor);
     assert.deepEqual(displayUnits(quantity),Object.keys(display));
@@ -51,4 +51,26 @@ test('the id of an own quantity says its units, as in Python',()=>{
   assert.deepEqual([displayUnits(porosity),systemUnit(porosity,'metric'),quantityOf(porosity).group],[displayUnits('porosity_fraction'),'%','rock']);
   assert.throws(()=>ownQuantityId('fraction','depth_m','k-1'),RangeError);
   assert.equal(baseQuantity(undefined),undefined);
+});
+
+test('temperature is converted with an offset, and one factor is refused',()=>{
+  for(const [value,from,to,expected] of fixture.temperature){
+    const result=applyRule(value,unitConversion('temperature_k',from,to));
+    assert.ok(Math.abs(result-expected)<1e-9,[value,from,to,result].join(' '));
+  }
+  assert.equal(unitFactor('temperature_k','K'),1);
+  for(const unit of ['°C','°F','degC','°X = 0.5 K + 3'])assert.throws(()=>unitFactor('temperature_k',unit),RangeError,unit);
+  assert.throws(()=>logUnitFactor('temperature_k','DEGC'),RangeError);
+});
+
+test('the code of an own unit says what it is, as in Python',()=>{
+  for(const [code,symbol,dimension,factor,offset] of fixture.units){
+    assert.deepEqual(readOwnUnit(code),symbol===null?undefined:{symbol,dimension,factor,offset},code);
+    assert.equal(unitLabel(code),symbol??code);
+  }
+  assert.equal(ownUnitCodeOf({symbol:'kgf/cm²',dimension:'pressure',factor:98066.5,offset:0}),'kgf/cm² = 98066.5 Pa');
+  assert.equal(ownUnitCodeOf({symbol:'°X',dimension:'temperature',factor:.5,offset:-3}),'°X = 0.5 K - 3');
+  for(const wrong of [{factor:0},{factor:-1},{factor:NaN},{symbol:''},{offset:5},{dimension:'mass'}])
+    assert.throws(()=>ownUnitCodeOf({symbol:'u',dimension:'pressure',factor:2,offset:0,...wrong}),RangeError,JSON.stringify(wrong));
+  assert.equal(unitFactor('depth_m','kgf/cm² = 98066.5 Pa'),undefined);
 });

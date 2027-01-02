@@ -5,8 +5,9 @@ import {addBoundary,mergeBoundary,moveBoundary,noLayers,removeBoundary,snapDepth
 import type {Bed,Layers,ReadingMethod} from '../../../../src/geolab/log_picking.ts';
 import {fillMessage,useLanguage} from '../i18n';
 import type {LogSource} from '../logs/logSource';
-import {displayFactor,limitInterval,trackPosition} from '../logs/trackModel';
-import type {Interval,Track} from '../logs/trackModel';
+import {applyRule,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
+import {displayRule,inverseRule,limitInterval,trackPosition} from '../logs/trackModel';
+import type {DrawnTrack,Interval} from '../logs/trackModel';
 import type {AnalysisSource} from '../subsets';
 import {useKept} from '../visualization/useKept';
 import type {KeptSettings} from '../workspace/chartSettings';
@@ -27,7 +28,7 @@ const gammaRay='gamma_ray_gapi';
 
 /** Tools of one panel with tracks. Results belong to the log file, so other panels show them too. */
 export function usePicking({kept,source,sources,cores,link,tracks,shown,show,interval,full,setInterval,cursor}:{
-  kept:KeptSettings;source:LogSource;/** Files and calculated curves that tracks can show. */sources:readonly LogSource[];cores:readonly AnalysisSource[];/** Core on these tracks. */link:CoreLink|undefined;tracks:readonly Track[];/** Chosen layering. Empty when none is shown. */shown:string|undefined;show:(id:string)=>void;
+  kept:KeptSettings;source:LogSource;/** Files and calculated curves that tracks can show. */sources:readonly LogSource[];cores:readonly AnalysisSource[];/** Core on these tracks. */link:CoreLink|undefined;tracks:readonly DrawnTrack[];/** Chosen layering. Empty when none is shown. */shown:string|undefined;show:(id:string)=>void;
   interval:Interval;full:Interval;setInterval:(interval:Interval)=>void;cursor:number|null;
 }){
   const {t,language}=useLanguage();
@@ -111,11 +112,11 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
     return true;
   },[changeReadings]);
   const readBySamples=useCallback((column:number,bed:string)=>changeReadings(readings=>dropManual(readings,column,bed)),[changeReadings]);
-  /** First place of a curve on the tracks, with the factor from the file to the scale. */
+  /** First place of a curve on the tracks, with the way from the file to the scale. */
   const placeOf=useCallback((column:ReadingColumn)=>{
     if(isCore(column))return undefined;
     const view=tracks.flatMap(track=>track.curves).find(item=>item.logId===column.logId&&item.position===column.position),from=sources.find(item=>item.id===column.logId);
-    return view&&from&&{scale:view.scale,unit:view.unit||column.unit,factor:displayFactor(from,view.position,view.unit)};
+    return view&&from&&{scale:view.scale,unit:unitLabel(view.unit||column.unit),rule:displayRule(from,view.position,view.unit)};
   },[tracks,sources]);
   const undo=useCallback(()=>{setMessage('');return !!at.current.layering&&undoLayers(at.current.layering.id);},[undoLayers]);
   const redo=useCallback(()=>{setMessage('');return !!at.current.layering&&redoLayers(at.current.layering.id);},[redoLayers]);
@@ -156,8 +157,8 @@ export function usePicking({kept,source,sources,cores,link,tracks,shown,show,int
       const place=placeOf(column);
       if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'||!place||found.value===null)return false;
       // A step is a pixel of a usual track.
-      const now=trackPosition(place.scale)(found.value*place.factor),by=(event.key==='ArrowRight'?1:-1)*(event.shiftKey?10:1)/200;
-      readByHand(column.id,reading!.bed,Number((valueAt(place.scale,(Number.isNaN(now)?0:now)+by,200)/place.factor).toPrecision(10)));
+      const now=trackPosition(place.scale)(applyRule(found.value,place.rule)),by=(event.key==='ArrowRight'?1:-1)*(event.shiftKey?10:1)/200;
+      readByHand(column.id,reading!.bed,Number(applyRule(valueAt(place.scale,(Number.isNaN(now)?0:now)+by,200),inverseRule(place.rule)).toPrecision(10)));
       return true;
     }
     if(event.key==='Enter'){add(cursor??(interval.from+interval.to)/2,event.altKey);return true;}

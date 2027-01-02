@@ -1,8 +1,10 @@
-import {useState} from 'react';
+import {useContext,useState} from 'react';
 import {Button} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
-import {displayUnits} from '../../../../src/geolab/units/dictionary.ts';
-import {curveView,defaultScale,imageTrack,inMilliseconds,maxTracks,spectrumTrack,timeScale,trackColors,validScale} from './trackModel';
+import {displayUnits,readOwnUnit,unitLabel} from '../../../../src/geolab/units/dictionary.ts';
+import {WorkspaceUnitsContext} from '../workspace/unitSystem';
+import {useUnits} from '../dictionary/quantities';
+import {curveSystemUnit,curveView,defaultScale,drawnCore,drawnCurve,keptCoreScale,keptScale,imageTrack,inMilliseconds,maxTracks,spectrumTrack,timeScale,trackColors,validScale} from './trackModel';
 import type {CurveView,Track,TrackScale} from './trackModel';
 import {curveHeights,defaultColorScale} from './spectrumModel';
 import type {SpectrumView} from './spectrumModel';
@@ -44,12 +46,16 @@ function HeightField({name,value,change}:{name:string;value:number;change:(value
     {invalid&&<p role="alert">{t('Enter a number above zero.')}</p>}</div>;
 }
 
+const bySystem='system';
+/** The customary units of a track and own ones. */
+const trackUnits=(quantity:string,units:readonly {code:string;label:string}[])=>{const usual=displayUnits(quantity);return [...usual.flatMap(unit=>units.find(({code})=>code===unit)??[]),...units.filter(({code})=>readOwnUnit(code))];};
+
 /** Contents of the tracks. It holds no state of its own, so it can be placed next to any chart. */
 export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields,addCore}:{
   tracks:Track[];setTracks:(update:(tracks:Track[])=>Track[])=>void;sources:readonly LogSource[];ownId:string;
   coreFields:readonly CoreField[];addCore:(field:CoreField,color:string)=>CoreView;
 }){
-  const t=useTranslation();
+  const t=useTranslation(),system=useContext(WorkspaceUnitsContext),unitsOf=useUnits();
   const change=(id:string,update:(track:Track)=>Track)=>setTracks(previous=>previous.map(track=>track.id===id?update(track):track));
   const changeCurve=(track:string,curve:CurveView)=>change(track,item=>({...item,curves:item.curves.map(old=>old.id===curve.id?curve:old)}));
   return <div className="track-settings">
@@ -78,24 +84,27 @@ export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields
         {track.curves.map(curve=>{
           const source=sources.find(item=>item.id===curve.logId);
           if(!source)return null;
-          const own=source.logs.curves[curve.position-1],name=own.name+(source.id===ownId?'':' · '+source.name),quantity=source.quantities[curve.position];
+          const own=source.logs.curves[curve.position-1],name=own.name+(source.id===ownId?'':' · '+source.name),quantity=source.quantities[curve.position],shown=drawnCurve(source,curve,system);
           return <div key={curve.id} className="track-item">
             <div className="track-item-heading"><input type="color" aria-label={t('Color')+': '+name} value={curve.color} onChange={event=>changeCurve(track.id,{...curve,color:event.target.value})}/>
               <strong title={own.description}>{name}</strong>
               <Button small minimal icon="cross" aria-label={t('Remove')+': '+name} onClick={()=>change(track.id,item=>({...item,curves:item.curves.filter(old=>old.id!==curve.id)}))}/></div>
-            {quantity?<label>{t('Unit')}<select aria-label={t('Unit')+': '+name} value={curve.unit} onChange={event=>changeCurve(track.id,{...curve,unit:event.target.value,scale:defaultScale(source,curve.position,event.target.value)})}>
-              <option value="">{t('As in the file')+': '+own.unit}</option>{displayUnits(quantity).map(unit=><option key={unit}>{unit}</option>)}</select></label>
-              :<span className="note">{t('Unit')}: {own.unit||'—'}</span>}
-            {view?<span className="note">{t('On the T2 axis')}</span>:<ScaleFields name={name} scale={curve.scale} change={scale=>changeCurve(track.id,{...curve,scale})}/>}
+            {quantity?<label>{t('Unit')}<select aria-label={t('Unit')+': '+name} value={curve.unit??bySystem} onChange={event=>{const unit=event.target.value===bySystem?null:event.target.value;changeCurve(track.id,{...curve,unit,scale:defaultScale(source,curve.position,unit)});}}>
+              <option value={bySystem}>{t('By the unit system')+': '+unitLabel(curveSystemUnit(source,curve.position,system)||own.unit)}</option><option value="">{t('As in the file')+': '+unitLabel(own.unit)}</option>
+              {trackUnits(quantity,unitsOf(quantity,curve.unit)).map(({code,label})=><option key={code} value={code}>{label}</option>)}</select></label>
+              :<span className="note">{t('Unit')}: {unitLabel(own.unit)||'—'}</span>}
+            {view?<span className="note">{t('On the T2 axis')}</span>:<ScaleFields name={name} scale={shown.scale} change={scale=>changeCurve(track.id,keptScale(source,curve,shown,scale))}/>}
           </div>;
         })}
         {track.core.map(core=>{
-          const name=coreFields.find(field=>field.ref===core.field)?.name;
-          return name!==undefined&&<div key={core.id} className="track-item">
+          const field=coreFields.find(field=>field.ref===core.field);
+          if(!field)return null;
+          const {name}=field,shown=drawnCore(field,core,system);
+          return <div key={core.id} className="track-item">
             <div className="track-item-heading"><input type="color" aria-label={t('Color')+': '+name} value={core.color} onChange={event=>change(track.id,item=>({...item,core:item.core.map(old=>old.id===core.id?{...core,color:event.target.value}:old)}))}/>
               <strong title={name}>{t('Core')}: {name}</strong>
               <Button small minimal icon="cross" aria-label={t('Remove')+': '+name} onClick={()=>change(track.id,item=>({...item,core:item.core.filter(old=>old.id!==core.id)}))}/></div>
-            <ScaleFields name={name} scale={core.scale} change={scale=>change(track.id,item=>({...item,core:item.core.map(old=>old.id===core.id?{...core,scale}:old)}))}/>
+            <ScaleFields name={name} scale={shown.scale} change={scale=>change(track.id,item=>({...item,core:item.core.map(old=>old.id===core.id?keptCoreScale(core,shown,scale):old)}))}/>
           </div>;
         })}
         {!picture&&(!view||sources.some(source=>addable(source).length>0))&&<label>{t('Add')}<select aria-label={t('Add to track')+' '+(index+1)} value="" onChange={event=>{
@@ -111,7 +120,7 @@ export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields
           {[...sources].sort((a,b)=>Number(b.id===ownId)-Number(a.id===ownId)).map(source=><optgroup key={source.id} label={source.name}>
             {!view&&!track.curves.length&&!track.core.length&&source.spectra.map((item,index)=><option key={item.id} value={JSON.stringify(['spectrum',source.id,index])}>{t('Spectrum')}: {item.name}</option>)}
             {!view&&!track.curves.length&&!track.core.length&&source.images.map((item,index)=><option key={item.id} value={JSON.stringify(['image',source.id,index])}>{t('Image')}: {item.name}</option>)}
-            {addable(source).map(curve=><option key={curve.position} value={JSON.stringify(['log',source.id,curve.position])}>{curve.name}{curve.unit&&' ['+curve.unit+']'}</option>)}</optgroup>)}
+            {addable(source).map(curve=><option key={curve.position} value={JSON.stringify(['log',source.id,curve.position])}>{curve.name}{curve.unit&&' ['+unitLabel(curve.unit)+']'}</option>)}</optgroup>)}
           {!view&&coreFields.length>0&&<optgroup label={t('Core')}>{coreFields.map(field=><option key={field.ref} value={JSON.stringify(['core',field.ref])}>{field.name}</option>)}</optgroup>}
         </select></label>}
         <Button small minimal icon="trash" onClick={()=>setTracks(previous=>previous.filter(item=>item.id!==track.id))}>{t('Remove track')}</Button>

@@ -1,5 +1,6 @@
 import { localMeasurementRef, rowRef } from './identity.ts';
-import { factor, fieldIndex, parseNumber } from './table_query.ts';
+import { analysisRule, fieldIndex, parseNumber } from './table_query.ts';
+import { applyRule } from './units/dictionary.ts';
 import type { TableSchema, RawRecord } from './table_query.ts';
 export type Request = { row: string; field: string; value: string };
 export type Patch = {
@@ -71,13 +72,13 @@ export function prepareCorrection(
       row = rows.get(r.row),
       ref = localMeasurementRef(r.row, r.field),
       numeric = parseNumber(r.value, schema.decimal),
-      f = factor(field);
+      rule = analysisRule(field);
     if (
       !row ||
       protectedFields.has(r.field) ||
-      f === undefined ||
+      !rule ||
       seen.has(ref) ||
-      (r.value.trim() && (numeric === null || !Number.isFinite(numeric * f)))
+      (r.value.trim() && (numeric === null || !Number.isFinite(applyRule(numeric, rule))))
     )
       throw new Error('Invalid correction target or value.');
     seen.add(ref);

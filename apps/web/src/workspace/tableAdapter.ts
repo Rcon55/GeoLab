@@ -4,7 +4,7 @@ import {
   tableRecords,
   validateQuery,
   fieldIndex,
-  factor,
+  analysisRule,
   cellValue,
   parseNumber,
 } from '../../../../src/geolab/table_query.ts';
@@ -121,7 +121,8 @@ export function diskStatement(project: StudioProject, schema: TableSchema, q: Ta
       delimiter = schema.decimal === '.' ? '\\.' : ',';
     const pattern = `^[+-]?([0-9]+(${delimiter}[0-9]*)?|${delimiter}[0-9]+)([eE][+-]?[0-9]+)?$`;
     const parsed = `CASE WHEN regexp_full_match(trim(${text}), '${pattern}') THEN try_cast(replace(trim(${text}), ',', '.') AS DOUBLE) END`;
-    const expression = normalized ? `(${parsed}) * ${factor(schema.fields[i]) ?? 'NULL'}` : parsed;
+    const rule = normalized ? analysisRule(schema.fields[i]) : undefined;
+    const expression = normalized ? `(${parsed}) * ${rule?.factor ?? 'NULL'} + ${rule?.offset ?? 0}` : parsed;
     return `CASE WHEN isfinite(${expression}) THEN ${expression} END`;
   };
   const where = q.filters.map((f) => {
