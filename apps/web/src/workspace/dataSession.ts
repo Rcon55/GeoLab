@@ -10,7 +10,8 @@ import {addBeside,addTab,emptyLayout,keepTabs,removeTab,restoreTab,tabsOf} from 
 import type {Layout} from './layout';
 import type {SessionSnapshot} from '../project/snapshot';
 import type {StoredResult} from '../models/useModels';
-import {chainMembers,suggestChain} from '../models/chainModel';
+import {applyChain,chainMembers,chainSteps,copyChain,joinChain,relinkResult,relinked,suggestChain} from '../models/chainModel';
+import type {ChainOrigin} from '../models/chainModel';
 import type {LogSource} from '../logs/logSource';
 import type {KeptSettings} from './chartSettings';
 import {settingsChanged} from './chartSettings';
@@ -41,6 +42,9 @@ type ScreenCommands={
   relation:(command:'edit'|'curves'|'remove',sourceId:string)=>void;
 };
 type Waiting={screen:string;run:(commands:Partial<ScreenCommands>)=>boolean};
+
+/** Identifiers of the models of a new chain. */
+const newMembers=()=>{const id=()=>'chart-'+crypto.randomUUID();return {shale:id(),porosity:id(),saturation:id()};};
 
 /** Subsets, categories and their checkboxes. They belong to the session, not to one screen. */
 export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categories'|'assigned'|'views'|'charts'|'screens'|'cores'|'memory'|'missing'|'results'|'interpretation'>){
@@ -136,16 +140,32 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   const editCharts=useCallback((edit:(charts:Charts)=>Charts)=>changeCharts(edit(latestCharts.current)),[changeCharts]);
   /** Three connected models and the chain that holds them. */
   const addChain=useCallback((source:LogSource)=>{
-    const [id,shale,porosity,saturation]=Array.from({length:4},()=>'chart-'+crypto.randomUUID()),chain={shale,porosity,saturation},parts=suggestChain(source,chain),own={sourceId:source.id};
+    const id='chart-'+crypto.randomUUID(),chain=newMembers(),{shale,porosity,saturation}=chain,parts=suggestChain(source,chain),own={sourceId:source.id};
     changeCharts(createChart(createChart(createChart(createChart(latestCharts.current,{id,kind:'chain',...own,chain}),{id:shale,kind:'shale',...own,shale:parts.shale}),
       {id:porosity,kind:'porosity',...own,porosity:parts.porosity}),{id:saturation,kind:'saturation',...own,saturation:parts.saturation}));
     return id;
   },[changeCharts]);
+  const applyChainTo=useCallback((id:string,source:LogSource,origin:ChainOrigin)=>{
+    const ids={id:'chart-'+crypto.randomUUID(),...newMembers()};
+    changeCharts(applyChain(latestCharts.current,id,ids,source,origin));
+    return ids.id;
+  },[changeCharts]);
+  /** Makes a chain of connected models. They keep their pages and charts. */
+  const joinModels=useCallback((saturation:string,input:Parameters<typeof joinChain>[3],source:LogSource)=>{
+    const id='chart-'+crypto.randomUUID();
+    changeCharts(joinChain(latestCharts.current,saturation,{id,shale:newMembers().shale},input,source));
+    return id;
+  },[changeCharts]);
   /** Copies the settings and the own set. */
-  const duplicateChart=useCallback((id:string,name:string)=>{
-    const copy='chart-'+crypto.randomUUID();
-    if(!findChart(latestCharts.current,id))return undefined;
-    changeCharts(copyChart(latestCharts.current,id,{id:copy,name}));
+  const duplicateChart=useCallback((id:string,rename:(name:string)=>string)=>{
+    const copy='chart-'+crypto.randomUUID(),chart=findChart(latestCharts.current,id);
+    if(!chart)return undefined;
+    if(chart.chain){
+      const ids={id:copy,...newMembers()},{chain}=chart,swap=relinked(chain,ids);
+      changeCharts(copyChain(latestCharts.current,id,ids,rename));
+      // The copy keeps its results when the original changes.
+      setResults(previous=>new Map([...previous,...chainSteps.flatMap((step):[string,StoredResult][]=>{const own=previous.get(chain[step]);return own&&'input' in own?[[ids[step],relinkResult(own,swap)]]:[];})]));
+    }else changeCharts(copyChart(latestCharts.current,id,{id:copy,name:chart.name&&rename(chart.name)}));
     setViews(previous=>{
       const own=ownOf(previous,{screen:'',panel:id});
       return setOwn(previous,{screen:'',panel:copy},own&&{...own,series:own.series.map(item=>({...item,id:crypto.randomUUID()}))});
@@ -266,10 +286,10 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
   },[memory]);
 
   return useMemo(()=>({...picking,deleteLayering,deleteMatch,deleteStrata,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,setViews:setViews as Dispatch<SetStateAction<ViewSets>>,
-    removeSource,register,command,charts,addChart,updateChart,editCharts,addChain,takeApart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
+    removeSource,register,command,charts,addChart,updateChart,editCharts,addChain,applyChainTo,joinModels,takeApart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
     subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,setMissing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult}),
     [picking,deleteLayering,deleteMatch,deleteStrata,subsets,saveSubset,removeSubset,categories,saveCategory,removeCategory,assigned,assign,views,removeSource,register,command,
-      charts,addChart,updateChart,editCharts,addChain,takeApart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
+      charts,addChart,updateChart,editCharts,addChain,applyChainTo,joinModels,takeApart,duplicateChart,deleteChart,screens,addScreen,datasetScreen,renameScreen,duplicateScreen,deleteScreen,setLayout,hasRoom,openTab,closeTab,
       subsetTabs,openSubsetTab,drafts,full,cores,chooseCore,missing,memory,remember,removed,undoDelete,forgetRemoved,results,saveResult]);
 }
 /** A deletion that is kept for undo, without a removed dataset or subset. */

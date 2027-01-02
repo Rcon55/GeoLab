@@ -65,3 +65,5 @@
 .chain-numbers dt{color:var(--studio-muted)}
 .chain-numbers dd{margin:0;font-variant-numeric:tabular-nums}
 .chain-missing{font-style:italic}
+.chain-actions{display:flex;flex-wrap:wrap;gap:8px}
+.chain-checks{margin:4px 0 0;padding-left:20px}

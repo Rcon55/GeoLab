@@ -2,23 +2,26 @@ import type {LogSource} from '../logs/logSource.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
 import type {PlotLine} from './modelTables.ts';
 import type {IdentifiedTable} from '../workspace/relations.ts';
-import {changeChart,findChart} from '../workspace/screens.ts';
+import {changeChart,copyChart,createChart,findChart} from '../workspace/screens.ts';
 import type {ChartObject,Charts} from '../workspace/screens.ts';
+import type {KeptSettings} from '../workspace/chartSettings.ts';
 import {rowRef,localSourceRef} from '../../../../src/geolab/identity.ts';
 import {logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {modelSourceId} from '../workspace/screens.ts';
 import {typed} from './logInput.ts';
 import {cellText,makeTable} from './logTable.ts';
 import type {Translate} from './logTable.ts';
-import {inputModel,parametersOf as porosityParameters,porosityCurves,suggestPorosity} from './porosityModel.ts';
+import {inputModel,methodCurves,parametersOf as porosityParameters,porosityCurves,suggestPorosity} from './porosityModel.ts';
 import type {PorositySettings} from './porosityModel.ts';
-import {parametersOf as saturationParameters,resistivityCurves,suggestSaturation} from './saturationModel.ts';
-import type {SaturationSettings} from './saturationModel.ts';
+import {parametersOf as saturationParameters,resistivityCurves,saturationTracks,suggestSaturation} from './saturationModel.ts';
+import type {Chain,SaturationSettings,SaturationStored} from './saturationModel.ts';
+import type {Track} from '../logs/trackModel.ts';
 import {gammaRayCurves,suggestShale} from './shaleModel.ts';
 import type {ShaleSettings} from './shaleModel.ts';
 
 /** Models of a chain, in the order of calculation. Their settings and results stay their own. */
-export type ChainSettings={shale:string;porosity:string;saturation:string};
+export type ChainSettings={shale:string;porosity:string;saturation:string;/** Where the first numbers came from, when the chain was applied to another file. */origin?:ChainOrigin};
+export type ChainOrigin={/** Names as they were then. */chain:string;file:string};
 export const chainSteps=['shale','porosity','saturation'] as const;
 export type ChainStep=typeof chainSteps[number];
 /** What every model of a chain reads. It changes in all of them at once, so it is never different. */
@@ -69,6 +72,82 @@ export function changeFile(charts:Charts,id:string,source:LogSource):Charts{
   const parts:Parts={shale:{...next.shale,relation:shale.relation,clean:shale.clean,shale:shale.shale},porosity:{...next.porosity,values:porosity.values,shale:used?next.porosity.shale:'none'},
     saturation:{...next.saturation,equation:saturation.equation,values:saturation.values,shale:used?next.saturation.shale:''}};
   return chainSteps.reduce((items,step)=>changeChart(items,chain[step],{sourceId:source.id,[step]:parts[step]}),changeChart(charts,id,{sourceId:source.id}));
+}
+
+/** New models with the same settings, connected to each other instead of to the original ones. */
+export function copyChain(charts:Charts,id:string,ids:{id:string}&Pick<ChainSettings,ChainStep>,rename:(name:string)=>string):Charts{
+  const {chain,name}=findChart(charts,id)!,swap=relinked(chain!,ids),copied=(next:Charts,from:string,to:string,name:string)=>copyChart(next,from,{id:to,name:name&&rename(name)});
+  let next=chainSteps.reduce((items,step)=>copied(items,chain![step],ids[step],findChart(charts,chain![step])!.name),copied(charts,id,ids.id,name));
+  const {porosity}=findChart(next,ids.porosity)!,{saturation}=findChart(next,ids.saturation)!;
+  next=changeChart(changeChart(next,ids.porosity,{porosity:{...porosity!,shale:swap(porosity!.shale)}}),ids.saturation,{saturation:{...saturation!,porosity:swap(saturation!.porosity),shale:swap(saturation!.shale)}});
+  const {shale,porosity:pores,saturation:water}=ids;
+  return changeChart(next,ids.id,{chain:{shale,porosity:pores,saturation:water,...chain!.origin&&{origin:chain!.origin}}});
+}
+/** Leads a setting that names a model of one chain to the same step of another. */
+export const relinked=(from:Pick<ChainSettings,ChainStep>,to:Pick<ChainSettings,ChainStep>)=>(source:string)=>{const step=chainSteps.find(step=>source===reference(from[step]));return step?reference(to[step]):source;};
+/** A ready result names the models it was made from. */
+export function relinkResult<Stored extends {input:object}>(stored:Stored,swap:(source:string)=>string):Stored{
+  const input=Object.fromEntries(Object.entries(stored.input).map(([key,value])=>[key,(key==='shale'||key==='porosity')&&typeof value==='string'?swap(value):value]));
+  return {...stored,input};
+}
+/** The same methods and numbers on another file. Nothing is confirmed. */
+export function applyChain(charts:Charts,id:string,ids:{id:string}&Pick<ChainSettings,ChainStep>,source:LogSource,origin:ChainOrigin):Charts{
+  const next=changeFile(copyChain(charts,id,ids,()=>''),ids.id,source);
+  return changeChart(next,ids.id,{chain:{...findChart(next,ids.id)!.chain!,origin}});
+}
+
+export type ChainCheck={title:'Curves'|'Lines of gamma ray'|'Formation water'|'Shale'|'Rock and fluid';/** Curves by quantity, or numbers by setting. */items:{key:string;value:string}[]};
+/** What another well can change, in the order of importance. Confirmed steps are left out. */
+export function chainChecks(charts:Charts,chain:ChainSettings,source:LogSource|undefined):ChainCheck[]{
+  const [shale,porosity,saturation]=[findChart(charts,chain.shale)!.shale!,findChart(charts,chain.porosity)!.porosity!,findChart(charts,chain.saturation)!.saturation!],open={shale:usesShale(charts,chain)&&!shale.confirmed,porosity:!porosity.confirmed,saturation:!saturation.confirmed};
+  const curve=(key:string,position:number|undefined)=>({key,value:position?source?.logs.curves[position-1]?.name??'':''}),numbers=(step:ChainStep,keys?:readonly string[],except=false)=>open[step]?stepNumbers(charts,chain,step).filter(({key})=>!keys||keys.includes(key)!==except):[];
+  const ofShale=['shaleDensity','shaleSlowness','shaleNeutron','shaleResistivity'];
+  const checks:ChainCheck[]=[{title:'Curves',items:[...open.shale?[curve('gammaRay',shale.curve)]:[],...open.porosity?methodCurves[porosity.method].map(name=>curve(name,porosity.curves[name])):[],...open.saturation?[curve('resistivity',saturation.resistivity)]:[]]},
+    {title:'Lines of gamma ray',items:numbers('shale')},{title:'Formation water',items:numbers('saturation',['waterResistivity'])},{title:'Shale',items:[...numbers('porosity',ofShale),...numbers('saturation',ofShale)]},
+    {title:'Rock and fluid',items:[...numbers('porosity',ofShale,true),...numbers('saturation',[...ofShale,'waterResistivity'],true)]}];
+  return checks.filter(({items})=>items.length);
+}
+
+type Joined=CommonInput&{/** Models that already have it. */models:string[]};
+export type JoinPlan={problem:string}|{/** Undefined when nothing takes shale volume from a model. */shale?:string;porosity:string;/** More than one when the models differ. */inputs:Joined[]};
+/** Models that this saturation is connected to. Undefined when there is nothing to join. */
+export function joinPlan(charts:Charts,id:string):JoinPlan|undefined{
+  const chart=findChart(charts,id),own=chart?.saturation,porosity=own&&inputModel(own.porosity),pores=porosity===undefined?undefined:findChart(charts,porosity);
+  if(!chart||!own||chainOf(charts,id)||pores?.kind!=='porosity'||pores.sourceId!==chart.sourceId)return undefined;
+  const volumes=[...new Set([pores.porosity!.shale,...own.equation==='simandoux'?[own.shale]:[]].flatMap(source=>inputModel(source)??[]))],members=[...volumes,pores.id,id];
+  if(volumes.length>1)return {problem:'Porosity and saturation take shale volume from two different models. Choose one of them to make a chain.'};
+  if(volumes.some(model=>{const found=findChart(charts,model);return found?.kind!=='shale'||found.sourceId!==chart.sourceId;}))return undefined;
+  if(members.some(model=>chainOf(charts,model)))return {problem:'One of these models already belongs to another chain.'};
+  const inputs:Joined[]=[];
+  for(const model of members){
+    const item=findChart(charts,model)!,{from,to,beds}=(item.shale??item.porosity??item.saturation)!,same=inputs.find(input=>input.beds===beds&&sameDepth(input.from,from)&&sameDepth(input.to,to));
+    if(same)same.models.push(model);else inputs.push({from,to,...beds!==undefined&&{beds},models:[model]});
+  }
+  return {...volumes.length>0&&{shale:volumes[0]},porosity:pores.id,inputs};
+}
+const sameDepth=(one:string,other:string)=>one.trim()===other.trim()||typed(one)!==null&&typed(one)===typed(other);
+/** Models that change their interval ask to confirm their numbers. The others stay as they are, with their results. */
+export function joinChain(charts:Charts,id:string,ids:{id:string;/** Used only when there is no model of shale volume. */shale:string},input:Joined,source:LogSource):Charts{
+  const plan=joinPlan(charts,id);
+  if(!plan||'problem' in plan)return charts;
+  const {sourceId,saturation:own}=findChart(charts,id)!,chain:ChainSettings={shale:plan.shale??ids.shale,porosity:plan.porosity,saturation:id},{from,to,beds}=input,used=reference(chain.shale);
+  let next=createChart(charts,{id:ids.id,kind:'chain',sourceId,chain});
+  if(!plan.shale)next=createChart(next,{id:ids.shale,kind:'shale',sourceId,shale:suggestShale(source)});
+  for(const step of chainSteps)next=patchStep(next,chain,step,{from,to,beds,...!input.models.includes(chain[step])&&{confirmed:false}} as Partial<ShaleSettings&PorositySettings&SaturationSettings>);
+  // Archie reads no shale volume, but the setting can still name a model outside.
+  return own!.equation==='archie'&&inputModel(own!.shale)!==undefined&&own!.shale!==used?patchStep(next,chain,'saturation',{shale:plan.shale?used:''}):next;
+}
+
+/** One side of a comparison: a model of saturation with what it was made from. */
+export type ChainSide={model:string;stored:SaturationStored;inputs:Chain};
+const otherColors=['#7c3aed','#c2410c','#a21caf'];
+/** Curves of the file stand once. Calculated curves of both chains share a track. */
+export function compareSettings(source:LogSource,own:ChainSide,other:ChainSide):KeptSettings{
+  const sides=[own,other].map(({model,stored,inputs})=>saturationTracks(model,source,stored,inputs).map((curves,group)=>group===4&&curves.length>1?[curves[inputs.shale||inputs.porosity!.stored.input.shaleVolume?1:0]]:curves));
+  const tracks=sides[0].map((curves,group)=>group<3?[...curves,...sides[1][group].filter(({position})=>!curves.some(curve=>curve.position===position))]:
+    [...curves,...sides[1][group].filter(curve=>!curves.some(({logId,position})=>logId===curve.logId&&position===curve.position)).map(curve=>({...curve,color:otherColors[group-3]}))]);
+  const [a,b]=[own.stored.input.interval,other.stored.input.interval];
+  return new Map<string,unknown>([['tracks',tracks.filter(curves=>curves.length).map((curves):Track=>({id:crypto.randomUUID(),core:[],curves}))],['interval',{from:Math.min(a.from,b.from),to:Math.max(a.to,b.to)}]]);
 }
 
 export type StepNumber={key:string;/** As it was typed. Empty means missing. */value:string};

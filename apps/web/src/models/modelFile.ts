@@ -134,8 +134,8 @@ const position=(value:unknown)=>Number.isInteger(value)&&Number(value)>=0?value 
 /** The input model may be gone: the page then asks for another one. */
 const modelSource=(value:unknown)=>/^$|^none$|^curve:\d+$|^model:./.test(string(value,200))?value as string:fail();
 export function readChain(value:unknown):ChainSettings{
-  const {shale,porosity,saturation}=record(value);
-  return {shale:string(shale,200),porosity:string(porosity,200),saturation:string(saturation,200)};
+  const {shale,porosity,saturation,origin}=record(value),from=origin===undefined?undefined:record(origin);
+  return {shale:string(shale,200),porosity:string(porosity,200),saturation:string(saturation,200),...from&&{origin:{chain:string(from.chain),file:string(from.file)}}};
 }
 export function readPorosity(value:unknown):PorositySettings{
   const {method,curves,shale,from,to,values,confirmed,core,beds}=record(value),empty=defaultPorosity('density');

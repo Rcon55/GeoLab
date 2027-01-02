@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chainInput,chainOf,chainTable,changeCommon,changeFile,chooseEquation,chooseMethod,confirmStep,filled,firstMethod,includeShale,soundChains,stepNumbers,suggestChain,usesShale} from '../src/models/chainModel.ts';
+import {applyChain,chainChecks,chainInput,chainOf,chainTable,changeCommon,changeFile,compareSettings,copyChain,joinChain,joinPlan,relinkResult,relinked,chooseEquation,chooseMethod,confirmStep,filled,firstMethod,includeShale,soundChains,stepNumbers,suggestChain,usesShale} from '../src/models/chainModel.ts';
 import {readChain} from '../src/models/modelFile.ts';
 import {createChart,findChart,noCharts} from '../src/workspace/screens.ts';
 import {emptySession,readSession,writeSession} from '../src/project/snapshot.ts';
@@ -97,4 +97,76 @@ test('a chain comes back from the project file, and a damaged one is refused',()
   assert.throws(damaged('chart-c',body=>{delete body.chain;}));
   assert.throws(damaged('chart-c',body=>{body.chain.porosity='chart-s';}));
   assert.throws(damaged('chart-p',body=>{body.porosity.from='101';}));
+});
+
+const ids={id:'chart-c2',shale:'chart-s2',porosity:'chart-p2',saturation:'chart-w2'},twin={shale:ids.shale,porosity:ids.porosity,saturation:ids.saturation};
+const pick=(charts,own,step)=>findChart(charts,own[step])[step];
+
+test('a copy of a chain is connected to itself and keeps the confirmed numbers',()=>{
+  const charts=agree(chooseEquation(built(),chain,'simandoux')),next=copyChain(charts,'chart-c',ids,name=>name+' (copy)');
+  assert.deepEqual(next.items.slice(0,4),charts.items);
+  assert.deepEqual(findChart(next,'chart-c2').chain,twin);
+  assert.deepEqual([pick(next,twin,'porosity').shale,pick(next,twin,'saturation').porosity,pick(next,twin,'saturation').shale],['model:chart-s2','model:chart-p2','model:chart-s2']);
+  assert.deepEqual(['shale','porosity','saturation'].map(step=>pick(next,twin,step).confirmed),[true,true,true]);
+  assert.deepEqual(next.items.slice(4).map(({name,number})=>[name,number]),Array(4).fill(['',2]));
+  assert.ok(soundChains(next));
+  const swap=relinked(chain,twin);
+  assert.deepEqual(relinkResult({input:{shale:'model:chart-s',porosity:'model:chart-p',start:0}},swap).input,{shale:'model:chart-s2',porosity:'model:chart-p2',start:0});
+  assert.deepEqual(relinkResult({input:{shale:120}},swap).input,{shale:120});assert.equal(swap('curve:2'),'curve:2');
+});
+
+test('another well takes the methods and numbers, and lists what to check',()=>{
+  const other=log('log-2',[curve(1,'GR','GAPI'),curve(2,'RHOB','G/CC'),curve(3,'RT','OHMM'),curve(4,'RS','OHMM')],{1:'gamma_ray_gapi',2:'bulk_density_kg_m3',3:'resistivity_ohm_m',4:'resistivity_ohm_m'});
+  let charts=changeCommon(built(),chain,{from:'101'});
+  charts=agree({...charts,items:charts.items.map(chart=>chart.id==='chart-s'?{...chart,shale:{...chart.shale,clean:'30',shale:'120'}}:chart.id==='chart-w'?{...chart,saturation:{...chart.saturation,values:{...chart.saturation.values,waterResistivity:'0.07'}}}:chart)});
+  const next=applyChain(charts,'chart-c',ids,other,{chain:'First',file:'log-1.las'});
+  assert.deepEqual(next.items.slice(0,4),charts.items);
+  assert.deepEqual(next.items.slice(4).map(({sourceId})=>sourceId),Array(4).fill('log-2'));
+  assert.deepEqual([chainInput(next,twin),['shale','porosity','saturation'].map(step=>pick(next,twin,step).confirmed)],[{from:'',to:''},[false,false,false]]);
+  assert.ok(soundChains(next));
+  const checks=chainChecks(next,findChart(next,'chart-c2').chain,other);
+  assert.deepEqual(checks.map(({title})=>title),['Curves','Lines of gamma ray','Formation water','Shale','Rock and fluid']);
+  // Two curves of resistivity: the person chooses.
+  assert.deepEqual(checks[0].items,[{key:'gammaRay',value:'GR'},{key:'density',value:'RHOB'},{key:'resistivity',value:''}]);
+  assert.deepEqual(checks[1].items.map(({value})=>value),['30','120']);
+  assert.deepEqual(checks[2].items,[{key:'waterResistivity',value:'0.07'}]);
+  assert.deepEqual(chainChecks(agree2(next),twin,other),[]);
+  const content=writeSession({...emptySession,logs:[log(),other],charts:next});
+  assert.deepEqual(findChart(readSession(content,new Map()).charts,'chart-c2').chain.origin,{chain:'First',file:'log-1.las'});
+});
+const agree2=charts=>['shale','porosity','saturation'].reduce((next,step)=>confirmStep(next,twin,step,true),charts);
+const loose=charts=>({...charts,items:charts.items.filter(({kind})=>kind!=='chain')});
+const part=(charts,id,kind,patch)=>({...charts,items:charts.items.map(chart=>chart.id===id?{...chart,[kind]:{...chart[kind],...patch}}:chart)});
+
+test('ready models become a chain, and different intervals are a choice',()=>{
+  const charts=loose(agree(changeCommon(built(),chain,{from:'100'})));
+  assert.equal(joinPlan(built(),'chart-w'),undefined);
+  // The same depth written in another way is not a difference.
+  const same=part(charts,'chart-p','porosity',{from:'100,0'}),plan=joinPlan(same,'chart-w');
+  assert.deepEqual(plan.inputs.map(({models})=>models),[['chart-s','chart-p','chart-w']]);
+  const joined=joinChain(same,'chart-w',{id:'chart-c',shale:'chart-n'},plan.inputs[0],log());
+  assert.ok(soundChains(joined));assert.deepEqual([findChart(joined,'chart-c').chain,confirmed(joined)],[chain,[true,true,true]]);
+  const apart=part(charts,'chart-s','shale',{from:'101'}),choice=joinPlan(apart,'chart-w');
+  assert.deepEqual(choice.inputs.map(({from,models})=>[from,models]),[['101',['chart-s']],['100',['chart-p','chart-w']]]);
+  const taken=joinChain(apart,'chart-w',{id:'chart-c',shale:'chart-n'},choice.inputs[1],log());
+  assert.ok(soundChains(taken));assert.deepEqual(confirmed(taken),[false,true,true]);
+});
+
+test('a chain of two models gets an unused step of shale volume',()=>{
+  const charts=part(loose(built()),'chart-p','porosity',{shale:'none'}),two={...charts,items:charts.items.filter(({id})=>id!=='chart-s')},plan=joinPlan(two,'chart-w');
+  assert.equal(plan.shale,undefined);
+  const joined=joinChain(two,'chart-w',{id:'chart-c',shale:'chart-n'},plan.inputs[0],log()),{chain:own}=findChart(joined,'chart-c');
+  assert.deepEqual([own.shale,usesShale(joined,own),soundChains(joined)],['chart-n',false,true]);
+  const other=createChart(part(loose(chooseEquation(built(),chain,'simandoux')),'chart-w','saturation',{shale:'model:chart-x'}),{id:'chart-x',kind:'shale',sourceId:'log-1',shale:suggestChain(log(),chain).shale});
+  assert.match(joinPlan(other,'chart-w').problem,/two different/);
+  assert.equal(joinPlan(part(loose(built()),'chart-w','saturation',{porosity:'curve:2'}),'chart-w'),undefined);
+});
+
+test('two chains share tracks, and a curve of the file stands once',()=>{
+  const side=(own,density=2)=>({model:own.saturation,stored:{input:{source:'log-1',resistivity:3,shale:'none',porosity:'model:'+own.porosity,interval:{from:own===chain?100:101,to:102}}},
+    inputs:{porosity:{id:own.porosity,stored:{input:{shale:'model:'+own.shale,shaleVolume:[0],curves:{density}}}},shale:{id:own.shale,stored:{input:{curve:1}}}}});
+  const settings=compareSettings(log(),side(chain),side(twin)),tracks=settings.get('tracks').map(({curves})=>curves.map(({logId,position})=>logId+' '+position));
+  assert.deepEqual(tracks,[['log-1 1'],['log-1 3'],['log-1 2'],['model:chart-s:log 1','model:chart-s2:log 1'],['model:chart-p:log 2','model:chart-p2:log 2'],['model:chart-w:log 1','model:chart-w2:log 1']]);
+  assert.deepEqual(settings.get('interval'),{from:100,to:102});
+  for(const {curves} of settings.get('tracks').slice(3))assert.notEqual(curves[0].color,curves[1].color);
 });

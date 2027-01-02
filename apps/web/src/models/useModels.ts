@@ -135,7 +135,8 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const parts=[chart.porosity,source,problem,results,model!==undefined&&shaleOf(model)],known=porosities.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
       const prepared=refused(withBeds(source,preparePorosity(source,settings,supplyFor(chart.sourceId,settings.beds))),problem),{own,same}=resultFor(id,prepared.fingerprint);
-      const kept=(same??own) as PorosityStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:PorosityState={kind:'porosity',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      // A result of an equal model names other models.
+      const found=(same??own) as PorosityStored|undefined,kept=found&&found!==own?{...found,input:{...found.input,shale:settings.shale}}:found,stored=kept?.input.source===source?.id?kept:undefined,state:PorosityState={kind:'porosity',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       porosities.current.set(id,{parts,state});
       return state;
     }
@@ -146,7 +147,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       const parts=[chart.saturation,source,problem,results,porosity!==undefined&&porosityOf(porosity),shale!==undefined&&shaleOf(shale)],known=saturations.current.get(id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.state;
       const prepared=refused(withBeds(source,prepareSaturation(source,settings,supplyFor(chart.sourceId,settings.beds))),problem),{own,same}=resultFor(id,prepared.fingerprint);
-      const kept=(same??own) as SaturationStored|undefined,stored=kept?.input.source===source?.id?kept:undefined,state:SaturationState={kind:'saturation',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      const found=(same??own) as SaturationStored|undefined,kept=found&&found!==own?{...found,input:{...found.input,porosity:settings.porosity,shale:settings.equation==='simandoux'?settings.shale:'none'}}:found,stored=kept?.input.source===source?.id?kept:undefined,state:SaturationState={kind:'saturation',source,drawn:drawnFrom(stored),settings,prepared,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
       saturations.current.set(id,{parts,state});
       return state;
     }
@@ -194,9 +195,10 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
     function rowsOf(id:string):LogSource|undefined{
       const chart=findChart(charts,id)!,state=logModelOf(id),from=state&&('drawn' in state?state.drawn:state.source);
       if(!from||!state.stored)return undefined;
-      const name=chartName(chart,t),parts=[from,state.stored,name,t],known=curves.current.get(chart.id);
+      const name=chartName(chart,t),chain=chainOf(charts,id),chainName=chain&&chartName(chain,t),parts=[from,state.stored,name,chainName,t],known=curves.current.get(chart.id);
       if(known?.parts.every((part,index)=>part===parts[index]))return known.log;
-      const log=state.kind==='shale'?shaleLog(chart.id,name,from,state.stored!,t):state.kind==='porosity'?porosityLog(chart.id,name,from,state.stored!,t):state.kind==='saturation'?saturationLog(chart.id,name,from,state.stored!,t):state.kind==='nmrPermeability'?nmrLog(chart.id,name,from,state.stored!,t):permeabilityLog(chart.id,name,from,state.stored!,t);
+      const log:LogSource=state.kind==='shale'?shaleLog(chart.id,name,from,state.stored!,t):state.kind==='porosity'?porosityLog(chart.id,name,from,state.stored!,t):state.kind==='saturation'?saturationLog(chart.id,name,from,state.stored!,t):state.kind==='nmrPermeability'?nmrLog(chart.id,name,from,state.stored!,t):permeabilityLog(chart.id,name,from,state.stored!,t);
+      if(chainName)log.chain=chainName;
       curves.current.set(chart.id,{parts,log});
       return log;
     }
