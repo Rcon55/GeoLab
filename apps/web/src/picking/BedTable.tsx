@@ -2,7 +2,7 @@ import {memo,useState} from 'react';
 import {Button,Icon} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
 import Field,{numberOf} from './Field';
-import {rockName} from './layering';
+import {rockLabel} from './layering';
 import {movesAnything} from './matching';
 import {bedHorizon} from './stratigraphy';
 import {isCore,methodNames,problemText} from './readings';
@@ -48,7 +48,7 @@ function BedTable({tools}:{tools:PickingTools}){
           <td><span className="bed-depth">{at(top.id,label('Top, m'),top.depth)}{drop(top.id,label('Delete the top boundary'))}</span></td>
           <td><span className="bed-depth">{at(base.id,label('Base, m'),base.depth)}{index===beds.length-1&&drop(base.id,label('Delete the base boundary'))}</span></td>
           <td className="bed-value">{plain(Number((base.depth-top.depth).toFixed(4)))}</td>
-          <td><span className="bed-rock"><Swatch rock={rocks.find(rock=>rock.id===bed.rock)}/><select aria-label={label('Lithology')} value={bed.rock??''} onChange={event=>edit([bed.id],{rock:event.target.value||null})}><option value="">{t('Not set')}</option>{rocks.map(rock=><option key={rock.id} value={rock.id}>{rockName(rock,t)}</option>)}</select></span></td>
+          <td><span className="bed-rock"><Swatch rock={rocks.find(rock=>rock.id===bed.rock)}/><select aria-label={label('Lithology')} value={bed.rock??''} onChange={event=>edit([bed.id],{rock:event.target.value||null})}><option value="">{t('Not set')}</option>{rocks.map(rock=><option key={rock.id} value={rock.id}>{rockLabel(rock,t)}</option>)}</select></span></td>
           {dated&&<td>{bedHorizon(layers,index,strata,units,t)||'—'}</td>}
           {columns.map(column=><ReadingCell key={column.id} tools={tools} column={column} bed={bed.id} label={column.name+': '+number} found={results.get(column.id)?.get(bed.id)}/>)}
           <td><Field wide label={label('Note')} value={bed.note} save={note=>{edit([bed.id],{note:note.trim()});return true;}}/></td>

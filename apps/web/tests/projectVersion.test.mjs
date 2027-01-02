@@ -29,6 +29,12 @@ test('a unit of another dimension is an error of the file',()=>{
   assert.throws(()=>curve('not_a_quantity','MD'),/Unknown unit of a curve/);
 });
 
+test('a nested horizon needs version 3, and a list without nesting does not',()=>{
+  const plain=sources.map(readSessionSource),list=parent=>[{kind:'horizons',body:JSON.stringify({items:[{id:'a'},{id:'b',...parent&&{parent}}]})}];
+  assert.equal(sessionVersion(plain,'{"units":"source"}',list('a')),3);
+  assert.equal(sessionVersion(plain,'{"units":"source"}',list()),2);
+});
+
 test('an own unit and an own display system need version 3',()=>{
   const code='kgf/cm² = 98066.5 Pa',plain=sources.map(readSessionSource),body=value=>[{body:JSON.stringify(value)}];
   assert.equal(sessionVersion(column('pressure_pa',code)),3);

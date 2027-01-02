@@ -1,14 +1,14 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {KeyboardEvent} from 'react';
-import {reversals} from '../../../../src/geolab/log_picking.ts';
+import {earlyTops,reversals} from '../../../../src/geolab/log_picking.ts';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
 import {fillMessage,useLanguage} from '../i18n';
 import type {LogSource} from '../logs/logSource';
 import type {Interval} from '../logs/trackModel';
 import {useSession} from '../workspace/dataSession';
 import {roundDepth} from './layering';
-import {dropTop,emptyStrata,putTop,setBase,setSure,topPlace,unitName} from './stratigraphy';
-import type {Strata} from './stratigraphy';
+import {dropTop,emptyStrata,parentsOf,putTop,setBase,setSure,topPlace,unitName} from './stratigraphy';
+import type {Strata,Unit} from './stratigraphy';
 
 /** Tops of horizons in one panel. They belong to the log file, so other panels show them too. */
 export function useStratigraphy({source,layers,snapTo,step,interval,full,cursor,reveal,say}:{
@@ -28,7 +28,16 @@ export function useStratigraphy({source,layers,snapTo,step,interval,full,cursor,
     const depth=(id:string)=>depthText(tops.find(item=>item.unit===id)!.depth);
     return fillMessage(t('Older above younger: {above} at {from}, {below} at {to}.'),{above:short(above),from:depth(above),below:short(below),to:depth(below)});
   },[depthText,short,t]);
-  const reversed=useMemo(()=>reversals(units.map(({id})=>id),strata.tops.filter(({unit})=>units.some(({id})=>id===unit))),[units,strata]);
+  const earlyText=useCallback(([id,holder]:readonly [string,string],{tops}:Strata)=>{
+    const depth=(id:string)=>depthText(tops.find(item=>item.unit===id)!.depth);
+    return fillMessage(t('{name} at {from} stands above the top of {holder} at {to}, which holds it.'),{name:short(id),from:depth(id),holder:short(holder),to:depth(holder)});
+  },[depthText,short,t]);
+  /** What is unusual in the order of tops, as text. */
+  const warnings=useCallback((strata:Strata,units:readonly Unit[],of?:string)=>{
+    const known=strata.tops.filter(({unit})=>units.some(({id})=>id===unit)),parents=parentsOf(units),about=(pair:readonly [string,string])=>of===undefined||pair.includes(of);
+    return {early:earlyTops(known,parents).filter(about).map(pair=>earlyText(pair,strata)),turned:reversals(units.map(({id})=>id),known,parents).filter(about).map(pair=>reversalText(pair,strata))};
+  },[earlyText,reversalText]);
+  const problems=useMemo(()=>{const {early,turned}=warnings(strata,units);return [...early,...turned];},[strata,units,warnings]);
 
   const choose=useCallback((id:string)=>{setUnit(id);say('');},[say]);
   const place=useCallback((id:string,pointer:number,free:boolean)=>topPlace(free?{boundaries:[],beds:[]}:at.current.layers,at.current.strata,id,pointer,free?depth=>depth:snapTo),[snapTo]);
@@ -41,11 +50,11 @@ export function useStratigraphy({source,layers,snapTo,step,interval,full,cursor,
     setUnit(id);
     if(after===strata)return true;
     changeStrata(logId,now=>putTop(now,id,depth));
-    const turned=reversals(units.map(item=>item.id),after.tops).filter(pair=>pair.includes(id));
+    const {early,turned}=warnings(after,units,id);
     // One short sentence: a second line would push the tracks down. The table names every reversed pair.
-    say(turned.length?reversalText(turned[0],after)+' '+t('It is saved: faults and overturned folds do so.'):far&&before?fillMessage(t('The top of {name} moved from {from} to {to}.'),{name:short(id),from:depthText(before.depth),to:depthText(depth)}):'');
+    say(early.length?early[0]:turned.length?turned[0]+' '+t('It is saved: faults and overturned folds do so.'):far&&before?fillMessage(t('The top of {name} moved from {from} to {to}.'),{name:short(id),from:depthText(before.depth),to:depthText(depth)}):'');
     return true;
-  },[changeStrata,depthText,logId,reversalText,say,short,t]);
+  },[changeStrata,depthText,logId,say,short,t,warnings]);
   const add=useCallback((id:string,pointer:number,free:boolean)=>{
     if(!id){say(t('Choose a horizon in the list first.'));return false;}
     const depth=place(id,pointer,free);
@@ -74,7 +83,7 @@ export function useStratigraphy({source,layers,snapTo,step,interval,full,cursor,
     if(depth>=full.from&&depth<=full.to&&put(unit,depth))reveal(depth,depth);
     return true;
   }
-  const tools=useMemo(()=>({strata,units,unit,choose,place,put,add,remove,mark,putBase,undo,redo,canUndo,canRedo,reversed,reversalText}),
-    [strata,units,unit,choose,place,put,add,remove,mark,putBase,undo,redo,canUndo,canRedo,reversed,reversalText]);
+  const tools=useMemo(()=>({strata,units,unit,choose,place,put,add,remove,mark,putBase,undo,redo,canUndo,canRedo,problems}),
+    [strata,units,unit,choose,place,put,add,remove,mark,putBase,undo,redo,canUndo,canRedo,problems]);
   return {tools,onKey};
 }

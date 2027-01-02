@@ -1,6 +1,6 @@
 import {Menu,MenuDivider,MenuItem} from '@blueprintjs/core';
 import {countLabel,useLanguage} from '../i18n';
-import {rockName,rockStyle} from './layering';
+import {rockLabel,rockStyle} from './layering';
 import type {Rock} from './layering';
 import type {PickingTools} from './usePicking';
 
@@ -13,7 +13,7 @@ export default function RockList({tools:{rocks,layers,chosen,edit,clearChosen},c
   const item=(id:string|null,name:string,rock?:Rock)=><MenuItem key={id??''} roleStructure="listoption" selected={common===id} icon={<Swatch rock={rock}/>} text={name} onClick={()=>apply({rock:id})}/>;
   return <Menu aria-label={t('Lithology')} role="listbox" className="rock-list">
     <MenuDivider title={t('Lithology')+(beds.length>1?': '+beds.length.toLocaleString(language)+' '+countLabel(language,'beds',beds.length):'')}/>
-    {rocks.map(rock=>item(rock.id,rockName(rock,t),rock))}
+    {rocks.map(rock=>item(rock.id,rockLabel(rock,t),rock))}
     {item(null,t('Not set'))}
     <MenuDivider/>
     <MenuItem roleStructure="listoption" selected={skipped} icon={<span className="rock-swatch pick-skip" aria-hidden/>} text={t('Do not interpret')} onClick={()=>apply({skip:!skipped})}/>

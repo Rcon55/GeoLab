@@ -14,7 +14,7 @@ export default function FileCheck({logs,set,edit}:{logs:readonly LogSource[];set
   const files=logs.filter(log=>log.logs.curves.length),log=files.find(item=>item.id===wanted)??files[0];
   const rows=useMemo(()=>log?.logs.curves.map(curve=>({curve,suggestion:suggestCurve(set,curve.name,curve.unit)}))??[],[log,set]);
   const label=new Map(choices.map(item=>[item.id,item.label])),ids=choices.map(item=>item.id);
-  return <section className="dictionary-check" aria-labelledby="dictionary-check"><h3 id="dictionary-check">{t('Check on an open LAS file')}</h3>
+  return <section className="dictionary-check" aria-labelledby="dictionary-check"><h3 id="dictionary-check" tabIndex={-1}>{t('Check on an open LAS file')}</h3>
     {!log?<p className="note">{t('Open a LAS file to see which of its curves the dictionary recognizes.')}</p>:<>
       <p><label>{t('File')} <select value={log.id} onChange={event=>setWanted(event.target.value)}>{files.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{' '}
         <span role="status">{fillMessage(t('Recognized: {count} of {total}'),{count:rows.filter(row=>row.suggestion?.quantity).length,total:rows.length})}</span></p>

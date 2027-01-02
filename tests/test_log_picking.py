@@ -15,16 +15,19 @@ from geolab.log_picking import (
     add_tie,
     agreement,
     check_layers,
+    check_parents,
     check_ties,
     check_tops,
     core_run,
     core_runs,
+    early_tops,
     horizon_at,
     horizons,
     matched_depth,
     merge_boundary,
     move_boundary,
     move_tie,
+    nested_horizons,
     remove_boundary,
     remove_tie,
     reversals,
@@ -180,4 +183,21 @@ def test_tops(case):
 def test_broken_tops_are_refused(case):
     with pytest.raises(PickingError) as error:
         check_tops(tops(case["tops"]), case["base"])
+    assert str(error.value) == case["error"]
+
+
+@named(FIXTURE["nested"])
+def test_nested_units(case):
+    marked, parents = tops(case["tops"]), case["parents"]
+    check_parents(case["units"], parents)
+    found = nested_horizons(marked, case["base"], parents)
+    assert [[item.unit, item.top, item.base, item.implied] for item in found] == case["horizons"]
+    assert [list(pair) for pair in early_tops(marked, parents)] == case["early"]
+    assert [list(pair) for pair in reversals(case["units"], marked, parents)] == case["reversals"]
+
+
+@named(FIXTURE["brokenParents"])
+def test_broken_parents_are_refused(case):
+    with pytest.raises(PickingError) as error:
+        check_parents(case["units"], case["parents"])
     assert str(error.value) == case["error"]

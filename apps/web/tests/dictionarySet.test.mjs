@@ -8,7 +8,7 @@ import {curveOptions} from '../src/models/logInput.ts';
 import ru from '../src/ru.ts';
 
 const own=ownQuantityId('fraction','porosity_fraction','a1'),apparent=ownQuantityId('resistivity','','a2');
-const empty={id:'set-1',name:'Company',quantities:[],mnemonics:[],units:[],display:{dimensions:{},quantities:{}}};
+const empty={id:'set-1',name:'Company',quantities:[],mnemonics:[],units:[],display:{dimensions:{},quantities:{}},rocks:null,horizons:null};
 const set={...empty,quantities:[{id:own,name:'Пористость по методике',group:'rock'},{id:apparent,name:'Rwa',group:'Water'}],
   mnemonics:[{name:'PERM_MW',quantity:'absolute_permeability_m2'},{name:'KP_M',quantity:own},{name:'RWA',quantity:apparent},{name:'X1',quantity:apparent},{name:'x1',quantity:'resistivity_ohm_m'}]};
 const text=value=>new TextEncoder().encode(value),clone=value=>JSON.parse(JSON.stringify(value));
@@ -55,9 +55,9 @@ test('a file gives back the same set',()=>{
 test('a damaged file is refused whole',()=>{
   const file=writeSet(set),broken=(change,message)=>{const value=clone(file);change(value);assert.throws(()=>readSet(value),error=>{assert.match(error.message,message);assert.ok(ru[error.message],error.message);return true;});};
   broken(value=>{value.format='x';},/not a dictionary/);
-  broken(value=>{value.version=3;},/version/);
+  broken(value=>{value.version=4;},/version/);
   broken(value=>{value.version=1;},/does not know/);
-  broken(value=>{value.rocks=[];},/does not know/);
+  broken(value=>{value.extra=[];},/does not know/);
   broken(value=>{value.mnemonics[0].factor=0;},/does not know/);
   broken(value=>{delete value.mnemonics;},/damaged/);
   broken(value=>{value.quantities[1].id=value.quantities[0].id;},/repeated/);
@@ -111,7 +111,7 @@ const force={code:'kgf/cm² = 98066.5 Pa',spellings:['кгс/см2','KGF']},heav
 const equipped=showIn(showIn(saveUnit(saveUnit(set,force),heavy),'dimensions','pressure',force.code),'quantities','porosity_fraction','fraction');
 
 test('a set of the first version is read, and units with a display system are kept in a file',()=>{
-  const {units,display,...old}=writeSet(set);
+  const {units,display,rocks,horizons,...old}=writeSet(set);
   assert.deepEqual(readSet({...old,version:1}),set);
   assert.deepEqual(readSetText(JSON.stringify(writeSet(equipped))),equipped);
   assert.deepEqual(compareSets(set,equipped),{added:4,changed:0,same:7,absent:0});

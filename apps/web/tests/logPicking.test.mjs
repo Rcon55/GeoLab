@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {checkTops,horizonAt,horizons,reversals,addTie,agreement,checkTies,coreRun,coreRuns,matchedDepth,moveTie,removeTie,sourceDepth,stretches,addBoundary,checkLayers,mergeBoundary,moveBoundary,removeBoundary,snapDepth,takeReading} from '../../../src/geolab/log_picking.ts';
+import {checkParents,checkTops,earlyTops,nestedHorizons,horizonAt,horizons,reversals,addTie,agreement,checkTies,coreRun,coreRuns,matchedDepth,moveTie,removeTie,sourceDepth,stretches,addBoundary,checkLayers,mergeBoundary,moveBoundary,removeBoundary,snapDepth,takeReading} from '../../../src/geolab/log_picking.ts';
 
 const fixture=JSON.parse(readFileSync(new URL('../../../tests/fixtures/log_picking.json',import.meta.url),'utf8'));
 const edits={add:addBoundary,move:moveBoundary,remove:removeBoundary,merge:mergeBoundary};
@@ -59,4 +59,12 @@ for(const {name,units,tops,base,horizons:wanted,reversals:turned,places} of fixt
   assert.deepEqual(reversals(units,tops),turned);
   for(const [depth,unit] of places)assert.equal(horizonAt(tops,depth,base),unit);
 });
+for(const {name,units,parents,tops,base,horizons:wanted,early,reversals:turned} of fixture.nested)test('nested units: '+name,()=>{
+  const held=new Map(Object.entries(parents));
+  checkParents(units,held);
+  assert.deepEqual(nestedHorizons(tops,base,held).map(item=>[item.unit,item.top,item.base,item.implied]),wanted);
+  assert.deepEqual(earlyTops(tops,held),early);
+  assert.deepEqual(reversals(units,tops,held),turned);
+});
+for(const {name,units,parents,error} of fixture.brokenParents)test('broken parents: '+name,()=>assert.throws(()=>checkParents(units,new Map(Object.entries(parents))),{message:error}));
 for(const {name,tops,base,error} of fixture.brokenTops)test('broken tops: '+name,()=>assert.throws(()=>checkTops(tops,base),{message:error}));

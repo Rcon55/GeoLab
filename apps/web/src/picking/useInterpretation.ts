@@ -1,14 +1,22 @@
 import {useCallback,useMemo,useRef,useState} from 'react';
 import type {RefObject} from 'react';
 import type {Layers} from '../../../../src/geolab/log_picking.ts';
-import {addStep,createLayering,noSteps,stepBack,stepForward,stepsOf,withKnownRocks} from './layering';
+import {addStep,createLayering,moveRocks,noSteps,stepBack,stepForward,stepsOf,withKnownRocks} from './layering';
 import type {Interpretation,Layering,Rock,Steps} from './layering';
 import {emptyMatch} from './matching';
 import type {DepthMatch} from './matching';
 import {keepManual} from './readings';
 import type {Division,Readings} from './readings';
-import {emptyStrata,withKnownUnits} from './stratigraphy';
+import {emptyStrata,moveTops,withKnownUnits} from './stratigraphy';
 import type {Strata,Unit} from './stratigraphy';
+
+export type Moves=ReadonlyMap<string,string|null>;
+const noMoves:Moves=new Map();
+const inSteps=<T,>(all:Map<string,Steps<T>>,edit:(item:T)=>T)=>{for(const [id,{past,future}] of all)all.set(id,{past:past.map(edit),future:future.map(edit)});};
+/** Lists before a change, with the objects that it touched as they were and as it left them. */
+type ListStep=Pick<Interpretation,'rocks'|'units'>&{layerings:ReadonlyMap<string,readonly [Layering,Layering]>;strata:ReadonlyMap<string,readonly [Strata,Strata]>};
+/** Objects that a change replaced. */
+const replaced=<T extends {id:string}>(before:readonly T[],after:readonly T[])=>new Map(after.flatMap((item,index)=>item===before[index]?[]:[[item.id,[before[index],item] as const] as const]));
 
 /** Objects of one kind, one for a log file, with steps for undo. The first change makes the object. */
 function useFileObjects<T extends {id:string;logId:string}>(kind:'matches'|'strata',latest:RefObject<Interpretation>,set:(next:Interpretation)=>void,make:(logId:string)=>T,/** Fits a former state to the present one. */fit:(next:T,now:T)=>T){
@@ -26,6 +34,8 @@ function useFileObjects<T extends {id:string;logId:string}>(kind:'matches'|'stra
       put(after);
     };
     return {find,put,change,
+      /** Former states follow a replacement in the list, so undo does not lose what they name. */
+      fix:(edit:(item:T)=>T)=>inSteps(steps,edit),
       step(logId:string,way:'back'|'forward'){
         const now=find(logId),next=walk[way](steps.get(now.id)??noSteps,now);
         if(!next)return false;
@@ -100,16 +110,46 @@ export function useInterpretation(initial:Interpretation){
     const {layerings,matches,strata}=latest.current;
     if([...layerings,...matches,...strata].some(item=>item.logId===logId))set({...latest.current,layerings:layerings.filter(item=>item.logId!==logId),matches:matches.filter(item=>item.logId!==logId),strata:strata.filter(item=>item.logId!==logId)});
   },[set]);
-  const saveRocks=useCallback((rocks:readonly Rock[])=>set({...latest.current,rocks}),[set]);
   const match=useFileObjects<DepthMatch>('matches',latest,set,logId=>emptyMatch('match-'+crypto.randomUUID(),logId),(next,now)=>({...next,on:now.on}));
   const {change:changeMatch,step:stepMatch,stepsOf:stepsOfMatch,take:takeMatch,giveBack:returnMatch,put:putMatch,find:matchOf}=match;
   /** Switching a match off is a way to look and not a step. */
   const switchMatch=useCallback((logId:string,on:boolean)=>putMatch({...matchOf(logId),on}),[putMatch,matchOf]);
   const strata=useFileObjects<Strata>('strata',latest,set,logId=>emptyStrata('strata-'+crypto.randomUUID(),logId),next=>withKnownUnits(next,latest.current.units));
-  const {change:changeStrata,step:stepStrata,stepsOf:stepsOfStrata,take:takeStrata,giveBack:returnStrata}=strata;
-  /** Tops of the units that left the list go with them. */
-  const saveUnits=useCallback((units:readonly Unit[])=>set({...latest.current,units,strata:latest.current.strata.map(item=>withKnownUnits(item,units))}),[set]);
+  const {change:changeStrata,step:stepStrata,stepsOf:stepsOfStrata,take:takeStrata,giveBack:returnStrata,fix:fixStrata}=strata;
+  const listSteps=useRef<ListStep[]>([]),[canUndoLists,setCanUndoLists]=useState(false);
+  const saveLists=useCallback((next:Interpretation)=>{
+    const {rocks,units,layerings,strata}=latest.current;
+    listSteps.current=[...listSteps.current,{rocks,units,layerings:replaced(layerings,next.layerings),strata:replaced(strata,next.strata)}].slice(-100);
+    setCanUndoLists(true);set(next);
+  },[set]);
+  /** `moves` names what the beds of a deleted rock get. Without an answer they stay without a rock. */
+  const saveRocks=useCallback((rocks:readonly Rock[],moves:Moves=noMoves)=>{
+    const edit=<T extends Division>(item:T)=>withKnownRocks(moveRocks(item,moves),rocks);
+    saveLists({...latest.current,rocks,layerings:latest.current.layerings.map(edit)});
+    inSteps(steps,item=>moveRocks(item,moves));
+  },[saveLists,steps]);
+  /** Tops of the units that left the list go with them, unless `moves` gives them to another unit. */
+  const saveUnits=useCallback((units:readonly Unit[],moves:Moves=noMoves)=>{
+    const edit=(item:Strata)=>withKnownUnits(moveTops(item,moves),units);
+    saveLists({...latest.current,units,strata:latest.current.strata.map(edit)});
+    // A former state that had both units keeps them, and the deleted one leaves it when it returns.
+    fixStrata(item=>{try{return moveTops(item,moves);}catch{return item;}});
+  },[fixStrata,saveLists]);
+  /** Beds and tops that were changed after the lists stay as they are now. False when they use what the undo would take away. */
+  const undoLists=useCallback(()=>{
+    const step=listSteps.current.at(-1);
+    if(!step)return false;
+    const back=<T extends {id:string}>(items:readonly T[],touched:ReadonlyMap<string,readonly [T,T]>)=>items.map(item=>{const [before,after]=touched.get(item.id)??[];return before&&after===item?before:item;});
+    const layerings=back(latest.current.layerings,step.layerings),strata=back(latest.current.strata,step.strata);
+    if(layerings.some(item=>withKnownRocks(item,step.rocks)!==item)||strata.some(item=>withKnownUnits(item,step.units)!==item))return false;
+    listSteps.current=listSteps.current.slice(0,-1);
+    setCanUndoLists(listSteps.current.length>0);
+    set({...latest.current,rocks:step.rocks,units:step.units,layerings,strata});
+    return true;
+  },[set]);
+  /** Lists of a new project. This is not a change of the person. */
+  const startLists=useCallback((lists:Pick<Interpretation,'rocks'|'units'>)=>set({...latest.current,...lists}),[set]);
   const layerSteps=useCallback((id:string)=>steps.get(id)??noSteps,[steps]);
-  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch,changeStrata,stepStrata,stepsOfStrata,takeStrata,returnStrata,saveUnits}),
-    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch,changeStrata,stepStrata,stepsOfStrata,takeStrata,returnStrata,saveUnits]);
+  return useMemo(()=>({interpretation:state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch,changeStrata,stepStrata,stepsOfStrata,takeStrata,returnStrata,saveUnits,undoLists,canUndoLists,startLists}),
+    [state,addLayering,changeLayers,undoLayers,redoLayers,layerSteps,renameLayering,copyLayering,takeLayering,returnLayering,dropLayerings,saveRocks,changeMatch,switchMatch,stepMatch,stepsOfMatch,takeMatch,returnMatch,changeStrata,stepStrata,stepsOfStrata,takeStrata,returnStrata,saveUnits,undoLists,canUndoLists,startLists]);
 }

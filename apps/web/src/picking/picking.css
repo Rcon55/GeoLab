@@ -26,11 +26,6 @@
 .pick-anchor{position:absolute;width:1px;height:1px}
 .rock-swatch{display:inline-block;flex:none;width:26px;height:16px;border:1px solid var(--studio-muted);background-color:var(--studio-panel)}
 .rock-list{max-height:min(460px,80vh);overflow:auto}
-.rocks-dialog{width:620px}
-.rocks-dialog table{width:100%;margin-bottom:10px}
-.rocks-dialog td,.rocks-dialog th{padding:3px 6px;text-align:left}
-.rocks-dialog input[type=color]{width:40px;height:26px;padding:2px}
-.rocks-dialog select,.rocks-dialog input:not([type=color]){padding:4px 6px}
 .bed-table{font-size:12px}
 .bed-table>p{margin:6px 0}
 .bed-scroll{max-height:240px;margin-top:6px;overflow:auto;border:1px solid var(--studio-border)}
@@ -94,6 +89,9 @@
 .strata-active .strata-column{pointer-events:none}
 .strata-unit{position:absolute;left:0;right:0;overflow:hidden;display:grid;place-items:center;text-align:center}
 .strata-unit>span{display:grid;max-width:calc(100% - 4px);padding:0 3px;overflow:hidden;border-radius:2px;background:color-mix(in srgb,var(--studio-panel) 88%,transparent);color:var(--studio-text);font-size:11px;line-height:13px}
+.strata-unit>.strata-strip{justify-self:start;align-self:start;max-width:none;padding:0;margin:0;border-radius:0;overflow:visible;font-size:10px}
+.strata-implied{background-image:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--studio-panel) 55%,transparent) 5px 8px)}
+.strata-implied-note{display:block;color:var(--studio-muted)}
 .strata-unit small{overflow:hidden;font-size:10px;line-height:12px;overflow-wrap:anywhere;max-height:36px}
 .strata-top{position:absolute;right:0;height:0;margin-top:-2px;border-top:4px double var(--studio-text);pointer-events:none}
 .strata-top.strata-supposed{margin-top:-1px;border-top:2px dashed var(--studio-text)}
@@ -105,13 +103,6 @@
 .strata-none{color:var(--studio-muted)}
 .strata-warning{display:flex;align-items:center;gap:6px}
 .strata-warning .bp6-icon{color:var(--studio-alert)}
-.units-dialog{width:760px}
-.units-dialog .unit-index{width:58px}
-.units-dialog .unit-actions{white-space:nowrap}
-.units-dialog .bp6-dialog-body{max-height:min(560px,64vh)}
-/* The form fills the dialog: ordinary forms of the page stand in two columns. */
-.rocks-dialog form{display:flex;flex-direction:column;gap:0;min-height:0;margin:0;padding:0;border:0;background:none}
-.rocks-dialog td>input:not([type=color]):not(.unit-index){width:100%}
 .strata-table th[scope=row] .bp6-button{justify-content:flex-start}
 .strata-table th[scope=row]{text-align:left}
 .bed-add .strata-all{margin-left:12px}

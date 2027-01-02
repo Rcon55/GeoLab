@@ -14,8 +14,10 @@ import {dictionaryStore as store} from './store';
 import {CsvDialog,SetFileDialog} from './ReviewDialogs';
 import FileCheck from './FileCheck';
 import UnitsSection from './UnitsSection';
+import {ListSection} from './ListSection';
 import './dictionary.css';
 
+const places=[['dictionary-quantities','Quantities and mnemonics'],['dictionary-units','Units'],['dictionary-rocks','Lithology'],['dictionary-horizons','Stratigraphy'],['dictionary-check','Check on an open LAS file']] as const;
 /** A quantity in the form. Its dimension and base are fixed once it exists. */
 type Draft={id?:string;name:string;group:string;dimension:string;base:string};
 const fileName=(name:string)=>name.replace(/[\\/:*?"<>|]/g,'_').slice(0,80);
@@ -130,6 +132,8 @@ export default function DictionaryPage({logs,used,usedUnits,rename}:{logs:readon
     {problem&&<div ref={alert}><Callout compact intent="danger" role="alert">{fillMessage(t(problem.text),problem.values)}</Callout></div>}
     {differs.map(item=><Callout compact key={item.id}>{fillMessage(t('Open data call this quantity “{name}”, and the set “{other}”.'),{name:item.name,other:name(item.id)})}{' '}
       <Button small onClick={()=>rename(own.find(({id})=>id===item.id)!)}>{t('Use the name of the set')}</Button></Callout>)}
+    <nav className="dictionary-places" aria-label={t('Parts of the dictionary')}>{places.map(([id,label])=><Button key={id} small minimal onClick={()=>{const heading=document.getElementById(id);heading?.scrollIntoView({block:'start'});heading?.focus({preventScroll:true});}}>{t(label)}</Button>)}</nav>
+    <h3 id="dictionary-quantities" tabIndex={-1} className="dictionary-part">{t('Quantities and mnemonics')}</h3>
     <div className="dictionary-body">
       <div className="dictionary-list">
         <div className="dictionary-search"><input type="search" value={find} aria-label={t('Quantity or mnemonic')} placeholder={t('Quantity or mnemonic')} onChange={event=>setFind(event.target.value)}/>
@@ -159,6 +163,8 @@ export default function DictionaryPage({logs,used,usedUnits,rename}:{logs:readon
       <Button small disabled={!set?.mnemonics.length} onClick={()=>void file(()=>save(fileName(set!.name)+'.csv','text/csv;charset=utf-8',mnemonicsCsv(set!,name)))}>{t('Save as CSV')}</Button>
       <span className="note">{t('Columns: mnemonic, quantity, unit. The unit can be empty.')}</span></div>
     <UnitsSection set={conflict?undefined:set} used={usedUnits} locked={!!conflict} edit={edit} fail={action=>{setProblem(undefined);try{action();}catch(error){setProblem(problemOf(error));}}}/>
+    {(['rocks','horizons'] as const).map(kind=><section key={kind} className="dictionary-lists" aria-labelledby={'dictionary-'+kind}><h3 id={'dictionary-'+kind} tabIndex={-1}>{t(kind==='rocks'?'Lithology':'Stratigraphy')}</h3>
+      <ListSection kind={kind} wellName={id=>logs.find(log=>log.id===id)?.name??t('Not in the session')}/></section>)}
     <FileCheck logs={logs} set={conflict?undefined:set} edit={edit}/>
     {naming&&<NameDialog title={t(naming.action==='new'?'New set':naming.action==='copy'?'Copy of the set':'Rename the set')} name={naming.name} taken={naming.action==='rename'?setNames.filter(item=>item!==set?.name):setNames} close={()=>setNaming(undefined)}
       save={name=>{

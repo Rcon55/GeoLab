@@ -100,12 +100,11 @@ test('rocks are chosen in the column for one bed and for several', async ({page}
   await click(page, 1060, true);
   await list.getByRole('option', {name: 'Edit the list of rocks…'}).click();
   const dialog = page.getByRole('dialog', {name: 'Rocks of the project'});
-  await expect(dialog.getByRole('button', {name: 'Delete: Sandstone'})).toBeDisabled();
   await dialog.getByRole('button', {name: 'Add a rock'}).click();
-  await expect(dialog.getByRole('button', {name: 'Save'})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
   await dialog.getByLabel('Name: 11').fill('Tuff');
   await dialog.getByLabel('Pattern: Tuff').selectOption('crosses');
-  await dialog.getByRole('button', {name: 'Save'}).click();
+  await dialog.getByRole('button', {name: 'Save', exact: true}).click();
   await click(page, 1060, true);
   await list.getByRole('option', {name: 'Tuff'}).click();
   await expect(tracks(page).locator('.pick-bed').nth(1)).toHaveText('Tuff');

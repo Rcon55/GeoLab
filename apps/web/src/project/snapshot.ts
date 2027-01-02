@@ -32,13 +32,13 @@ import {mapLocalCurves,previewRelation} from '../workspace/relations.ts';
 import type {CurveMapping,IdentifiedTable,WorkspaceRelation} from '../workspace/relations.ts';
 import type {MappedCurves} from '../workspace/CurveMappingDialog.tsx';
 import type {WorkspaceUnits} from '../workspace/unitSystem.ts';
-import {checkTops,checkLayers,checkTies,readingMethods} from '../../../../src/geolab/log_picking.ts';
+import {checkParents,checkTops,checkLayers,checkTies,readingMethods} from '../../../../src/geolab/log_picking.ts';
 import type {Layers,ReadingMethod} from '../../../../src/geolab/log_picking.ts';
 import {initialRocks,keepsRocks,noInterpretation,patterns} from '../picking/layering.ts';
 import type {Interpretation,Layering,Pattern,Rock} from '../picking/layering.ts';
 import {keepsMatch} from '../picking/matching.ts';
 import type {CoreRun,CurveRef,DepthMatch} from '../picking/matching.ts';
-import {initialUnits,keepsStrata,keepsUnits} from '../picking/stratigraphy.ts';
+import {initialUnits,keepsStrata,keepsUnits,parentsOf} from '../picking/stratigraphy.ts';
 import type {Strata,Unit} from '../picking/stratigraphy.ts';
 import {keepsReadings,maxColumns,noReadings} from '../picking/readings.ts';
 import type {ReadingColumn,Readings} from '../picking/readings.ts';
@@ -137,7 +137,9 @@ export function describeObjects(session:SessionSnapshot):{workspace:string;objec
 }
 
 /** The same description without what only looking at the project changes. */
-export function describeChanges(session:SessionSnapshot){
+export function describeChanges(session:SessionSnapshot,/** Lists that a new project took from a set. Having them is not a change. */start?:Pick<Interpretation,'rocks'|'units'>){
+  const {interpretation}=session;
+  session={...session,interpretation:{...interpretation,...interpretation.rocks===start?.rocks&&{rocks:initialRocks},...interpretation.units===start?.units&&{units:initialUnits}}};
   // A result follows from the settings of its model.
   const {objects}=describeObjects({...session,results:new Map()}),parts=objects.map(({kind,id,body})=>{
     const value=JSON.parse(body);
@@ -375,12 +377,13 @@ function readStrata(value:Record<string,unknown>&{id:string},logs:readonly LogSo
 /** The order of the list is the order of ages. */
 function readUnits([value,...more]:Record<string,unknown>[]):readonly Unit[]{
   if(!value)return initialUnits;
-  const items=array(value.items).map((item):Unit=>{const unit=record(item);return {id:identifier(unit.id),index:string(unit.index),name:string(unit.name),color:color(unit.color),note:string(unit.note,65536)};});
+  const items=array(value.items).map((item):Unit=>{const unit=record(item);return {id:identifier(unit.id),index:string(unit.index),name:string(unit.name),color:color(unit.color),note:string(unit.note,65536),...unit.parent!==undefined&&{parent:identifier(unit.parent)}};});
+  checkParents(items.map(({id})=>id),parentsOf(items));
   return more.length||new Set(items.map(item=>item.id)).size!==items.length?fail():items;
 }
 function readRocks([value,...more]:Record<string,unknown>[]):readonly Rock[]{
   if(!value)return initialRocks;
-  const items=array(value.items).map((item):Rock=>{const rock=record(item);return {id:identifier(rock.id),name:string(rock.name),color:color(rock.color),pattern:Object.hasOwn(patterns,string(rock.pattern))?rock.pattern as Pattern:fail()};});
+  const items=array(value.items).map((item):Rock=>{const rock=record(item);return {id:identifier(rock.id),...rock.code!==undefined&&{code:string(rock.code)},name:string(rock.name),color:color(rock.color),pattern:Object.hasOwn(patterns,string(rock.pattern))?rock.pattern as Pattern:fail()};});
   return more.length||new Set(items.map(item=>item.id)).size!==items.length?fail():items;
 }
 function readRelation([value,...more]:(Record<string,unknown>&{id:string})[],tables:readonly IdentifiedTable[]):Pick<SessionSnapshot,'relation'|'mapped'>{
