@@ -1,0 +1,838 @@
+{
+ "tolerance": 1e-12,
+ "cases": {
+  "density porosity in two lines": {
+   "text": "phi = (2.65 - RHOB) / 1.65\nhalf = phi / 2",
+   "inputs": {
+    "RHOB": [
+     2.32,
+     null,
+     2.65
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102
+   ],
+   "results": [
+    {
+     "name": "phi",
+     "values": [
+      0.2,
+      null,
+      0
+     ],
+     "missing": 1,
+     "failed": 0
+    },
+    {
+     "name": "half",
+     "values": [
+      0.1,
+      null,
+      0
+     ],
+     "missing": 1,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "RHOB"
+   ]
+  },
+  "order of operators": {
+   "text": "a = -2^2\nb = 2^3^2\nc = 2 + 3*4 - 6/2/3\nd = 2^-1\ne = (1 + 2) * 3\nf = 1 < 2 and 2 < 1 or 1 == 1\ng = -2 * -3\nh = 1 - 1 - 1",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      -4
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "b",
+     "values": [
+      512
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "c",
+     "values": [
+      13
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "d",
+     "values": [
+      0.5
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "e",
+     "values": [
+      9
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "f",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "g",
+     "values": [
+      6
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "h",
+     "values": [
+      -1
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": []
+  },
+  "functions": {
+   "text": "a = sqrt(16)\nb = ln(exp(2))\nc = lg(1000)\nd = abs(-3)\ne = min(3, 1, 2)\nf = max(3, 5)\ng = limit(7, 0, 1)\nh = limit(0.5, 1, 0)",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      4
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "b",
+     "values": [
+      2
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "c",
+     "values": [
+      3
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "d",
+     "values": [
+      3
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "e",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "f",
+     "values": [
+      5
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "g",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "h",
+     "values": [
+      null
+     ],
+     "missing": 0,
+     "failed": 1
+    }
+   ],
+   "errors": []
+  },
+  "impossible values stay empty": {
+   "text": "a = 1 / x\nb = sqrt(x)\nc = ln(x)\nd = 1 / a\ne = x^0.5\nf = exp(1000 * x)\ng = N0^0",
+   "inputs": {
+    "x": [
+     0,
+     -1,
+     null
+    ],
+    "N0": [
+     null,
+     1,
+     0
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      null,
+      -1,
+      null
+     ],
+     "missing": 1,
+     "failed": 1
+    },
+    {
+     "name": "b",
+     "values": [
+      0,
+      null,
+      null
+     ],
+     "missing": 1,
+     "failed": 1
+    },
+    {
+     "name": "c",
+     "values": [
+      null,
+      null,
+      null
+     ],
+     "missing": 1,
+     "failed": 2
+    },
+    {
+     "name": "d",
+     "values": [
+      null,
+      -1,
+      null
+     ],
+     "missing": 1,
+     "failed": 1
+    },
+    {
+     "name": "e",
+     "values": [
+      0,
+      null,
+      null
+     ],
+     "missing": 1,
+     "failed": 1
+    },
+    {
+     "name": "f",
+     "values": [
+      1,
+      0,
+      null
+     ],
+     "missing": 1,
+     "failed": 0
+    },
+    {
+     "name": "g",
+     "values": [
+      null,
+      1,
+      1
+     ],
+     "missing": 1,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "x",
+    "N0"
+   ]
+  },
+  "overflow is not infinity": {
+   "text": "a = exp(1000)\nb = 1 / a\nc = 10^200 * 10^200",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      null
+     ],
+     "missing": 0,
+     "failed": 1
+    },
+    {
+     "name": "b",
+     "values": [
+      null
+     ],
+     "missing": 0,
+     "failed": 1
+    },
+    {
+     "name": "c",
+     "values": [
+      null
+     ],
+     "missing": 0,
+     "failed": 1
+    }
+   ],
+   "errors": []
+  },
+  "only the taken branch counts": {
+   "text": "a = if(x > 0, ln(x), 0)\nb = if(y, 1, 2)\nc = x > 0 or y",
+   "inputs": {
+    "x": [
+     1,
+     -1,
+     null
+    ],
+    "y": [
+     null,
+     0,
+     5
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      0,
+      0,
+      null
+     ],
+     "missing": 1,
+     "failed": 0
+    },
+    {
+     "name": "b",
+     "values": [
+      null,
+      2,
+      1
+     ],
+     "missing": 1,
+     "failed": 0
+    },
+    {
+     "name": "c",
+     "values": [
+      null,
+      0,
+      null
+     ],
+     "missing": 2,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "x",
+    "y"
+   ]
+  },
+  "depth and numbers": {
+   "text": "a = depth / 1000\nb = .5 + 1. + 2e-1\nc = 5 − 2",
+   "inputs": {},
+   "depths": [
+    100,
+    101,
+    102
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      0.1,
+      0.101,
+      0.102
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "b",
+     "values": [
+      1.7,
+      1.7,
+      1.7
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "c",
+     "values": [
+      3,
+      3,
+      3
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": []
+  },
+  "Russian names, comments and spaces": {
+   "text": "# Глинистость\n\n  Кгл\t= limit((ГК - 75) / 125, 0, 1)  # доли\r\nКгл_2=Кгл^2",
+   "inputs": {
+    "ГК": [
+     75,
+     137.5,
+     300
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102
+   ],
+   "results": [
+    {
+     "name": "Кгл",
+     "values": [
+      0,
+      0.5,
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "Кгл_2",
+     "values": [
+      0,
+      0.25,
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "ГК"
+   ]
+  },
+  "case matters": {
+   "text": "A = 1\nb = a",
+   "inputs": {
+    "a": [
+     2
+    ]
+   },
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "A",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "b",
+     "values": [
+      2
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "a"
+   ]
+  },
+  "a line without its input waits": {
+   "text": "a = x\nb = y\nc = b + 1\nd = 3",
+   "inputs": {
+    "x": [
+     1
+    ]
+   },
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "d",
+     "values": [
+      3
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "x",
+    "y"
+   ]
+  },
+  "a mistake leaves other lines": {
+   "text": "a = 1\nb = (a + 1\nc = a + 2\nd = b",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "c",
+     "values": [
+      3
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [
+    [
+     2,
+     11,
+     "bracket",
+     ""
+    ],
+    [
+     4,
+     5,
+     "broken",
+     "b"
+    ]
+   ]
+  },
+  "decimal comma": {
+   "text": "a = (2,65 - 1)\nb = 2,65",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [],
+   "errors": [
+    [
+     1,
+     7,
+     "comma",
+     ""
+    ],
+    [
+     2,
+     6,
+     "comma",
+     ""
+    ]
+   ]
+  },
+  "wrong text": {
+   "text": "a\na = \nb = 2 3\nc = 2 $ 3\nd = * 2\ne = 1 +\n= 5\nf == 2\ng = )\nh = 2x\ni = and 2",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [],
+   "errors": [
+    [
+     1,
+     1,
+     "form",
+     ""
+    ],
+    [
+     2,
+     4,
+     "end",
+     ""
+    ],
+    [
+     3,
+     7,
+     "unexpected",
+     ""
+    ],
+    [
+     4,
+     7,
+     "character",
+     ""
+    ],
+    [
+     5,
+     5,
+     "unexpected",
+     ""
+    ],
+    [
+     6,
+     8,
+     "end",
+     ""
+    ],
+    [
+     7,
+     1,
+     "form",
+     ""
+    ],
+    [
+     8,
+     1,
+     "form",
+     ""
+    ],
+    [
+     9,
+     5,
+     "unexpected",
+     ""
+    ],
+    [
+     10,
+     6,
+     "unexpected",
+     ""
+    ],
+    [
+     11,
+     5,
+     "unexpected",
+     ""
+    ]
+   ]
+  },
+  "wrong functions": {
+   "text": "a = sin(1)\nb = ln\nc = ln(1, 2)\nd = min(1)\ne = ln()\nf = if(1, 2)",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [],
+   "errors": [
+    [
+     1,
+     5,
+     "function",
+     "sin"
+    ],
+    [
+     2,
+     5,
+     "call",
+     "ln"
+    ],
+    [
+     3,
+     5,
+     "arguments",
+     "ln"
+    ],
+    [
+     4,
+     5,
+     "arguments",
+     "min"
+    ],
+    [
+     5,
+     5,
+     "arguments",
+     "ln"
+    ],
+    [
+     6,
+     5,
+     "arguments",
+     "if"
+    ]
+   ]
+  },
+  "wrong names": {
+   "text": "ln = 1\ndepth = 2\na = a + 1\nb = c\nc = 1\nc = 2\nd = ln(1) + depth",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "c",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "d",
+     "values": [
+      100
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [
+    [
+     1,
+     1,
+     "reserved",
+     "ln"
+    ],
+    [
+     2,
+     1,
+     "reserved",
+     "depth"
+    ],
+    [
+     3,
+     5,
+     "later",
+     "a"
+    ],
+    [
+     4,
+     5,
+     "later",
+     "c"
+    ],
+    [
+     6,
+     1,
+     "repeated",
+     "c"
+    ]
+   ]
+  },
+  "names of objects": {
+   "text": "a = constructor + toString\nhasOwnProperty = 1",
+   "inputs": {
+    "constructor": [
+     1
+    ],
+    "toString": [
+     2
+    ]
+   },
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      3
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "hasOwnProperty",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "constructor",
+    "toString"
+   ]
+  },
+  "too large number": {
+   "text": "a = 1e999",
+   "inputs": {},
+   "depths": [
+    100
+   ],
+   "results": [],
+   "errors": [
+    [
+     1,
+     5,
+     "number",
+     ""
+    ]
+   ]
+  },
+  "nothing": {
+   "text": " \n# only a comment\n",
+   "inputs": {},
+   "depths": [
+    100,
+    101,
+    102
+   ],
+   "results": [],
+   "errors": [],
+   "names": []
+  }
+ }
+}

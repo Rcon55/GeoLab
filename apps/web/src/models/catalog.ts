@@ -13,6 +13,8 @@ export type CatalogModel={key:string;name:string;what:string;needs:string;action
 export type CatalogGroup={name:string;models:readonly CatalogModel[]};
 
 export const modelCatalog:readonly CatalogGroup[]=[
+  {name:'Own formulas',models:[{key:'calculator',name:'Curve calculation',what:'New curves by your own formulas from curves of the file and results of models.',
+    needs:'any well logs',action:{type:'create',kind:'calculator'}}]},
   {name:'Calculation chains',models:[{key:'chain',name:'Log interpretation',what:'Shale volume, porosity and water saturation at once. The three models are connected and share the file and the interval.',
     needs:'gamma ray, density or sonic, and resistivity curves of one file',action:{type:'create',kind:'chain'}}]},
   {name:'Several logs at once',models:[{key:'joint',name:'Joint log interpretation',what:'Shale volume, porosity and water saturation that explain all the logs together. Shows where the logs disagree.',

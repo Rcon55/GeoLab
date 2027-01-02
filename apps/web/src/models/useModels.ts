@@ -2,7 +2,7 @@ import {createContext,useContext,useMemo,useRef} from 'react';
 import {useTranslation} from '../i18n';
 import {checkedRows} from '../subsets';
 import type {AnalysisSource,CheckedRows} from '../subsets';
-import {chartName,findChart,isModel,readModelSource} from '../workspace/screens';
+import {baseSource,chartName,findChart,isModel,readModelSource} from '../workspace/screens';
 import type {DataSession} from '../workspace/dataSession';
 import {localOrigins} from '../workspace/OriginDialog';
 import type {SessionTables} from '../workspace/sessionTables';
@@ -34,6 +34,8 @@ import {nmrCoreTable,readNmrCore} from './nmrCore';
 import {defaultPermeabilityLog,permeabilityLog,permeabilityLogTable,preparePermeabilityLog} from './permeabilityLogModel';
 import {defaultJoint,jointCore,jointCoreTable,jointLog,jointMarks,jointTable,prepareJoint} from './jointModel';
 import type {JointSettings,JointStored,PreparedJoint} from './jointModel';
+import {calculate,calculatorLog,calculatorTable,curveKey,describeCurve,emptyCalculator,findCircle,formulaOf,inputCurves,keyModel,modelKey,resultUnit,usedSources} from '../calculator/calculatorModel';
+import type {Calculation,CalculatorCurves,CalculatorSettings,InputCurve,Supplied} from '../calculator/calculatorModel';
 import {chainOf,chainResults,chainTable,fileColumn} from './chainModel';
 import type {ChainColumn} from './chainModel';
 import type {ClassSupply,PermeabilityLogSettings,PermeabilityLogStored,PreparedPermeabilityLog} from './permeabilityLogModel';
@@ -52,9 +54,11 @@ export type RelativeState={source?:AnalysisSource;settings:RelativeSettings;prep
 export type PermeabilityLogState={kind:'permeabilityLog';source?:LogSource;settings:PermeabilityLogSettings;prepared:PreparedPermeabilityLog;stored?:PermeabilityLogStored;outdated:boolean};
 export type NmrState={kind:'nmrPermeability';source?:LogSource;settings:NmrSettings;prepared:PreparedNmr;stored?:NmrStored;outdated:boolean};
 export type JointState={kind:'joint';source?:LogSource;settings:JointSettings;prepared:PreparedJoint;stored?:JointStored;outdated:boolean};
+/** Own formulas. They are calculated on the page at once, so no result is kept. */
+export type CalculatorState={source?:LogSource;settings:CalculatorSettings;calculation:Calculation;/** An input is going to change. */outdated:boolean};
 export type LogModelState=ShaleState|PorosityState|SaturationState|PermeabilityLogState|NmrState|JointState;
 export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;permeabilityOf:(id:string)=>PermeabilityState|undefined;relativeOf:(id:string)=>RelativeState|undefined;sourceOf:(id:string)=>PanelSource|undefined;
-  /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;porosityOf:(id:string)=>PorosityState|undefined;saturationOf:(id:string)=>SaturationState|undefined;permeabilityLogOf:(id:string)=>PermeabilityLogState|undefined;nmrOf:(id:string)=>NmrState|undefined;jointOf:(id:string)=>JointState|undefined;logModelOf:(id:string)=>LogModelState|undefined;
+  /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;porosityOf:(id:string)=>PorosityState|undefined;saturationOf:(id:string)=>SaturationState|undefined;permeabilityLogOf:(id:string)=>PermeabilityLogState|undefined;nmrOf:(id:string)=>NmrState|undefined;jointOf:(id:string)=>JointState|undefined;logModelOf:(id:string)=>LogModelState|undefined;calculatorOf:(id:string)=>CalculatorState|undefined;/** Curves that a calculation can take. */calculatorCurves:(id:string)=>CalculatorCurves;/** The result of a model or a calculation no longer matches its input. */outdatedOf:(id:string)=>boolean;
   /** Result of a model for another model of the same file. */supplyFor:(sourceId:string,/** Division, when the models read beds. */beds?:string)=>ModelSupply;
   /** Core of the well against total porosity. Undefined while no core is chosen or nothing is calculated. */coreOf:(id:string)=>CoreComparison|undefined;
   /** Calculated curves of all models, on the depths of their files. */calculatedLogs:readonly LogSource[];marksOf:(sourceId:string)=>readonly TrackMark[];
@@ -75,7 +79,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
   const interpreted=charts.items.some(({shale,porosity,saturation,nmrPermeability,joint})=>(shale??porosity??saturation)?.beds!==undefined||!!nmrPermeability?.fit||!!joint?.core)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=interpreted?session.interpretation:noInterpretation;
   const cores=useRef(new Map<string,{parts:unknown[];state:PermeabilityState}>()),coreRows=useRef(new Map<string,{parts:unknown[];rows:CoreRows;checked?:CheckedRows}>());
   const relatives=useRef(new Map<string,{parts:unknown[];state:RelativeState}>()),relativeRows=useRef(new Map<string,{parts:unknown[];rows:RelativeData;checked?:CheckedRows}>());
-  const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),flows=useRef(new Map<string,{parts:unknown[];state:PermeabilityLogState}>()),resonances=useRef(new Map<string,{parts:unknown[];state:NmrState}>()),joints=useRef(new Map<string,{parts:unknown[];state:JointState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
+  const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),flows=useRef(new Map<string,{parts:unknown[];state:PermeabilityLogState}>()),resonances=useRef(new Map<string,{parts:unknown[];state:NmrState}>()),joints=useRef(new Map<string,{parts:unknown[];state:JointState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>()),calculations=useRef(new Map<string,{parts:unknown[];state:CalculatorState}>());
   return useMemo(()=>{
     const drawn=new Map<string,PanelSource|undefined>();
     function dataOf(sourceId:string):ModelSource|undefined{
@@ -238,7 +242,62 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       }
       return steps;
     }
-    const calculatedLogs=charts.items.flatMap(chart=>logOf(chart.id)??[]);
+    const named=(id:string)=>chartName(findChart(charts,id)!,t);
+    const circleOf=(id:string,model:string)=>{const way=model===id?[id]:findCircle(charts.items,model,id);return way&&[id,...way].map(named).join(' → ');};
+    /** The source of an input with its values. */
+    function supplied(id:string,file:LogSource,key:string):Supplied{
+      const model=keyModel(key),position=Number(key.slice(key.lastIndexOf(':')+1));
+      if(model===undefined){const curve=inputCurves(file,file.logs.depthsM.length,curveKey).find(item=>item.key===key);return curve?{curve,values:file.logs.curves[position-1].values}:{problem:'The chosen source is gone. Choose another one.'};}
+      const chart=findChart(charts,model);
+      if(!chart||baseSource(charts,chart.sourceId)!==file.id)return {problem:'The chosen source is gone. Choose another one.'};
+      if(circleOf(id,model))return {problem:'The choice closes a circle. Choose another source.'};
+      const own=calculatorOf(model),log=own?calculatorLogOf(model):logOf(model),curve=log?.logs.curves[position-1];
+      if(own&&!own.calculation.lines.some(({number})=>number===position))return {problem:'The line of the other calculation has no result.'};
+      if(!log||!curve)return {problem:own?'The line of the other calculation has no result.':'The model has no result yet. Open its page and finish it.'};
+      return {curve:describeCurve(key,curve.name,curve.unit,log.quantities[position],log.name),values:curve.values,outdated:outdatedOf(model)};
+    }
+    function calculatorOf(id:string):CalculatorState|undefined{
+      const chart=findChart(charts,id);
+      if(chart?.kind!=='calculator')return undefined;
+      const settings=chart.calculator??emptyCalculator,source=logs.find(item=>item.id===chart.sourceId),known=calculations.current.get(id);
+      const sources=new Map(source?usedSources(settings).map(key=>[key,supplied(id,source,key)]):[]);
+      const parts=[settings,source,...[...sources.values()].flatMap(({curve,values,outdated,problem})=>[curve?.name,curve?.unit,curve?.quantity,curve?.model,values,outdated,problem])];
+      if(known?.parts.length===parts.length&&known.parts.every((part,index)=>part===parts[index]))return known.state;
+      const calculation=calculate(source?.logs.depthsM??new Float64Array(),source?settings:{...settings,inputs:[]},key=>sources.get(key)??{}),state={source,settings,calculation,outdated:calculation.outdated};
+      calculations.current.set(id,{parts,state});
+      return state;
+    }
+    function calculatorLogOf(id:string):LogSource|undefined{
+      const state=calculatorOf(id);
+      if(!state?.source)return undefined;
+      const name=named(id),parts=[state,name],known=curves.current.get(id);
+      if(known?.parts.length===parts.length&&known.parts.every((part,index)=>part===parts[index]))return known.log;
+      const log=calculatorLog(id,name,state.source,state.settings,state.calculation);
+      curves.current.set(id,{parts,log});
+      return log;
+    }
+    const outdatedOf=(id:string)=>!!(logModelOf(id)??calculatorOf(id))?.outdated;
+    function calculatorCurves(id:string):CalculatorCurves{
+      const file=logs.find(item=>item.id===findChart(charts,id)?.sourceId),circular=new Map<string,string>();
+      if(!file)return {options:[],circular};
+      const size=file.logs.depthsM.length,options:InputCurve[]=inputCurves(file,size,curveKey);
+      for(const chart of charts.items){
+        if(chart.id===id||!isModel(chart)||chart.sourceId!==file.id)continue;
+        const {calculator}=chart;
+        if(!calculator){const log=logOf(chart.id);if(log)options.push(...inputCurves(log,size,position=>modelKey(chart.id,position),log.name));continue;}
+        // Another calculation is described without being calculated.
+        const circle=circleOf(id,chart.id);
+        for(const {name} of formulaOf(calculator.text).lines){
+          const own=calculator.results.find(item=>item.name===name);
+          if(!own)continue;
+          const option=describeCurve(modelKey(chart.id,own.number),name,resultUnit(own.quantity,own.unit),own.quantity||undefined,named(chart.id));
+          options.push(option);
+          if(circle)circular.set(option.key,circle);
+        }
+      }
+      return {options,circular};
+    }
+    const calculatedLogs=charts.items.flatMap(chart=>logOf(chart.id)??calculatorLogOf(chart.id)??[]);
     function marksOf(sourceId:string){
       const found=readModelSource(sourceId),state=found&&logModelOf(found.model);
       return !state?.source||!state.stored?[]:state.kind==='shale'?state.drawn?shaleMarks(state.drawn,state.stored):[]:state.kind==='saturation'?saturationMarks(found!.model,state.stored):state.kind==='nmrPermeability'?nmrMarks(state.stored):state.kind==='joint'?jointMarks(found!.model,state.source,state.stored):[];
@@ -365,6 +424,18 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
               return [{source:log.fileName,...placeOf(log,at,stored.input.resistivity),field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null}];
             }}};
       }
+      const formulas=calculatorOf(found.model);
+      if(model&&formulas){
+        const {source:log,calculation,settings,outdated}=formulas,name=chartName(model,t),table=log&&calculation.lines.length?calculatorTable(model.id,name,log,settings,calculation,t):undefined;
+        source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
+          model:{id:model.id,outdated,lines:[],describe:{model:'curve-calculator',formulas:settings.language,text:settings.text,inputs:calculation.inputs.map(({name,curve,unit})=>({name,curve:curve?.name,calculatedBy:curve?.model,unit:unit||curve?.unit})),results:calculation.lines.map(({name,quantity,unit})=>({name,quantity:quantity||undefined,unit:unit||undefined})),outdated},
+            // A calculated value leads to the readings that it was made from.
+            origins:row=>!log||!table?[]:calculation.inputs.flatMap(({source:key,curve,outdated:_})=>{
+              if(!curve)return [];
+              const model=keyModel(key),from=model===undefined?log:logOf(model)??calculatorLogOf(model),position=Number(key.slice(key.lastIndexOf(':')+1)),own=from?.logs.curves[position-1],at=Number(table.identity.ordinals[row])-1;
+              return own?[{source:model===undefined?log.fileName:from!.name,locator:String(log.logs.depthsM[at])+' m',field:own.name,value:Number.isNaN(own.values[at])?null:own.values[at],unit:own.unit,id:table.identity.rows[row],checksum:model===undefined?log.checksum||null:null}]:[];
+            })}};
+      }
       const flow=permeabilityLogOf(found.model);
       if(model&&flow){
         const {stored,source:log,outdated}=flow,name=chartName(model,t),table=stored&&log&&permeabilityLogTable(model.id,name,log,stored,t),{porosityValues:_,...input}=stored?.input??{};
@@ -428,6 +499,6 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       drawn.set(id,source);
       return source;
     }
-    return {sources:analysisSources,dataOf,stateOf,permeabilityOf,relativeOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,jointOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>{const chain=findChart(charts,id)?.chain;return !!(chain?saturationOf(chain.saturation)?.stored:results.has(id)||(logModelOf(id)??permeabilityOf(id)??relativeOf(id)??stateOf(id))?.stored);}};
+    return {sources:analysisSources,dataOf,stateOf,permeabilityOf,relativeOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,jointOf,logModelOf,calculatorOf,calculatorCurves,outdatedOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>{const chain=findChart(charts,id)?.chain;return !!(chain?saturationOf(chain.saturation)?.stored:results.has(id)||calculatorOf(id)?.calculation.lines.some(({count})=>count)||(logModelOf(id)??permeabilityOf(id)??relativeOf(id)??stateOf(id))?.stored);}};
   },[logs,charts,subsets,views,results,layerings,matches,rocks,analysisSources,activeRelation,tables.sourceOf,t]);
 }

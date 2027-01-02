@@ -25,6 +25,9 @@ import type {EndChoice,LetName,PhasePair,Reference,RelativeRole,RelativeSettings
 import type {EndName,RelativeEquation} from '../adapters/compute/relativePermeability.ts';
 import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
+import {quantityOf} from '../../../../src/geolab/units/dictionary.ts';
+import {keyModel,maxEntries,maxNumber} from '../calculator/calculatorModel.ts';
+import type {CalculatorInput,CalculatorResult,CalculatorSettings} from '../calculator/calculatorModel.ts';
 import type {LogSource} from '../logs/logSource.ts';
 
 const fail=():never=>{throw new Error('The project file is damaged.');};
@@ -231,6 +234,19 @@ const classLimits=(value:unknown)=>{
 };
 const coreWell=(value:unknown)=>{const link=value===undefined?undefined:record(value);return link&&{well:{sourceId:string(link.sourceId),wellField:string(link.wellField),well:string(link.well)}};};
 const porosityKind=(value:unknown)=>value==='effective'||value==='total'?value:fail();
+/** A text is kept as it was typed, whatever it says. A curve of the file that does not exist is an error of the project, a deleted model is not. */
+export function readCalculator(value:unknown,source:LogSource|undefined):CalculatorSettings{
+  const {language,text,inputs,results,last}=record(value),end=position(last),numbered=(item:unknown)=>{const number=position(item);return number>0&&number<=end?number:fail();},unique=(items:readonly unknown[])=>{if(new Set(items).size!==items.length)fail();};
+  if(!source)fail();
+  const read={language:string(language,100),text:string(text),last:end,inputs:list(inputs).map((item):CalculatorInput=>{
+    const {name,number,source:key,unit}=record(item),from=string(key,200),curve=/^curve:(\d+)$/.exec(from);
+    if(curve?!source!.logs.curves.some(({position,values})=>position===Number(curve[1])&&values.length===source!.logs.depthsM.length):from&&keyModel(from)===undefined)fail();
+    return {name:string(name),number:numbered(number),source:from,unit:string(unit,100)};
+  }),results:list(results).map((item):CalculatorResult=>{const {name,number,quantity,unit}=record(item),kind=string(quantity,200);if(kind&&!quantityOf(kind))fail();return {name:string(name),number:numbered(number),quantity:kind,unit:string(unit,100)};})};
+  if(end>maxNumber||[read.inputs,read.results].some(items=>items.length>maxEntries))fail();
+  unique(read.inputs.map(({name})=>name));unique(read.results.map(({name})=>name));unique([...read.inputs,...read.results].map(({number})=>number));
+  return read;
+}
 export function readPermeabilityLog(value:unknown):PermeabilityLogSettings{
   const {core,class:limits,porosity,pores,from,to,confirmed,well}=record(value);
   return {core:modelSource(core),class:limits===null?null:classLimits(limits),porosity:modelSource(porosity),pores:porosityKind(pores),from:typedText(from),to:typedText(to),confirmed:flag(confirmed),

@@ -60,10 +60,10 @@ export function useModelCharts<Chart extends AnyChart>(id:string,screen:string,n
 }
 
 /** The page of a model stands in the work area as an ordinary tab. */
-export function ModelFrame<Chart extends AnyChart>({name,theory:Theory,theoryTitle='Theory',charts,ready,missing,create,about,children}:{name:string;theoryTitle?:string;theory:(props:{close:()=>void})=>ReactNode;charts:readonly Chart[];/** There is a result to draw. */ready:boolean;/** What this chart still needs. */missing?:(chart:Chart)=>string|undefined;create:(chart:Chart)=>void;/** What new charts show. */about?:ReactNode;children:ReactNode}){
+export function ModelFrame<Chart extends AnyChart>({name,theory:Theory,theoryTitle='Theory',charts,ready,missing,create,about,own=false,children}:{name:string;/** Formulas of the person and not a model of the catalog. */own?:boolean;theoryTitle?:string;theory:(props:{close:()=>void})=>ReactNode;charts:readonly Chart[];/** There is a result to draw. */ready:boolean;/** What this chart still needs. */missing?:(chart:Chart)=>string|undefined;create:(chart:Chart)=>void;/** What new charts show. */about?:ReactNode;children:ReactNode}){
   const t=useTranslation(),[theory,setTheory]=useState(false);
   return <section className="dock-panel model-panel" data-testid="dock-panel-model" aria-label={name}><div className="dock-panel-content">
-    <div className="model-title"><h3>{name}</h3><Tag minimal>{t('Research model')}</Tag><Button small icon="book" onClick={()=>setTheory(true)}>{t(theoryTitle)}</Button></div>
+    <div className="model-title"><h3>{name}</h3>{!own&&<Tag minimal>{t('Research model')}</Tag>}<Button small icon="book" onClick={()=>setTheory(true)}>{t(theoryTitle)}</Button></div>
     <ModelBlock title={t('Create a chart')}>
       <div className="model-charts">{charts.map(chart=>{const reason=ready?missing?.(chart):'Charts appear after the calculation.';
         return <Button key={chart.title} small intent="primary" disabled={!!reason} title={reason&&t(reason)} onClick={()=>create(chart)}>{t(chart.title)}</Button>;})}</div>{about}</ModelBlock>

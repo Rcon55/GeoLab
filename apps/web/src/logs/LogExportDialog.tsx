@@ -16,9 +16,9 @@ import './logs.css';
 
 /** Saves curves of a well, both of the file and calculated ones, as LAS or CSV. */
 export default function LogExportDialog({source,close}:{source:LogSource;close:()=>void}){
-  const {t,language}=useLanguage(),{charts,interpretation}=useSession(),{calculatedLogs,logModelOf}=useModelContext();
+  const {t,language}=useLanguage(),{charts,interpretation}=useSession(),{calculatedLogs,outdatedOf}=useModelContext();
   const {depthsM}=source.logs,ends=[depthsM[0],depthsM[depthsM.length-1]].sort((a,b)=>a-b);
-  const curves=useMemo(()=>exportCurves(source,calculatedLogs.filter(log=>baseSource(charts,log.id)===source.id).map(log=>({log,outdated:!!logModelOf(readModelSource(log.id)!.model)?.outdated}))),[source,calculatedLogs,charts,logModelOf]);
+  const curves=useMemo(()=>exportCurves(source,calculatedLogs.filter(log=>baseSource(charts,log.id)===source.id).map(log=>({log,outdated:outdatedOf(readModelSource(log.id)!.model)}))),[source,calculatedLogs,charts,outdatedOf]);
   const [chosen,setChosen]=useState(()=>firstChosen(curves)),[format,setFormat]=useState<'las'|'csv'>('las'),[unit,setUnit]=useState<DepthUnit>(()=>fileUnit(source)),[csv,setCsv]=useState(()=>defaultCsv(language));
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[writing,setWriting]=useState(false),[problem,setProblem]=useState('');
   const controller=useRef<AbortController>(undefined);
