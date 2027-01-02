@@ -13,15 +13,16 @@ export type LocalProjectSource = {
 export type PublicProjectSource = {kind: 'public'; datasetId: string; version: string};
 export type ProjectSource = LocalProjectSource | PublicProjectSource;
 
-export function unitEntries(quantity: string): [string, number][] {
+/** The units of version 1 projects. They stay as they were; `units/dictionary.ts` holds the current ones. */
+export function v1UnitEntries(quantity: string): [string, number][] {
   const catalog = units.quantities as Record<string, Record<string, number>>;
   return Object.hasOwn(catalog, quantity) ? Object.entries(catalog[quantity]) : [];
 }
 
-export function unitFactor(quantity: string, unit: string) {
+export function v1UnitFactor(quantity: string, unit: string) {
   const aliases = units.aliases as Record<string, string>;
   const key = Object.hasOwn(aliases, unit) ? aliases[unit] : unit;
-  return unitEntries(quantity).find(([name]) => name === key)?.[1];
+  return v1UnitEntries(quantity).find(([name]) => name === key)?.[1];
 }
 
 export function readProjectRecord(value: unknown): Record<string, unknown> {
@@ -56,14 +57,14 @@ export function readMapping(value: unknown): FieldMapping | null {
   if (item.conversion !== undefined && item.conversion !== units.conversion) {
     throw new Error('Unsupported analytical conversion.');
   }
-  if (unitFactor(quantity, inputUnit) === undefined || unitFactor(quantity, analysisUnit) === undefined) {
+  if (v1UnitFactor(quantity, inputUnit) === undefined || v1UnitFactor(quantity, analysisUnit) === undefined) {
     throw new Error('Unknown analytical field unit.');
   }
   return {quantity, inputUnit, analysisUnit, conversion: 'geolab-units-v1'};
 }
 
 export function canonicalMapping(quantity: string, inputUnit: string) {
-  return readMapping({quantity, inputUnit, analysisUnit: unitEntries(quantity)[0]?.[0] ?? ''});
+  return readMapping({quantity, inputUnit, analysisUnit: v1UnitEntries(quantity)[0]?.[0] ?? ''});
 }
 
 export function readSource(value: unknown): ProjectSource {

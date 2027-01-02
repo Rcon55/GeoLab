@@ -2,7 +2,7 @@ import {parseNumber as numberCell} from '../../../src/geolab/table_query.ts';
 import type {Decimal} from '../../../src/geolab/table_query.ts';
 import {parseDelimited} from '../../../src/geolab/table_import.ts';
 import type {Delimiter,Table} from '../../../src/geolab/table_import.ts';
-import {unitEntries} from '../../../src/geolab/project_io/source.ts';
+import {unitEntries} from '../../../src/geolab/units/dictionary.ts';
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 export type {Delimiter,Table} from '../../../src/geolab/table_import.ts';

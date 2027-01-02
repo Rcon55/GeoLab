@@ -1,4 +1,5 @@
-import {logQuantities,logUnitFactor,suggestLogQuantity} from '../../../../src/geolab/well_logs.ts';
+import {suggestLogQuantity} from '../../../../src/geolab/well_logs.ts';
+import {dictionary,logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogCurve,LogSet} from '../../../../src/geolab/well_logs.ts';
 import type {BedRows} from '../models/bedInput.ts';
 import type {ImageParts} from './imageModel.ts';
@@ -36,7 +37,7 @@ export const suggestedQuantities=(logs:LogSet):Record<number,string>=>Object.fro
   return quantity?[[position,quantity]]:[];
 }));
 /** Quantities that can be declared for a unit. Empty when the unit is not known. */
-export const quantitiesFor=(unit:string)=>Object.keys(logQuantities).filter(quantity=>logUnitFactor(quantity,unit)!==undefined);
+export const quantitiesFor=(unit:string)=>Object.keys(dictionary).filter(quantity=>logUnitFactor(quantity,unit)!==undefined);
 
 /** Boundaries as typed. One number less than usual leaves the first bin open below. */
 export function readEdges(text:string,bins:number):(number|null)[]|null{

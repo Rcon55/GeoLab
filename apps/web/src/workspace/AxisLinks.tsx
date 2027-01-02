@@ -1,7 +1,7 @@
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {settingsChanged} from './chartSettings';
 import type {ReactNode} from 'react';
-import {unitFactor} from '../../../../src/geolab/project_io/source';
+import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {Bounds,Scale} from '../visualization/scales';
 import {useTranslation} from '../i18n';
 

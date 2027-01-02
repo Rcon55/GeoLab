@@ -6,7 +6,7 @@ import {changeChart,copyChart,createChart,findChart} from '../workspace/screens.
 import type {ChartObject,Charts} from '../workspace/screens.ts';
 import type {KeptSettings} from '../workspace/chartSettings.ts';
 import {rowRef,localSourceRef} from '../../../../src/geolab/identity.ts';
-import {logUnitFactor} from '../../../../src/geolab/well_logs.ts';
+import {logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {modelSourceId} from '../workspace/screens.ts';
 import {typed} from './logInput.ts';
 import {cellText,makeTable} from './logTable.ts';

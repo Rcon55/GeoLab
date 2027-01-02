@@ -14,6 +14,7 @@ from itertools import pairwise
 from typing import Literal
 
 from geolab.table_import import decode_text
+from geolab.units.dictionary import DICTIONARY, log_unit, log_unit_factor  # noqa: F401 (public API)
 
 _V1 = json.loads(files("geolab").joinpath("well-logs-v1.json").read_text(encoding="utf-8"))
 MAX_BYTES: int = _V1["limits"]["bytes"]
@@ -214,19 +215,10 @@ def read_las(data: bytes, encoding: str | None = None) -> LogSet:
     return parse_las(text)
 
 
-def _unit(unit: str) -> str:
-    return unit.lower().replace("µ", "u").replace("μ", "u")
-
-
-def log_unit_factor(quantity: str, unit: str) -> float | None:
-    """Factor to the canonical unit named by the quantity, or None for an unknown unit."""
-    return _V1["quantities"][quantity]["units"].get(_unit(unit))
-
-
 def suggest_log_quantity(name: str, unit: str) -> str | None:
     """Suggest a quantity only when both the exact name and the unit agree. A person confirms."""
-    for quantity, entry in _V1["quantities"].items():
-        if name.lower() in entry["names"] and _unit(unit) in entry["units"]:
+    for quantity, entry in DICTIONARY.items():
+        if name.lower() in entry.get("las", ()) and log_unit(quantity, unit) is not None:
             return quantity
     return None
 

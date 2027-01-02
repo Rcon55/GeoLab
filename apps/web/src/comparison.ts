@@ -1,6 +1,6 @@
 import {parseNumber,fieldsFor} from '../../../src/geolab/table_query.ts';
 import type {Decimal,RawRecord,TableSchema} from '../../../src/geolab/table_query.ts';
-import {unitEntries,unitFactor} from '../../../src/geolab/project_io/source.ts';
+import {unitEntries,unitFactor} from '../../../src/geolab/units/dictionary.ts';
 import type {Table} from './data';
 import type {Row} from './databaseQuery';
 import {pairGroups} from './scientificQuery.ts';

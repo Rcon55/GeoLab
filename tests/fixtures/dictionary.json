@@ -1,0 +1,44 @@
+{
+  "codes": [
+    ["bulk_density_kg_m3", "g/cm³", 1000],
+    ["bulk_density_kg_m3", "g/cm3", 1000],
+    ["absolute_permeability_m2", "md", 9.869233e-16],
+    ["capillary_pressure_pa", "psi", 6894.757],
+    ["pressure_pa", "mpa", 1000000],
+    ["porosity_fraction", "1", 1],
+    ["depth_m", "mm", null],
+    ["hole_diameter_m", "ft", null],
+    ["porosity_fraction", "m", null],
+    ["unitless", "", 1]
+  ],
+  "las": [
+    ["PERM", "MD", "absolute_permeability_m2", "mD"],
+    ["Perm", "md", "absolute_permeability_m2", "mD"],
+    ["PERM", "ohmm", null, null],
+    ["PERM", "", null, null],
+    ["PC", "MPa", "capillary_pressure_pa", "MPa"],
+    ["PC", "mPa", null, null],
+    ["PC", "MPA", null, null],
+    ["PC", "PSI", "capillary_pressure_pa", "psi"],
+    ["DRHO", "G/C3", "density_correction_kg_m3", "g/cm³"],
+    ["RW", "OHMM", "water_resistivity_ohm_m", "Ω·m"],
+    ["RWA", "OHMM", null, null],
+    ["DT", "µs/ft", "slowness_s_m", "µs/ft"],
+    ["DT", "μs/ft", "slowness_s_m", "µs/ft"],
+    ["SP", "MV", "spontaneous_potential_v", "mV"],
+    ["PEF", "B/E", "photoelectric_factor_b_e", "b/e"],
+    ["RHOB", "lb/gal", null, null]
+  ],
+  "headers": [
+    ["Bulk density (g/cm³)", "bulk_density_kg_m3", "g/cm³"],
+    ["Объёмная плотность, г/см3", "bulk_density_kg_m3", "g/cm³"],
+    ["RHOB", null, null],
+    ["RHOB (g/cc)", "bulk_density_kg_m3", "g/cm³"],
+    ["Grain density (g/cm3)", "grain_density_kg_m3", "g/cm³"],
+    ["Density (g/cm3)", null, null],
+    ["Permeability (MD)", "absolute_permeability_m2", ""],
+    ["Pressure (mPa)", "pressure_pa", ""],
+    ["Pressure (MPa)", "pressure_pa", "MPa"],
+    ["Depth (mm)", "depth_m", ""]
+  ]
+}

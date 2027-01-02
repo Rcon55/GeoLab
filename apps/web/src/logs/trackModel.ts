@@ -1,5 +1,5 @@
 import {localSourceRef} from '../../../../src/geolab/identity.ts';
-import {logQuantities,logUnitFactor} from '../../../../src/geolab/well_logs.ts';
+import {dictionary,logUnitFactor,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogCurve} from '../../../../src/geolab/well_logs.ts';
 import {firstColors} from './imageModel.ts';
 import type {ImageView} from './imageModel.ts';
@@ -35,32 +35,18 @@ export function selectedDepths(selected:Iterable<string>,source:LogSource){
 }
 export const trackColors=['#1f6fb2','#c2410c','#047857','#7c3aed','#a16207','#be185d'];
 
-/** Customary scales in canonical units. They only place a curve and never change its values. */
-const customary:Record<string,TrackScale>={
-  gamma_ray_gapi:{left:0,right:150,log:false},
-  bulk_density_kg_m3:{left:1950,right:2950,log:false},
-  slowness_s_m:{left:140/.3048e6,right:40/.3048e6,log:false},
-  hole_diameter_m:{left:.1524,right:.4064,log:false},
-  neutron_porosity_fraction:{left:.45,right:-.15,log:false},
-  resistivity_ohm_m:{left:.2,right:2000,log:true},
-  shale_volume_fraction:{left:0,right:1,log:false},
-  porosity_fraction:{left:.5,right:0,log:false},
-  bound_fluid_fraction:{left:.5,right:0,log:false},
-  relaxation_time_s:{left:.0003,right:3,log:true},
-};
-
 /** Factor from the unit of the file to the display unit. */
 export function displayFactor(source:LogSource,position:number,unit:string){
   const quantity=source.quantities[position];
   const from=quantity&&logUnitFactor(quantity,source.logs.curves[position-1].unit);
-  const to=quantity&&logQuantities[quantity].display[unit];
+  const to=quantity&&unitFactor(quantity,unit);
   return from&&to?from/to:1;
 }
 
 const round=(value:number)=>Number(value.toPrecision(6));
 export function defaultScale(source:LogSource,position:number,unit=''):TrackScale{
   const curve=source.logs.curves[position-1],factor=displayFactor(source,position,unit);
-  const quantity=source.quantities[position],known=customary[quantity];
+  const quantity=source.quantities[position],known=dictionary[quantity]?.scale;
   if(known){
     const toShown=factor/logUnitFactor(quantity,curve.unit)!;
     const scale={left:round(known.left*toShown),right:round(known.right*toShown),log:known.log};

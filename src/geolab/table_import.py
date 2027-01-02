@@ -4,12 +4,11 @@ Reference twin of ``table_import.ts``. Shared examples: ``tests/fixtures/table_i
 """
 
 import codecs
-import json
 import re
 import unicodedata
-from importlib.resources import files
 
 from geolab.table_query import parse_number
+from geolab.units.dictionary import AMBIGUOUS_UNITS, DICTIONARY, written_units
 
 DELIMITERS = (",", ";", "\t")
 _CODECS = {
@@ -19,9 +18,6 @@ _CODECS = {
     "utf-16le": "utf-16-le",
     "utf-16be": "utf-16-be",
 }
-_DICTIONARY = json.loads(
-    files("geolab.units").joinpath("headers-v1.json").read_text(encoding="utf-8")
-)
 
 
 class TableImportError(ValueError):
@@ -207,10 +203,10 @@ def recognize_table(data: bytes, choice: dict | None = None) -> dict:
 
 _SPELLINGS = {
     spelling
-    for entry in _DICTIONARY["quantities"].values()
-    for spellings in entry["units"].values()
+    for quantity in DICTIONARY
+    for spellings in written_units(quantity).values()
     for spelling in spellings
-} | set(_DICTIONARY["ambiguousUnits"])
+} | set(AMBIGUOUS_UNITS)
 _SUFFIXES = sorted(_SPELLINGS, key=len, reverse=True)
 
 
@@ -236,8 +232,8 @@ def suggest_quantity(header: str) -> dict | None:
     """Match a header exactly; a short symbol counts only with a compatible unit."""
     written, spelling = _split_header(header)
     name = _normalize_name(written)
-    for quantity, entry in _DICTIONARY["quantities"].items():
-        unit = next((key for key, known in entry["units"].items() if spelling in known), "")
-        if name in entry["names"] or (unit and name in entry["symbols"]):
+    for quantity, entry in DICTIONARY.items():
+        unit = next((key for key, known in written_units(quantity).items() if spelling in known), "")
+        if name in entry.get("headers", ()) or (unit and name in entry.get("symbols", ())):
             return {"quantity": quantity, "unit": unit}
     return None

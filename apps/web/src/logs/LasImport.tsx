@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {fillMessage,useLanguage} from '../i18n';
-import {logQuantities,maxBytes} from '../../../../src/geolab/well_logs.ts';
+import {maxBytes} from '../../../../src/geolab/well_logs.ts';
 import type {LasProblem,LogSet} from '../../../../src/geolab/well_logs.ts';
+import {dictionary} from '../../../../src/geolab/units/dictionary.ts';
 import type {Encoding} from '../../../../src/geolab/table_import.ts';
 import type {LasReply,LasRequest} from './las.worker';
 import {quantitiesFor,suggestedQuantities,summarizeCurve} from './logSource';
@@ -96,7 +97,7 @@ export default function LasImport({file,add,close}:{
             <td>{known.length?<select aria-label={t('Quantity')+': '+curve.name+' '+curve.position} value={quantities[curve.position]??''} onChange={event=>{
               const {[curve.position]:_,...rest}=quantities;
               setQuantities(event.target.value?{...rest,[curve.position]:event.target.value}:rest);
-            }}><option value="">{t('Not declared')}</option>{known.map(key=><option key={key} value={key}>{t(logQuantities[key].label)}</option>)}</select>
+            }}><option value="">{t('Not declared')}</option>{known.map(key=><option key={key} value={key}>{t(dictionary[key].label)}</option>)}</select>
               :<span className="note">{t('Unit not recognized')}</span>}</td>
             <td>{curve.unit||'—'}</td><td title={curve.description}>{curve.description}</td><td className="import-number">{count.toLocaleString(language)}</td>
             <td className="import-number">{count?number(from)+'–'+number(to):'—'}</td><td className="import-number">{count?number(min,4)+' … '+number(max,4):'—'}</td></tr>;

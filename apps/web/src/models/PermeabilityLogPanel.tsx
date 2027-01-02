@@ -1,3 +1,4 @@
+import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {useState} from 'react';
 import {Button,Callout} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -15,7 +16,7 @@ import {readyPorosity} from './saturationModel';
 import {usePageCalculation} from './useLogCalculation';
 import {useModelContext} from './useModels';
 
-const MD=9.869233e-16;
+const MD=unitFactor('absolute_permeability_m2','mD')!;
 const reasonLabels:Record<string,string>={missing_porosity:'no porosity',wrong_porosity:'porosity is outside 0–1'};
 
 /** The page of permeability along a log. The class comes from a permeability model for core. */

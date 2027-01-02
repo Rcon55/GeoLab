@@ -1,5 +1,5 @@
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
-import {unitFactor} from '../../../../src/geolab/project_io/source.ts';
+import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {OriginRecord} from '../workspace/OriginDialog.tsx';
 import type {IdentifiedTable} from '../workspace/relations.ts';
 import type {LogSource} from './logSource.ts';

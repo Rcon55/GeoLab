@@ -1,6 +1,6 @@
 import schema from '../../../../../src/geolab/project_io/v2.sql?raw';
 import schemaShapes from '../../../../../src/geolab/project_io/v2-shapes.sql?raw';
-import {projectV2, readSessionSource} from '../../../../../src/geolab/project_io/session.ts';
+import {projectV2, readSessionSource, sessionVersion} from '../../../../../src/geolab/project_io/session.ts';
 import type {SessionContent, StoredCurve, StoredObject, StoredPatch, StoredTable} from '../../project/snapshot.ts';
 import {ProjectStorage} from './storage';
 import type {ProjectProgress} from './storage';
@@ -47,7 +47,7 @@ export async function writeSessionFile(content: SessionContent, {signal, progres
     }
     await connection.query(schema);
     await connection.query('BEGIN TRANSACTION');
-    await run('INSERT INTO studio_project VALUES (?, ?, ?, ?)', [projectV2.format, projectV2.version, JSON.stringify(projectV2.source), content.workspace]);
+    await run('INSERT INTO studio_project VALUES (?, ?, ?, ?)', [projectV2.format, sessionVersion(content.sources), JSON.stringify(projectV2.source), content.workspace]);
     await insert('project_sources', content.sources.map((source, position) => {
       const body = JSON.stringify(source);
       if (body.length > maxBodyChars) throw new Error('Studio project metadata is too large.');

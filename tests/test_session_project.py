@@ -148,11 +148,44 @@ def test_reject_a_curve_that_does_not_follow_depths(tmp_path):
         project.logs("log:1")
 
 
+def _core_and_permeability(file):
+    """Grain density in a table and permeability in a log, which version 2 does not know."""
+    file["sources"][0]["columns"][1].update(quantity="grain_density_kg_m3", unit="g/cm³")
+    file["sources"][3]["curves"][2].update(name="PERM", unit="MD")
+    file["sources"][3]["curves"][2]["quantity"] = "absolute_permeability_m2"
+
+
+def test_read_quantities_of_version_3(tmp_path):
+    path = tmp_path / "core.geolab.duckdb"
+    _write(path, _changed(_core_and_permeability), version=3)
+    with open_project(path) as project:
+        assert project.version == 3
+        values = [value for batch in project.value_batches("core") for value in batch]
+        cells = [row.cells for batch in project.row_batches("core") for row in batch]
+        density = next(item for item in values if item.field == 1 and item.status == "valid")
+        written = cells[density.ordinal - 1][1].replace(",", ".")
+        assert density.value == pytest.approx(float(written) * 1000)
+        assert project.sources["log:1"]["curves"][2]["quantity"] == "absolute_permeability_m2"
+
+
+@pytest.mark.parametrize("unit", ["mm", "OHMM", ""])
+def test_refuse_a_curve_with_a_foreign_unit(tmp_path, unit):
+    path = tmp_path / "foreign.geolab.duckdb"
+
+    def change(file):
+        _core_and_permeability(file)
+        file["sources"][3]["curves"][2]["unit"] = unit
+
+    _write(path, _changed(change), version=3)
+    with pytest.raises(ProjectFormatError, match="Unknown unit of a curve"), open_project(path):
+        pass
+
+
 def test_name_a_later_version(tmp_path):
     path = tmp_path / "later.geolab.duckdb"
-    _write(path, version=3)
+    _write(path, version=4)
     with (
-        pytest.raises(ProjectFormatError, match="Unsupported project version: 3"),
+        pytest.raises(ProjectFormatError, match="Unsupported project version: 4"),
         open_project(path),
     ):
         pass

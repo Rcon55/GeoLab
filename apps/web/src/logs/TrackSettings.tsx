@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Button} from '@blueprintjs/core';
 import {useTranslation} from '../i18n';
-import {logQuantities} from '../../../../src/geolab/well_logs.ts';
+import {displayUnits} from '../../../../src/geolab/units/dictionary.ts';
 import {curveView,defaultScale,imageTrack,inMilliseconds,maxTracks,spectrumTrack,timeScale,trackColors,validScale} from './trackModel';
 import type {CurveView,Track,TrackScale} from './trackModel';
 import {curveHeights,defaultColorScale} from './spectrumModel';
@@ -84,7 +84,7 @@ export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields
               <strong title={own.description}>{name}</strong>
               <Button small minimal icon="cross" aria-label={t('Remove')+': '+name} onClick={()=>change(track.id,item=>({...item,curves:item.curves.filter(old=>old.id!==curve.id)}))}/></div>
             {quantity?<label>{t('Unit')}<select aria-label={t('Unit')+': '+name} value={curve.unit} onChange={event=>changeCurve(track.id,{...curve,unit:event.target.value,scale:defaultScale(source,curve.position,event.target.value)})}>
-              <option value="">{t('As in the file')+': '+own.unit}</option>{Object.keys(logQuantities[quantity].display).map(unit=><option key={unit}>{unit}</option>)}</select></label>
+              <option value="">{t('As in the file')+': '+own.unit}</option>{displayUnits(quantity).map(unit=><option key={unit}>{unit}</option>)}</select></label>
               :<span className="note">{t('Unit')}: {own.unit||'—'}</span>}
             {view?<span className="note">{t('On the T2 axis')}</span>:<ScaleFields name={name} scale={curve.scale} change={scale=>changeCurve(track.id,{...curve,scale})}/>}
           </div>;

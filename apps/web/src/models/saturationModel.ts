@@ -1,4 +1,4 @@
-import {logUnitFactor} from '../../../../src/geolab/well_logs.ts';
+import {logUnitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {SaturationEquation,SaturationInput,SaturationResult,WaterInput} from '../adapters/compute/waterSaturation.ts';
 import type {LogSource} from '../logs/logSource.ts';

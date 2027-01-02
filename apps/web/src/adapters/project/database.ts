@@ -1,9 +1,9 @@
 import schema from '../../../../../src/geolab/project_io/v1.sql?raw';
 import schemaShapes from '../../../../../src/geolab/project_io/v1-shapes.sql?raw';
 import convertField from '../../../../../src/geolab/project_io/v1-typed-field.sql?raw';
-import {observationFields, projectV1, readMapping, readSource, unitFactor} from '../../../../../src/geolab/project_io/source.ts';
+import {observationFields, projectV1, readMapping, readSource, v1UnitFactor} from '../../../../../src/geolab/project_io/source.ts';
 import type {FieldMapping, LocalProjectSource, ObservationMapping, ProjectSource} from '../../../../../src/geolab/project_io/source.ts';
-import {projectV2} from '../../../../../src/geolab/project_io/session.ts';
+import {projectV2, projectV3} from '../../../../../src/geolab/project_io/session.ts';
 import {ProjectStorage} from './storage';
 import type {ProjectProgress} from './storage';
 
@@ -60,7 +60,7 @@ export class BrowserProjectFile {
     const headers = (await storage.connection.query('SELECT format, version FROM studio_project LIMIT 2')).toArray();
     if (headers.length !== 1 || headers[0].format !== projectV1.format) throw new Error('This file is not a GeoLab Studio project.');
     const {version} = headers[0];
-    if (version !== projectV1.version && version !== projectV2.version) throw new Error('Unsupported Studio project version: ' + version);
+    if (version !== projectV1.version && version !== projectV2.version && version !== projectV3) throw new Error('Unsupported Studio project version: ' + version);
     return version;
   }
 
@@ -192,7 +192,7 @@ export class BrowserProjectFile {
         if (changedField !== undefined) await this.query('DELETE FROM studio_values WHERE field = ?', [index]);
         const mapping = column.mapping;
         if (!mapping) continue;
-        const factor = unitFactor(mapping.quantity, mapping.inputUnit)! / unitFactor(mapping.quantity, mapping.analysisUnit)!;
+        const factor = v1UnitFactor(mapping.quantity, mapping.inputUnit)! / v1UnitFactor(mapping.quantity, mapping.analysisUnit)!;
         await this.query(convertField, [index + 1, source.decimal, factor, index]);
       }
       await this.query('UPDATE studio_project SET source = ?', [JSON.stringify(source)]);

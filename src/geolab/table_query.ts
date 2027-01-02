@@ -1,5 +1,5 @@
 import { fieldRef, localMeasurementRef, rowRef } from './identity.ts';
-import { unitFactor } from './project_io/source.ts';
+import { unitFactor } from './units/dictionary.ts';
 
 export const TABLE_QUERY_VERSION = 1;
 export type Decimal = '.' | ',';

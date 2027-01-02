@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from geolab import well_logs
+from geolab.units.dictionary import log_unit_factor
 from geolab.well_logs import (
     LasError,
     describe_logs,
-    log_unit_factor,
     parse_las,
     read_las,
     suggest_log_quantity,

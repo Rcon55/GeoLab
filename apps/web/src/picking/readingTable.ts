@@ -1,5 +1,5 @@
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
-import {unitFactor} from '../../../../src/geolab/project_io/source.ts';
+import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import type {AnalysisSource} from '../subsets.ts';
 import type {KeptSettings} from '../workspace/chartSettings.ts';
