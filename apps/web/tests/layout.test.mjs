@@ -19,6 +19,8 @@ test('a tab stands on the right of another one',()=>{
   const two=addBeside(build('a','b'),'c','a');
   assert.deepEqual([areas(two),two.active],[['ab','c'],'c']);
   assert.deepEqual(areas(addBeside(two,'d','b')),['ab','cd']);
+  // The page that the chart was made from stays in front.
+  assert.deepEqual([areasOf(two.tree)[0].active,two.active],['a','c']);
 });
 
 test('the layout holds four areas at most and no empty ones',()=>{

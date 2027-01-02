@@ -53,3 +53,15 @@
 .model-end{display:flex;flex-direction:column;gap:4px}
 .class-mark{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .model-total>*{border-top:2px solid var(--studio-border)}
+
+.chain-step{padding:10px 0;border-top:1px solid var(--studio-border)}
+.chain-step:first-of-type{border-top:0;padding-top:0}
+.chain-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.chain-head button{margin-left:auto}
+.chain-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:8px 0}
+.chain-choice{display:flex;align-items:center;gap:8px;margin:0}
+.chain-numbers{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0}
+.chain-numbers>div{display:flex;gap:6px}
+.chain-numbers dt{color:var(--studio-muted)}
+.chain-numbers dd{margin:0;font-variant-numeric:tabular-nums}
+.chain-missing{font-style:italic}

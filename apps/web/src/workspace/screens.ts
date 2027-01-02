@@ -13,12 +13,13 @@ import {nmrTitles} from '../models/nmrTitles.ts';
 import type {NmrSettings} from '../models/nmrModel.ts';
 import {relativeTitles} from '../models/relativeModel.ts';
 import type {RelativeSettings} from '../models/relativeModel.ts';
+import type {ChainSettings} from '../models/chainModel.ts';
 import type {PermeabilityLogSettings} from '../models/permeabilityLogModel.ts';
 
-export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks'|'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability';
-export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function',shale:'Shale volume',porosity:'Porosity',saturation:'Water saturation',permeability:'Permeability',permeabilityLog:'Permeability along the log',nmrPermeability:'Permeability by NMR',relativePermeability:'Relative permeability by Corey'};
-export type ModelKind=Extract<ChartKind,'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'>;
-export const modelKinds:readonly ModelKind[]=['leverett','shale','porosity','saturation','permeability','permeabilityLog','nmrPermeability','relativePermeability'];
+export type ChartKind='crossplot'|'histogram'|'curve'|'table'|'tracks'|'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'|'chain';
+export const chartTitles:Record<ChartKind,string>={crossplot:'Crossplot',histogram:'Histogram',table:'Table',curve:'Curve plot',tracks:'Depth tracks',leverett:'J-function',shale:'Shale volume',porosity:'Porosity',saturation:'Water saturation',permeability:'Permeability',permeabilityLog:'Permeability along the log',nmrPermeability:'Permeability by NMR',relativePermeability:'Relative permeability by Corey',chain:'Log interpretation'};
+export type ModelKind=Extract<ChartKind,'leverett'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'|'chain'>;
+export const modelKinds:readonly ModelKind[]=['leverett','shale','porosity','saturation','permeability','permeabilityLog','nmrPermeability','relativePermeability','chain'];
 /** Kinds that calculate. They stand in their own section of the tree. */
 export const isModelKind=(kind:unknown):kind is ModelKind=>modelKinds.some(item=>item===kind);
 export const isModel=(chart:{kind:ChartKind}|undefined)=>isModelKind(chart?.kind);
@@ -39,7 +40,7 @@ export type ChartObject={
   id:string;kind:ChartKind;
   /** Belongs to the default name and is never given again. */number:number;
   /** Given by the user and shown as it is. Empty means the kind and the number, which follow the language. */name:string;
-  sourceId:string;/** Choices on the page of a J-function. */model?:LeverettSettings;/** Choices on the page of a shale volume. */shale?:ShaleSettings;/** Choices on the page of a porosity. */porosity?:PorositySettings;/** Choices on the page of a water saturation. */saturation?:SaturationSettings;/** Choices on the page of a permeability by core. */permeability?:PermeabilitySettings;/** Choices on the page of a permeability along a log. */permeabilityLog?:PermeabilityLogSettings;/** Choices on the page of a permeability by NMR. */nmrPermeability?:NmrSettings;/** Choices on the page of a relative permeability. */relativePermeability?:RelativeSettings;/** Division into beds on tracks. Absent takes the first one, empty hides them. */layering?:string;/** Screen where the chart was in front last. It can be gone. */screen?:string;
+  sourceId:string;/** Choices on the page of a J-function. */model?:LeverettSettings;/** Choices on the page of a shale volume. */shale?:ShaleSettings;/** Choices on the page of a porosity. */porosity?:PorositySettings;/** Choices on the page of a water saturation. */saturation?:SaturationSettings;/** Choices on the page of a permeability by core. */permeability?:PermeabilitySettings;/** Choices on the page of a permeability along a log. */permeabilityLog?:PermeabilityLogSettings;/** Choices on the page of a permeability by NMR. */nmrPermeability?:NmrSettings;/** Choices on the page of a relative permeability. */relativePermeability?:RelativeSettings;/** Models of a chain. */chain?:ChainSettings;/** Division into beds on tracks. Absent takes the first one, empty hides them. */layering?:string;/** Screen where the chart was in front last. It can be gone. */screen?:string;
   /** Changed in place, so a slider does not redraw the whole session. */settings:KeptSettings;
 };
 export type Charts={items:readonly ChartObject[];last:Readonly<Partial<Record<ChartKind,number>>>};

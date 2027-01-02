@@ -8,10 +8,10 @@ import {newReadings,unread} from './bedInput';
 import {ModelField} from './ModelFrame';
 
 /** Curve at every depth, or one reading for a bed of a division. */
-export function BedChoice({id,logId,beds,choose}:{id:string;logId:string;beds:string|undefined;choose:(beds:string|undefined)=>void}){
+export function BedChoice({id,logId,beds,choose,disabled}:{id:string;/** A chain chooses for its models. */disabled?:boolean;logId:string;beds:string|undefined;choose:(beds:string|undefined)=>void}){
   const {t}=useLanguage(),own=useSession().interpretation.layerings.filter(item=>item.logId===logId);
   return <ModelField id={id+'beds'} label={t('Values from')} help={t('By depth the model reads every sample of the curves. By beds it reads one value for a bed, as it was taken or set by hand with the Readings tool, and gives one result for the bed.')}>{fieldId=>
-    <select id={fieldId} value={beds??''} onChange={event=>choose(event.target.value||undefined)}>
+    <select id={fieldId} disabled={disabled} value={beds??''} onChange={event=>choose(event.target.value||undefined)}>
       <option value="">{t('Curves, every depth')}</option>{beds!==undefined&&!own.some(item=>item.id===beds)&&<option value={beds}>{t('Source is gone')}</option>}
       {own.map(item=><option key={item.id} value={item.id}>{t('Readings')}: {layeringName(item,t)}</option>)}</select>}</ModelField>;
 }

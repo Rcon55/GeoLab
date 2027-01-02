@@ -13,7 +13,7 @@ import type {ChartKind} from '../workspace/screens';
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
   project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',spectrum:'heatmap',image:'media',screen:'control',model:'function',layering:'horizontal-inbetween',match:'swap-vertical',strata:'layers',
 };
-const chartIcons:Record<ChartKind,IconName>={crossplot:'scatter-plot',histogram:'timeline-bar-chart',curve:'timeline-line-chart',table:'panel-table',tracks:'vertical-bar-chart-asc',leverett:'function',shale:'function',porosity:'function',saturation:'function',permeability:'function',permeabilityLog:'function',nmrPermeability:'function',relativePermeability:'function'};
+const chartIcons:Record<ChartKind,IconName>={crossplot:'scatter-plot',histogram:'timeline-bar-chart',curve:'timeline-line-chart',table:'panel-table',tracks:'vertical-bar-chart-asc',leverett:'function',shale:'function',porosity:'function',saturation:'function',permeability:'function',permeabilityLog:'function',nmrPermeability:'function',relativePermeability:'function',chain:'flows'};
 
 type Checkable=Extract<ObjectAction,{type:'subset'|'category'}>;
 type CheckState={checked:boolean;/** Why the checkbox does not work. */reason?:string};
@@ -28,6 +28,8 @@ export type Checkboxes={
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
   |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'remove-layering'|'remove-match'|'remove-strata'|'copy-layering'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen'|'table-of-log'|'table-of-layering';id:string}
+  /** Models of the chain stay on their own. */
+  |{type:'take-apart';id:string}
   |{type:'undo'|'forget'|'new-screen'}
   /** Puts a chart on a screen, or on a new one. */
   |{type:'place-chart'|'take-chart';id:string;screen:string}
@@ -54,7 +56,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
   const label=(node:ObjectNode)=>(node.translated?t(node.name):node.name)+(node.number?' '+node.number:'');
   const places=nodes.find(node=>node.id===screenSection)!.children.filter(node=>node.action?.type==='screen');
   const found=useMemo(()=>searchTree(nodes,query,label),[nodes,query,t]);
-  const isOpen=(node:ObjectNode)=>found.open.has(node.id)||(expanded[node.id]??node.kind==='section');
+  const isOpen=(node:ObjectNode)=>found.open.has(node.id)||(expanded[node.id]??(node.kind==='section'||node.chart==='chain'));
   const rows=visibleRows(found.nodes,isOpen);
   const stop=rows.some(row=>row.node.id===focused)?focused
     :rows.some(row=>row.node.id===current)?current:rows[0]?.node.id;
@@ -76,6 +78,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
   }
   const removable=(node:ObjectNode)=>{
     const {action}=node;
+    if(node.member)return undefined;
     return action?.type==='dataset'||action?.type==='subset'||action?.type==='category'||action?.type==='chart'||action?.type==='screen'||action?.type==='spectrum'||action?.type==='image'||action?.type==='layering'||action?.type==='match'||action?.type==='strata'?{type:`remove-${action.type}` as const,id:action.id}:undefined;
   };
   function removeNode(node:ObjectNode){
@@ -178,12 +181,12 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
     if(action?.type==='chart')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
       <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
-      <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-chart',id:action.id})}/>
+      {node.chart==='chain'?<MenuItem icon="ungroup-objects" text={t('Take the chain apart')} onClick={()=>command({type:'take-apart',id:action.id})}/>:<MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-chart',id:action.id})}/>}
       <MenuItem icon="control" text={t('Put on a screen')}>
         {places.filter(place=>!place.children.some(child=>child.action?.type==='placed'&&child.action.id===action.id)).map(place=>
           <MenuItem key={place.id} text={label(place)} onClick={()=>command({type:'place-chart',id:action.id,screen:place.action?.type==='screen'?place.action.id:''})}/>)}
         <MenuItem icon="plus" text={t('New screen')} onClick={()=>command({type:'place-chart',id:action.id,screen:''})}/></MenuItem>
-      <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
+      {!node.member&&<MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/>}</>;
     if(action?.type==='placed')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
       <MenuItem icon="cross" text={t('Remove from the screen')} onClick={()=>removeNode(node)}/></>;
     if(action?.type==='screen')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
