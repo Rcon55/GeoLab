@@ -98,6 +98,7 @@ test('table range, prepared revision, exact export and undo preserve original me
   });
   await table.getByRole('button', { name: 'Export table' }).click();
   const exportDialog = page.getByRole('dialog', { name: 'Export table' });
+  await exportDialog.getByLabel('File contents').selectOption('traced');
   const downloads = [];
   page.on('download', (d) => downloads.push(d));
   await exportDialog.getByRole('button', { name: 'Export table' }).click();
@@ -157,6 +158,7 @@ test('file-backed shared table filters and streams an exact full export', async 
   );
   await table.getByRole('button', { name: 'Export table' }).click();
   const dialog = page.getByRole('dialog', { name: 'Export table' });
+  await dialog.getByLabel('File contents').selectOption('traced');
   await dialog.getByLabel('Full source').check();
   const downloads = [];
   page.on('download', (d) => downloads.push(d));

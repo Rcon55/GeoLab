@@ -26,7 +26,7 @@ export type Checkboxes={
 };
 /** Everything a menu of the tree does, apart from opening an object. Returns false when it was refused. */
 export type ObjectCommand=
-  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'remove-layering'|'remove-match'|'remove-strata'|'copy-layering'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen'|'table-of-log'|'table-of-layering';id:string}
+  |{type:'remove-dataset'|'remove-subset'|'remove-category'|'remove-chart'|'remove-spectrum'|'remove-image'|'remove-screen'|'remove-layering'|'remove-match'|'remove-strata'|'copy-layering'|'new-spectrum'|'copy-subset'|'copy-chart'|'copy-screen'|'table-of-log'|'table-of-layering'|'export';id:string}
   /** Models of the chain stay on their own. */
   |{type:'take-apart';id:string}
   |{type:'undo'|'forget'|'new-screen'}
@@ -168,8 +168,9 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     const {action}=node;
     if(action?.type==='dataset'){
       const {id}=action,active=linked===id;
-      return <>{node.kind==='log'?<><MenuItem icon="th" disabled={!node.count} text={t('Open the log table')} onClick={()=>command({type:'table-of-log',id})}/><MenuItem icon="heatmap" disabled={!node.count} text={t('Build an NMR spectrum…')} onClick={()=>command({type:'new-spectrum',id})}/></>
+      return <>{node.kind==='log'?<><MenuItem icon="th" disabled={!node.count} text={t('Open the log table')} onClick={()=>command({type:'table-of-log',id})}/><MenuItem icon="export" disabled={!node.count} text={t('Export to LAS or CSV…')} onClick={()=>command({type:'export',id})}/><MenuItem icon="heatmap" disabled={!node.count} text={t('Build an NMR spectrum…')} onClick={()=>command({type:'new-spectrum',id})}/></>
         :<MenuItem icon="filter" text={t('New subset')} onClick={()=>command({type:'new-subset',sourceId:id})}/>}
+        {node.kind==='local'&&<MenuItem icon="export" text={t('Export to CSV…')} onClick={()=>command({type:'export',id})}/>}
         {node.kind==='local'&&linkable&&<MenuItem icon="link" text={t(active?'Edit relationship':'Link tables')} onClick={()=>command({type:'relation',id,command:'edit'})}/>}
         {active&&<><MenuItem icon="timeline-line-chart" text={t('Map experimental curves')} onClick={()=>command({type:'relation',id,command:'curves'})}/>
           <MenuItem icon="unlink" text={t('Remove relationship')} onClick={()=>command({type:'relation',id,command:'remove'})}/></>}
@@ -198,6 +199,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
     if(action?.type==='match'||action?.type==='strata')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/><MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
     if(action?.type==='layering')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
       <MenuItem icon="th-derived" text={t('Open the table of readings')} onClick={()=>command({type:'table-of-layering',id:action.id})}/>
+      <MenuItem icon="export" text={t('Export to CSV…')} onClick={()=>command({type:'export',id:action.id})}/>
       <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
       <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-layering',id:action.id})}/>
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;

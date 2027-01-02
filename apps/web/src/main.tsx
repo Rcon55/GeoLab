@@ -26,6 +26,8 @@ import type {CoreLink} from './logs/coreOverlay';
 import {imageWell,uniqueName} from './logs/logSource';
 import type {ImageSource,LogSource} from './logs/logSource';
 import SpectrumDialog from './logs/SpectrumDialog';
+import LogExportDialog from './logs/LogExportDialog';
+import TableExportDialog from './workspace/TableExportDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
 import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,modelsOfLayering,pickingSourceId,screenName,screensWith,setOwner} from './workspace/screens';
 import type {CreateModel} from './models/catalog';
@@ -94,6 +96,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   if(lacking.length)setQuantities(previous=>[...previous,...lacking]);
   const ownQuantities=useMemo(()=>quantities.filter(({id})=>usedIds.has(id)),[quantities,usedIds]);
   const [spectrumFor,setSpectrumFor]=useState('');
+  const [exportFor,setExportFor]=useState('');
   const [chosenId,setChosenId]=useState(initial.active??'');
   const [sessionView,setSessionView]=useState(false);
   const tables=useSessionTables(datasets,publicDatasets,initial);
@@ -249,6 +252,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     if(action.type==='remove-category')return removeCategory(action.id);
     if(action.type==='remove-spectrum'){setLogs(previous=>previous.map(source=>({...source,spectra:source.spectra.filter(({id})=>id!==action.id)})));return true;}
     if(action.type==='remove-image'){setLogs(previous=>previous.map(source=>({...source,images:source.images.filter(({id})=>id!==action.id)})));return true;}
+    if(action.type==='export'){setExportFor(action.id);return true;}
     if(action.type==='table-of-log'){openTable(action.id,sourceName(action.id)??'',action.id);return true;}
     if(action.type==='table-of-layering'){const layering=session.interpretation.layerings.find(item=>item.id===action.id);if(layering)openTable(pickingSourceId(layering),layeringName(layering,t),layering.logId);return true;}
     if(action.type==='remove-screen')return removeScreen(action.id);
@@ -381,6 +385,8 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   }
 
   const spectrumLogs=logs.find(source=>source.id===spectrumFor);
+  const exportLogs=logs.find(source=>source.id===exportFor),exportBeds=exportFor?session.interpretation.layerings.find(item=>item.id===exportFor):undefined;
+  const exportTable=exportFor&&!exportLogs?models.sourceOf(exportBeds?pickingSourceId(exportBeds):exportFor)?.local:undefined;
   // A version 1 file keeps only a part of its window. A session leaves out only files of images.
   const omitted=projectShown?[project.omitted.crossplot&&t('Crossplot scales, selection controls and distributions'),project.omitted.table&&t('Additional table settings')]
     :[!project.writable&&logs.some(source=>source.images.length)&&t('Files of borehole images. Studio will ask for them again.'),unread>0&&t('Objects that this version of Studio does not know')+': '+unread];
@@ -423,6 +429,8 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
       linkable={datasets.length>1} linked={relation?.leftId??''} removed={session.removed&&(session.removed.type==='chart'?chartName(session.removed.chart,t):session.removed.type==='layering'?layeringName(session.removed.layering,t):session.removed.type==='match'?t('Depth match'):session.removed.type==='strata'?t('Stratigraphy'):screenName(session.removed.screen,t,sourceName))} closeProject={project.close} busy={!!project.busy}/>}>
     {spectrumLogs&&<SpectrumDialog source={spectrumLogs} close={()=>setSpectrumFor('')}
       add={spectrum=>{setLogs(previous=>previous.map(source=>source.id===spectrumLogs.id?{...source,spectra:[...source.spectra,spectrum]}:source));openData(spectrumLogs.id);setSpectrumFor('');}}/>}
+    {exportLogs&&<LogExportDialog source={exportLogs} close={()=>setExportFor('')}/>}
+    {exportTable&&<TableExportDialog source={exportTable} close={()=>setExportFor('')}/>}
     <div ref={content} className="work-area">
     {page===null&&<Callout intent="warning" title={t("Page not found")}>{t("Choose an object in the panel.")}</Callout>}
     {recordSource&&records&&<RecordBrowser key={place} source={recordSource} section={records.section}/>}

@@ -1,0 +1,265 @@
+{
+ "files": [
+  {
+   "name": "missing samples, zero and an even step",
+   "well": "Test-1",
+   "depthName": "DEPT",
+   "depthKind": "unknown",
+   "depthUnit": "m",
+   "notes": [],
+   "depthsM": [
+    1000,
+    1000.1524,
+    1000.3048
+   ],
+   "curves": [
+    [
+     "GR",
+     "GAPI",
+     "Gamma: total",
+     [
+      50.5,
+      null,
+      0
+     ]
+    ],
+    [
+     "RT",
+     "ohmm",
+     "",
+     [
+      1e-07,
+      2.5e+21,
+      -0.1
+     ]
+    ]
+   ],
+   "lines": [
+    "~Version information",
+    " VERS. 2.0 : CWLS log ASCII standard, version 2.0",
+    " WRAP. NO : One line per depth step",
+    "~Well information",
+    " STRT.M 1000 : First depth",
+    " STOP.M 1000.3048 : Last depth",
+    " STEP.M 0.1524 : Step, 0 when it varies",
+    " NULL. -999.25 : Missing value",
+    " COMP. : Company",
+    " WELL. Test-1 : Well",
+    " FLD. : Field",
+    " LOC. : Location",
+    " PROV. : Province",
+    " SRVC. : Service company",
+    " DATE. : Log date",
+    " UWI. : Unique well identifier",
+    "~Curve information",
+    " DEPT.M : Depth, kind not stated",
+    " GR.GAPI : Gamma: total",
+    " RT.ohmm :",
+    "~A DEPT GR RT",
+    "1000 50.5 1e-7",
+    "1000.1524 -999.25 2.5e+21",
+    "1000.3048 0 -0.1",
+    ""
+   ]
+  },
+  {
+   "name": "feet going up with an uneven step",
+   "well": "Test-1",
+   "depthName": "DEPT",
+   "depthKind": "measured",
+   "depthUnit": "ft",
+   "notes": [],
+   "depthsM": [
+    305.1048,
+    304.8,
+    304.3428
+   ],
+   "curves": [
+    [
+     "DT",
+     "us/ft",
+     "Sonic",
+     [
+      90,
+      91.25,
+      1e-05
+     ]
+    ]
+   ],
+   "lines": [
+    "~Version information",
+    " VERS. 2.0 : CWLS log ASCII standard, version 2.0",
+    " WRAP. NO : One line per depth step",
+    "~Well information",
+    " STRT.FT 1001 : First depth",
+    " STOP.FT 998.5 : Last depth",
+    " STEP.FT 0 : Step, 0 when it varies",
+    " NULL. -999.25 : Missing value",
+    " COMP. : Company",
+    " WELL. Test-1 : Well",
+    " FLD. : Field",
+    " LOC. : Location",
+    " PROV. : Province",
+    " SRVC. : Service company",
+    " DATE. : Log date",
+    " UWI. : Unique well identifier",
+    "~Curve information",
+    " DEPT.FT : Measured depth",
+    " DT.us/ft : Sonic",
+    "~A DEPT DT",
+    "1001 90",
+    "1000 91.25",
+    "998.5 0.00001",
+    ""
+   ]
+  },
+  {
+   "name": "names that LAS cannot hold",
+   "well": "Скважина: 7\n",
+   "depthName": "MD",
+   "depthKind": "unknown",
+   "depthUnit": "m",
+   "notes": [
+    "~GeoLab Studio",
+    "Source: a.las"
+   ],
+   "depthsM": [
+    1,
+    2
+   ],
+   "curves": [
+    [
+     "GR raw",
+     "g/cm 3",
+     "two\nlines",
+     [
+      1,
+      2
+     ]
+    ],
+    [
+     "gr.raw",
+     "",
+     "",
+     [
+      3,
+      4
+     ]
+    ],
+    [
+     "#1",
+     "",
+     "",
+     [
+      5,
+      6
+     ]
+    ],
+    [
+     "DEPT",
+     "m",
+     "",
+     [
+      7,
+      8
+     ]
+    ],
+    [
+     "ГК",
+     "",
+     "Гамма",
+     [
+      9,
+      10
+     ]
+    ]
+   ],
+   "lines": [
+    "~Version information",
+    " VERS. 2.0 : CWLS log ASCII standard, version 2.0",
+    " WRAP. NO : One line per depth step",
+    "~Well information",
+    " STRT.M 1 : First depth",
+    " STOP.M 2 : Last depth",
+    " STEP.M 1 : Step, 0 when it varies",
+    " NULL. -999.25 : Missing value",
+    " COMP. : Company",
+    " WELL. Скважина: 7 : Well",
+    " FLD. : Field",
+    " LOC. : Location",
+    " PROV. : Province",
+    " SRVC. : Service company",
+    " DATE. : Log date",
+    " UWI. : Unique well identifier",
+    "~Curve information",
+    " DEPT.M : Depth, kind not stated",
+    " GR_raw.g/cm3 : two lines",
+    " gr_raw_2. :",
+    " _1. :",
+    " DEPT_2.m :",
+    " ГК. : Гамма",
+    "~Other information",
+    " GeoLab Studio",
+    " Source: a.las",
+    "~A DEPT GR_raw gr_raw_2 _1 DEPT_2 ГК",
+    "1 1 3 5 7 9",
+    "2 2 4 6 8 10",
+    ""
+   ]
+  },
+  {
+   "name": "usual NULL is a measured value",
+   "well": "Test-1",
+   "depthName": "DEPT",
+   "depthKind": "unknown",
+   "depthUnit": "m",
+   "notes": [],
+   "depthsM": [
+    5
+   ],
+   "curves": [
+    [
+     "SP",
+     "mV",
+     "",
+     [
+      -999.25
+     ]
+    ],
+    [
+     "X",
+     "",
+     "",
+     [
+      null
+     ]
+    ]
+   ],
+   "lines": [
+    "~Version information",
+    " VERS. 2.0 : CWLS log ASCII standard, version 2.0",
+    " WRAP. NO : One line per depth step",
+    "~Well information",
+    " STRT.M 5 : First depth",
+    " STOP.M 5 : Last depth",
+    " STEP.M 0 : Step, 0 when it varies",
+    " NULL. -9999 : Missing value",
+    " COMP. : Company",
+    " WELL. Test-1 : Well",
+    " FLD. : Field",
+    " LOC. : Location",
+    " PROV. : Province",
+    " SRVC. : Service company",
+    " DATE. : Log date",
+    " UWI. : Unique well identifier",
+    "~Curve information",
+    " DEPT.M : Depth, kind not stated",
+    " SP.mV :",
+    " X. :",
+    "~A DEPT SP X",
+    "5 -999.25 -9999",
+    ""
+   ]
+  }
+ ]
+}
