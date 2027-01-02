@@ -7,7 +7,13 @@
  *
  * A missing number is NaN and stays missing. An operation without a finite real result gives a
  * missing number too, and never zero. Only `limit` keeps a value within bounds.
+ *
+ * `mean(x)` and the other functions of a bed read all samples of a bed by the rules of
+ * `takeReading` and give this one value to every depth of the bed.
  */
+import {takeReading} from './log_picking.ts';
+import type {ReadingMethod} from './log_picking.ts';
+
 export const languageVersion = 'curve-formula-1';
 export const maxText = 20_000;
 const maxLines = 200, maxNesting = 100;
@@ -35,11 +41,13 @@ export const formulaMessages = {
 export type FormulaCode = keyof typeof formulaMessages;
 /** A mistake with its place. Lines and columns start at one. */
 export type FormulaError = {line: number; column: number; code: FormulaCode; name: string};
-type Step = readonly ['number', number] | readonly ['name', string] | readonly ['negative'] | readonly ['operator', string] | readonly ['function', string, number];
+type Step = readonly ['number', number] | readonly ['name', string] | readonly ['negative'] | readonly ['operator', string] | readonly ['function', string, number] | readonly ['bed', ReadingMethod];
 /** A line without mistakes. `inputs` also holds what the lines above need for it. */
-export type FormulaLine = {name: string; line: number; steps: readonly Step[]; inputs: readonly string[]};
+export type FormulaLine = {name: string; line: number; steps: readonly Step[]; inputs: readonly string[]; /** The line itself has a function of a bed. */ beds: boolean};
 export type Formula = {lines: readonly FormulaLine[]; /** Names that the caller has to give, in the order of their first use. */ inputs: readonly string[]; errors: readonly FormulaError[]};
-export type CurveValues = {name: string; values: Float64Array; /** Depths where an input of the line has no value. */ missing: number; /** Depths where all inputs are known and the formula gives no value. */ failed: number};
+export type CurveValues = {name: string; values: Float64Array; /** Depths where an input of the line has no value. */ missing: number; /** Depths where all inputs are known and the formula gives no value. */ failed: number; /** Depths without a value that lie in no bed, for lines that use functions of a bed. */ outside: number};
+/** Beds that the functions of a bed read. Bounds go down and do not overlap, in metres. */
+export type Beds = {bounds: readonly (readonly [top: number, base: number])[]; /** Samples closer to a boundary than this are not read. */ inset: number; /** Depths of inputs that a depth match has moved. Other inputs stand at the given depths. */ moved: ReadonlyMap<string, Float64Array>};
 
 /** Fewest and most values, and the calculation. */
 const functions = new Map<string, readonly [number, number, (...values: number[]) => number]>([
@@ -55,6 +63,8 @@ const operators = new Map<string, readonly [number, (a: number, b: number) => nu
   ['^', [7, (a, b) => a ** b]],
 ]);
 const unary = 6;
+/** Functions of a bed and their ways to take a reading. Without brackets these words are free names. */
+const bedFunctions = new Map<string, ReadingMethod>([['mean', 'mean'], ['median', 'median'], ['geomean', 'geometric'], ['low', 'minimum'], ['high', 'maximum']]);
 export const functionNames = [...functions.keys()];
 const reserved = new Set([...functionNames, 'and', 'or', depthName]);
 
@@ -120,7 +130,7 @@ function readExpression(tokens: readonly Token[]) {
     else throw new Mistake(token.at, token.kind === 'end' ? 'end' : 'unexpected');
   }
   function named(token: Token) {
-    const name = token.text, called = tokens[place].text === '(', known = functions.get(name);
+    const name = token.text, called = tokens[place].text === '(', bed = called ? bedFunctions.get(name) : undefined, known = bed ? [1, 1] as const : functions.get(name);
     if (!known) {
       if (called) throw new Mistake(token.at, 'function', name);
       names.push(token);
@@ -137,7 +147,7 @@ function readExpression(tokens: readonly Token[]) {
     }
     close();
     if (count < known[0] || count > known[1]) throw new Mistake(token.at, 'arguments', name);
-    steps.push(['function', name, count]);
+    steps.push(bed ? ['bed', bed] : ['function', name, count]);
   }
   expression(0);
   after(tokens[place]);
@@ -170,7 +180,7 @@ export function readFormula(text: string): Formula {
         else if (own !== undefined && !reserved.has(used)) throw new Mistake(at, 'broken', used);
         else if (used !== depthName) needed.add(used);
       }
-      lines.set(name, {name, line: number, steps, inputs: [...needed]});
+      lines.set(name, {name, line: number, steps, inputs: [...needed], beds: steps.some(step => step[0] === 'bed')});
       needed.forEach(input => inputs.add(input));
     } catch (error) {
       if (!(error instanceof Mistake)) throw error;
@@ -180,8 +190,28 @@ export function readFormula(text: string): Formula {
   return {lines: [...lines.values()], inputs: [...inputs], errors};
 }
 
-/** Calculates every line whose inputs are all given. All columns are as long as `depths`. */
-export function calculateCurves(formula: Formula, inputs: ReadonlyMap<string, Float64Array>, depths: Float64Array): CurveValues[] {
+const samePlaces = (a: Float64Array, b: Float64Array) => a === b || a.length === b.length && a.every((value, index) => value === b[index]);
+/** Depths of all inputs of a line. Undefined when they are moved differently: one depth of the file then means several depths of the section. */
+export function commonPlaces({inputs}: FormulaLine, depths: Float64Array, {moved}: Beds) {
+  const [first = depths, ...others] = inputs.map(name => moved.get(name) ?? depths);
+  return others.every(item => samePlaces(first, item)) ? first : undefined;
+}
+/** Number of the bed of every depth, or -1. The top belongs to its bed. */
+function bedPlaces(places: Float64Array, bounds: Beds['bounds']) {
+  return Int32Array.from(places, depth => {
+    let low = 0, high = bounds.length;
+    while (low < high) {const middle = (low + high) >> 1; if (bounds[middle][0] <= depth) low = middle + 1; else high = middle;}
+    return low && depth < bounds[low - 1][1] ? low - 1 : -1;
+  });
+}
+
+/**
+ * Calculates every line whose inputs are all given. All columns are as long as `depths`.
+ *
+ * A line with a function of a bed is left out without `beds`, and also when its inputs are moved
+ * differently. Lines that use such a line are left out with it.
+ */
+export function calculateCurves(formula: Formula, inputs: ReadonlyMap<string, Float64Array>, depths: Float64Array, beds?: Beds): CurveValues[] {
   const size = depths.length, known = new Map<string, Float64Array>([[depthName, depths]]), results: CurveValues[] = [];
   for (const name of formula.inputs) {
     const values = inputs.get(name);
@@ -189,16 +219,26 @@ export function calculateCurves(formula: Formula, inputs: ReadonlyMap<string, Fl
     if (values.length !== size) throw new Error(`The input ${name} has another number of depths.`);
     known.set(name, values);
   }
-  const given = new Set(known.keys());
+  if (beds && [...beds.moved.values()].some(places => places.length !== size)) throw new Error('An input is moved to another number of depths.');
+  const given = new Set(known.keys()), beyond = new Map<string, Uint8Array>();
   for (const line of formula.lines) {
-    if (!line.inputs.every(name => given.has(name))) continue;
+    const used = line.steps.flatMap(step => step[0] === 'name' ? [step[1]] : []);
+    if (!line.inputs.every(name => given.has(name)) || !used.every(name => known.has(name))) continue;
+    const places = line.beds ? beds && commonPlaces(line, depths, beds) : depths;
+    if (!places) continue;
+    const numbers = line.beds ? bedPlaces(places, beds!.bounds) : undefined, masks = used.flatMap(name => beyond.get(name) ?? []);
+    const outside = numbers || masks.length ? Uint8Array.from(depths, (_, index) => +(numbers && numbers[index] < 0 || masks.some(mask => mask[index]))) : undefined;
+    if (outside) beyond.set(line.name, outside);
     const stack: Float64Array[] = [];
     for (const step of line.steps) {
       const values = new Float64Array(size);
       if (step[0] === 'name') {stack.push(known.get(step[1])!); continue;}
       if (step[0] === 'number') values.fill(step[1]);
       else if (step[0] === 'negative') {const [a] = stack.splice(-1); for (let index = 0; index < size; index++) values[index] = -a[index];}
-      else if (step[0] === 'operator') {
+      else if (step[0] === 'bed') {
+        const [a] = stack.splice(-1), readings = beds!.bounds.map(([top, base]) => takeReading(places, a, top, base, beds!.inset, step[1]).value ?? NaN);
+        for (let index = 0; index < size; index++) values[index] = numbers![index] < 0 ? NaN : readings[numbers![index]];
+      } else if (step[0] === 'operator') {
         const [a, b] = stack.splice(-2), calculate = operators.get(step[1])![1];
         for (let index = 0; index < size; index++) values[index] = Number.isNaN(a[index]) || Number.isNaN(b[index]) ? NaN : finite(calculate(a[index], b[index]));
       } else if (step[1] === 'if') {
@@ -216,14 +256,15 @@ export function calculateCurves(formula: Formula, inputs: ReadonlyMap<string, Fl
       stack.push(values);
     }
     const values = stack[0], needed = line.inputs.map(name => known.get(name)!);
-    let missing = 0, empty = 0;
+    let missing = 0, empty = 0, beside = 0;
     for (let index = 0; index < size; index++) {
       if (!Number.isNaN(values[index])) continue;
+      if (outside?.[index]) {beside++; continue;}
       empty++;
       if (needed.some(input => Number.isNaN(input[index]))) missing++;
     }
     known.set(line.name, values);
-    results.push({name: line.name, values, missing, failed: empty - missing});
+    results.push({name: line.name, values, missing, failed: empty - missing, outside: beside});
   }
   return results;
 }

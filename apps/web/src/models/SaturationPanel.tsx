@@ -1,6 +1,7 @@
 import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {BedChoice,BedNotes,OtherModels} from './BedChoice';
 import {useCurveNote} from '../dictionary/quantities';
+import {LineOptions} from './LineOptions';
 import {MatchWarning} from './MatchWarning';
 import {useEffect,useRef,useState} from 'react';
 import {Button,Callout,Spinner} from '@blueprintjs/core';
@@ -47,7 +48,7 @@ function useEstimate(input:WaterInput|undefined){
 /** The page of a water saturation model. */
 export default function SaturationPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage(),curveNote=useCurveNote();
-  const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,saturationOf,porosityOf,shaleOf,supplyFor}=useModelContext(),state=saturationOf(id);
+  const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,saturationOf,porosityOf,shaleOf,supplyFor,linesFor}=useModelContext(),state=saturationOf(id);
   const prepared=state?.prepared,stored=state?.stored,calculation=usePageCalculation(id,visible);
   const chosenPorosity=inputModel(state?.settings.porosity??''),porosityModel=chosenPorosity===undefined?undefined:porosityOf(chosenPorosity),shaleOfPorosity=porosityModel?.settings.shale;
   const water=visible&&state?.source?prepareWater(state.source,state.settings,supplyFor(state.source.id,state.settings.beds),shaleOfPorosity):undefined,waterInput=water&&'input' in water?water.input:undefined,estimate=useEstimate(waterInput);
@@ -61,6 +62,7 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
   const chain=chainOf(charts,id);
   const {settings,source,outdated}=state,{equation,values}=settings,shaly=equation==='simandoux',result=stored?.result,options=source?resistivityCurves(source):[],made=!!stored?.input.beds;
   const models=(kind:'porosity'|'shale',sourceId=chart.sourceId,/** Null means by depth. */beds:string|null=settings.beds??null)=>charts.items.filter(item=>item.kind===kind&&item.sourceId===sourceId&&(!chain||item.id===chain.chain![kind])&&(item[kind]?.beds??null)===beds);
+  const lines={porosity:linesFor(id,'porosity_fraction',settings.beds),shale:linesFor(id,'shale_volume_fraction',settings.beds)};
   const change=(patch:Partial<SaturationSettings>)=>session.updateChart(id,{saturation:{...settings,...patch}});
   /** Other readings can belong to another rock, so the user checks the values again. */
   const place=(patch:Partial<SaturationSettings>)=>change({confirmed:false,...patch});
@@ -69,14 +71,14 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
     <input id={fieldId} disabled={!!chain&&(key==='from'||key==='to')} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value} onChange={event=>write(event.target.value)}/>}</ModelField>;
   /** A model of the same file or a ready curve. */
   const from=(key:'porosity'|'shale',label:string,help:string)=>{
-    const made=models(key),ready=!source?[]:key==='shale'?shaleCurves(source):readyPorosity(source),value=settings[key],known=!value||made.some(item=>'model:'+item.id===value)||ready.some(({position})=>'curve:'+position===value);
+    const made=models(key),ready=!source?[]:key==='shale'?shaleCurves(source):readyPorosity(source),value=settings[key],known=!value||made.some(item=>'model:'+item.id===value)||lines[key].some(({setting})=>setting===value)||ready.some(({position})=>'curve:'+position===value);
     return <ModelField id={id+key} label={t(label)} help={t(help)}>{fieldId=><select id={fieldId} disabled={!!chain&&key==='porosity'} value={value} onChange={event=>place({[key]:event.target.value})}>
       <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={value}>{t('Source is gone')}</option>}
-      {made.map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
+      {made.map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}<LineOptions lines={lines[key]}/>
       {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select>}</ModelField>;
   };
   const {range}=prepared,limited=waterShale(settings,shaleOfPorosity)!==undefined,reply=estimate.current?.reply,hint=reply?.status==='success'?reply.result:undefined;
-  const nothing=source&&(!models('porosity').length&&!readyPorosity(source).length?'This file has no porosity yet. Create a porosity model in the catalog first.':shaly&&!models('shale').length&&!shaleCurves(source).length?'This file has no shale volume yet. Create the shale volume model in the catalog first, or choose Archie.':undefined);
+  const nothing=source&&(!models('porosity').length&&!readyPorosity(source).length&&!lines.porosity.length?'This file has no porosity yet. Create a porosity model in the catalog first.':shaly&&!models('shale').length&&!shaleCurves(source).length&&!lines.shale.length?'This file has no shale volume yet. Create the shale volume model in the catalog first, or choose Archie.':undefined);
   const mixed=shaly&&!!shaleOfPorosity&&!!settings.shale&&shaleOfPorosity!==settings.shale;
   return <ModelFrame name={chartName(chart,t)} theory={SaturationTheory} charts={saturationCharts} ready={!!result&&!!source} create={create}>
     <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/><ChainNote chain={chain} screen={screen} id={id}/>{!chain&&source&&<ChainJoin id={id} screen={screen}/>}

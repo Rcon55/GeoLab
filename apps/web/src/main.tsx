@@ -306,8 +306,8 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
     else if(action.type==='remove-layering'){
       const built=chartsOfLayering(charts,action.id).length;
-      const readers=modelsOfLayering(charts,action.id).map(chart=>chartName(chart,t)).join(', ');
-      const warning=[built&&fillMessage(t('Charts and tables of its readings: {count}. Delete the beds together with them?'),{count:built}),readers&&fillMessage(t('Models that read these beds keep their last result and become outdated: {names}.'),{names:readers})].filter(Boolean).join('\n\n');
+      const reading=modelsOfLayering(charts,action.id),names=(own:boolean)=>reading.filter(chart=>(chart.kind==='calculator')===own).map(chart=>chartName(chart,t)).join(', '),readers=names(false),formulas=names(true);
+      const warning=[built&&fillMessage(t('Charts and tables of its readings: {count}. Delete the beds together with them?'),{count:built}),readers&&fillMessage(t('Models that read these beds keep their last result and become outdated: {names}.'),{names:readers}),formulas&&fillMessage(t('Calculations that read these beds stay without these values until another division is chosen: {names}.'),{names:formulas})].filter(Boolean).join('\n\n');
       if(warning&&!window.confirm(warning))return false;
       session.deleteLayering(action.id);
     }

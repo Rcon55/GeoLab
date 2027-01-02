@@ -234,4 +234,8 @@ test('own formulas come back as typed without results, and a circle is an error 
   assert.deepEqual(readSession(written,new Map()).charts.items.find(({id})=>id==='chart-a').calculator,first.calculator);
   assert.throws(()=>open(file=>{add(file,'chart-a','a = x','model:chart-b:2');add(file,'chart-b','a = x','model:chart-a:2');}),/damaged/);
   assert.throws(()=>open(file=>add(file,'chart-a','a = x','curve:999')),/damaged/);
+  // Beds are kept by their identity, and a deleted division is not an error.
+  const divided=open(file=>{add(file,'chart-a','a = mean(x)','curve:1');file.objects.at(-1).body.calculator.division='layering-9';add(file,'chart-b','a = x','curve:1');file.objects.at(-1).body.calculator.beds='layering-9';});
+  const again=readSession(writeSession(divided),new Map()).charts.items.filter(({kind})=>kind==='calculator').map(({calculator})=>[calculator.division,calculator.beds]);
+  assert.deepEqual(again,[['layering-9',undefined],[undefined,'layering-9']]);
 });

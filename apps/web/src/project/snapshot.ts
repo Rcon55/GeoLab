@@ -21,9 +21,8 @@ import {keepTabs,parseLayout,tabsOf} from '../workspace/layout.ts';
 import type {AreaTree} from '../workspace/layout.ts';
 import {readCalculator,readChain,readNmr,readNmrResult,readJoint,readJointResult,readPermeability,readPermeabilityLog,readPermeabilityLogResult,readPermeabilityResult,readResult,readModel,readPorosity,readPorosityResult,readRelative,readRelativeResult,readSaturation,readSaturationResult,readShale,readShaleResult} from '../models/modelFile.ts';
 import type {StoredResult} from '../models/useModels.ts';
-import {findCircle} from '../calculator/calculatorModel.ts';
 import {soundChains} from '../models/chainModel.ts';
-import {chartTitles,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource,readPickingSource} from '../workspace/screens.ts';
+import {chartTitles,findCircle,isChartTab,isModel,isModelKind,noCharts,noScreens,readModelSource,readPickingSource} from '../workspace/screens.ts';
 import type {ChartKind,ChartObject,Charts,Screen,Screens} from '../workspace/screens.ts';
 import {noViews} from '../workspace/viewSets.ts';
 import type {OwnSet,SeriesChoice,ViewSet,ViewSets} from '../workspace/viewSets.ts';
@@ -274,7 +273,7 @@ function restore(content:SessionContent,releases:ReadonlyMap<string,PublicSource
     return {id:value.id,kind:kind as ChartKind,...layering!==undefined&&{layering},number:count(value.number),name:string(value.name),sourceId,...screen!==undefined&&knownScreens.has(screen)&&{screen},...kind==='leverett'&&{model:readModel(value.model)},...kind==='shale'&&{shale:readShale(value.shale)},...kind==='porosity'&&{porosity:readPorosity(value.porosity)},...kind==='saturation'&&{saturation:readSaturation(value.saturation)},...kind==='permeability'&&{permeability:readPermeability(value.permeability)},...kind==='permeabilityLog'&&{permeabilityLog:readPermeabilityLog(value.permeabilityLog)},...kind==='nmrPermeability'&&{nmrPermeability:readNmr(value.nmrPermeability)},...kind==='chain'&&{chain:readChain(value.chain)},...kind==='calculator'&&{calculator:readCalculator(value.calculator,logs.find(log=>log.id===sourceId))},...kind==='joint'&&{joint:readJoint(value.joint)},...kind==='relativePermeability'&&{relativePermeability:readRelative(value.relativePermeability)},
       settings:readSettings({version,values:record(values)} as SavedSettings)};
   }),charts=ids(items);
-  if(!soundChains({items,last:{}})||items.some(({id})=>findCircle(items,id,id)))fail();
+  if(!soundChains({items,last:{}})||items.some(({id})=>findCircle({items},id,id)))fail();
   const results=new Map<string,StoredResult>();
   for(const value of bodies('model-result')){
     const model=models.get(value.id)??fail();

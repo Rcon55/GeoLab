@@ -11,7 +11,7 @@ import {modelSourceId} from '../workspace/screens.ts';
 import {typed} from './logInput.ts';
 import {cellText,makeTable} from './logTable.ts';
 import type {Translate} from './logTable.ts';
-import {inputModel,methodCurves,parametersOf as porosityParameters,porosityCurves,suggestPorosity} from './porosityModel.ts';
+import {inputLine,inputModel,methodCurves,parametersOf as porosityParameters,porosityCurves,suggestPorosity} from './porosityModel.ts';
 import type {PorositySettings} from './porosityModel.ts';
 import {parametersOf as saturationParameters,resistivityCurves,saturationTracks,suggestSaturation} from './saturationModel.ts';
 import type {Chain,SaturationSettings,SaturationStored} from './saturationModel.ts';
@@ -114,7 +114,7 @@ export type JoinPlan={problem:string}|{/** Undefined when nothing takes shale vo
 export function joinPlan(charts:Charts,id:string):JoinPlan|undefined{
   const chart=findChart(charts,id),own=chart?.saturation,porosity=own&&inputModel(own.porosity),pores=porosity===undefined?undefined:findChart(charts,porosity);
   if(!chart||!own||chainOf(charts,id)||pores?.kind!=='porosity'||pores.sourceId!==chart.sourceId)return undefined;
-  const volumes=[...new Set([pores.porosity!.shale,...own.equation==='simandoux'?[own.shale]:[]].flatMap(source=>inputModel(source)??[]))],members=[...volumes,pores.id,id];
+  const volumes=[...new Set([pores.porosity!.shale,...own.equation==='simandoux'?[own.shale]:[]].flatMap(source=>inputLine(source)===undefined?inputModel(source)??[]:[]))],members=[...volumes,pores.id,id];
   if(volumes.length>1)return {problem:'Porosity and saturation take shale volume from two different models. Choose one of them to make a chain.'};
   if(volumes.some(model=>{const found=findChart(charts,model);return found?.kind!=='shale'||found.sourceId!==chart.sourceId;}))return undefined;
   if(members.some(model=>chainOf(charts,model)))return {problem:'One of these models already belongs to another chain.'};
@@ -135,7 +135,7 @@ export function joinChain(charts:Charts,id:string,ids:{id:string;/** Used only w
   if(!plan.shale)next=createChart(next,{id:ids.shale,kind:'shale',sourceId,shale:suggestShale(source)});
   for(const step of chainSteps)next=patchStep(next,chain,step,{from,to,beds,...!input.models.includes(chain[step])&&{confirmed:false}} as Partial<ShaleSettings&PorositySettings&SaturationSettings>);
   // Archie reads no shale volume, but the setting can still name a model outside.
-  return own!.equation==='archie'&&inputModel(own!.shale)!==undefined&&own!.shale!==used?patchStep(next,chain,'saturation',{shale:plan.shale?used:''}):next;
+  return own!.equation==='archie'&&inputModel(own!.shale)!==undefined&&inputLine(own!.shale)===undefined&&own!.shale!==used?patchStep(next,chain,'saturation',{shale:plan.shale?used:''}):next;
 }
 
 /** One side of a comparison: a model of saturation with what it was made from. */
@@ -167,7 +167,7 @@ export function soundChains(charts:Charts){
   return new Set(members).size===members.length&&chains.every(({chain,sourceId})=>{
     const own=chainSteps.map(step=>findChart(charts,chain![step]));
     if(own.some((chart,index)=>chart?.kind!==chainSteps[index]||chart.sourceId!==sourceId))return false;
-    const [shale,porosity,saturation]=[own[0]!.shale!,own[1]!.porosity!,own[2]!.saturation!],inside=(source:string)=>inputModel(source)===undefined||source===reference(chain!.shale);
+    const [shale,porosity,saturation]=[own[0]!.shale!,own[1]!.porosity!,own[2]!.saturation!],inside=(source:string)=>inputModel(source)===undefined||inputLine(source)!==undefined||source===reference(chain!.shale);
     return [shale,porosity].every(item=>item.from===saturation.from&&item.to===saturation.to&&item.beds===saturation.beds)
       &&saturation.porosity===reference(chain!.porosity)&&inside(porosity.shale)&&inside(saturation.shale);
   });

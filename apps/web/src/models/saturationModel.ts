@@ -14,7 +14,7 @@ import {clearCurve,curveOptions,readInterval,shorten,typed} from './logInput.ts'
 import {cellText,curveReader,makeTable,placeValues} from './logTable.ts';
 import type {Translate} from './logTable.ts';
 import type {PlotLine} from './modelTables.ts';
-import {curveQuantities,inputModel,shaleCurves} from './porosityModel.ts';
+import {curveQuantities,inputLine,inputModel,modelCurve,shaleCurves} from './porosityModel.ts';
 import type {ModelSupply,PorosityCurve,PorosityStored} from './porosityModel.ts';
 import type {ShaleStored} from './shaleModel.ts';
 
@@ -43,7 +43,7 @@ type Supplied={fingerprint:string;values:Float64Array}|{problem:string};
 /** A curve of the file or the result of another model, as fractions on the depths of the file. */
 export function inputCurve(source:LogSource,setting:string,what:'total'|'effective'|'shale',supply:ModelSupply):Supplied{
   const model=inputModel(setting);
-  if(model!==undefined)return supply(model,what);
+  if(model!==undefined)return supply(model,what,inputLine(setting));
   const option=(what==='shale'?shaleCurves:readyPorosity)(source).find(({position})=>'curve:'+position===setting);
   if(!option)return {problem:what==='shale'?'Choose where shale volume comes from.':'Choose where porosity comes from.'};
   const factor=logUnitFactor(what==='shale'?'shale_volume_fraction':'porosity_fraction',option.unit)!;
@@ -133,14 +133,15 @@ export type Chain={porosity?:{id:string;stored:PorosityStored};shale?:{id:string
 export function saturationTracks(model:string,source:LogSource,{input}:Pick<SaturationStored,'input'>,{porosity,shale}:Chain):Track['curves'][]{
   const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:null}),linear=(left:number,right:number)=>({left,right,log:false});
   const own=(position:number,color:string,quantity:string)=>view(source.id,position,color,defaultScale({...source,quantities:{...source.quantities,[position]:quantity}},position));
+  const line=(setting:string,color:string,scale:Track['curves'][number]['scale'])=>inputLine(setting)===undefined?[]:[{...view('',1,color,scale),...modelCurve(setting,1)}];
   const curve=(setting:string)=>setting.startsWith('curve:')?Number(setting.slice('curve:'.length)):undefined;
   const colors:Record<PorosityCurve,string>={density:'#b4234b',neutron:'#1f6fb2',slowness:'#7c3aed'},volume=input.shale!=='none'?input.shale:porosity?.stored.input.shale??'none',ready=curve(volume),pores=curve(input.porosity);
   return [
     shale?[own(shale.stored.input.curve,'#15803d','gamma_ray_gapi')]:[],
     [own(input.resistivity,'#c2410c',quantity)],
     porosity?Object.entries(porosity.stored.input.curves).map(([name,position])=>own(position,colors[name as PorosityCurve],curveQuantities[name as PorosityCurve])):[],
-    shale?[view(modelSourceId(shale.id,'log'),1,'#7a5a1f',linear(0,1))]:ready?[own(ready,'#7a5a1f','shale_volume_fraction')]:[],
-    porosity?[view(modelSourceId(porosity.id,'log'),1,'#6b7280',linear(.5,0)),view(modelSourceId(porosity.id,'log'),2,'#0f766e',linear(.5,0))]:pores?[own(pores,'#0f766e','porosity_fraction')]:[],
+    shale?[view(modelSourceId(shale.id,'log'),1,'#7a5a1f',linear(0,1))]:ready?[own(ready,'#7a5a1f','shale_volume_fraction')]:line(volume,'#7a5a1f',linear(0,1)),
+    porosity?[view(modelSourceId(porosity.id,'log'),1,'#6b7280',linear(.5,0)),view(modelSourceId(porosity.id,'log'),2,'#0f766e',linear(.5,0))]:pores?[own(pores,'#0f766e','porosity_fraction')]:line(input.porosity,'#0f766e',linear(.5,0)),
     [view(modelSourceId(model,'log'),1,'#1f6fb2',linear(1.5,0))]];
 }
 /** An ordinary chart that starts with these settings. The user changes them as in any other chart. */

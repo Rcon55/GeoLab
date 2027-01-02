@@ -6,13 +6,14 @@ import {fillMessage,useLanguage} from '../i18n';
 import CoreLinkForm from '../logs/CoreLinkForm';
 import {useSession} from '../workspace/dataSession';
 import {chartName,findChart} from '../workspace/screens';
+import {LineOptions} from './LineOptions';
 import {MatchWarning} from './MatchWarning';
 import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,useModelCharts} from './ModelFrame';
 import {PermeabilityLogTheory} from './PermeabilityTheory';
 import {coreOverlay,findClass,permeabilityLogChartSettings,permeabilityLogCharts,suggestPermeabilityLog} from './permeabilityLogModel';
 import type {PermeabilityLogChart,PermeabilityLogSettings} from './permeabilityLogModel';
 import {classRange,valueNames} from './permeabilityModel';
-import {inputModel} from './porosityModel';
+import {inputLine,inputModel} from './porosityModel';
 import {readyPorosity} from './saturationModel';
 import {usePageCalculation} from './useLogCalculation';
 import {useModelContext} from './useModels';
@@ -23,12 +24,13 @@ const reasonLabels:Record<string,string>={missing_porosity:'no porosity',wrong_p
 /** The page of permeability along a log. The class comes from a permeability model for core. */
 export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage(),curveNote=useCurveNote();
-  const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,permeabilityOf,permeabilityLogOf}=useModelContext(),state=permeabilityLogOf(id);
+  const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,permeabilityOf,permeabilityLogOf,linesFor}=useModelContext(),state=permeabilityLogOf(id);
   const prepared=state?.prepared,stored=state?.stored,calculation=usePageCalculation(id,visible),[linking,setLinking]=useState(false);
   const coreId=inputModel(state?.settings.core??''),core=coreId===undefined?undefined:permeabilityOf(coreId),overlay=core&&coreOverlay(core.source,core.settings.roles),link=state?.settings.well,linked=!!overlay&&link?.sourceId===core?.source?.id;
   const create=useModelCharts<PermeabilityLogChart>(id,screen,chart?chartName(chart,t):'',spec=>permeabilityLogChartSettings(id,spec,state!.source!,stored!,linked&&link&&overlay?{link,overlay}:undefined));
   if(!chart||!state||!prepared)return null;
   const {settings,source,outdated}=state,result=stored?.result,cores=charts.items.filter(item=>item.kind==='permeability'),models=(sourceId=chart.sourceId)=>charts.items.filter(item=>item.kind==='porosity'&&item.sourceId===sourceId&&item.porosity?.beds===undefined),ready=source?readyPorosity(source):[];
+  const lines=linesFor(id,'porosity_fraction');
   const change=(patch:Partial<PermeabilityLogSettings>)=>session.updateChart(id,{permeabilityLog:{...settings,...patch}});
   /** Another interval or class can be another rock, so the user confirms again. */
   const place=(patch:Partial<PermeabilityLogSettings>)=>change({confirmed:false,...patch});
@@ -36,7 +38,7 @@ export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** 
   const classes=core?.stored&&!core.outdated?core.stored.result.classes:[],chosen=findClass(classes,settings.class),named=core?valueNames[core.settings.equation]:'';
   const input=(key:'from'|'to',label:string,help:string,placeholder?:string)=><ModelField id={id+key} label={t(label)} help={t(help)}>{fieldId=>
     <input id={fieldId} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={settings[key]} onChange={event=>place({[key]:event.target.value})}/>}</ModelField>;
-  const {range}=prepared,known=!settings.porosity||models().some(item=>'model:'+item.id===settings.porosity)||ready.some(({position})=>'curve:'+position===settings.porosity);
+  const {range}=prepared,known=!settings.porosity||models().some(item=>'model:'+item.id===settings.porosity)||lines.some(({setting})=>setting===settings.porosity)||ready.some(({position})=>'curve:'+position===settings.porosity);
   const beyond=result?result.belowClass+result.aboveClass:0,used=stored?.input;
   return <ModelFrame name={chartName(chart,t)} theory={PermeabilityLogTheory} charts={permeabilityLogCharts} ready={!!result&&!!source} create={create}>
     <ModelBlock title={t('Rock class from core')} number={1}>
@@ -55,14 +57,14 @@ export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** 
         <ModelField id={id+'porosity'} label={t('Porosity from')} help={t('The result of a porosity model follows its changes. A ready curve is read from the file as it is.')}>{fieldId=>
           <select id={fieldId} value={settings.porosity} onChange={event=>place({porosity:event.target.value})}>
             <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={settings.porosity}>{t('Source is gone')}</option>}
-            {models().map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
+            {models().map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}<LineOptions lines={lines}/>
             {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unitLabel(unit)}{curveNote(own)}</option>)}</select>}</ModelField>
-        {inputModel(settings.porosity)!==undefined&&<ModelField id={id+'pores'} label={t('Which porosity')} help={t('Effective porosity leaves out water held by shale, and flow goes through the rest. Core is often measured dry, and then its porosity is closer to total. Take the one that agrees with core on the porosity model. In shaly rock total porosity gives larger permeability.')}>{fieldId=>
+        {inputModel(settings.porosity)!==undefined&&inputLine(settings.porosity)===undefined&&<ModelField id={id+'pores'} label={t('Which porosity')} help={t('Effective porosity leaves out water held by shale, and flow goes through the rest. Core is often measured dry, and then its porosity is closer to total. Take the one that agrees with core on the porosity model. In shaly rock total porosity gives larger permeability.')}>{fieldId=>
           <select id={fieldId} value={settings.pores} onChange={event=>place({pores:event.target.value as PermeabilityLogSettings['pores']})}><option value="effective">{t('Effective')}</option><option value="total">{t('Total')}</option></select>}</ModelField>}
         {input('from','Interval from, m','Depth in the file where the rock of this class starts. For another rock make a copy of this calculation.',range&&number(range.from,2))}
         {input('to','Interval to, m','Depth in the file where the rock of this class ends. An empty field means the end of the curve.',range&&number(range.to,2))}</div>
       {prepared.count>0&&<p className="note" role="status">{fillMessage(t('Depths in the interval: {count}'),{count:number(prepared.count)})}</p>}
-      {source&&!models().length&&!ready.length&&<p className="note">{t('This file has no porosity yet. Create a porosity model in the catalog first.')}</p>}
+      {source&&!models().length&&!ready.length&&!lines.length&&<p className="note">{t('This file has no porosity yet. Create a porosity model in the catalog first.')}</p>}
       <label className="check"><input type="checkbox" checked={settings.confirmed} onChange={event=>change({confirmed:event.target.checked})}/>{t('The interval is rock of this class')}</label></ModelBlock>
     <ModelBlock title={t('Result')} number={3} mark={outdated&&<OutdatedTag/>}>
       <CalculationStatus state={calculation} problem={prepared.problem}/>

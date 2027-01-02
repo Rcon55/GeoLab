@@ -52,6 +52,8 @@ export function bedSteps(rows:LogSource,{rows:beds}:BedRows,file:LogSource):LogS
 /** The bed that holds a depth. A boundary belongs to no bed, because core does not tell its side. */
 export const bedAt=({rows}:BedRows,depth:number)=>rows.findIndex(({top,base})=>top<depth&&depth<base);
 
+/** The same beds stand behind both inputs. */
+export const sameBeds=(a:BedRows|undefined,b:BedRows|undefined)=>!!a&&!!b&&a.layering===b.layering&&a.rows.length===b.rows.length&&a.rows.every(({id,top,base},index)=>id===b.rows[index].id&&top===b.rows[index].top&&base===b.rows[index].base);
 /** Curves of the model that the division has no readings of. */
 export const unread=(source:LogSource|undefined,positions:readonly number[])=>source?.beds?positions.filter(position=>position>0&&!source.beds!.curves.some(curve=>curve.position===position)):[];
 export const newReadings=(file:LogSource,layering:Layering,positions:readonly number[]):NewColumn[]=>positions.flatMap(position=>{
@@ -63,11 +65,11 @@ type Translate=(text:string)=>string;
 type Made={table:IdentifiedTable;lines?:PlotLine[];marks?:{column:number}[]};
 const text=(value:number)=>String(Number(value.toPrecision(10)));
 /** Rows of a model table are beds: their names and limits take the place of the depth. Other fields keep their numbers, so charts keep their axes. */
-export function bedTable<Table extends Made>(made:Table,source:LogSource,start:number,/** Numbers of fields: the depth that leaves, results, and marks that are often empty. */{depth,results,marks=[]}:{depth:number;results:readonly number[];marks?:readonly number[]},layering:Layering|undefined,rocks:readonly Rock[],t:Translate):Table{
+export function bedTable<Table extends Made>(made:Table,source:LogSource,start:number,/** Numbers of fields: the depth that leaves, results, and marks that are often empty. */{depth,results,marks=[],first:base=900}:{depth:number;results:readonly number[];marks?:readonly number[];/** First of five free numbers. */first?:number},layering:Layering|undefined,rocks:readonly Rock[],t:Translate):Table{
   const beds=source.beds;
   if(!beds)return made;
   const {table}=made,own=table.identity.source,drop=table.identity.fields.indexOf(fieldRef(own,depth)),names=new Map(layering?.beds.map((bed,index)=>[bed.id,{name:bed.name||String(index+1),rock:bed.rock}]));
-  const first=[['Bed',900],['Lithology',901],['Top [m]',902],['Base [m]',903]] as const,without=<Value,>(items:readonly Value[])=>items.filter((_,index)=>index!==drop);
+  const first=[['Bed',base],['Lithology',base+1],['Top [m]',base+2],['Base [m]',base+3]] as const,without=<Value,>(items:readonly Value[])=>items.filter((_,index)=>index!==drop);
   const fields=table.identity.fields,numbered=(list:readonly number[])=>list.map(number=>fields.indexOf(fieldRef(own,number))).filter(column=>column>=0),given=numbered(results),aside=new Set([...given,...numbered(marks),drop]);
   /** Which reading a bed lacks, or that the equation gives nothing. */
   const reason=(row:readonly string[])=>{
@@ -83,5 +85,5 @@ export function bedTable<Table extends Made>(made:Table,source:LogSource,start:n
       })},
       units:{...Object.fromEntries(Object.entries(table.units??{}).filter(([index])=>Number(index)!==drop).map(([index,unit])=>[place(Number(index)),unit])),2:{quantity:'depth_m',unit:'m'},3:{quantity:'depth_m',unit:'m'}},
       // A row is the same bed that the table of readings names.
-      identity:{...table.identity,rows:table.table.rows.map((_,index)=>bedRow(beds.layering,beds.rows[start+index].id)),fields:[...first.map(([,number])=>fieldRef(own,number)),...without(table.identity.fields),fieldRef(own,904)]}}};
+      identity:{...table.identity,rows:table.table.rows.map((_,index)=>bedRow(beds.layering,beds.rows[start+index].id)),fields:[...first.map(([,number])=>fieldRef(own,number)),...without(table.identity.fields),fieldRef(own,base+4)]}}};
 }
