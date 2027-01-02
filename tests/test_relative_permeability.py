@@ -1,4 +1,5 @@
 import json
+from math import log10
 from pathlib import Path
 
 import pytest
@@ -257,3 +258,88 @@ def test_let_from_typed_parameters():
     assert dict(map(tuple, water["line"]))[0.5] == pytest.approx(0.25)
     with pytest.raises(ValueError, match="positive"):
         run({"equation": "let", "ends": ends, "shapes": [{"L": 2, "E": 0, "T": 2}, shapes[1]]})
+
+
+def group(exponents, branch="drainage", noise=None, **change):
+    """One experiment of water for each exponent, with its own end points."""
+    tables = []
+    for index, n in enumerate(exponents):
+        table = core(SHARES, (n, 2), (0.3 + 0.1 * index, 0.9), (0.15 + 0.05 * index, 0.3))
+        tables.append({**table, "sample": ["ABCDEF"[index]] * 8, "branch": [branch] * 8, **change})
+    return both(tables)
+
+
+@pytest.mark.parametrize("weights", ["log", "linear"])
+def test_common_exponent_of_samples_with_different_ends(weights):
+    result = fit(group((3, 3, 3)), common=True, weights=weights)
+    water, oil = result["common"]
+    assert (water["phase"], water["samples"], water["experiments"], water["points"]) == (1, 3, 3, 18)
+    assert water["shape"]["n"] == pytest.approx(3, abs=1e-6)
+    assert oil["shape"]["n"] == pytest.approx(2, abs=1e-6)
+    assert water["check"]["log"] == pytest.approx(0, abs=1e-6)
+    # Both lines run along the normalized saturation of water.
+    assert (water["line"][0], water["line"][-1]) == ([0, 0], [1, 1])
+    assert (oil["line"][0], oil["line"][-1]) == ([1, 0], [0, 1])
+    # Ends and zeros are not in the fit, so nothing is predicted there.
+    assert all((point["common"] is None) is not point["fitted"] for point in result["points"])
+    assert "common" not in fit(group((3, 3, 3)))
+
+
+def test_left_out_sample_is_predicted_by_the_others():
+    result = fit(group((2, 2, 4)), common=True)
+    water = result["common"][0]
+    held = {item["sample"]: item for item in water["held"]}
+    # C is predicted with the exponent of A and B, and its own points do not help.
+    assert held["C"]["shape"]["n"] == pytest.approx(2, abs=1e-6)
+    assert held["A"]["shape"]["n"] == pytest.approx(3, abs=1e-6)
+    # log10(x^2 / x^4) = -2 log10(x), the root of the mean square over six points.
+    wanted = (sum((2 * log10(x)) ** 2 for x in SHARES[1:-1]) / 6) ** 0.5
+    assert held["C"]["errors"]["log"] == pytest.approx(wanted)
+    assert water["check"]["log"] == pytest.approx((wanted**2 * (1 + 0.25 + 0.25) / 3) ** 0.5)
+    assert water["own"]["log"] == pytest.approx(0, abs=1e-6)
+    assert water["own"]["log"] < water["errors"]["log"] < water["check"]["log"]
+    point = next(p for p in result["points"] if p["curve"] == 4 and p["fitted"])
+    assert point["predicted"] == pytest.approx(0.5 * point["share"] ** 2)
+
+
+def test_every_experiment_weighs_the_same():
+    few, many = core((0, 0.2, 0.5, 0.8, 1), (2, 2)), core([i / 50 for i in range(51)], (4, 2))
+    few["sample"], many["sample"] = ["A"] * 5, ["B"] * 51
+    n = fit(both([few, many]), common=True)["common"][0]["shape"]["n"]
+
+    def mean(table):
+        logs = [log10((s - 0.2) / 0.5) ** 2 for s in table["saturation"][1:-1]]
+        return sum(logs) / len(logs)
+
+    a, b = mean(few), mean(many)
+    assert n == pytest.approx((2 * a + 4 * b) / (a + b))
+
+
+def test_all_branches_of_a_sample_leave_together_and_do_not_mix():
+    rows = both([group((2, 2, 2)), group((3, 3, 3), "imbibition")])
+    result = fit(rows, common=True)["common"]
+    assert [(c["branch"], c["phase"], round(c["shape"]["n"], 6)) for c in result] == [
+        ("drainage", 1, 2), ("drainage", 2, 2), ("imbibition", 1, 3), ("imbibition", 2, 2),
+    ]  # fmt: skip
+    # Two experiments of one sample: none of them takes part when the sample is left out.
+    rows = both([group((2, 2)), group((4,))])
+    rows["experiment"] = ["1"] * 16 + ["2"] * 8
+    water = fit(rows, common=True)["common"][0]
+    assert (water["samples"], water["experiments"]) == (2, 3)
+    assert [item["shape"]["n"] for item in water["held"]] == [
+        pytest.approx(2, abs=1e-6), pytest.approx(3, abs=1e-6),
+    ]  # fmt: skip
+
+
+def test_common_curve_needs_two_samples():
+    result = fit(core(), common=True)["common"]
+    assert [(c["shape"], c["reason"]) for c in result] == [(None, "one_sample")] * 2
+
+
+@pytest.mark.parametrize("weights", ["log", "linear"])
+def test_common_let(weights):
+    tables = [{**s_shaped(), "sample": [name] * 8} for name in "AB"]
+    tables[1]["kr1"] = [value * 2 for value in tables[1]["kr1"]]
+    water = fit(both(tables), equation="let", common=True, weights=weights)["common"][0]
+    assert list(water["shape"].values()) == pytest.approx((3, 4, 1.5), rel=1e-4)
+    assert water["check"]["log"] == pytest.approx(0, abs=1e-5)

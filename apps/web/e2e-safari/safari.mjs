@@ -488,6 +488,40 @@ async function workflow() {
   await until('chart of LET', async () => (await text('.dock-panel[aria-label="Relative permeability · Relative permeability by LET 2"]')).includes('210 rows'));
   console.log('relative permeability by LET calculated and drawn');
 
+  // Two measured samples share one curve, and each of them is predicted by the other.
+  const kr = ['plug;sw;krw;kro', ...[['A', 3], ['B', 3.4]].flatMap(([name, n]) => [0, .2, .4, .6, .8, 1].map(share =>
+    [name, 20 + 50 * share, (.4 * share ** n).toPrecision(6), (.9 * (1 - share) ** 2).toPrecision(6)].join(';')))].join('\n');
+  await run(`document.querySelector('.object-panel a[href="/import"]').click()`);
+  await until('import page for kr', () => run(`return !!document.querySelector('#local-import')?.offsetWidth`));
+  await run(`const transfer = new DataTransfer();
+    transfer.items.add(new File([arguments[0]], 'kr.csv'));
+    const input = document.querySelector('#local-import input[type=file]');
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', {bubbles: true}));`, kr);
+  // The previous file has a column with the same name and stays on the page while this one is read.
+  await until('columns of kr', async () => (await text('#local-import .import-file')).includes('kr.csv'));
+  for (const [column, quantity, unit] of [['sw', 'water_saturation_fraction', '%'], ['krw', 'relative_permeability_fraction', 'fraction'], ['kro', 'relative_permeability_fraction', 'fraction']]) {
+    await select(column + ' quantity', quantity, '#local-import');
+    await select(column + ' source unit', unit, '#local-import');
+  }
+  await click('Confirm and build chart', '#local-import');
+  await until('kr in the tree', () => run(`return !!${treeitem}`, 'kr.csv'));
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('Corey in the catalog again', () => run(`const button = document.querySelector('button[aria-label="Create: Relative permeability by Corey"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const measured = '.dock-panel[aria-label="Relative permeability by Corey 3"]';
+  await fillModel(measured, [['Pair of phases', 'water-oil'], ['Saturation in the data', '1'], ['Values are divided by', 'absolute']], false);
+  await click('Take all from the last points', measured);
+  for (const label of ['The phases and the end points fit my data', 'Fit one curve to all samples']) await until(label, () => run(`const box = [...document.querySelectorAll(arguments[0] + ' label.check')].find(label => label.textContent === arguments[1])?.querySelector('input');
+    if (box && !box.checked) box.click();
+    return !!box;`, measured, label));
+  await until('common curves', () => run(`return document.querySelectorAll(arguments[0] + ' .model-common tbody tr').length === 2`, measured), 60000);
+  await click('Common curve of the samples', measured);
+  await until('chart of the common curve', async () => (await text('.dock-panel[aria-label="Common curve of the samples · Relative permeability by Corey 3"]')).includes('16 rows'));
+  console.log('common curve of relative permeability calculated and drawn');
+
   // Core of a rock with C of 20 gives this number back.
   const plugs = ['depth;k', ...Array.from({length: 8}, (_, index) => {
     const i = 10 + index * 25, porosity = Number((20 + 3 * Math.sin(i / 9)).toFixed(2)), bound = Number((6 + 2 * Math.cos(i / 20)).toFixed(2));

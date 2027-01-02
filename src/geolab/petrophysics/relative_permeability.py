@@ -12,7 +12,7 @@ from itertools import pairwise
 from math import exp, isfinite, log, log1p, log10, sqrt
 from typing import Any
 
-FORMULA_VERSION = "relative-permeability-2"
+FORMULA_VERSION = "relative-permeability-3"
 EQUATIONS = ("corey", "let")
 # Search limits of the Corey exponent. A fit that stops at a limit is marked.
 EXPONENT_LIMITS = (0.5, 20.0)
@@ -88,16 +88,28 @@ def _least(function: Callable[[float], float], limits: tuple[float, float]) -> f
 
 
 def fit_corey(
-    points: Sequence[tuple[float, float]], end: float, weights: str = "log"
+    points: Sequence[tuple[float, float]],
+    end: float,
+    weights: str = "log",
+    parts: Sequence[float] | None = None,
 ) -> tuple[dict[str, float], list[str]]:
-    """Fit the exponent to (normalized saturation, kr) pairs between the end points."""
+    """Fit the exponent to (normalized saturation, kr) pairs between the end points.
+
+    ``parts`` are weights of the points. All points weigh the same without them.
+    """
     low, high = EXPONENT_LIMITS
+    parts = parts or [1.0] * len(points)
     if weights == "log":
         pairs = [(log(mobile), log(value / end)) for mobile, value in points]
-        exponent = sum(x * y for x, y in pairs) / sum(x * x for x, _ in pairs)
+        exponent = sum(part * x * y for (x, y), part in zip(pairs, parts, strict=True)) / sum(
+            part * x * x for (x, _), part in zip(pairs, parts, strict=True)
+        )
     else:
         exponent = _least(
-            lambda n: sum((corey(mobile, end, n) - value) ** 2 for mobile, value in points),
+            lambda n: sum(
+                part * (corey(mobile, end, n) - value) ** 2
+                for (mobile, value), part in zip(points, parts, strict=True)
+            ),
             EXPONENT_LIMITS,
         )
     bound = exponent <= low * (1 + 1e-6) or exponent >= high * (1 - 1e-6)
@@ -123,34 +135,41 @@ def _solve(matrix: list[list[float]], right: Sequence[float]) -> list[float] | N
 
 
 def fit_let(
-    points: Sequence[tuple[float, float]], end: float, weights: str = "log"
+    points: Sequence[tuple[float, float]],
+    end: float,
+    weights: str = "log",
+    parts: Sequence[float] | None = None,
+    start: Shape | None = None,
 ) -> tuple[dict[str, float], list[str], list[str]]:
     """Fit L, E and T. Return them with the names that stopped at a limit or are poorly determined.
 
     With u = L ln(x) - ln(E) - T ln(1 - x) the curve is end / (1 + exp(-u)). The damped
     least-squares search works with logarithms of the parameters, and the best of several starts
-    is kept, so the same input gives the same answer.
+    is kept, so the same input gives the same answer. ``parts`` are weights of the points, and
+    ``start`` replaces the usual starts when a near solution is known.
     """
     names = tuple(LET_LIMITS)
     low = [log(LET_LIMITS[name][0]) for name in names]
     high = [log(LET_LIMITS[name][1]) for name in names]
     places = [(log(mobile), log1p(-mobile)) for mobile, _ in points]
+    roots = [sqrt(part) for part in parts] if parts else [1.0] * len(points)
     wanted = [log(value / end) if weights == "log" else value / end for _, value in points]
 
     def differences(where: Sequence[float]) -> list[float]:
         lower, upper = exp(where[0]), exp(where[2])
         found = []
-        for (rise, fall), value in zip(places, wanted, strict=True):
+        for (rise, fall), value, root in zip(places, wanted, roots, strict=True):
             tail = exp(-(lower * rise - where[1] - upper * fall))
-            found.append((-log1p(tail) if weights == "log" else 1 / (1 + tail)) - value)
+            gap = (-log1p(tail) if weights == "log" else 1 / (1 + tail)) - value
+            found.append(root * gap)
         return found
 
     def slopes(where: Sequence[float]) -> list[tuple[float, float, float]]:
         lower, upper = exp(where[0]), exp(where[2])
         found = []
-        for rise, fall in places:
+        for (rise, fall), root in zip(places, roots, strict=True):
             tail = exp(-(lower * rise - where[1] - upper * fall))
-            rate = tail / (1 + tail) if weights == "log" else tail / (1 + tail) ** 2
+            rate = root * (tail / (1 + tail) if weights == "log" else tail / (1 + tail) ** 2)
             found.append((rate * lower * rise, -rate, -rate * upper * fall))
         return found
 
@@ -196,7 +215,8 @@ def fit_let(
                 break
         return error, where
 
-    starts = [tuple(log(value) for value in start) for start in LET_STARTS]
+    given = [[start[name] for name in names]] if start else LET_STARTS
+    starts = [tuple(log(value) for value in values) for values in given]
     error, best = min((search(start) for start in starts), key=lambda found: found[0])
     bound = [
         name
@@ -265,6 +285,106 @@ def _typed(data: Mapping[str, Any], name: str) -> float:
     if value is None or value < 0:
         raise ValueError("Enter the end points as numbers that are not negative.")
     return value
+
+
+def _gap(points: Sequence[tuple[float, float]], equation: str, shape: Shape) -> dict[str, float]:
+    """Mean squares of the differences of one experiment from a common curve, its end being 1."""
+    both = [(_relative(equation, x, 1, shape), value) for x, value in points]
+    return {
+        "log": sum((log10(a) - log10(b)) ** 2 for a, b in both) / len(both),
+        "linear": sum((a - b) ** 2 for a, b in both) / len(both),
+    }
+
+
+def _mean_error(gaps: Sequence[Mapping[str, float]]) -> dict[str, float]:
+    return {name: sqrt(sum(gap[name] for gap in gaps) / len(gaps)) for name in ("log", "linear")}
+
+
+def common_curves(
+    curves: Sequence[Mapping[str, Any]], points: list[dict[str, Any]], equation: str, weights: str
+) -> list[dict[str, Any]]:
+    """Fit one shape to all experiments of a branch and check it on every sample in turn.
+
+    Values are divided by the end of their own curve, and every experiment weighs the same. A
+    sample is left out with all its experiments. Its end points are taken from its own data, so
+    the check judges the shape only. Points get the values of both fits.
+    """
+    own: dict[int, list[dict[str, Any]]] = {}
+    for point in points:
+        point["common"] = point["predicted"] = None
+        if point["fitted"]:
+            own.setdefault(point["curve"], []).append(point)
+    groups: dict[tuple[Any, int], list[int]] = {}
+    for number, curve in enumerate(curves):
+        if curve["shape"]:
+            groups.setdefault((curve["branch"], curve["phase"]), []).append(number)
+
+    def fit(numbers: Sequence[int], start: Shape | None = None) -> tuple[Any, list[str], list[str]]:
+        pairs, parts = [], []
+        for number in numbers:
+            pairs += scaled[number]
+            parts += [1 / len(scaled[number])] * len(scaled[number])
+        mean = sum(parts) / len(parts)
+        parts = [part / mean for part in parts]
+        if equation == "corey":
+            return *fit_corey(pairs, 1, weights, parts), []
+        return fit_let(pairs, 1, weights, parts, start)
+
+    found = []
+    for (branch, phase), numbers in groups.items():
+        scaled = {
+            number: [(point["share"], point["kr"] / curves[number]["end"]) for point in own[number]]
+            for number in numbers
+        }
+        samples = list(dict.fromkeys(curves[number]["sample"] for number in numbers))
+        about = {
+            "branch": branch,
+            "phase": phase,
+            "samples": len(samples),
+            "experiments": len(numbers),
+            "points": sum(len(pairs) for pairs in scaled.values()),
+        }
+        if len(samples) < 2:
+            found.append({**about, "shape": None, "reason": "one_sample"})
+            continue
+        shape, bound, loose = fit(numbers)
+        held = []
+        for sample in samples:
+            left = [number for number in numbers if curves[number]["sample"] == sample]
+            rest = [number for number in numbers if curves[number]["sample"] != sample]
+            without = fit(rest, shape)[0]
+            gaps = [_gap(scaled[number], equation, without) for number in left]
+            held.append({"sample": sample, "shape": without, "errors": _mean_error(gaps)})
+            for number in left:
+                end = curves[number]["end"]
+                for point in own[number]:
+                    point["common"] = _relative(equation, point["share"], end, shape)
+                    point["predicted"] = _relative(equation, point["share"], end, without)
+        found.append(
+            {
+                **about,
+                "shape": shape,
+                "bound": bound,
+                "loose": loose,
+                "reason": None,
+                "errors": _mean_error([_gap(scaled[n], equation, shape) for n in numbers]),
+                # The same error when every experiment keeps its own curve.
+                "own": _mean_error(
+                    [_gap(scaled[n], equation, curves[n]["shape"]) for n in numbers]
+                ),
+                # Every sample weighs the same here.
+                "check": _mean_error(
+                    [{name: value**2 for name, value in item["errors"].items()} for item in held]
+                ),
+                "held": held,
+                # Along the normalized saturation of phase 1, as both phases are drawn together.
+                "line": [
+                    [share if phase == 1 else 1 - share, kr]
+                    for share, kr in _line(equation, 0, 0, 1, shape)
+                ],
+            }
+        )
+    return found
 
 
 def typed_curves(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -530,10 +650,15 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
             if names == {"no_end_point"}
             else "No curve has enough points between the residual saturations."
         )
+    # Asked for on its own, because one shape for all samples is a claim about the rock.
+    common = (
+        {"common": common_curves(curves, points, equation, weights)} if data.get("common") else {}
+    )
     return {
         "version": FORMULA_VERSION,
         "equation": equation,
         "curves": curves,
         "points": points,
+        **common,
         "excludedCounts": {name: number for name, number in reasons.items() if number},
     }

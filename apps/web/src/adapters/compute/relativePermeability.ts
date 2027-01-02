@@ -21,6 +21,8 @@ export type RelativeInput = {
   weights: FitWeights;
   rows: RelativeRows;
   ends: Record<EndName, EndRule>;
+  /** Also fit one shape to all samples of a branch. */
+  common?: true;
 };
 export type TypedRelativeInput = {equation: RelativeEquation; ends: Record<EndName, number>; shapes: [Shape, Shape]};
 /** The exponent n of Corey, or L, E and T of LET. */
@@ -74,12 +76,26 @@ export type RelativePoint = {
   kr: number;
   calculated: number | null;
   fitted: boolean;
+  /** By the common curve, and by the common curve of the other samples. Only when it was asked for. */
+  common?: number | null;
+  predicted?: number | null;
 };
+/** One shape for all samples of a branch. Values are divided by the ends of their own curves. */
+export type RelativeCommon = {branch: string | null; phase: RelativePhase; samples: number; experiments: number; points: number} & (
+  {shape: null; reason: string} | {
+    shape: Shape; reason: null; bound: string[]; loose: string[];
+    /** Errors of the common curve, of the own curves, and of samples that were left out. */
+    errors: Errors; own: Errors; check: Errors;
+    held: {sample: string; shape: Shape; errors: Errors}[];
+    /** Along the normalized saturation of phase 1. */
+    line: Line;
+  });
 export type RelativeResult = {
   version: string;
   equation: RelativeEquation;
   curves: RelativeCurve[];
   points: RelativePoint[];
+  common?: RelativeCommon[];
   excludedCounts: Record<string, number>;
 };
 
