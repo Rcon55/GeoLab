@@ -743,6 +743,24 @@ async function workflow() {
   // Row 3060 of the image, point 6 of 12. The number is the recorded one, not the average on the screen.
   await until('image reading', async () => (await text('[data-testid=dock-panel-tracks] .track-legend')).includes('256 mV @ 2,030.'));
   console.log('borehole image imported and read at the cursor');
+
+  // A set of names goes to private storage through a worker, because Safari cannot stream into it.
+  const openDictionary = async () => {
+    await command('POST', session + '/url', {url: studio + '/dictionary'});
+    await until('dictionary page', () => run(`return !!document.querySelector('.dictionary-head button:enabled')`));
+  };
+  const mnemonic = () => run(`return document.querySelector('.dictionary-mine')?.textContent ?? ''`);
+  await openDictionary();
+  await click('New set', '.dictionary-head');
+  await click('Save', '.bp6-dialog');
+  await fill('.dictionary-add input', 'GR_OWN');
+  await click('Add', '.dictionary-add');
+  await until('own mnemonic', async () => (await mnemonic()).includes('GR_OWN'));
+  await run(`navigator.locks.request('geolab-dictionaries', () => {window.written = true;});`);
+  await until('saved set', () => run('return window.written === true'));
+  await openDictionary();
+  await until('set after a reload', async () => (await mnemonic()).includes('GR_OWN'));
+  console.log('set of names kept after leaving the page');
 }
 
 try {

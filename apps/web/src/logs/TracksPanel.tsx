@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {useCallback,useEffect,useMemo,useReducer,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@blueprintjs/core';
@@ -237,7 +238,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
           const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;
           const depths=depthsOf(curve),shifts=tiesOf(match,curve).map(tieShift),shifted=depths!==from.logs.depthsM,at=cursor===null?-1:nearestSample(depths,cursor),value=at<0?NaN:own.values[at]*factor;
           const quantity=from.quantities[curve.position],hidden=hiddenNote(outside,nonpositive);
-          return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[from.id!==source.id&&from.name,own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
+          return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[from.id!==source.id&&from.name,own.description,baseQuantity(quantity)==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
             <span className="track-name">{taking?<ReadingHeading tools={tools} name={own.name} column={findColumn(tools.readings,curve)} full={columnsFull} start={()=>readCurves([curveColumn(curve.logId,curve.position)])}/>:matching?<MatchHeading tools={tools.matching} name={own.name} curve={curve}/>:<strong>{own.name}</strong>}{from.id!==source.id&&(alike(curve)?<small className="track-chain"> {from.chain??from.name}</small>:<small> {from.name}</small>)}</span>
             <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small title={shifted?t('Depth in the file')+': '+depthText(from.logs.depthsM[at]):undefined}> @ {depthText(depths[at])}</small>}</output>
             {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{(shifted||matching)&&<small className="note match-note">{shifted?shiftNote(shifts):'\u00a0'}</small>}{hidden&&<small className="note">{hidden}</small>}

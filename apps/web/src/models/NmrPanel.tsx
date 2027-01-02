@@ -1,4 +1,5 @@
 import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {useCurveNote} from '../dictionary/quantities';
 import {useMemo} from 'react';
 import {Callout} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -32,7 +33,7 @@ const sdrLabels:Partial<typeof parameterLabels>={
 
 /** The page of permeability by NMR. */
 export default function NmrPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
-  const {t,language}=useLanguage();
+  const {t,language}=useLanguage(),curveNote=useCurveNote();
   const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,sources,nmrOf}=useModelContext(),state=nmrOf(id);
   const prepared=state?.prepared,stored=state?.stored,others=charts.items.filter(item=>item.kind==='nmrPermeability'&&item.id!==id&&item.sourceId===chart?.sourceId),calculation=usePageCalculation(id,visible);
   const link=state?.settings.well,measured=state?.settings.fit?.field??'',overlay=useMemo(()=>link&&coreOverlay(sources.find(item=>item.id===link.sourceId),{porosity:'',permeability:measured}),[sources,link,measured]);
@@ -50,7 +51,7 @@ export default function NmrPanel({id,visible,screen}:{id:string;/** The screen i
   const curve=(key:'porosity'|'bound'|'relaxation',label:string,help:string,options:typeof pores)=><ModelField id={id+key} label={t(label)} help={t(help)}>{fieldId=>
     <select id={fieldId} value={settings[key]||''} onChange={event=>place({[key]:Number(event.target.value)})}><option value="" disabled>{t('Choose…')}</option>
       {settings[key]>0&&!options.some(({position})=>position===settings[key])&&<option value={settings[key]}>{t('Source is gone')}</option>}
-      {options.map(({position,name,unit,declared})=><option key={position} value={position}>{name}, {unit}{declared?'':' · '+t('quantity not declared')}</option>)}</select>}</ModelField>;
+      {options.map(({position,name,unit,...own})=><option key={position} value={position}>{name}, {unit}{curveNote(own)}</option>)}</select>}</ModelField>;
   /** Without a spectrum there is no cutoff to fill. */
   const rocks=Object.entries(nmrRocks[equation]).filter(([,rock])=>chosen!==undefined||rock.values.coefficient),filled=(key:NmrParameter,value='')=>!value||Number(values[key].replace(',','.'))===Number(value)&&!!values[key].trim();
   const rock=rocks.find(([,rock])=>filled('coefficient',rock.values.coefficient)&&(chosen===undefined||filled('cutoff',rock.values.cutoff)&&filled('clayCutoff',rock.values.clayCutoff)))?.[0],typed=!!(values.coefficient+values.cutoff).trim();

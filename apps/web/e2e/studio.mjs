@@ -1,3 +1,9 @@
+import {execFile} from 'node:child_process';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import {expect} from '@playwright/test';
 
 /** The object panel. Import is a link in it, everything else is an object of the tree. */
@@ -87,4 +93,17 @@ export async function reopenSession(page) {
   await openFile(page, await chosenFile(page));
   await expect(projectStatus(page)).toHaveText('', {timeout: 60000});
   await expect(page.locator('.project-area > [role=alert]')).toHaveCount(0);
+}
+
+const driver = fileURLToPath(new URL('./project_interchange.py', import.meta.url));
+/** What Core reads from a saved session. Nothing without GEOLAB_PROJECT_PYTHON. */
+export async function describeInPython({buffer}) {
+  if (!process.env.GEOLAB_PROJECT_PYTHON) return undefined;
+  const directory = await mkdtemp(join(tmpdir(), 'geolab-session-'));
+  try {
+    const path = join(directory, 'session.geolab.duckdb');
+    await writeFile(path, buffer);
+    const {stdout} = await promisify(execFile)(process.env.GEOLAB_PROJECT_PYTHON, [driver, 'describe', path]);
+    return JSON.parse(stdout);
+  } finally {await rm(directory, {recursive: true, force: true});}
 }

@@ -192,3 +192,19 @@ test('a depth match comes back, and a damaged one is refused',()=>{
   const empty={...session,interpretation:{...session.interpretation,matches:[{...match,reference:null,sets:[],cores:[]}]}};
   assert.ok(!writeSession(empty).objects.some(({kind})=>kind==='depth-match'));
 });
+
+test('a project keeps the own quantities that its data use, and no others',()=>{
+  const own=JSON.parse(readFileSync(new URL('../../../tests/fixtures/project_dictionary.json',import.meta.url),'utf8'));
+  const change=file=>{file.sources[0].columns[1].quantity=own.column;file.sources[3].curves[0].quantity=own.curve;file.objects.push(own.object);};
+  const session=open(change),content=writeSession(session);
+  assert.equal(session.quantities[0].name,'Пористость по методике');
+  assert.equal(session.unread,open().unread);
+  assert.deepEqual(JSON.parse(content.objects.at(-1).body),own.object.body);
+  const extra={id:own.curve.replace('77ab','ffff'),name:'Секрет',group:'rock'};
+  assert.doesNotMatch(JSON.stringify(writeSession({...session,quantities:[...session.quantities,extra]}).objects),/Секрет/);
+  assert.equal(writeSession({...session,datasets:[],logs:[],quantities:session.quantities}).objects.some(object=>object.kind==='dictionary'),false);
+  assert.notEqual(describeChanges(session),describeChanges({...session,quantities:session.quantities.map(item=>({...item,name:item.name+' 2'}))}));
+  // A file without the names is still readable: the id says the units.
+  assert.deepEqual(open(file=>{change(file);file.objects.pop();}).quantities,[]);
+  assert.throws(()=>open(file=>{change(file);file.objects.at(-1).body.quantities[0].id='own:mass::1';}),/damaged/);
+});

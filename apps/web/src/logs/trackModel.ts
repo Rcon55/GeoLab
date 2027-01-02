@@ -1,5 +1,5 @@
 import {localSourceRef} from '../../../../src/geolab/identity.ts';
-import {dictionary,logUnitFactor,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,logUnitFactor,quantityOf,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogCurve} from '../../../../src/geolab/well_logs.ts';
 import {firstColors} from './imageModel.ts';
 import type {ImageView} from './imageModel.ts';
@@ -46,7 +46,7 @@ export function displayFactor(source:LogSource,position:number,unit:string){
 const round=(value:number)=>Number(value.toPrecision(6));
 export function defaultScale(source:LogSource,position:number,unit=''):TrackScale{
   const curve=source.logs.curves[position-1],factor=displayFactor(source,position,unit);
-  const quantity=source.quantities[position],known=dictionary[quantity]?.scale;
+  const quantity=source.quantities[position],known=quantityOf(quantity??'')?.scale;
   if(known){
     const toShown=factor/logUnitFactor(quantity,curve.unit)!;
     const scale={left:round(known.left*toShown),right:round(known.right*toShown),log:known.log};
@@ -88,7 +88,7 @@ export function defaultTracks(source:LogSource):Track[]{
   // A constant such as the bit size gives way to a recorded curve of the same quantity.
   const varies=(curve:LogCurve)=>{const first=curve.values.find(value=>!Number.isNaN(value));return curve.values.some(value=>!Number.isNaN(value)&&value!==first);};
   const pick=(quantity:string,limit:number)=>{
-    const found=filled.filter(curve=>source.quantities[curve.position]===quantity),recorded=found.filter(varies);
+    const found=filled.filter(curve=>baseQuantity(source.quantities[curve.position])===quantity),recorded=found.filter(varies);
     return (recorded.length?recorded:found).slice(0,limit);
   };
   let groups=[

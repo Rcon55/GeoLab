@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {RowRef} from '../../../../src/geolab/identity.ts';
 import type {EndName,EndRule,FitWeights,RelativeCurve,RelativeEquation,RelativeInput,RelativePhase,RelativeResult,RelativeRows,Shape,ShapeName,TypedRelativeInput} from '../adapters/compute/relativePermeability.ts';
@@ -58,7 +59,7 @@ export function relativeOptions({local,scientific}:AnalysisSource,role:RelativeR
   const quantity=quantityOf(role);
   if(local)return local.table.headers.flatMap((label,index)=>{
     const mapping=local.units?.[index];
-    return quantity&&!quantity.includes(mapping?.quantity??'')?[]:[{key:local.identity.fields[index],label,...mapping&&{unit:mapping.unit}}];
+    return quantity&&!quantity.includes(baseQuantity(mapping?.quantity)??'')?[]:[{key:local.identity.fields[index],label,...mapping&&{unit:mapping.unit}}];
   });
   const property=role==='saturation'?'saturation':role==='kr1'||role==='kr2'?'relative_permeability':undefined;
   return !scientific||!property?[]:curveAxes(scientific).filter(axis=>axis.property===property&&axis.unit==='1').map(({key,label,unit})=>({key,label,unit}));

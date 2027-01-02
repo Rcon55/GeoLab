@@ -118,6 +118,7 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
       ...strata.map<ObjectNode>(({logId,tops})=>({id:strataNode(logId),kind:'strata',name:'Stratigraphy',translated:true,count:tops.length,source:logs.find(log=>log.id===logId)?.name,children:[],action:{type:'strata',id:logId}}))]}]:[],
     // Always in sight: an empty section leads to the catalog.
     {id:modelSection,kind:'section',name:'Models',translated:true,children:chartNodes(models),...!models.length&&{action:{type:'page' as const,page:'/models' as const}}},
+    {id:pageNode('/dictionary'),kind:'section',name:'Dictionaries',translated:true,children:[],action:{type:'page',page:'/dictionary'}},
   ];
 }
 
@@ -133,7 +134,7 @@ export function searchTree(nodes:readonly ObjectNode[],query:string,label:(node:
     if(node.action?.type==='placed')return null;
     const children=node.children.map(visit).filter(child=>child!==null);
     if(children.length)open.add(node.id);
-    const own=node.kind!=='section'&&label(node).toLocaleLowerCase().includes(wanted);
+    const own=(node.kind!=='section'||node.action?.type==='page')&&label(node).toLocaleLowerCase().includes(wanted);
     if(!children.length&&!own)return null;
     return own?node:{...node,children};
   };

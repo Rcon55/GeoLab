@@ -49,7 +49,7 @@ import ProjectWorkspace from './project/ProjectWorkspace';
 import WorkspacePage from './workspace/WorkspacePage';
 import {scalarPair,useSessionTables} from './workspace/sessionTables';
 import {onSettingsChange} from './workspace/chartSettings';
-import {describeChanges,emptySession} from './project/snapshot';
+import {describeChanges,emptySession,usedQuantities} from './project/snapshot';
 import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
 import {layeringName} from './picking/layering';
@@ -59,6 +59,9 @@ import {usePickedSources} from './picking/usePickedSources';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
 import ModelCatalog from './models/ModelCatalog';
+import DictionaryPage from './dictionary/DictionaryPage';
+import {SessionQuantities,useActiveSet} from './dictionary/quantities';
+import {dictionaryStore} from './dictionary/store';
 
 /** Opening a project replaces the whole session at once, so the session never holds a half of it. */
 function App(){
@@ -83,6 +86,13 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const session=useDataSession(initial);
   const {subsets,categories,assigned,views,charts,missing}=session;
   const [logs,setLogs]=useState(initial.logs);
+  const [quantities,setQuantities]=useState(initial.quantities),activeSet=useActiveSet()?.set;
+  useEffect(()=>{void dictionaryStore.load();},[]);
+  const usedIds=useMemo(()=>usedQuantities({datasets,logs}),[datasets,logs]);
+  // The session takes its own copy of what it uses, so another set does not rename open data.
+  const lacking=activeSet?.quantities.filter(({id})=>usedIds.has(id)&&!quantities.some(item=>item.id===id))??[];
+  if(lacking.length)setQuantities(previous=>[...previous,...lacking]);
+  const ownQuantities=useMemo(()=>quantities.filter(({id})=>usedIds.has(id)),[quantities,usedIds]);
   const [spectrumFor,setSpectrumFor]=useState('');
   const [chosenId,setChosenId]=useState(initial.active??'');
   const [sessionView,setSessionView]=useState(false);
@@ -98,9 +108,9 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const front=findChart(charts,screen?.layout?.active);
   /** Datasets of the charts on the screen, with the core that tracks show. */
   const present=[...new Set(chartsOn(screen).flatMap(id=>[baseSource(charts,findChart(charts,id)?.sourceId),session.cores[id]]).filter(id=>id!==undefined))];
-  const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,results:session.results,interpretation:session.interpretation,active:screen?.id};
+  const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,results:session.results,quantities:ownQuantities,interpretation:session.interpretation,active:screen?.id};
   // Rows are compared by the table that holds them, and settings of charts report their own changes.
-  const text=useMemo(()=>describeChanges(current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores,session.interpretation]);
+  const text=useMemo(()=>describeChanges(current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores,session.interpretation,ownQuantities]);
   /** Objects of the opened file that saving would lose. */
   const [unread,setUnread]=useState(initial.unread??0);
   const [saved,setSaved]=useState({text,assigned}),[adjusted,setAdjusted]=useState(restored),adjustments=useRef(0);
@@ -354,10 +364,11 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   }
 
   function addLogs(source:Omit<LogSource,'id'|'name'>){
-    if(!confirmLeaveProject())return;
+    if(!confirmLeaveProject())return false;
     const id='log:'+crypto.randomUUID();
     setLogs(previous=>[...previous,{...source,id,name:uniqueName(source.logs.well||source.fileName,previous.map(item=>item.name))}]);
     showDataset(id);
+    return true;
   }
 
   /** An image joins the chosen well or opens as a well of its own. */
@@ -404,7 +415,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     toggle:action=>session.setViews(previous=>(action.type==='subset'?toggleSubset:toggleCategory)(previous,target,action.id)),
   };
 
-  return <DataSessionContext.Provider value={session}><ModelsContext.Provider value={models}><LogModelFollowers/><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
+  return <SessionQuantities.Provider value={ownQuantities}><DataSessionContext.Provider value={session}><ModelsContext.Provider value={models}><LogModelFollowers/><StudioShell place={page+' '+place} attention={project.error||project.pending||project.waiting||project.offers.length>0}
     commands={<ProjectCommands project={project} save={projectShown?project.saveActive:project.saveSession} savable={projectShown||filled}
       name={projectShown?project.active!.source.name:project.name} unsaved={projectShown?unsaved:unsavedSession} session={!projectShown}
       unread={projectShown?0:unread} omitted={omitted.filter(item=>typeof item==='string')} importing={page==='/import'} openImport={followImport} fileInput={fileInput}/>}
@@ -424,6 +435,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     </div>
     <div className="module-page" hidden={page!=='/capillary'}><CapillaryLab datasets={publicDatasets} openImport={followImport}/></div>
     <div className="module-page" hidden={page!=='/models'}><ModelCatalog choose={({action})=>{if(action.type==='page')navigate(action.page);else addModel(action);}}/></div>
+    <div className="module-page" hidden={page!=='/dictionary'}><DictionaryPage logs={logs} used={ownQuantities} rename={quantity=>setQuantities(previous=>previous.map(item=>item.id===quantity.id?quantity:item))}/></div>
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
@@ -443,6 +455,6 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
       <SourceCatalog visible={page==='/import'}/>
     </div>
     </div>
-  </StudioShell></ModelsContext.Provider></DataSessionContext.Provider>;
+  </StudioShell></ModelsContext.Provider></DataSessionContext.Provider></SessionQuantities.Provider>;
 }
 createRoot(document.getElementById('root')!).render(<LanguageProvider><App/></LanguageProvider>);

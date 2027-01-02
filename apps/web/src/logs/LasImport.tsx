@@ -2,10 +2,13 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {fillMessage,useLanguage} from '../i18n';
 import {maxBytes} from '../../../../src/geolab/well_logs.ts';
 import type {LasProblem,LogSet} from '../../../../src/geolab/well_logs.ts';
-import {dictionary} from '../../../../src/geolab/units/dictionary.ts';
+import {logUnit} from '../../../../src/geolab/units/dictionary.ts';
+import type {Suggestion} from '../dictionary/set';
+import {useDictionary,useQuantities} from '../dictionary/quantities';
+import {canRemember,dictionaryStore,rememberChoices} from '../dictionary/store';
 import type {Encoding} from '../../../../src/geolab/table_import.ts';
 import type {LasReply,LasRequest} from './las.worker';
-import {quantitiesFor,suggestedQuantities,summarizeCurve} from './logSource';
+import {curveSuggestions,quantitiesFor,summarizeCurve} from './logSource';
 import type {LogSource,SourceSpectrum} from './logSource';
 import {suggestSpectra} from '../../../../src/geolab/log_spectra.ts';
 import SpectrumForm from './SpectrumForm';
@@ -37,13 +40,16 @@ type Problem={text:string;line?:number;encoding?:boolean};
 
 /** Reads one LAS file in a worker and shows what it holds before it joins the session. */
 export default function LasImport({file,add,close}:{
-  file:File;add:(source:Omit<LogSource,'id'|'name'>)=>void;close:()=>void;
+  file:File;/** False when the file was not added. */add:(source:Omit<LogSource,'id'|'name'>)=>boolean;close:()=>void;
 }){
-  const {t,language}=useLanguage();
+  const {t,language}=useLanguage(),{nameOf,choices}=useQuantities(),ready=canRemember(useDictionary());
   const [encoding,setEncoding]=useState<Encoding>();
   const [loaded,setLoaded]=useState<Loaded>();
   const [problem,setProblem]=useState<Problem>();
   const [quantities,setQuantities]=useState<Record<number,string>>({});
+  const [suggested,setSuggested]=useState<Record<number,Suggestion>>({});
+  /** Curves whose names go to the active set together with the file. */
+  const [remembered,setRemembered]=useState<readonly number[]>([]);
   const [depthKind,setDepthKind]=useState<LogSet['depthKind']>('unknown');
   const [spectra,setSpectra]=useState<SourceSpectrum[]>([]);
   const [building,setBuilding]=useState<{name:string;positions:number[]}|'manual'>();
@@ -53,16 +59,22 @@ export default function LasImport({file,add,close}:{
     setLoaded(undefined);setProblem(undefined);setSpectra([]);setBuilding(undefined);setDeclined([]);
     heading.current?.focus();
     if(file.size>maxBytes){setProblem({text:problems.size});return;}
+    let gone=false;
     const worker=new Worker(new URL('./las.worker.ts',import.meta.url),{type:'module'});
     worker.onmessage=({data}:MessageEvent<LasReply>)=>{
-      if('logs' in data){setLoaded(data);setQuantities(suggestedQuantities(data.logs));}
+      if('logs' in data)void dictionaryStore.load().then(()=>{
+        if(gone)return;
+        const found=curveSuggestions(data.logs,dictionaryStore.active);
+        setLoaded(data);setSuggested(found);setRemembered([]);
+        setQuantities(Object.fromEntries(Object.entries(found).flatMap(([position,{quantity}])=>quantity?[[position,quantity]]:[])));
+      });
       else if('problem' in data)setProblem({text:problems[data.problem],line:data.line,encoding:data.problem==='encoding'});
       else setProblem({text:data.failure});
       worker.terminate();
     };
     worker.onerror=()=>setProblem({text:'The LAS reader could not start. Reload the page.'});
     worker.postMessage({file,encoding} satisfies LasRequest);
-    return ()=>worker.terminate();
+    return ()=>{gone=true;worker.terminate();};
   },[file,encoding]);
   const logs=loaded?.logs;
   const curves=useMemo(()=>logs?.curves.map(curve=>summarizeCurve(curve,logs.depthsM))??[],[logs]);
@@ -73,6 +85,15 @@ export default function LasImport({file,add,close}:{
   const empty=curves.filter(({count})=>!count).length;
   const names=curves.map(({curve})=>curve.name),repeated=[...new Set(names.filter((name,index)=>names.indexOf(name)!==index))];
   const depths=logs?.depthsM,ends=depths?[depths[0],depths[depths.length-1]].sort((a,b)=>a-b):[];
+
+  const label=new Map(choices.map(item=>[item.id,item.label])),ids=choices.map(item=>item.id);
+  function confirm(){
+    if(!loaded||!logs||!add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities,spectra,images:[]}))return;
+    rememberChoices(logs.curves.flatMap(({position,name,unit})=>{
+      const quantity=quantities[position];
+      return remembered.includes(position)&&quantity&&quantity!==suggested[position]?.quantity?[{name,quantity,unit:logUnit(quantity,unit)!}]:[];
+    }),t('My set'));
+  }
 
   return <div className="import-draft" data-testid="las-import">
     <h3 ref={heading} tabIndex={-1}>{t('Check the well logs')}: {file.name}</h3>
@@ -92,13 +113,17 @@ export default function LasImport({file,add,close}:{
       <div className="import-review" tabIndex={0} role="region" aria-label={t('Curves of the file')}><table>
         <thead><tr><th>№</th><th>{t('Curve')}</th><th>{t('Quantity')}</th><th>{t('Unit')}</th><th>{t('Description')}</th><th className="import-number">{t('Values')}</th><th className="import-number">{t('Interval, m')}</th><th className="import-number">{t('Range')}</th></tr></thead>
         <tbody>{curves.map(({curve,count,from,to,min,max})=>{
-          const known=quantitiesFor(curve.unit);
+          const known=quantitiesFor(curve.unit,ids),suggestion=suggested[curve.position],chosen=quantities[curve.position];
           return <tr key={curve.position}><td>{curve.position}</td><th scope="row">{curve.name}</th>
             <td>{known.length?<select aria-label={t('Quantity')+': '+curve.name+' '+curve.position} value={quantities[curve.position]??''} onChange={event=>{
               const {[curve.position]:_,...rest}=quantities;
               setQuantities(event.target.value?{...rest,[curve.position]:event.target.value}:rest);
-            }}><option value="">{t('Not declared')}</option>{known.map(key=><option key={key} value={key}>{t(dictionary[key].label)}</option>)}</select>
-              :<span className="note">{t('Unit not recognized')}</span>}</td>
+            }}><option value="">{t('Not declared')}</option>{known.map(key=><option key={key} value={key}>{label.get(key)}</option>)}</select>
+              :<span className="note">{t('Unit not recognized')}</span>}
+              {chosen&&chosen===suggestion?.quantity&&suggestion.from==='set'&&<small>{t('from the set')}</small>}
+              {!chosen&&suggestion?.several&&<small>{t('Several')}: {suggestion.several.map(nameOf).join(', ')}</small>}
+              {chosen&&chosen!==suggestion?.quantity&&<label className="import-remember"><input type="checkbox" disabled={!ready} checked={remembered.includes(curve.position)} aria-label={fillMessage(t('Remember {name}'),{name:curve.name+' '+curve.position})}
+                onChange={event=>setRemembered(previous=>event.target.checked?[...previous,curve.position]:previous.filter(item=>item!==curve.position))}/>{t('remember')}</label>}</td>
             <td>{curve.unit||'—'}</td><td title={curve.description}>{curve.description}</td><td className="import-number">{count.toLocaleString(language)}</td>
             <td className="import-number">{count?number(from)+'–'+number(to):'—'}</td><td className="import-number">{count?number(min,4)+' … '+number(max,4):'—'}</td></tr>;
         })}</tbody></table></div>
@@ -111,7 +136,7 @@ export default function LasImport({file,add,close}:{
       </section>
     </>}
     <div className="import-confirm">
-      {logs&&loaded&&<button type="button" disabled={!!building} onClick={()=>add({fileName:file.name,checksum:loaded.checksum,logs:{...logs,depthKind},quantities,spectra,images:[]})}>{t('Add and open the logs')}</button>}
+      {logs&&loaded&&<button type="button" disabled={!!building} onClick={confirm}>{t('Add and open the logs')}</button>}
       <button type="button" className="secondary" onClick={close}>{t(logs?'Cancel':'Close')}</button>
     </div>
   </div>;

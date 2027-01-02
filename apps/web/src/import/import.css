@@ -44,3 +44,6 @@
 .import-confirm{position:sticky;bottom:0;z-index:4;padding:10px 0;border-top:1px solid var(--studio-border);background:var(--studio-panel)}
 .import-outcome{flex:1 1 320px}
 .axis-choice-text{flex-basis:100%;margin:0}
+.import-review .import-remember{display:flex;align-items:center;gap:4px;margin:2px 0 0;font-size:12px;font-weight:400}
+.import-review .import-remember input{flex:none;width:auto;min-width:0;min-height:0;margin:0}
+.import-review td small{display:block}

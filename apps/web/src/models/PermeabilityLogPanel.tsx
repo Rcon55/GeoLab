@@ -1,4 +1,5 @@
 import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {useCurveNote} from '../dictionary/quantities';
 import {useState} from 'react';
 import {Button,Callout} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -21,7 +22,7 @@ const reasonLabels:Record<string,string>={missing_porosity:'no porosity',wrong_p
 
 /** The page of permeability along a log. The class comes from a permeability model for core. */
 export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
-  const {t,language}=useLanguage();
+  const {t,language}=useLanguage(),curveNote=useCurveNote();
   const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,permeabilityOf,permeabilityLogOf}=useModelContext(),state=permeabilityLogOf(id);
   const prepared=state?.prepared,stored=state?.stored,calculation=usePageCalculation(id,visible),[linking,setLinking]=useState(false);
   const coreId=inputModel(state?.settings.core??''),core=coreId===undefined?undefined:permeabilityOf(coreId),overlay=core&&coreOverlay(core.source,core.settings.roles),link=state?.settings.well,linked=!!overlay&&link?.sourceId===core?.source?.id;
@@ -55,7 +56,7 @@ export default function PermeabilityLogPanel({id,visible,screen}:{id:string;/** 
           <select id={fieldId} value={settings.porosity} onChange={event=>place({porosity:event.target.value})}>
             <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={settings.porosity}>{t('Source is gone')}</option>}
             {models().map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
-            {ready.map(({position,name,unit,declared})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unit}{declared?'':' · '+t('quantity not declared')}</option>)}</select>}</ModelField>
+            {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unit}{curveNote(own)}</option>)}</select>}</ModelField>
         {inputModel(settings.porosity)!==undefined&&<ModelField id={id+'pores'} label={t('Which porosity')} help={t('Effective porosity leaves out water held by shale, and flow goes through the rest. Core is often measured dry, and then its porosity is closer to total. Take the one that agrees with core on the porosity model. In shaly rock total porosity gives larger permeability.')}>{fieldId=>
           <select id={fieldId} value={settings.pores} onChange={event=>place({pores:event.target.value as PermeabilityLogSettings['pores']})}><option value="effective">{t('Effective')}</option><option value="total">{t('Total')}</option></select>}</ModelField>}
         {input('from','Interval from, m','Depth in the file where the rock of this class starts. For another rock make a copy of this calculation.',range&&number(range.from,2))}

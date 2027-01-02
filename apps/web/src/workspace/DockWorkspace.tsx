@@ -1,3 +1,4 @@
+import {baseQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import {countLabel,fillMessage,useLanguage,useTranslation} from "../i18n";
 import {createContext,useContext,useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo,useId} from 'react';
 import type {CSSProperties} from 'react';
@@ -127,7 +128,7 @@ function CrossplotPanel({lines,kept,missing,onlySeries,view,onAxes,pairControls,
 }
 const firstField=(source?:AnalysisSource)=>source&&subsetScope(source)?.schema.fields[0].ref||'';
 const initialGroup=(fields:readonly {quantity?:string;unit?:string}[])=>{
- const porosity=fields.findIndex(field=>field.quantity==='porosity_fraction');
+ const porosity=fields.findIndex(field=>baseQuantity(field.quantity)==='porosity_fraction');
  return porosity>=0?porosity:Math.max(0,fields.findIndex(field=>field.unit));
 };
 function LinkedCurvePanel({kept,source,settingsTarget,inspect,rows}:{kept:KeptSettings;/** Rows of the checked subsets. */rows?:ReadonlySet<string>;source:PanelSource;settingsTarget:HTMLElement;inspect:(rows:Row[])=>void}){

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {suggestQuantity} from '../../../src/geolab/table_import.ts';
-import {dictionary,displayUnits,logUnit,logUnitFactor,quantityGroups,systemUnit,unitEntries,unitFactor,usualQuantity} from '../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,dictionary,displayUnits,isOwnQuantity,logUnit,logUnitFactor,ownQuantityId,quantityGroups,quantityOf,systemUnit,unitEntries,unitFactor,usualQuantity} from '../../../src/geolab/units/dictionary.ts';
 import {suggestLogQuantity} from '../../../src/geolab/well_logs.ts';
 import ru from '../src/ru.ts';
 
@@ -37,4 +37,18 @@ test('a second quantity of a dimension does not take undeclared curves of the fi
 
 test('every quantity and group is translated',()=>{
   for(const label of [...Object.values(dictionary).map(({label})=>label),...Object.values(quantityGroups)])assert.ok(ru[label],label);
+});
+
+test('the id of an own quantity says its units, as in Python',()=>{
+  for(const [id,base,unit,factor,written,meant] of fixture.own){
+    assert.equal(isOwnQuantity(id),base!==null,id);
+    assert.equal(baseQuantity(id),base??id);
+    assert.equal(unitFactor(id,unit)??null,factor,id);
+    assert.equal(logUnit(id,written)??null,meant,id);
+    assert.equal(quantityOf(id)!==undefined,base!==null);
+  }
+  const porosity=ownQuantityId('fraction','porosity_fraction','k-1');
+  assert.deepEqual([displayUnits(porosity),systemUnit(porosity,'metric'),quantityOf(porosity).group],[displayUnits('porosity_fraction'),'%','rock']);
+  assert.throws(()=>ownQuantityId('fraction','depth_m','k-1'),RangeError);
+  assert.equal(baseQuantity(undefined),undefined);
 });

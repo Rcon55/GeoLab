@@ -1,14 +1,14 @@
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {settingsChanged} from './chartSettings';
 import type {ReactNode} from 'react';
-import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
+import {baseQuantity,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {Bounds,Scale} from '../visualization/scales';
 import {useTranslation} from '../i18n';
 
 export type AxisUnit={quantity?:string;unit?:string};
 type Axis=AxisUnit&{id:string;label:string;scale:Scale;apply:(bounds:Bounds|null)=>void};
 function multiplier(from:AxisUnit,to:AxisUnit){
-  if(!from.quantity||from.quantity!==to.quantity||!from.unit||!to.unit)return;
+  if(!from.quantity||baseQuantity(from.quantity)!==baseQuantity(to.quantity)||!from.unit||!to.unit)return;
   const a=unitFactor(from.quantity,from.unit),b=unitFactor(from.quantity,to.unit);
   if(a!==undefined&&b!==undefined)return a/b;
 }
