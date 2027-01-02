@@ -22,6 +22,8 @@ export function RelativeTheory({close}:{close:()=>void}){
     <p>{t('The ends stay as you set them, and only the exponent is fitted, for each test, branch and phase on its own. At least three points between the residual saturations are needed. Points at the ends and zeros do not take part. Zeros are not replaced with small numbers.')}</p>
     <h3>{t('Why the end points matter')}</h3>
     <p>{t('An error in the residual saturation changes the exponent more than the scatter of points does. In a trial with the true exponent of 3, an error of 5 percentage points gave 2.2 or 3.6. So Studio does not choose the residual saturation for you and shows how the exponent reacts to it.')}</p>
+    <h3>{t('Common curve of several samples')}</h3>
+    <p>{t('The end points differ between samples of one rock, and the shape is often alike. So saturation is normalized, kr is divided by the end of its curve, and one shape is fitted to all samples of a branch. To check it, each sample is left out in turn with all its tests, and the others predict it. Its end points are taken from its own data, so the check judges the shape only.')}</p>
     <h3>{t('Limits of the method')}</h3>
     <p>{t('The equation has no inflection, so it does not fit S-shaped curves: look at the error and at the chart of calculated and measured values. Drainage and imbibition have different curves. Nothing requires the two values to add up to 1. Capillary end effects, trapping of gas and three phases are not described. The curve is drawn only between the residual saturations. The model is for research and has not been reviewed by an expert.')}</p>
     <h3>{t('References')}</h3>
@@ -51,6 +53,8 @@ export function LetTheory({close}:{close:()=>void}){
     <p>{t('S* = 0.5, L = 2, E = 1, T = 2: the fraction is 0.25 / (0.25 + 0.25) = 0.5. With the end of 0.5 relative permeability is 0.25. Corey with the exponent of 2 gives 0.125 there.')}</p>
     <h3>{t('Is LET better than Corey')}</h3>
     <p>{t('More parameters almost always fit the points closer, even when they describe only the scatter. So Studio fits Corey to the same points and asks how often chance alone would give such a gain (an F-test). LET is preferred below 5%. With five or six points even a real S-shape often stays unproven.')}</p>
+    <h3>{t('Common curve of several samples')}</h3>
+    <p>{t('The end points differ between samples of one rock, and the shape is often alike. So saturation is normalized, kr is divided by the end of its curve, and one shape is fitted to all samples of a branch. To check it, each sample is left out in turn with all its tests, and the others predict it. Its end points are taken from its own data, so the check judges the shape only.')}</p>
     <h3>{t('Limits of the method')}</h3>
     <p>{t('At least five points between the residual saturations are needed. L, E and T can replace one another: different sets give almost the same curve, so do not compare them between samples without looking at the curves. The end points matter as much as in Corey. Capillary end effects, trapping of gas and three phases are not described. The model is for research and has not been reviewed by an expert.')}</p>
     <h3>{t('References')}</h3>

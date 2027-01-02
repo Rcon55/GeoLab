@@ -288,11 +288,11 @@ const oneOf=(known:object,value:unknown)=>value===''||Object.hasOwn(known,string
 const weightsOf=(value:unknown)=>value==='log'||value==='linear'?value:fail();
 const relativeEquation=(value:unknown)=>Object.hasOwn(relativeTitles,string(value))?value as RelativeEquation:fail();
 export function readRelative(value:unknown):RelativeSettings{
-  const {equation,input,pair,reference,axis,roles,ends,weights,n1,n2,shapes,confirmed}=record(value);
+  const {equation,input,pair,reference,axis,roles,ends,weights,n1,n2,shapes,common,confirmed}=record(value);
   if(input!=='data'&&input!=='typed'||axis!==''&&axis!==1&&axis!==2)fail();
   return {equation:relativeEquation(equation),input:input as RelativeSettings['input'],pair:oneOf(phasePairs,pair) as PhasePair|'',reference:oneOf(references,reference) as Reference|'',axis:axis as RelativeSettings['axis'],
     roles:fields<RelativeRole,string>(defaultRelative.roles,roles,item=>string(item)),ends:fields<EndName,EndChoice>(defaultRelative.ends,ends,item=>{const {from,value}=record(item);return {from:string(from),value:typedText(value)};}),
-    weights:weightsOf(weights),n1:typedText(n1),n2:typedText(n2),shapes:/** Files of the first version know only Corey. */shapes===undefined?defaultRelative.shapes:fields<LetName,string>(defaultRelative.shapes,shapes,typedText),confirmed:flag(confirmed)};
+    weights:weightsOf(weights),n1:typedText(n1),n2:typedText(n2),shapes:/** Files of the first version know only Corey. */shapes===undefined?defaultRelative.shapes:fields<LetName,string>(defaultRelative.shapes,shapes,typedText),common:/** The same. */common!==undefined&&flag(common),confirmed:flag(confirmed)};
 }
 export function readRelativeResult(value:unknown):RelativeStored{
   const {fingerprint,pair,reference,weights,result:stored,refs}=record(value),result=record(stored),names=list(refs).map(item=>string(item)),curves=list(result.curves).map(record),points=list(result.points).map(record);
@@ -323,7 +323,18 @@ export function readRelativeResult(value:unknown):RelativeStored{
   }
   for(const point of points){
     position(point.row);numbers([point.s1,point.share,point.kr],3);numbers([point.calculated],1,true);flag(point.fitted);
+    if(result.common!==undefined)numbers([point.common,point.predicted],2,true);
     if(position(point.curve)>=curves.length||curves[point.curve as number].phase!==point.phase)fail();
+  }
+  for(const group of result.common===undefined?[]:list(result.common).map(record)){
+    if(group.phase!==1&&group.phase!==2||group.branch!==null&&typeof group.branch!=='string')fail();
+    for(const count of [group.samples,group.experiments,group.points])position(count);
+    if(group.shape===null){string(group.reason);continue;}
+    const fit=(value:unknown)=>{const shape=record(value);numbers(shapes.map(name=>shape[name]),shapes.length);};
+    fit(group.shape);pairOf(group.errors);pairOf(group.own);pairOf(group.check);
+    for(const names of [group.bound,group.loose])list(names).map(item=>string(item));
+    for(const held of list(group.held).map(record)){string(held.sample);fit(held.shape);pairOf(held.errors);}
+    for(const point of list(group.line))numbers(point,2);
   }
   const reasons=record(result.excludedCounts);
   numbers(Object.values(reasons),Object.keys(reasons).length);

@@ -44,11 +44,12 @@ export type RelativeSettings={
   /** Identity of a field or of a curve axis. Empty means not chosen. */roles:Readonly<Record<RelativeRole,string>>;
   ends:Readonly<Record<EndName,EndChoice>>;weights:FitWeights;
   /** Exponents of a calculation without measurements. */n1:string;n2:string;/** The same for LET: the name of a parameter and the number of a phase. */shapes:Readonly<Record<LetName,string>>;
+  /** One curve for all samples. */common:boolean;
   /** The user has checked the phases and the end points. Changing them takes the consent back. */confirmed:boolean;
 };
 const noEnd:EndChoice={from:'',value:''};
 export const defaultRelative:RelativeSettings={equation:'corey',input:'data',pair:'',reference:'',axis:'',roles:{sample:'',saturation:'',kr1:'',kr2:'',branch:'',experiment:''},
-  ends:{s1r:noEnd,s2r:noEnd,kr1:noEnd,kr2:noEnd},weights:'log',n1:'',n2:'',shapes:{L1:'',E1:'',T1:'',L2:'',E2:'',T2:''},confirmed:false};
+  ends:{s1r:noEnd,s2r:noEnd,kr1:noEnd,kr2:noEnd},weights:'log',n1:'',n2:'',shapes:{L1:'',E1:'',T1:'',L2:'',E2:'',T2:''},common:false,confirmed:false};
 export const lastPoints:RelativeSettings['ends']={s1r:{from:'last',value:''},s2r:{from:'last',value:''},kr1:{from:'last',value:''},kr2:{from:'last',value:''}};
 
 const quantityOf=(role:RelativeRole|EndName|'end')=>role==='saturation'||role==='s1r'||role==='s2r'?['water_saturation_fraction']:role==='kr1'||role==='kr2'?['relative_permeability_fraction']:undefined;
@@ -159,7 +160,7 @@ export function prepareRelative(source:AnalysisSource|undefined,settings:Relativ
   }
   if(!settings.confirmed)return problem('Confirm the phases and the end points. The calculation starts after that.');
   const {rows}=data,rules_=(name:EndName)=>rules[name].from==='column';
-  const input:RelativeInput={equation,saturationPhase:settings.axis,weights:settings.weights,ends:rules,rows:{sample:rows.sample,saturation:rows.saturation,
+  const input:RelativeInput={equation,saturationPhase:settings.axis,weights:settings.weights,ends:rules,...settings.common&&{common:true},rows:{sample:rows.sample,saturation:rows.saturation,
     ...rows.experiment.some(Boolean)&&{experiment:rows.experiment},...rows.branch.some(Boolean)&&{branch:rows.branch},
     ...phases.includes('kr1')&&{kr1:rows.kr1},...phases.includes('kr2')&&{kr2:rows.kr2},
     ...rules_('s1r')&&{s1r:rows.s1r},...rules_('s2r')&&{s2r:rows.s2r},...rules_('kr1')&&{kr1e:rows.kr1e},...rules_('kr2')&&{kr2e:rows.kr2e}}};
@@ -186,8 +187,8 @@ export function curveLabel(curve:RelativeCurve,curves:readonly RelativeCurve[],t
 }
 export const samplesOf=(result:RelativeResult)=>[...new Set(result.curves.filter(curve=>curve.shape).flatMap(curve=>curve.sample??[]))];
 
-/** Tables of a result: a row for every point, for every curve, and for every place of the calculated lines. `compare` is the points with the lines of LET and Corey. */
-export type RelativePart='points'|'compare'|'parameters'|'curves';
+/** Tables of a result: `common` holds the points of all samples on one scale. Others have a row for every point, for every curve, and for every place of the calculated lines. `compare` is the points with the lines of LET and Corey. */
+export type RelativePart='points'|'compare'|'common'|'parameters'|'curves';
 /** One sample of a part. The name can hold any characters. */
 export const partOf=(part:RelativePart,sample:string)=>sample?part+'@'+encodeURIComponent(sample):part;
 export function readPart(value:string):{part:RelativePart;sample:string}{
@@ -197,6 +198,7 @@ export function readPart(value:string):{part:RelativePart;sample:string}{
 /** Numbers of the fields never change, so charts keep their axes. */
 const fields=['Sample','Experiment','Branch of the test','Phase','Saturation [%]','Normalized saturation','Relative permeability','Relative permeability, calculated','In the fit'];
 const parameterFields=['Sample','Experiment','Branch of the test','Phase','Exponent n','Residual saturation 1 [%]','Residual saturation 2 [%]','End of the curve','Points in the fit','Error of log₁₀ kr','Error of kr'];
+const commonFields=['Sample','Experiment','Branch of the test','Phase','Normalized saturation of the first phase','kr divided by the end of its curve','The same by the common curve','Relative permeability','kr predicted without the sample','kr by the common curve'];
 const letFields=['Sample','Experiment','Branch of the test','Phase','L','E','T','Residual saturation 1 [%]','Residual saturation 2 [%]','End of the curve','Points in the fit','Error of log₁₀ kr','Error of kr','Error with the number of parameters: LET','Error with the number of parameters: Corey','Exponent n by Corey','Probability of a chance gain'];
 const percent={quantity:'water_saturation_fraction',unit:'%'},fraction={quantity:'relative_permeability_fraction',unit:'fraction'};
 const dashes=[[],[8,5],[2,4],[9,4,2,4]];
@@ -216,6 +218,13 @@ export function relativeTable(model:string,name:string,place:string,{pair,weight
     const rows=numbered.map(({curve})=>[...about(curve),...shape.map(name=>cellText(curve.shape?.[name]??null)),...[curve.s1r,curve.s2r].map(value=>cellText(value===null?null:value*100)),cellText(curve.end),String(curve.points??0),cellText(curve.errors?.log??null),cellText(curve.errors?.linear??null),...isLet?[curve.adjusted?.[weights],curve.rival?.adjusted[weights],curve.rival?.shape.n,curve.rival?.chance].map(value=>cellText(value??null)):[]]);
     const own=phases.map(phase=>`${t('Residual saturation')}: ${t(phase).toLowerCase()} [%]`),named=names.map((field,index)=>index===at||index===at+1?own[index-at]:field);
     return {lines:[],table:make(named,names.map((_,index)=>index).filter(index=>optional(index)&&(measured||index<at+3)),rows,madeUp(rows),{[at]:percent,[at+1]:percent,[at+2]:fraction})};
+  }
+  if(part==='common'){
+    const shown=commonFields.map((_,index)=>index).filter(optional),at=(index:number)=>shown.indexOf(index),points=result.points.map((point,index)=>({point,ref:refs[index]})).filter(({point})=>typeof point.common==='number').sort((a,b)=>a.point.phase-b.point.phase);
+    const groups=result.common??[],branches=[...new Set(groups.map(group=>group.branch))],values=points.flatMap(({point})=>[point.kr,point.predicted!]),limits=values.length?[Math.min(...values),Math.max(...values)]:[.01,1];
+    return {table:make(commonFields,shown,points.map(({point})=>{const curve=all[point.curve],end=curve.end!;return [...about(curve),...[point.phase===1?point.share:1-point.share,point.kr/end,point.common!/end,point.kr,point.predicted!,point.common!].map(cellText)];}),points.map(({ref})=>ref),{7:fraction,8:fraction,9:fraction}),
+      lines:[...groups.flatMap((group):PlotLine[]=>group.shape?[{id:['common',group.branch??'',group.phase].join('-'),name:[t('Common curve'),t(phases[group.phase-1]),branchLabel(group.branch,t)].filter(Boolean).join(' · '),color:phaseColor(pair,group.phase),dash:dashes[branches.indexOf(group.branch)%dashes.length],x:at(4),y:at(5),points:group.line.map(([share,kr]):[number,number]=>[share,kr])}]:[]),
+        {id:'equal',name:t('Exact match'),color:'#6b7280',dash:[],x:at(7),y:at(8),points:limits.map((value):[number,number]=>[value,value])}]};
   }
   const shownNames=fields.map((field,index)=>index===4?axis:field),units={4:percent,6:fraction,7:fraction};
   // Two branches of a sample differ by dashes, two phases by color.
@@ -239,18 +248,19 @@ export function relativeTable(model:string,name:string,place:string,{pair,weight
 
 export type RelativeChart={title:string;kind:ChartKind;part:string;x?:number;y?:number;logX?:boolean;logY?:boolean};
 /** Buttons of the page. Without measurements the charts are drawn from the calculated curves. */
-export const relativeCharts=({input,equation,weights}:Pick<RelativeSettings,'input'|'equation'|'weights'>,sample:string):readonly RelativeChart[]=>{
+export const relativeCharts=({input,equation,weights}:Pick<RelativeSettings,'input'|'equation'|'weights'>,sample:string,/** The result has a common curve. */common=false):readonly RelativeChart[]=>{
   const of=(part:RelativePart)=>partOf(part,input==='typed'?'':sample),part=of(input==='typed'?'curves':'points');
   return [{title:'Relative permeability',kind:'crossplot',part,x:4,y:6},{title:'Relative permeability, logarithmic',kind:'crossplot',part,x:4,y:6,logY:true},
     ...input==='typed'||equation==='corey'?[]:[{title:'LET and Corey',kind:'crossplot',part:of('compare'),x:4,y:6,logY:weights==='log'} satisfies RelativeChart],
     ...input==='typed'?[]:[{title:'Calculated and measured kr',kind:'crossplot',part,x:6,y:7,logX:true,logY:true} satisfies RelativeChart],
+    ...common&&input==='data'?[{title:'Common curve of the samples',kind:'crossplot',part:'common',x:4,y:5,logY:weights==='log'},{title:'Prediction without the sample',kind:'crossplot',part:'common',x:7,y:8,logX:true,logY:true}] satisfies RelativeChart[]:[],
     {title:'Table of parameters',kind:'table',part:of('parameters')},{title:'Table of curves',kind:'table',part:of('curves')}];
 };
 /** An ordinary chart that starts with these settings. The user changes them as in any other chart. */
 export function relativeChartSettings(model:string,pair:PhasePair,{part,x,y,logX=false,logY=false}:RelativeChart):KeptSettings{
   const kept:KeptSettings=new Map();
   if(x===undefined||y===undefined)return kept;
-  const source=localSourceRef(modelSourceId(model,part)),field=(index:number)=>({field:fieldRef(source,index),name:index===4?phasePairs[pair].axis:fields[index]});
+  const source=localSourceRef(modelSourceId(model,part)),field=(index:number)=>({field:fieldRef(source,index),name:part==='common'?commonFields[index]:index===4?phasePairs[pair].axis:fields[index]});
   kept.set('axes',{x:field(x).field,y:field(y).field,logX,logY});
   kept.set('axisNames',[field(x),field(y)]);
   kept.set('histX',false);kept.set('histY',false);kept.set('scaleChosen',true);

@@ -370,10 +370,10 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       }
       const relative=relativeOf(found.model);
       if(model&&relative){
-        const {stored,outdated,settings}=relative,name=chartName(model,t),made=stored&&relativeTable(model.id,name,found.part,stored,t),table=made?.table,base=relative.source?.local,points=/^(points|compare)/.test(found.part);
+        const {stored,outdated,settings}=relative,name=chartName(model,t),made=stored&&relativeTable(model.id,name,found.part,stored,t),table=made?.table,base=relative.source?.local,points=/^(points|compare|common)/.test(found.part);
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
           model:{id:model.id,outdated,lines:made?.lines??[],
-            describe:stored&&{model:'relative-permeability',formulas:stored.result.version,equation:stored.result.equation,phases:stored.pair,dividedBy:stored.reference||undefined,fit:stored.weights,curves:stored.result.curves.map(({line:_,...curve})=>curve),outdated},
+            describe:stored&&{model:'relative-permeability',formulas:stored.result.version,equation:stored.result.equation,phases:stored.pair,dividedBy:stored.reference||undefined,fit:stored.weights,curves:stored.result.curves.map(({line:_,...curve})=>curve),...stored.result.common&&{common:stored.result.common.map(group=>({...group,line:undefined}))},outdated},
             ...base&&points&&{origins:row=>localOrigins(relative.source!.original??base,base.identity.rows.indexOf(table!.identity.rows[row]),(['saturation','kr1','kr2'] as const).map(role=>base.identity.fields.findIndex(item=>item===settings.roles[role])).filter(column=>column>=0))}}};
       }
       drawn.set(id,source);

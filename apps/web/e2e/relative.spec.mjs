@@ -183,3 +183,54 @@ test('LET is fitted next to Corey and says where Corey is enough',async({page,br
   await expect(field(page,'T: oil')).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('one curve is fitted to all samples and checked without each of them',async({page,browser})=>{
+  const problems=[];page.on('pageerror',error=>problems.push(error.message));
+  await page.setViewportSize({width:1440,height:900});
+  await load(page,rows);
+  await expect(object(page,'kr.csv')).toBeVisible();
+  await create(page);
+  const own=model(page),common=scope=>scope.locator('.model-common tbody tr'),held=scope=>scope.locator('.model-held tbody tr');
+  await field(page,'Pair of phases').selectOption('water-oil');
+  await field(page,'Saturation in the data').selectOption('1');
+  await field(page,'Values are divided by').selectOption('absolute');
+  await own.getByRole('button',{name:'Take all from the last points'}).click();
+  await field(page,'The phases and the end points fit my data').check();
+  await expect(curves(page)).toHaveCount(8,{timeout:60000});
+  await expect(common(own)).toHaveCount(0);
+  await expect(own.getByRole('button',{name:'Common curve of the samples',exact:true})).toHaveCount(0);
+  await field(page,'Fit one curve to all samples').check();
+  await expect(common(own)).toHaveCount(4,{timeout:30000});
+  await expect(held(own)).toHaveCount(2);
+  // Own curves are the closest, and a sample that the fit has not seen is the farthest.
+  for(const row of await common(own).all()){
+    const [alone,together,without]=(await row.locator('td').allTextContents()).slice(-3).map(text=>Number(text.slice(1)));
+    expect(alone).toBeLessThanOrEqual(together);
+    expect(together).toBeLessThanOrEqual(without);
+  }
+  const names=['Common curve of the samples','Prediction without the sample'].map(title=>[title,title+' · Relative permeability by Corey 1']);
+  for(const [title,name] of names){
+    await object(page,'Relative permeability by Corey 1').click();
+    await model(page).getByRole('button',{name:title,exact:true}).click();
+    await expect(chart(page,name)).toContainText('40 rows');
+    await expect(chart(page,name).getByRole('alert')).toHaveCount(0);
+  }
+  await expect.poll(()=>painted(chart(page,names[1][1]),'#6b7280')).toBeGreaterThan(60);
+  await object(page,names[0][1]).click();
+  for(const color of ['#1f6fb2','#15803d'])await expect.poll(()=>painted(chart(page,names[0][1]),color)).toBeGreaterThan(100);
+  await saveSession(page);
+  const saved=await chosenFile(page);
+  const other=await browser.newContext(),next=await other.newPage();
+  await other.route('**/pyodide.mjs',route=>route.abort());
+  await next.setViewportSize({width:1440,height:900});
+  await next.goto('/import');
+  await expect(next.getByRole('button',{name:'Open project',exact:true})).toBeEnabled({timeout:30000});
+  await openFile(next,saved);
+  await object(next,'Relative permeability by Corey 1').click({timeout:30000});
+  await expect(common(model(next))).toHaveCount(4);
+  await expect(outdated(model(next))).toHaveCount(0);
+  await object(next,names[0][1]).click();
+  await expect.poll(()=>painted(chart(next,names[0][1]),'#1f6fb2')).toBeGreaterThan(100);
+  await other.close();
+  expect(problems).toEqual([]);
+});

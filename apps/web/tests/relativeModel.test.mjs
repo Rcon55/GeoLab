@@ -5,7 +5,7 @@ import {defaultRelative,keepRelative,lastPoints,partOf,prepareRelative,readPart,
 import {readRelative,readRelativeResult} from '../src/models/modelFile.ts';
 import {sourceIdentity} from '../src/explorerData.ts';
 
-const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/relative_permeability_cases.json',import.meta.url),'utf8')),[{input,result},,byHand,letCase,letByHand]=cases,{rows}=input,t=text=>text;
+const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/relative_permeability_cases.json',import.meta.url),'utf8')),[{input,result},,byHand,letCase,letByHand,commonCase,commonLet]=cases,{rows}=input,t=text=>text;
 /** The fixture as a table in percent. */
 function core(){
   const table={headers:['Sample','Branch','Sw','krw','kro','Sor'],rows:rows.sample.map((name,i)=>[name,rows.branch[i],String(rows.saturation[i]*100),String(rows.kr1[i]),String(rows.kr2[i]),'25'])};
@@ -135,4 +135,25 @@ test('LET from typed parameters asks for all six numbers',()=>{
   const own={...suggestRelative(undefined,'let'),pair:'water-gas',ends,shapes:{L1:'2',E1:'1',T1:'2',L2:'3',E2:'2',T2:''}},none=readRows({local:undefined,scientific:undefined},own);
   assert.match(prepareRelative(undefined,own,none).problem,/L, E and T/);
   assert.deepEqual(prepareRelative(undefined,{...own,shapes:{...own.shapes,T2:'1'}},none).input,letByHand.input);
+});
+
+test('a common curve is asked for on its own and puts all samples on one scale',()=>{
+  const source=core(),own=settings(source,{common:true}),again=value=>JSON.parse(JSON.stringify(value)),prepared=prepareRelative(source,own,readRows(source,own));
+  assert.equal(prepared.input.common,true);
+  assert.equal('common' in prepare(source).input,false);
+  assert.notEqual(prepared.fingerprint,prepare(source).fingerprint);
+  const kept=keepRelative(prepared,own,commonCase.result),{table,lines}=relativeTable('m','Model','common',kept,t),{headers,rows}=table.table;
+  assert.deepEqual(readRelativeResult(again(kept)),again(kept));
+  assert.equal(rows.length,commonCase.result.points.filter(point=>point.fitted).length);
+  const at=name=>headers.indexOf(name),scaled=rows.map(row=>Number(row[at('kr divided by the end of its curve')]));
+  assert.ok(scaled.every(value=>value>0&&value<1.2));
+  assert.deepEqual(lines.map(line=>line.name),['Common curve · Water · drainage','Common curve · Oil · drainage','Common curve · Water · imbibition','Common curve · Oil · imbibition','Exact match']);
+  const without=relativeCharts(own,'A').map(chart=>chart.title),[curve,prediction]=relativeCharts(own,'A',true).filter(chart=>chart.part==='common');
+  assert.equal(without.some(title=>title==='Common curve of the samples'),false);
+  for(const [chart,line] of [[curve,lines[0]],[prediction,lines[4]]]){const axes=relativeChartSettings('m','water-oil',chart).get('axes');assert.deepEqual([axes.x,axes.y],[table.identity.fields[line.x],table.identity.fields[line.y]]);}
+  for(const change of [copy=>{copy.result.common[0].held[0].errors=null;},copy=>{copy.result.common[1].phase=3;},copy=>{delete copy.result.points[0].predicted;},copy=>{copy.result.common[0].shape={};}]){const copy=again(kept);change(copy);assert.throws(()=>readRelativeResult(copy),/damaged/);}
+  const {common:_,...old}=settings(source);
+  assert.deepEqual(readRelative(again(old)),settings(source));
+  const flexible={...kept,refs:commonLet.result.points.map(({row})=>'r'+row),result:commonLet.result};
+  assert.deepEqual(readRelativeResult(again(flexible)),again(flexible));
 });
