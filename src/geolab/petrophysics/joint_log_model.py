@@ -400,4 +400,5 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
     if limit:
         result["limited"] = limited
         result["porosityWithoutLimit"] = free
+        result["summary"]["porosityWithoutLimit"] = _summary(free)
     return result

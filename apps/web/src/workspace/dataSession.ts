@@ -130,7 +130,7 @@ export function useDataSession(initial:Pick<SessionSnapshot,'subsets'|'categorie
     waiting.current=run(listeners.current.get(screen)??{})?undefined:{screen,run};
   },[]);
 
-  const addChart=useCallback((kind:ChartKind,sourceId:string,start:Partial<Pick<ChartObject,'name'|'settings'|'model'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'>>={})=>{
+  const addChart=useCallback((kind:ChartKind,sourceId:string,start:Partial<Pick<ChartObject,'name'|'settings'|'joint'|'model'|'shale'|'porosity'|'saturation'|'permeability'|'permeabilityLog'|'nmrPermeability'|'relativePermeability'>>={})=>{
     const id='chart-'+crypto.randomUUID();
     changeCharts(createChart(latestCharts.current,{id,kind,sourceId,...start}));
     return id;

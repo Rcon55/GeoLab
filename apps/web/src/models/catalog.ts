@@ -15,6 +15,8 @@ export type CatalogGroup={name:string;models:readonly CatalogModel[]};
 export const modelCatalog:readonly CatalogGroup[]=[
   {name:'Calculation chains',models:[{key:'chain',name:'Log interpretation',what:'Shale volume, porosity and water saturation at once. The three models are connected and share the file and the interval.',
     needs:'gamma ray, density or sonic, and resistivity curves of one file',action:{type:'create',kind:'chain'}}]},
+  {name:'Several logs at once',models:[{key:'joint',name:'Joint log interpretation',what:'Shale volume, porosity and water saturation that explain all the logs together. Shows where the logs disagree.',
+    needs:'at least two of gamma ray, density, neutron and sonic curves of one file, and resistivity for saturation',action:{type:'create',kind:'joint'}}]},
   {name:'Gamma ray',models:[{key:'shale',name:'Shale volume',what:'Share of shale at every depth. Five relations, two lines set for the interval.',
     needs:'a gamma ray curve in gAPI',action:{type:'create',kind:'shale'}}]},
   {name:'Density and neutron logs',models:[{key:'density-porosity',name:'Density porosity',what:'Share of pores from the density of the rock. Corrected for shale when shale volume is known.',
