@@ -783,6 +783,21 @@ async function workflow() {
   await until('depth plot by beds', async () => (await text('.dock-panel[aria-label="Depth plot · Shale volume 1"]')).includes('One value for a bed'));
   console.log('shale volume calculated by beds and drawn');
 
+  // A function of a bed takes the only division of the file at once.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('calculation by beds in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Curve calculation"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  await until('text of the function of a bed', () => run(`const field = document.querySelector(arguments[0] + ' textarea');
+    if (!field) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, 'bed = mean(GR)');
+    field.dispatchEvent(new Event('input', {bubbles: true}));
+    return true;`, formulas));
+  await until('a curve by beds', () => run(`return Number(document.querySelector(arguments[0] + ' [data-testid=formula-results] tbody tr')?.cells[3].textContent) > 0`, formulas));
+  await until('depths outside beds', async () => (await text(formulas + ' [data-testid=formula-results]')).includes('Outside beds'));
+  console.log('curve by beds calculated by own formulas');
+
   // A borehole image is read by parts from the chosen file.
   const image = await readFile(fileURLToPath(new URL('../../../tests/fixtures/borehole_image.geolab-image', import.meta.url)), 'base64');
   await command('POST', session + '/url', {url: studio + '/import'});
