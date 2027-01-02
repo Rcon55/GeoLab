@@ -681,6 +681,20 @@
    "expect": null
   },
   {
+   "header": "krw",
+   "expect": {
+    "quantity": "relative_permeability_fraction",
+    "unit": ""
+   }
+  },
+  {
+   "header": "ОФП по нефти, %",
+   "expect": {
+    "quantity": "relative_permeability_fraction",
+    "unit": "%"
+   }
+  },
+  {
    "header": "resistivity_ohm_m",
    "expect": {
     "quantity": "resistivity_ohm_m",

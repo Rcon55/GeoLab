@@ -330,14 +330,14 @@ async function workflow() {
   await until('prediction for new core', () => run(`return document.querySelectorAll(arguments[0] + ' .model-prediction > tbody > tr').length === 3`, page), 60000);
   console.log('model calculated, drawn and checked on left out samples');
 
-  const fillModel = async (page, fields) => {
+  const fillModel = async (page, fields, confirm = true) => {
     for (const [label, value] of fields) await until(label, () => run(`const [page, name, value] = arguments;
       const field = document.getElementById([...document.querySelectorAll(page + ' label[for]')].find(label => label.textContent === name)?.htmlFor);
       if (!field) return false;
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
       field.dispatchEvent(new Event(field.matches('select') ? 'change' : 'input', {bubbles: true}));
       return true;`, page, label, value));
-    await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
+    if (confirm) await until('confirmed values', () => run(`const box = document.querySelector(arguments[0] + ' .check input');
       box?.click();
       return !!box;`, page));
   };
@@ -453,6 +453,23 @@ async function workflow() {
   await click('Compare with: Permeability by Timur and Coates 1', sdr);
   await until('two permeabilities on one chart', async () => (await text('.dock-panel[aria-label="Compare with: Permeability by Timur and Coates 1 · Permeability by SDR 2"]')).includes('201 rows'));
   console.log('permeability by SDR calculated and compared');
+
+  // Relative permeability is drawn from typed parameters, without measurements.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('relative permeability in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Relative permeability by Corey"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const corey = '.dock-panel[aria-label="Relative permeability by Corey 1"]';
+  await until('parameters by hand', () => run(`const choice = document.querySelectorAll(arguments[0] + ' input[type=radio]')[1];
+    choice?.click();
+    return !!choice;`, corey));
+  await fillModel(corey, [['Pair of phases', 'water-oil'], ['Residual saturation: water, %', '20'], ['Residual saturation: oil, %', '25'], ['End of the curve: water', '0.3'],
+    ['End of the curve: oil', '1'], ['Exponent n: water', '3'], ['Exponent n: oil', '2']], false);
+  await until('curves by Corey', () => run(`return [...document.querySelectorAll(arguments[0] + ' .model-charts button')].some(button => !button.disabled)`, corey), 60000);
+  await click('Relative permeability', corey);
+  await until('chart of relative permeability', async () => (await text('.dock-panel[aria-label="Relative permeability · Relative permeability by Corey 1"]')).includes('210 rows'));
+  console.log('relative permeability calculated and drawn');
 
   // Core of a rock with C of 20 gives this number back.
   const plugs = ['depth;k', ...Array.from({length: 8}, (_, index) => {

@@ -35,6 +35,7 @@ import {methodCurves,porosityCurves,suggestPorosity} from './models/porosityMode
 import {hasNmr,suggestNmr} from './models/nmrModel';
 import {suggestPermeabilityLog} from './models/permeabilityLogModel';
 import {readyPorosity,resistivityCurves,suggestSaturation} from './models/saturationModel';
+import {suggestRelative} from './models/relativeModel';
 import {suggestPermeability} from './models/permeabilityModel';
 import {gammaRayCurves,suggestShale} from './models/shaleModel';
 import {defaultSettings,suggestRoles} from './models/leverettModel';
@@ -301,14 +302,14 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   }
   /** A new model takes the data in front and keeps a set of its own. */
   function addModel(asked:CreateModel){
-    const {kind}=asked,onLogs=kind!=='leverett'&&kind!=='permeability',lacking=(log:LogSource)=>asked.kind==='porosity'?methodCurves[asked.method].filter(curve=>!porosityCurves(log,curve).length).length:kind==='permeabilityLog'?Number(!charts.items.some(chart=>chart.kind==='porosity'&&chart.sourceId===log.id)&&!readyPorosity(log).length):asked.kind==='nmrPermeability'?Number(!hasNmr(log,asked.equation)):Number(!(kind==='saturation'?resistivityCurves:gammaRayCurves)(log).length);
+    const {kind}=asked,onLogs=kind!=='leverett'&&kind!=='permeability'&&kind!=='relativePermeability',lacking=(log:LogSource)=>asked.kind==='porosity'?methodCurves[asked.method].filter(curve=>!porosityCurves(log,curve).length).length:kind==='permeabilityLog'?Number(!charts.items.some(chart=>chart.kind==='porosity'&&chart.sourceId===log.id)&&!readyPorosity(log).length):asked.kind==='nmrPermeability'?Number(!hasNmr(log,asked.equation)):Number(!(kind==='saturation'?resistivityCurves:gammaRayCurves)(log).length);
     const sources=(onLogs?[...logs].sort((a,b)=>lacking(a)-lacking(b)):[...datasets,...publicDatasets]).map(source=>source.id),base=[baseSource(charts,front?.sourceId),...present,...sources].find(id=>id!==undefined&&sources.includes(id));
-    if(base===undefined){setModelWaits(asked);navigate('/import');return;}
+    if(base===undefined&&kind!=='relativePermeability'){setModelWaits(asked);navigate('/import');return;}
     if(!confirmLeaveProject())return;
     setModelWaits(undefined);
-    const data=models.dataOf(base),log=logs.find(item=>item.id===base);
+    const data=base===undefined?undefined:models.dataOf(base),log=logs.find(item=>item.id===base);
     const made=(wanted:string)=>charts.items.filter(chart=>chart.kind===wanted&&chart.sourceId===base&&(chart.shale??chart.porosity)?.beds===undefined).map(chart=>chart.id),shales=made('shale');
-    const target=session.addScreen({alone:true}),id=session.addChart(kind,base,asked.kind==='porosity'?{porosity:suggestPorosity(asked.method,log!,shales)}:kind==='saturation'?{saturation:suggestSaturation(log!,made('porosity'),shales)}:kind==='shale'?{shale:log&&suggestShale(log)}:kind==='permeabilityLog'?{permeabilityLog:suggestPermeabilityLog(charts.items.filter(chart=>chart.kind==='permeability').map(chart=>chart.id),made('porosity'))}:asked.kind==='nmrPermeability'?{nmrPermeability:suggestNmr(log!,asked.equation)}:asked.kind==='permeability'?{permeability:data&&suggestPermeability(data.source,asked.equation)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
+    const target=session.addScreen({alone:true}),id=session.addChart(kind,/* Typed parameters need no data. */base??'',asked.kind==='porosity'?{porosity:suggestPorosity(asked.method,log!,shales)}:kind==='saturation'?{saturation:suggestSaturation(log!,made('porosity'),shales)}:kind==='shale'?{shale:log&&suggestShale(log)}:kind==='permeabilityLog'?{permeabilityLog:suggestPermeabilityLog(charts.items.filter(chart=>chart.kind==='permeability').map(chart=>chart.id),made('porosity'))}:asked.kind==='nmrPermeability'?{nmrPermeability:suggestNmr(log!,asked.equation)}:asked.kind==='permeability'?{permeability:data&&suggestPermeability(data.source,asked.equation)}:kind==='relativePermeability'?{relativePermeability:suggestRelative(data?.source)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
     session.setViews(previous=>detach(previous,{screen:target,panel:id}));
     showScreen(target);session.openTab(target,id);
   }

@@ -13,7 +13,7 @@ import type {ChartKind} from '../workspace/screens';
 const icons:Partial<Record<ObjectNode['kind'],IconName>>={
   project:'projects',local:'th',public:'globe-network',records:'th-list',log:'timeline-line-chart',spectrum:'heatmap',image:'media',screen:'control',model:'function',layering:'horizontal-inbetween',match:'swap-vertical',strata:'layers',
 };
-const chartIcons:Record<ChartKind,IconName>={crossplot:'scatter-plot',histogram:'timeline-bar-chart',curve:'timeline-line-chart',table:'panel-table',tracks:'vertical-bar-chart-asc',leverett:'function',shale:'function',porosity:'function',saturation:'function',permeability:'function',permeabilityLog:'function',nmrPermeability:'function'};
+const chartIcons:Record<ChartKind,IconName>={crossplot:'scatter-plot',histogram:'timeline-bar-chart',curve:'timeline-line-chart',table:'panel-table',tracks:'vertical-bar-chart-asc',leverett:'function',shale:'function',porosity:'function',saturation:'function',permeability:'function',permeabilityLog:'function',nmrPermeability:'function',relativePermeability:'function'};
 
 type Checkable=Extract<ObjectAction,{type:'subset'|'category'}>;
 type CheckState={checked:boolean;/** Why the checkbox does not work. */reason?:string};

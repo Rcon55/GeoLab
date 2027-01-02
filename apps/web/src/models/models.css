@@ -48,5 +48,8 @@
 .model-above{margin:8px 0}
 .model-limits{display:flex;flex-wrap:wrap}
 .model-limits>.model-field{flex:0 1 420px}
+.model-narrow{max-width:360px}
+.model-charts+.model-narrow{margin-top:8px}
+.model-end{display:flex;flex-direction:column;gap:4px}
 .class-mark{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .model-total>*{border-top:2px solid var(--studio-border)}

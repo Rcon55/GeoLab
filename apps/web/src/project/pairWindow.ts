@@ -79,7 +79,7 @@ function compile(source:DiskSource,view:PlotWindow):SQL&{candidates?:SQL}{
       const max=schema.fields[meta.index].analysisUnit==='%'?100:1;
       checks.push("WHEN "+role+"<0 OR "+role+">"+max+" THEN 'physical'");
     }
-    if(['absolute_permeability_m2','resistivity_ohm_m'].includes(meta.quantity??''))
+    if(['absolute_permeability_m2','relative_permeability_fraction','resistivity_ohm_m'].includes(meta.quantity??''))
       checks.push("WHEN "+role+"<0 THEN 'physical'");
   }
   for(const [axis,meta,role] of [[query.x,x,'x'],[query.y,y,'y']] as const){

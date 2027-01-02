@@ -33,19 +33,22 @@ import type {NmrSettings,NmrStored,PreparedNmr} from './nmrModel';
 import {nmrCoreTable,readNmrCore} from './nmrCore';
 import {defaultPermeabilityLog,permeabilityLog,permeabilityLogTable,preparePermeabilityLog} from './permeabilityLogModel';
 import type {ClassSupply,PermeabilityLogSettings,PermeabilityLogStored,PreparedPermeabilityLog} from './permeabilityLogModel';
+import {defaultRelative,noRelative,prepareRelative,readRelative,relativeTable} from './relativeModel';
+import type {PreparedRelative,RelativeData,RelativeSettings,RelativeStored} from './relativeModel';
 
 /** A finished calculation of any model. The kind of the model tells which one. */
-export type StoredResult=ModelResult|ShaleStored|PorosityStored|SaturationStored|PermeabilityStored|PermeabilityLogStored|NmrStored;
+export type StoredResult=ModelResult|ShaleStored|PorosityStored|SaturationStored|PermeabilityStored|PermeabilityLogStored|NmrStored|RelativeStored;
 
 export type ModelState={data?:ModelSource;settings:LeverettSettings;prepared:Prepared;checked?:CheckedRows;/** Last complete calculation. */stored?:ModelResult;/** The data or the settings have changed after it. */outdated:boolean};
 export type ShaleState={kind:'shale';source?:LogSource;/** What the last result was made from: the file, or its beds as they were then. */drawn?:LogSource;settings:ShaleSettings;prepared:PreparedShale;stored?:ShaleStored;outdated:boolean};
 export type PorosityState={kind:'porosity';source?:LogSource;/** What the last result was made from: the file, or its beds as they were then. */drawn?:LogSource;settings:PorositySettings;prepared:PreparedPorosity;stored?:PorosityStored;outdated:boolean};
 export type SaturationState={kind:'saturation';source?:LogSource;/** What the last result was made from: the file, or its beds as they were then. */drawn?:LogSource;settings:SaturationSettings;prepared:PreparedSaturation;stored?:SaturationStored;outdated:boolean};
 export type PermeabilityState={source?:AnalysisSource;settings:PermeabilitySettings;prepared:PreparedPermeability;checked?:CheckedRows;stored?:PermeabilityStored;outdated:boolean};
+export type RelativeState={source?:AnalysisSource;settings:RelativeSettings;prepared:PreparedRelative;checked?:CheckedRows;stored?:RelativeStored;outdated:boolean};
 export type PermeabilityLogState={kind:'permeabilityLog';source?:LogSource;settings:PermeabilityLogSettings;prepared:PreparedPermeabilityLog;stored?:PermeabilityLogStored;outdated:boolean};
 export type NmrState={kind:'nmrPermeability';source?:LogSource;settings:NmrSettings;prepared:PreparedNmr;stored?:NmrStored;outdated:boolean};
 export type LogModelState=ShaleState|PorosityState|SaturationState|PermeabilityLogState|NmrState;
-export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;permeabilityOf:(id:string)=>PermeabilityState|undefined;sourceOf:(id:string)=>PanelSource|undefined;
+export type Models={/** Tables and published datasets that a model can read. */sources:readonly AnalysisSource[];dataOf:(sourceId:string)=>ModelSource|undefined;stateOf:(id:string)=>ModelState|undefined;permeabilityOf:(id:string)=>PermeabilityState|undefined;relativeOf:(id:string)=>RelativeState|undefined;sourceOf:(id:string)=>PanelSource|undefined;
   /** Files that a model of logs can read. */logs:readonly LogSource[];shaleOf:(id:string)=>ShaleState|undefined;porosityOf:(id:string)=>PorosityState|undefined;saturationOf:(id:string)=>SaturationState|undefined;permeabilityLogOf:(id:string)=>PermeabilityLogState|undefined;nmrOf:(id:string)=>NmrState|undefined;logModelOf:(id:string)=>LogModelState|undefined;
   /** Result of a model for another model of the same file. */supplyFor:(sourceId:string,/** Division, when the models read beds. */beds?:string)=>ModelSupply;
   /** Core of the well against total porosity. Undefined while no core is chosen or nothing is calculated. */coreOf:(id:string)=>CoreComparison|undefined;
@@ -66,6 +69,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
   // Without models that read beds or matched core an edit of a boundary changes nothing here.
   const interpreted=charts.items.some(({shale,porosity,saturation,nmrPermeability})=>(shale??porosity??saturation)?.beds!==undefined||!!nmrPermeability?.fit)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=interpreted?session.interpretation:noInterpretation;
   const cores=useRef(new Map<string,{parts:unknown[];state:PermeabilityState}>()),coreRows=useRef(new Map<string,{parts:unknown[];rows:CoreRows;checked?:CheckedRows}>());
+  const relatives=useRef(new Map<string,{parts:unknown[];state:RelativeState}>()),relativeRows=useRef(new Map<string,{parts:unknown[];rows:RelativeData;checked?:CheckedRows}>());
   const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),flows=useRef(new Map<string,{parts:unknown[];state:PermeabilityLogState}>()),resonances=useRef(new Map<string,{parts:unknown[];state:NmrState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
   return useMemo(()=>{
     const drawn=new Map<string,PanelSource|undefined>();
@@ -253,6 +257,24 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       cores.current.set(id,{parts,state});
       return state;
     }
+    function relativeOf(id:string):RelativeState|undefined{
+      const chart=findChart(charts,id);
+      if(chart?.kind!=='relativePermeability')return undefined;
+      const source=analysisSources.find(item=>item.id===chart.sourceId),settings=chart.relativePermeability??defaultRelative,view=viewOf(views,{screen:chart.screen??'',panel:id});
+      const chosen=subsets.filter(subset=>subset.sourceId===chart.sourceId&&view.subsets.includes(subset.id)),same=(before:unknown[]|undefined,now:unknown[])=>before?.length===now.length&&before.every((part,index)=>part===now[index]);
+      const inputs=[settings.roles,settings.ends,source?.local,source?.scientific,...chosen.map(subset=>subset.filters)],parts=[settings,results,...inputs],known=relatives.current.get(id);
+      if(known&&same(known.parts,parts))return known.state;
+      let kept=relativeRows.current.get(id);
+      if(!kept||!same(kept.parts,inputs)){
+        const checked=checkedRows(source,chosen);
+        kept={parts:inputs,checked,rows:source?readRelative(source,settings,checked?.ids):noRelative()};
+        relativeRows.current.set(id,kept);
+      }
+      const prepared=prepareRelative(source,settings,kept.rows),found=resultFor(id,prepared.fingerprint),stored=(found.same??found.own) as RelativeStored|undefined;
+      const state={source,settings,prepared,checked:kept.checked,stored,outdated:!!stored&&stored.fingerprint!==prepared.fingerprint};
+      relatives.current.set(id,{parts,state});
+      return state;
+    }
     const divisionOf=(log:LogSource)=>layerings.find(item=>item.id===log.beds?.layering);
     /** Conditions for an exported file. Beds stand in its rows. */
     const told=({beds,...input}:{beds?:BedRows})=>({...input,...beds&&{readings:'beds',beds:beds.rows.length}});
@@ -346,9 +368,17 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
             describe:stored&&{model:'core-permeability',formulas:stored.result.version,equation:settings.equation,permeabilityKind:stored.result.permeabilityKind??undefined,condition:settings.condition||undefined,classes:stored.result.classes.map(({line:_,...item})=>item),outdated},
             ...base&&{origins:row=>localOrigins(core.source!.original??base,base.identity.rows.indexOf(table!.identity.rows[row]),(['porosity','permeability'] as const).map(role=>base.identity.fields.indexOf(settings.roles[role])).filter(column=>column>=0))}}};
       }
+      const relative=relativeOf(found.model);
+      if(model&&relative){
+        const {stored,outdated,settings}=relative,name=chartName(model,t),made=stored&&relativeTable(model.id,name,found.part,stored,t),table=made?.table,base=relative.source?.local,points=found.part.startsWith('points');
+        source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
+          model:{id:model.id,outdated,lines:made?.lines??[],
+            describe:stored&&{model:'relative-permeability',formulas:stored.result.version,equation:stored.result.equation,phases:stored.pair,dividedBy:stored.reference||undefined,fit:stored.weights,curves:stored.result.curves.map(({line:_,...curve})=>curve),outdated},
+            ...base&&points&&{origins:row=>localOrigins(relative.source!.original??base,base.identity.rows.indexOf(table!.identity.rows[row]),(['saturation','kr1','kr2'] as const).map(role=>base.identity.fields.findIndex(item=>item===settings.roles[role])).filter(column=>column>=0))}}};
+      }
       drawn.set(id,source);
       return source;
     }
-    return {sources:analysisSources,dataOf,stateOf,permeabilityOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(logModelOf(id)??permeabilityOf(id)??stateOf(id))?.stored)};
+    return {sources:analysisSources,dataOf,stateOf,permeabilityOf,relativeOf,sourceOf,logs,shaleOf,porosityOf,saturationOf,permeabilityLogOf,nmrOf,logModelOf,supplyFor,coreOf,calculatedLogs,marksOf,hasResult:id=>!!(results.has(id)||(logModelOf(id)??permeabilityOf(id)??relativeOf(id)??stateOf(id))?.stored)};
   },[logs,charts,subsets,views,results,layerings,matches,rocks,analysisSources,activeRelation,tables.sourceOf,t]);
 }
