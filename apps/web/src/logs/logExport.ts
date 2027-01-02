@@ -8,11 +8,11 @@ import type {LogSource} from './logSource.ts';
 
 export type ExportCurve={key:string;curve:LogCurve;count:number;/** Name of the model that calculated the curve, with its chain: models of two chains can have one name. */model?:string;outdated?:boolean};
 export type Calculated={log:LogSource;outdated:boolean};
-/** Curves that fit on the depths of the file: its own and the calculated ones. Columns of array tools do not. */
+/** Curves that fit on the depths of the file: its own and the calculated ones that hold values. Columns of array tools do not. */
 export function exportCurves(source:LogSource,calculated:readonly Calculated[]):ExportCurve[]{
   const {depthsM}=source.logs,fits=(curve:LogCurve)=>curve.values.length===depthsM.length,count=(curve:LogCurve)=>summarizeCurve(curve,depthsM).count;
   return [...source.logs.curves.filter(fits).map(curve=>({key:'file:'+curve.position,curve,count:count(curve)})),
-    ...calculated.flatMap(({log,outdated})=>log.logs.curves.filter(fits).map(curve=>({key:log.id+':'+curve.position,curve,count:count(curve),model:log.chain?`${log.name} (${log.chain})`:log.name,outdated})))];
+    ...calculated.flatMap(({log,outdated})=>log.logs.curves.filter(fits).map(curve=>({key:log.id+':'+curve.position,curve,count:count(curve),model:log.chain?`${log.name} (${log.chain})`:log.name,outdated})).filter(({count})=>count))];
 }
 /** Empty curves and results that no longer match their models wait for a decision. */
 export const firstChosen=(curves:readonly ExportCurve[])=>new Set(curves.filter(({count,outdated})=>count&&!outdated).map(({key})=>key));

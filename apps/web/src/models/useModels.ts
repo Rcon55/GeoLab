@@ -32,7 +32,7 @@ import {comparedModel,defaultNmr,fromCore,nmrComparison,nmrLog,nmrMarks,nmrTable
 import type {NmrSettings,NmrStored,PreparedNmr} from './nmrModel';
 import {nmrCoreTable,readNmrCore} from './nmrCore';
 import {defaultPermeabilityLog,permeabilityLog,permeabilityLogTable,preparePermeabilityLog} from './permeabilityLogModel';
-import {defaultJoint,jointLog,jointMarks,jointTable,prepareJoint} from './jointModel';
+import {defaultJoint,jointCore,jointCoreTable,jointLog,jointMarks,jointTable,prepareJoint} from './jointModel';
 import type {JointSettings,JointStored,PreparedJoint} from './jointModel';
 import {chainOf,chainResults,chainTable,fileColumn} from './chainModel';
 import type {ChainColumn} from './chainModel';
@@ -72,7 +72,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
   const read=useRef(new Map<string,{parts:unknown[];rows:ModelRows;checked?:CheckedRows}>());
   const divided=useRef(new Map<string,{parts:unknown[];source:LogSource}>()),stepped=useRef(new WeakMap<LogSource,LogSource>()),drawnBeds=useRef(new WeakMap<BedRows,{file:LogSource;source:LogSource}>());
   // Without models that read beds or matched core an edit of a boundary changes nothing here.
-  const interpreted=charts.items.some(({shale,porosity,saturation,nmrPermeability})=>(shale??porosity??saturation)?.beds!==undefined||!!nmrPermeability?.fit)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=interpreted?session.interpretation:noInterpretation;
+  const interpreted=charts.items.some(({shale,porosity,saturation,nmrPermeability,joint})=>(shale??porosity??saturation)?.beds!==undefined||!!nmrPermeability?.fit||!!joint?.core)||[...results.values()].some(result=>'input' in result&&'beds' in result.input&&!!result.input.beds),{layerings,matches,rocks}=interpreted?session.interpretation:noInterpretation;
   const cores=useRef(new Map<string,{parts:unknown[];state:PermeabilityState}>()),coreRows=useRef(new Map<string,{parts:unknown[];rows:CoreRows;checked?:CheckedRows}>());
   const relatives=useRef(new Map<string,{parts:unknown[];state:RelativeState}>()),relativeRows=useRef(new Map<string,{parts:unknown[];rows:RelativeData;checked?:CheckedRows}>());
   const shales=useRef(new Map<string,{parts:unknown[];state:ShaleState}>()),porosities=useRef(new Map<string,{parts:unknown[];state:PorosityState}>()),saturations=useRef(new Map<string,{parts:unknown[];state:SaturationState}>()),flows=useRef(new Map<string,{parts:unknown[];state:PermeabilityLogState}>()),resonances=useRef(new Map<string,{parts:unknown[];state:NmrState}>()),joints=useRef(new Map<string,{parts:unknown[];state:JointState}>()),comparisons=useRef(new Map<string,{parts:unknown[];comparison:CoreComparison}>()),curves=useRef(new Map<string,{parts:unknown[];log:LogSource}>());
@@ -196,6 +196,17 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
     }
     const logModelOf=(id:string):LogModelState|undefined=>shaleOf(id)??porosityOf(id)??saturationOf(id)??permeabilityLogOf(id)??nmrOf(id)??jointOf(id);
     function coreOf(id:string){
+      const joint=jointOf(id);
+      if(joint){
+        const {settings:{core:choice},source,stored}=joint,core=choice&&analysisSources.find(item=>item.id===choice.sourceId);
+        if(!source||!stored||!core)return undefined;
+        const match=matches.find(item=>item.logId===source.id),parts=[core.local,core.scientific,choice,source,stored,match],known=comparisons.current.get(id);
+        if(known?.parts.every((part,index)=>part===parts[index]))return known.comparison;
+        // The model stays at the depths of the file, so core comes to them.
+        const ties=tiesOf(match,{logId:source.id,position:Object.values(stored.input.curves)[0]}),comparison=jointCore(core,choice,source,stored,depth=>sourceDepth(ties,depth+coreShift(match,choice,depth)));
+        comparisons.current.set(id,{parts,comparison});
+        return comparison;
+      }
       const state=porosityOf(id),choice=state?.settings.core,core=choice&&analysisSources.find(item=>item.id===choice.sourceId);
       if(!state?.drawn||!state.stored||!core)return undefined;
       const match=state.drawn.beds&&matches.find(item=>item.logId===state.drawn!.id),parts=[core.local,core.scientific,choice,state.drawn,state.stored,match],known=comparisons.current.get(id);
@@ -376,13 +387,14 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       }
       const joint=jointOf(found.model);
       if(model&&joint){
-        const {stored,source:log,outdated}=joint,name=chartName(model,t),table=stored&&log&&jointTable(model.id,name,log,stored,t);
+        const {stored,source:log,outdated}=joint,name=chartName(model,t),comparison=found.part==='core'?coreOf(model.id):undefined,made=comparison&&jointCoreTable(model.id,name,comparison,t),table=found.part==='core'?made?.table:stored&&log&&jointTable(model.id,name,log,stored,t),choice=joint.settings.core;
+        const base=made&&analysisSources.find(item=>item.id===choice?.sourceId),measured=base?.original??base?.local,coreField=measured?.identity.fields.findIndex(item=>item===choice!.field)??-1;
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
-          model:{id:model.id,outdated,lines:[],describe:stored&&{model:'joint-log-model',formulas:stored.result.version,...stored.input,outdated},
-            origins:row=>!log||!stored?[]:[...Object.values(stored.input.curves),...stored.input.resistivity?[stored.input.resistivity.position]:[]].map(position=>{
-              const {name:field,unit,values}=log.logs.curves[position-1],at=stored.input.start+row;
+          model:{id:model.id,outdated,lines:made?.lines??[],describe:stored&&{model:'joint-log-model',formulas:stored.result.version,...stored.input,outdated},
+            origins:row=>!log||!stored?[]:[...measured&&coreField>=0?localOrigins(measured,measured.identity.rows.findIndex(item=>item===table!.identity.rows[row]),[coreField]):[],...[...Object.values(stored.input.curves),...stored.input.resistivity?[stored.input.resistivity.position]:[]].map(position=>{
+              const {name:field,unit,values}=log.logs.curves[position-1],at=comparison?comparison.pairs[row].row:stored.input.start+row;
               return {source:log.fileName,locator:String(log.logs.depthsM[at])+' m',field,value:Number.isNaN(values[at])?null:values[at],unit,id:table!.identity.rows[row],checksum:log.checksum||null};
-            })}};
+            })]}};
       }
       if(model&&state){
         const {stored,data,settings}=state,name=chartName(model,t);

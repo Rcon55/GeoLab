@@ -1,14 +1,12 @@
 import {BedChoice,BedNotes,OtherModels} from './BedChoice';
 import {useCurveNote} from '../dictionary/quantities';
 import {MatchWarning} from './MatchWarning';
-import {useState} from 'react';
-import {Button} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
-import CoreLinkForm from '../logs/CoreLinkForm';
 import {useSession} from '../workspace/dataSession';
 import {chartName,findChart} from '../workspace/screens';
 import ChainNote from './ChainNote';
 import {chainOf} from './chainModel';
+import CoreCheck from './CoreCheck';
 import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,useModelCharts} from './ModelFrame';
 import PorosityTheory from './PorosityTheory';
 import {corePorosities,fluids,inputModel,methodCurves,parametersOf,porosityChartSettings,porosityCharts,porosityCurves,rocks,shaleCurves,suggestPorosity} from './porosityModel';
@@ -35,14 +33,14 @@ export const porosityReasons:Record<string,string>={missing_density:'no density 
 export default function PorosityPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage(),curveNote=useCurveNote();
   const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,sources,porosityOf,coreOf}=useModelContext(),state=porosityOf(id);
-  const prepared=state?.prepared,stored=state?.stored,[linking,setLinking]=useState(false);
+  const prepared=state?.prepared,stored=state?.stored;
   const calculation=usePageCalculation(id,visible);
   const core=state?.settings.core,coreSource=sources.find(item=>item.id===core?.sourceId),coreField=coreSource&&corePorosities(coreSource).find(field=>field.ref===core!.field),comparison=coreOf(id);
   const create=useModelCharts<PorosityChart>(id,screen,chart?chartName(chart,t):'',spec=>porosityChartSettings(id,spec,logs.find(item=>item.id===chart!.sourceId)!,stored!,core&&coreField&&{choice:core,factor:coreField.factor}));
   if(!chart||!state||!prepared)return null;
   /** A chain keeps one interval for its models, so another curve does not reset it. */
   const chain=chainOf(charts,id);
-  const {settings,source,outdated}=state,{method,values}=settings,result=stored?.result,usable=sources.filter(item=>corePorosities(item).length),made=!!stored?.input.beds;
+  const {settings,source,outdated}=state,{method,values}=settings,result=stored?.result,made=!!stored?.input.beds;
   const shales=charts.items.filter(item=>item.kind==='shale'&&item.sourceId===chart.sourceId&&item.shale?.beds===settings.beds&&(!chain||item.id===chain.chain!.shale)),ready=source?shaleCurves(source):[];
   const change=(patch:Partial<PorositySettings>)=>session.updateChart(id,{porosity:{...settings,...patch}});
   /** Other readings can belong to another rock, so the user checks the values again. */
@@ -60,7 +58,6 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
     <input id={fieldId} disabled={!!chain&&(key==='from'||key==='to')} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value} onChange={event=>write(event.target.value)}/>}</ModelField>;
   const {range}=prepared,model=inputModel(settings.shale),known=!settings.shale||settings.shale==='none'||shales.some(item=>item.id===model)||ready.some(({position})=>'curve:'+position===settings.shale);
   const reasons=result&&Object.entries({...result.excludedCounts.total,...result.excludedCounts.effective});
-  const points=(value:number)=>(value>0?'+':'')+number(value*100);
   return <ModelFrame name={chartName(chart,t)} theory={PorosityTheory} charts={porosityCharts(method)} ready={!!result&&!!source} create={create}
     missing={({part})=>part==='core'&&!comparison?.pairs.length?'Choose core with porosity in the “Comparison with core” block first.':undefined}>
     <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/><ChainNote chain={chain} screen={screen} id={id}/>
@@ -95,13 +92,8 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
             <td>{summary?percent(summary.p10):'—'}</td><td>{summary?percent(summary.median):'—'}</td><td>{summary?percent(summary.p90):'—'}</td><td>{number(result.used[key])}</td></tr>;})}</tbody></table></div>
         {reasons!.length>0&&<><p className="note">{t(made?'Beds without a value:':'Depths without a value:')}</p><table className="model-excluded-depths"><thead><tr><th>{t('Reason')}</th><th>φt</th><th>φe</th></tr></thead>
           <tbody>{reasons!.map(([reason])=><tr key={reason}><td>{t(porosityReasons[reason]??reason)}</td><td>{number(result.excludedCounts.total[reason]??0)}</td><td>{number(result.excludedCounts.effective[reason]??0)}</td></tr>)}</tbody></table></>}</>}</ModelBlock>
-    <ModelBlock title={t('Comparison with core')} number={5}>
-      {linking?<CoreLinkForm cores={usable} preferred="" well={source?.logs.well??''} cancel={()=>setLinking(false)} confirm={link=>{change({core:{...link,field:corePorosities(usable.find(item=>item.id===link.sourceId)!)[0].ref}});setLinking(false);}}/>:
-        !core?<p className="note">{t(usable.length?'Core porosity of this well can be compared with the result.':'Import a table of core with depth and porosity, and set their units, to compare it with the result.')} {usable.length>0&&<Button small onClick={()=>setLinking(true)}>{t('Choose core')}</Button>}</p>:
-        <><div className="model-check"><span>{coreSource?.name??t('Not loaded')}{core.well&&' · '+core.well}</span>
-            {coreSource&&<label>{t('Core porosity')}<select value={core.field} onChange={event=>change({core:{...core,field:event.target.value}})}>{!coreField&&<option value={core.field}>{t('Choose…')}</option>}{corePorosities(coreSource).map(field=><option key={field.ref} value={field.ref}>{field.name}</option>)}</select></label>}
-            <Button small onClick={()=>change({core:undefined})}>{t('Remove core')}</Button></div>
-          {comparison&&(comparison.pairs.length?<p data-testid="core-comparison">{fillMessage(t('Compared core points: {count}. Total porosity minus core: median {median}, mean absolute difference {mae} percentage points.'),{count:number(comparison.pairs.length),median:points(comparison.median!),mae:number(comparison.mae!*100)})}</p>:<p role="status">{t(made?'No core point falls into a calculated bed.':'No core point falls on the calculated depths.')}</p>)}
-          {comparison&&<p className="note">{fillMessage(t('Not compared: {outside} outside the interval, {empty} where the model has no porosity, {unread} without one depth and one value.'),{outside:number(comparison.outside),empty:number(comparison.empty),unread:number(comparison.unread)})} {t(made?'Each point is compared with the value of its bed. Points on a boundary and outside the beds are left out.':'Each point is compared with the nearest depth of the log, without shifting depths. Core depth and log depth can differ by a metre or more, so the difference is approximate.')}</p>}</>}</ModelBlock>
+    <CoreCheck number={5} core={core} change={core=>change({core})} sources={sources} well={source?.logs.well??''} comparison={comparison}
+      result="Compared core points: {count}. Total porosity minus core: median {median}, mean absolute difference {mae} percentage points." none={made?'No core point falls into a calculated bed.':undefined}
+      how={made?'Each point is compared with the value of its bed. Points on a boundary and outside the beds are left out.':'Each point is compared with the nearest depth of the log, without shifting depths. Core depth and log depth can differ by a metre or more, so the difference is approximate.'}/>
   </ModelFrame>;
 }
