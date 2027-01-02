@@ -174,7 +174,14 @@ test('tops and the list of horizons come back, and damaged ones are refused',()=
   assert.deepEqual(units.map(({id,index,name})=>[id,index,name]),[['upper-triassic','T₃',''],['unit-1','T₂a','Lesueur']]);
   assert.deepEqual(strata.map(({logId,tops,base})=>[logId,tops,base]),[['log:1',[{unit:'upper-triassic',depth:1000.2,sure:true},{unit:'unit-1',depth:1000.6,sure:false}],1001]]);
   for(const change of [item=>{item.logId='log:9';},item=>{item.tops[0].unit='unit-9';},item=>{item.tops[1].unit='upper-triassic';},item=>{item.tops[1].depth=1000.2;},item=>{item.base=1000.5;},item=>{item.tops[0].depth=null;}])assert.throws(damage('stratigraphy',change));
-  for(const change of [item=>{item.items[1].id='upper-triassic';},item=>{item.items[0].color='red';},item=>{item.items.pop();}])assert.throws(damage('horizons',change));
+  for(const change of [item=>{item.items[1].id='upper-triassic';},item=>{item.items[0].color='red';},item=>{item.items.pop();},item=>{item.items[1].parent='gone';},item=>{item.items[0].parent='unit-1';}])assert.throws(damage('horizons',change));
+  // Nesting and codes of rocks come back.
+  const nested=open(file=>{body(file,'horizons').items[1].parent='upper-triassic';body(file,'rocks').items[0].code='s';}),again=readSession(writeSession(nested),new Map()).interpretation;
+  assert.equal(again.units[1].parent,'upper-triassic');assert.equal(again.rocks[0].code,'s');
+  // Lists that a new project took from a set are not a change.
+  const {rocks,units:list}=again,fresh={...nested,interpretation:{...noInterpretation,rocks,units:list}};
+  assert.equal(describeChanges(fresh,{rocks,units:list}),describeChanges({...fresh,interpretation:noInterpretation}));
+  assert.notEqual(describeChanges(fresh),describeChanges(fresh,{rocks,units:list}));
   const session=open(),empty={...session,interpretation:{...session.interpretation,strata:[],units:noInterpretation.units}};
   assert.ok(!writeSession(empty).objects.some(({kind})=>kind==='stratigraphy'||kind==='horizons'));
 });

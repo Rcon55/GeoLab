@@ -97,15 +97,18 @@ test('two wells share one list, and the project keeps the tops', async ({page}) 
   await click(page, 1040);
   expect(Object.keys(await tops(page))).toEqual(['upper-triassic']);
   await tracks(page).getByRole('button', {name: 'Horizons…'}).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', {name: 'Horizons of the project'});
   await dialog.getByLabel('Name: Upper Triassic').fill('Lesueur');
   await dialog.getByLabel('Add a horizon below: Lesueur').click();
-  await expect(dialog.getByRole('button', {name: 'Save'})).toBeDisabled();
+  await expect(dialog.getByRole('button', {name: 'Save', exact: true})).toBeDisabled();
   await dialog.locator('input[aria-invalid=true]').fill('Yalgorup');
   // Nothing leaves without a word about the wells.
-  page.once('dialog', question => {expect(question.message()).toBe('“Lesueur” has tops in these wells: Synthetic 1, Synthetic 2. Delete the horizon together with them?'); void question.dismiss();});
   await dialog.getByLabel('Delete: Lesueur').click();
-  await dialog.getByRole('button', {name: 'Save'}).click();
+  const question = page.getByRole('dialog', {name: 'Delete: Lesueur'});
+  await expect(question.getByRole('listitem')).toHaveText(['Synthetic 1', 'Synthetic 2']);
+  await expect(question.getByRole('button', {name: 'Delete', exact: true})).toBeDisabled();
+  await question.getByRole('button', {name: 'Cancel'}).click();
+  await dialog.getByRole('button', {name: 'Save', exact: true}).click();
   await expect(tracks(page).locator('[data-unit=upper-triassic].strata-unit')).toHaveAttribute('title', /^T₃ Lesueur/);
   await reopenSession(page);
   await expect(panel(page).getByRole('treeitem', {name: 'Stratigraphy', exact: true})).toHaveCount(2);

@@ -57,15 +57,16 @@ import {onSettingsChange} from './workspace/chartSettings';
 import {describeChanges,emptySession,usedQuantities,usedUnits} from './project/snapshot';
 import type {SessionSnapshot} from './project/snapshot';
 import {canShow} from './workspace/DockWorkspace';
-import {layeringName} from './picking/layering';
+import {initialRocks,layeringName} from './picking/layering';
+import {listOf} from './dictionary/set';
 import {keepsMatch} from './picking/matching';
-import {keepsStrata} from './picking/stratigraphy';
+import {initialUnits,keepsStrata} from './picking/stratigraphy';
 import {usePickedSources} from './picking/usePickedSources';
 import CapillaryLab from './CapillaryLab';
 import HydrostaticCalculator from './HydrostaticCalculator';
 import ModelCatalog from './models/ModelCatalog';
 import DictionaryPage from './dictionary/DictionaryPage';
-import {SessionQuantities,useActiveSet} from './dictionary/quantities';
+import {SessionQuantities,useActiveSet,useDictionary} from './dictionary/quantities';
 import {dictionaryStore} from './dictionary/store';
 
 /** Opening a project replaces the whole session at once, so the session never holds a half of it. */
@@ -100,6 +101,18 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const lacking=activeSet?.quantities.filter(({id})=>usedIds.has(id)&&!quantities.some(item=>item.id===id))??[];
   if(lacking.length)setQuantities(previous=>[...previous,...lacking]);
   const ownQuantities=useMemo(()=>quantities.filter(({id})=>usedIds.has(id)),[quantities,usedIds]);
+  // A new project takes the lists of the active set until it has data. Later changes of the set stay in the set.
+  const startLists=useRef({rocks:initialRocks,units:initialUnits}),listsTaken=useRef(initial!==emptySession),dictionaryReady=useDictionary().ready;
+  const {interpretation,startLists:putLists}=session,empty=!datasets.length&&!publicDatasets.length&&!logs.length&&!missing.length;
+  const setRocks=listOf(activeSet,'rocks'),setUnits=listOf(activeSet,'horizons');
+  useEffect(()=>{
+    const {rocks,units}=startLists.current;
+    if(!dictionaryReady||initial!==emptySession||!empty&&listsTaken.current)return;
+    listsTaken.current=true;
+    if(interpretation.rocks!==rocks||interpretation.units!==units||interpretation.layerings.length||interpretation.strata.length||setRocks===rocks&&setUnits===units)return;
+    startLists.current={rocks:setRocks,units:setUnits};
+    putLists(startLists.current);
+  },[dictionaryReady,empty,initial,interpretation,putLists,setRocks,setUnits]);
   const [spectrumFor,setSpectrumFor]=useState('');
   const [exportFor,setExportFor]=useState('');
   const [chosenId,setChosenId]=useState(initial.active??'');
@@ -118,7 +131,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   const present=[...new Set(chartsOn(screen).flatMap(id=>[baseSource(charts,findChart(charts,id)?.sourceId),session.cores[id]]).filter(id=>id!==undefined))];
   const current:SessionSnapshot={datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,assigned,charts,screens:session.screens,views,cores:session.cores,memory:session.memory,results:session.results,quantities:ownQuantities,interpretation:session.interpretation,active:screen?.id};
   // Rows are compared by the table that holds them, and settings of charts report their own changes.
-  const text=useMemo(()=>describeChanges(current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores,session.interpretation,ownQuantities]);
+  const text=useMemo(()=>describeChanges(current,startLists.current),[datasets,publicDatasets,logs,missing,histories,relation,mapped,units,subsets,categories,charts,session.screens,views,session.cores,session.interpretation,ownQuantities]);
   /** Objects of the opened file that saving would lose. */
   const [unread,setUnread]=useState(initial.unread??0);
   const [saved,setSaved]=useState({text,assigned}),[adjusted,setAdjusted]=useState(restored),adjustments=useRef(0);

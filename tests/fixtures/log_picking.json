@@ -3288,5 +3288,20 @@
     {"name": "one unit twice", "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "A", "depth": 200, "sure": true}], "base": null, "error": "A unit has one top in a well."},
     {"name": "two tops at one depth", "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "B", "depth": 100, "sure": true}], "base": null, "error": "Two tops stand at one depth."},
     {"name": "a base above a top", "tops": [{"unit": "A", "depth": 100, "sure": true}, {"unit": "B", "depth": 200, "sure": true}], "base": 200, "error": "The base lies below every top."}
+  ],
+  "nested": [
+    {"name": "a formation inside a series", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "A1": "A", "B": "K1"}, "tops": [{"unit": "K1", "depth": 1000, "sure": true}, {"unit": "A", "depth": 1100, "sure": true}, {"unit": "J3", "depth": 1300, "sure": true}], "base": null, "horizons": [["K1", 1000, 1300, false], ["A", 1100, 1300, false], ["J3", 1300, null, false]], "early": [], "reversals": []},
+    {"name": "only the formation is marked", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "A1": "A", "B": "K1"}, "tops": [{"unit": "A", "depth": 1100, "sure": true}, {"unit": "J3", "depth": 1300, "sure": true}], "base": 1400, "horizons": [["K1", 1100, 1300, true], ["A", 1100, 1300, false], ["J3", 1300, 1400, false]], "early": [], "reversals": []},
+    {"name": "two levels, the lowest marked", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "A1": "A", "B": "K1"}, "tops": [{"unit": "K2", "depth": 900, "sure": true}, {"unit": "A1", "depth": 1000, "sure": true}, {"unit": "B", "depth": 1050, "sure": true}], "base": 1200, "horizons": [["K2", 900, 1000, false], ["K1", 1000, 1200, true], ["A", 1000, 1050, true], ["A1", 1000, 1050, false], ["B", 1050, 1200, false]], "early": [], "reversals": []},
+    {"name": "a formation above the top of its series", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "A1": "A", "B": "K1"}, "tops": [{"unit": "A", "depth": 950, "sure": true}, {"unit": "K1", "depth": 1000, "sure": true}, {"unit": "J3", "depth": 1300, "sure": true}], "base": null, "horizons": [["A", 950, 1000, false], ["K1", 1000, 1300, false], ["J3", 1300, null, false]], "early": [["A", "K1"]], "reversals": []},
+    {"name": "a fault brings the formation under an older unit", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "A1": "A", "B": "K1"}, "tops": [{"unit": "K1", "depth": 1000, "sure": true}, {"unit": "J3", "depth": 1300, "sure": true}, {"unit": "B", "depth": 1400, "sure": true}], "base": null, "horizons": [["K1", 1000, 1300, false], ["J3", 1300, 1400, false], ["B", 1400, null, false]], "early": [], "reversals": [["J3", "B"]]},
+    {"name": "without nesting", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {}, "tops": [{"unit": "K1", "depth": 1000, "sure": true}, {"unit": "A", "depth": 1100, "sure": true}], "base": 1200, "horizons": [["K1", 1000, 1100, false], ["A", 1100, 1200, false]], "early": [], "reversals": []}
+  ],
+  "brokenParents": [
+    {"name": "a unit inside itself", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "A"}, "error": "Units hold each other in a circle."},
+    {"name": "a circle", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "K1": "A"}, "error": "Units hold each other in a circle."},
+    {"name": "an unknown parent", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "X"}, "error": "A parent is a unit of the list."},
+    {"name": "a parent below", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"K2": "K1"}, "error": "A nested unit stands in the list inside its parent."},
+    {"name": "another unit between", "units": ["K2", "K1", "A", "A1", "B", "J3"], "parents": {"A": "K1", "B": "K1"}, "error": "A nested unit stands in the list inside its parent."}
   ]
 }

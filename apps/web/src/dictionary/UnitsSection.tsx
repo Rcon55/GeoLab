@@ -41,7 +41,7 @@ export default function UnitsSection({set,used,locked,edit,fail}:{
     const own=readOwnUnit(code)!,found=set?.units.find(unit=>{const other=readOwnUnit(unit.code)!;return other.dimension===own.dimension&&other.symbol===own.symbol&&(other.factor!==own.factor||other.offset!==own.offset);});
     return found?[{code,found:found.code}]:[];
   });
-  return <section className="dictionary-units" aria-labelledby="dictionary-units"><h3 id="dictionary-units">{t('Units')}</h3>
+  return <section className="dictionary-units" aria-labelledby="dictionary-units"><h3 id="dictionary-units" tabIndex={-1}>{t('Units')}</h3>
     <p className="note">{t('Values are stored in the first unit of a dimension. The display system applies where you choose “Own system” on a screen, and a unit chosen on a chart goes before it.')}</p>
     {differs.map(({code,found})=><Callout compact key={code}>{fillMessage(t('Open data keep {present}, and the set has {other}. Their values stay as they are.'),{present:meaning(code),other:meaning(found)})}</Callout>)}
     <div className="dictionary-table" tabIndex={0} role="region" aria-label={t('Units')}><table><thead><tr><th scope="col">{t('Dimension')}</th><th scope="col">{t('Units')}</th><th scope="col">{t('Show in')}</th></tr></thead>

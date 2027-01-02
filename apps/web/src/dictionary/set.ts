@@ -1,5 +1,8 @@
 import {ambiguousUnits,dictionary,isOwnQuantity,logUnit,ownUnitCodeOf,quantityDimensions,quantityGroups,quantityOf,readOwnUnit,unitCodes,unitRule,writtenUnits} from '../../../../src/geolab/units/dictionary.ts';
 import {normalizeName,splitHeader,suggestQuantity} from '../../../../src/geolab/table_import.ts';
+import {checkHorizons,checkRocks,differences,initialList,plainRock,plainUnit,sameList} from './lists.ts';
+import type {ListKind,Lists} from './lists.ts';
+import {SetError} from './setError.ts';
 import {suggestLogQuantity} from '../../../../src/geolab/well_logs.ts';
 
 /**
@@ -11,14 +14,11 @@ export type Mnemonic={name:string;quantity:string;/** The mapping counts only fo
 export type OwnUnitEntry={/** Says the symbol, the dimension and the factor: `kgf/cm² = 98066.5 Pa`. */code:string;/** How files write the unit, besides its symbol. */spellings:readonly string[]};
 /** Units in which values are shown. A quantity goes before its dimension, and what is not here stays in its own unit. */
 export type DisplaySystem={dimensions:Readonly<Record<string,string>>;quantities:Readonly<Record<string,string>>};
-export type DictionarySet={id:string;name:string;quantities:readonly OwnQuantity[];mnemonics:readonly Mnemonic[];units:readonly OwnUnitEntry[];display:DisplaySystem};
-/** A message template with its values. The template is also the translation key. */
-export class SetError extends Error{
-  readonly values:Record<string,string|number>;
-  constructor(message:string,values:Record<string,string|number>={}){super(message);this.values=values;}
-}
+export type DictionarySet={id:string;name:string;quantities:readonly OwnQuantity[];mnemonics:readonly Mnemonic[];units:readonly OwnUnitEntry[];display:DisplaySystem;
+  /** Whole lists for new projects. Null while they are the built-in ones. */rocks:Lists['rocks']|null;horizons:Lists['horizons']|null};
+export {SetError};
 
-export const setFormat='geolab-dictionary',setVersion=2,setExtension='.geolab-dictionary.json';
+export const setFormat='geolab-dictionary',setVersion=3,setExtension='.geolab-dictionary.json';
 export const maxSetBytes=5_000_000,maxEntries=20_000,maxName=200,maxMnemonic=80;
 
 export const nameKey=(name:string)=>name.trim().toLowerCase();
@@ -65,10 +65,19 @@ export function checkQuantity({id,name,group}:OwnQuantity){
   if(typeof id!=='string'||!isOwnQuantity(id))throw new SetError('The quantity “{name}” has an unknown dimension.',{name});
   if(!validName(group,maxName))throw new SetError('The quantity “{name}” needs a group.',{name});
 }
-export const countEntries=({quantities,mnemonics,units}:Pick<DictionarySet,'quantities'|'mnemonics'|'units'>)=>quantities.length+mnemonics.length+units.length;
-export function checkSet({id,name,quantities,mnemonics,units,display}:DictionarySet){
+export const countEntries=({quantities,mnemonics,units,rocks,horizons}:Omit<DictionarySet,'id'|'name'|'display'>)=>quantities.length+mnemonics.length+units.length+(rocks?.length??0)+(horizons?.length??0);
+/** A list of the set, or the built-in one. */
+export const listOf=<K extends ListKind>(set:DictionarySet|undefined,kind:K):Lists[K]=>(set?.[kind] as Lists[K]|null|undefined)??initialList(kind);
+export function saveList<K extends ListKind>(set:DictionarySet,kind:K,list:Lists[K]):DictionarySet{
+  const next={...set,[kind]:sameList(kind,list,initialList(kind))?null:list};
+  checkSet(next);
+  return next;
+}
+export function checkSet({id,name,quantities,mnemonics,units,display,rocks,horizons}:DictionarySet){
   if(typeof id!=='string'||!/^[0-9a-zA-Z-]{1,64}$/.test(id)||!validName(name,maxName))throw new SetError('The dictionary needs a name of at most 200 characters.');
-  if(countEntries({quantities,mnemonics,units})>maxEntries)throw new SetError('The dictionary has more than {count} entries.',{count:maxEntries});
+  if(countEntries({quantities,mnemonics,units,rocks,horizons})>maxEntries)throw new SetError('The dictionary has more than {count} entries.',{count:maxEntries});
+  if(rocks)checkRocks(rocks);
+  if(horizons)checkHorizons(horizons);
   const ids=new Set<string>(),names=new Set<string>(),keys=new Set<string>();
   for(const quantity of quantities){
     checkQuantity(quantity);
@@ -111,20 +120,22 @@ function entry(value:unknown,required:readonly string[],optional:readonly string
   if(unknown!==undefined)throw new SetError('The dictionary file has a part that this version of Studio does not know: {name}.',{name:unknown.slice(0,maxMnemonic)});
   return required.every(key=>Object.hasOwn(value,key))?value as Record<string,unknown>:damaged();
 }
-export const writeSet=({id,name,quantities,mnemonics,units,display}:DictionarySet)=>({format:setFormat,version:setVersion,id,name,
+export const writeSet=({id,name,quantities,mnemonics,units,display,rocks,horizons}:DictionarySet)=>({format:setFormat,version:setVersion,id,name,
   quantities:quantities.map(({id,name,group})=>({id,name,group})),mnemonics:mnemonics.map(({name,quantity,unit})=>({name,quantity,...unit!==undefined&&{unit}})),
-  units:units.map(({code,spellings})=>({code,spellings})),display:{dimensions:display.dimensions,quantities:display.quantities}});
+  units:units.map(({code,spellings})=>({code,spellings})),display:{dimensions:display.dimensions,quantities:display.quantities},rocks:rocks&&rocks.map(plainRock),horizons:horizons&&horizons.map(plainUnit)});
 /** A file is read whole or not at all. */
 export function readSet(value:unknown):DictionarySet{
   if(typeof value!=='object'||value===null||(value as {format?:unknown}).format!==setFormat)throw new SetError('This is not a dictionary of GeoLab.');
   const {version}=value as {version?:unknown};
-  if(version!==1&&version!==setVersion)throw new SetError('The dictionary has the version {version}, which this version of Studio does not read.',{version:String(version).slice(0,20)});
-  // Version 1 had neither units nor a display system.
-  const file:Record<string,unknown>={units:[],display:noDisplay,...entry(value,['format','version','id','name','quantities','mnemonics',...version===1?[]:['units','display']])};
-  if(!Array.isArray(file.quantities)||!Array.isArray(file.mnemonics)||!Array.isArray(file.units))return damaged();
+  if(version!==1&&version!==2&&version!==setVersion)throw new SetError('The dictionary has the version {version}, which this version of Studio does not read.',{version:String(version).slice(0,20)});
+  // Version 1 had neither units nor a display system, and version 2 had no lists.
+  const file:Record<string,unknown>={units:[],display:noDisplay,rocks:null,horizons:null,...entry(value,['format','version','id','name','quantities','mnemonics',...version===1?[]:['units','display'],...version===setVersion?['rocks','horizons']:[]])};
+  if(!Array.isArray(file.quantities)||!Array.isArray(file.mnemonics)||!Array.isArray(file.units)||[file.rocks,file.horizons].some(list=>list!==null&&!Array.isArray(list)))return damaged();
+  const list=(value:unknown,required:readonly string[],optional:readonly string[])=>value===null?null:(value as unknown[]).map(item=>entry(item,required,optional));
   const display=entry(file.display,['dimensions','quantities']);
   if([display.dimensions,display.quantities].some(value=>typeof value!=='object'||value===null||Array.isArray(value)))return damaged();
-  const set={id:file.id,name:file.name,quantities:file.quantities.map(item=>entry(item,['id','name','group'])),mnemonics:file.mnemonics.map(item=>entry(item,['name','quantity'],['unit'])),units:file.units.map(item=>entry(item,['code','spellings'])),display} as unknown as DictionarySet;
+  const set={id:file.id,name:file.name,quantities:file.quantities.map(item=>entry(item,['id','name','group'])),mnemonics:file.mnemonics.map(item=>entry(item,['name','quantity'],['unit'])),units:file.units.map(item=>entry(item,['code','spellings'])),display,
+    rocks:list(file.rocks,['id','name','color','pattern'],['code']),horizons:list(file.horizons,['id','index','name','color','note'],['parent'])} as unknown as DictionarySet;
   checkSet(set);
   return set;
 }
@@ -151,6 +162,11 @@ export function compareSets(present:DictionarySet|undefined,next:DictionarySet):
   count(present?.units??[],next.units,({code})=>code,(a,b)=>a.spellings.join('\n')===b.spellings.join('\n'));
   for(const part of ['dimensions','quantities'] as const)count(Object.entries(present?.display[part]??{}),Object.entries(next.display[part]),([key])=>key,(a,b)=>a[1]===b[1]);
   count(present?.mnemonics??[],next.mnemonics,mnemonicKey,(a,b)=>a.name===b.name);
+  for(const kind of ['rocks','horizons'] as const){
+    if(!present?.[kind]&&!next[kind])continue;
+    const found=differences(kind,listOf(present,kind),listOf(next,kind)),times=(...ways:string[])=>found.filter(({way})=>ways.includes(way)).length;
+    result.added+=times('new');result.changed+=times('changed','order');result.absent+=times('gone');result.same+=listOf(next,kind).length-times('new','changed');
+  }
   return result;
 }
 
@@ -267,7 +283,7 @@ export function remember(set:DictionarySet,choices:readonly {name:string;quantit
 
 export type Problem={text:string;values?:Record<string,string|number>};
 export const problemOf=(error:unknown):Problem=>error instanceof SetError?{text:error.message,values:error.values}:{text:error instanceof Error?error.message:String(error)};
-export const freshSet=(name:string):DictionarySet=>({id:crypto.randomUUID(),name,quantities:[],mnemonics:[],units:[],display:noDisplay});
+export const freshSet=(name:string):DictionarySet=>({id:crypto.randomUUID(),name,quantities:[],mnemonics:[],units:[],display:noDisplay,rocks:null,horizons:null});
 export const freeName=(name:string,taken:readonly string[])=>{
   const names=new Set(taken.map(nameKey));
   let free=name;

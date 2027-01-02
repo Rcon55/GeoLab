@@ -1,7 +1,7 @@
 import {bedRow} from '../picking/readingTable.ts';
 import {allReadings,boundsOf,findColumn,firstMethod,isCore,seriesOf} from '../picking/readings.ts';
 import type {NewColumn} from '../picking/readings.ts';
-import {rockName} from '../picking/layering.ts';
+import {rockLabel} from '../picking/layering.ts';
 import type {Layering,Rock} from '../picking/layering.ts';
 import type {DepthMatch} from '../picking/matching.ts';
 import {fieldRef} from '../../../../src/geolab/identity.ts';
@@ -81,7 +81,7 @@ export function bedTable<Table extends Made>(made:Table,source:LogSource,start:n
   return {...made,...made.lines&&{lines:made.lines.map(line=>({...line,x:place(line.x),y:place(line.y)}))},...made.marks&&{marks:made.marks.map(mark=>({...mark,column:place(mark.column)}))},
     table:{...table,table:{headers:[...first.map(([name])=>name.replace(/^[^[]+/,part=>t(part.trim())+(name.includes('[')?' ':''))),...without(table.table.headers),t('Why there is no value')],rows:table.table.rows.map((row,index)=>{
         const bed=beds.rows[start+index],now=names.get(bed.id)??bed,rock=rocks.find(item=>item.id===now.rock);
-        return [now.name,rock?rockName(rock,t):'',text(bed.top),text(bed.base),...without(row),reason(row)];
+        return [now.name,rock?rockLabel(rock,t):'',text(bed.top),text(bed.base),...without(row),reason(row)];
       })},
       units:{...Object.fromEntries(Object.entries(table.units??{}).filter(([index])=>Number(index)!==drop).map(([index,unit])=>[place(Number(index)),unit])),2:{quantity:'depth_m',unit:'m'},3:{quantity:'depth_m',unit:'m'}},
       // A row is the same bed that the table of readings names.

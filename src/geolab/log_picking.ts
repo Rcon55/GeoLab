@@ -264,8 +264,64 @@ export function horizons(tops: readonly Top[], base: number | null = null): Hori
 /** Unit at a depth. A top belongs to its own unit. Nothing is known above the first top. */
 export const horizonAt = (tops: readonly Top[], depth: number, base: number | null = null) =>
   horizons(tops, base).find(item => item.top <= depth && (item.base === null || depth < item.base))?.unit ?? null;
-/** Neighbouring marked units where the older one lies above. `units` go from young to old. */
-export function reversals(units: readonly string[], tops: readonly Top[]): [above: string, below: string][] {
+/** Unit by the units inside it. */
+export type Parents = ReadonlyMap<string, string>;
+const noParents: Parents = new Map();
+/** The unit and everything that holds it, from the inside out. */
+export function lineage(unit: string, parents: Parents): string[] {
+  const line = [unit];
+  for (let holder = parents.get(unit); holder !== undefined; holder = parents.get(holder)) {
+    if (line.includes(holder)) refuse('Units hold each other in a circle.');
+    line.push(holder);
+  }
+  return line;
+}
+/**
+ * Refuses a circle, an unknown unit and a nested unit that stands apart from its parent.
+ * `units` go from young to old. A parent goes first, and everything inside it follows at once.
+ */
+export function checkParents(units: readonly string[], parents: Parents) {
+  const known = new Set(units);
+  for (const [unit, holder] of parents) if (!known.has(unit) || !known.has(holder)) refuse('A parent is a unit of the list.');
+  for (const unit of parents.keys()) lineage(unit, parents);
+  const opened: string[] = [];
+  for (const unit of units) {
+    const holder = parents.get(unit);
+    while (opened.length && opened[opened.length - 1] !== holder) opened.pop();
+    if (holder !== undefined && !opened.length) refuse('A nested unit stands in the list inside its parent.');
+    opened.push(unit);
+  }
+}
+/** A unit with everything inside it. `implied` means that only units inside it are marked. */
+export type NestedHorizon = Horizon & {implied: boolean};
+/**
+ * Marked units and their parents in the order of depth, a parent before what it holds.
+ * A unit goes on to the first top of a unit outside it. A parent without its own top is shown from
+ * the first marked unit inside it, and this depth is not its top.
+ */
+export function nestedHorizons(tops: readonly Top[], base: number | null, parents: Parents): NestedHorizon[] {
+  const down = horizons(tops, base), lines = down.map(({unit}) => lineage(unit, parents)), marked = new Set(down.map(({unit}) => unit));
+  const found = new Map<string, NestedHorizon>();
+  down.forEach((item, index) => {
+    for (const unit of [...lines[index]].reverse()) {
+      if (found.has(unit) || marked.has(unit) && unit !== item.unit) continue;
+      const outside = down.find((_, at) => at > index && !lines[at].includes(unit));
+      found.set(unit, {unit, top: item.top, base: outside ? outside.top : base, implied: !marked.has(unit)});
+    }
+  });
+  return [...found.values()];
+}
+/** Marked units whose top stands above the top of a unit that holds them. */
+export function earlyTops(tops: readonly Top[], parents: Parents): [unit: string, holder: string][] {
+  const depth = new Map(tops.map(top => [top.unit, top.depth]));
+  return horizons(tops).flatMap(({unit, top}) => lineage(unit, parents).slice(1).flatMap((holder): [string, string][] => top < (depth.get(holder) ?? -Infinity) ? [[unit, holder]] : []));
+}
+/**
+ * Neighbouring marked units where the older one lies above. `units` go from young to old.
+ * A unit and its parent have no order of ages. `earlyTops` finds what is wrong between them.
+ */
+export function reversals(units: readonly string[], tops: readonly Top[], parents: Parents = noParents): [above: string, below: string][] {
   const down = horizons(tops), age = (unit: string) => units.indexOf(unit);
-  return down.slice(1).flatMap(({unit}, index): [string, string][] => age(down[index].unit) > age(unit) ? [[down[index].unit, unit]] : []);
+  return down.slice(1).flatMap(({unit}, index): [string, string][] =>
+    age(down[index].unit) > age(unit) && !lineage(down[index].unit, parents).includes(unit) ? [[down[index].unit, unit]] : []);
 }
