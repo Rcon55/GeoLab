@@ -110,6 +110,7 @@ export default function TablePanel({
       historyForExport={historyForExport}
       saveFilters={saveFilters}
       exportable={!!source}
+      name={data.name}
     />
   );
 }

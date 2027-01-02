@@ -196,7 +196,7 @@ export function ProjectPanel({project, source, panel, update, selected, toggle, 
       {panel.kind!=='table'&&<Button small onClick={()=>setRetry(value=>value+1)}>{t('Retry')}</Button>}
     </Callout>}
     {panel.kind!=='table'&&loading && <Spinner size={24}/>}
-    {panel.kind==='table'&&<TableView disk schema={schema} table={table} read={read} stream={(q,signal)=>streamDiskTable(project,schema,q,signal)} legacy={legacy} initialPage={current.page} onPage={page=>update({...current,page})} suspended={suspended} onSessionSettings={onSessionSettings} selected={selected} toggle={toggle} select={select} exportable={!source.id.startsWith('public:')} inspect={(ref,fields,ordinal)=>void inspect(fields.map(field=>({ref,field,ordinal}))) }/>}
+    {panel.kind==='table'&&<TableView disk schema={schema} table={table} read={read} stream={(q,signal)=>streamDiskTable(project,schema,q,signal)} legacy={legacy} initialPage={current.page} onPage={page=>update({...current,page})} suspended={suspended} onSessionSettings={onSessionSettings} selected={selected} toggle={toggle} select={select} name={source.name} exportable={!source.id.startsWith('public:')} inspect={(ref,fields,ordinal)=>void inspect(fields.map(field=>({ref,field,ordinal}))) }/>}
     {origins&&<OriginDialog records={origins} onClose={()=>setOrigins(undefined)}/>}
     {confirmed&&result?.kind === 'histogram' && <Histogram result={result.data} title={label(source, chartSettings.field)}/>}
     {confirmed&&result?.kind==='chart'&&panel.kind==='curve'&&<Points result={result.data.points} more={result.data.more}
