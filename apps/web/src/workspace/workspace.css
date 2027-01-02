@@ -156,3 +156,7 @@
 .project-panel-frame>.panel-data {margin:4px 8px 0}
 .project-panel-chart {flex:1;min-width:0;min-height:0;overflow:auto}
 .dock-empty {display:grid;place-items:center;height:100%}
+.export-fields{display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px}
+.export-fields label{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.export-fields select,.export-fields input{width:auto;padding:5px 6px}
+.export-fields input{width:110px}

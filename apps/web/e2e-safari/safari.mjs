@@ -181,6 +181,9 @@ async function workflow() {
   console.log('project reopened with the same chart and rows');
 
   await click('Export table', '[data-testid=dock-panel-table]');
+  await run(`const select = [...document.querySelectorAll('[role=dialog] select')].find(node => [...node.options].some(option => option.value === 'traced'));
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'traced');
+    select.dispatchEvent(new Event('change', {bubbles: true}));`);
   await click('Export table', '[role=dialog]');
   const csv = await readFile(await downloaded(names[1]), 'utf8');
   if (csv.trim().split('\n').length !== 10) throw new Error('Unexpected table export: ' + csv.slice(0, 200));

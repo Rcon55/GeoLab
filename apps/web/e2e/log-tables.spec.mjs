@@ -28,7 +28,7 @@ test('a log file opens as a table of every curve by depth', async ({page}, info)
   expect(csv).toContain('GR [GAPI]');
   const lines = csv.trim().split('\n');
   expect(lines).toHaveLength(1002);
-  expect(lines.at(-1)).toContain(';1100;');
+  expect(lines.at(-1)).toMatch(/^1100,/);
   await reopenSession(page);
   await openObject(page, 'Table · Synthetic 1');
   await expect(tableOf(page)).toContainText('Samples of the log file');

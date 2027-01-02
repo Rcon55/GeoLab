@@ -18,7 +18,9 @@ import { missingFields, tableCodecs } from './chartSettings';
 import type { KeptSettings } from './chartSettings';
 import SelectionFilters from '../SelectionFilters';
 import { createQuery, tableFilters } from './tableAdapter';
-import { delimited, downloadText, exportTable } from './tableExport';
+import { delimited, downloadText, exportPlainTable, exportTable } from './tableExport';
+import CsvFields from './CsvFields';
+import { csvHeader, defaultCsv, exportName } from './csvFormat';
 
 export type CorrectionControls = {
   history: History;
@@ -48,6 +50,8 @@ type Props = {
   disk?: boolean;
   suspended?: boolean;
   exportable?: boolean;
+  /** Names the exported file. */
+  name?: string;
   onSessionSettings?: (dirty: boolean) => void;
   /** Offers the applied filters as a named subset. */
   saveFilters?: (filters: Filter[]) => void;
@@ -72,6 +76,7 @@ export default function TableView({
   disk,
   suspended,
   exportable = true,
+  name = '',
   onSessionSettings,
   saveFilters,
   stream,
@@ -107,6 +112,8 @@ export default function TableView({
     [exportAll, setExportAll] = useState(false),
     [exportFields, setExportFields] = useState(false),
     [exportMode, setExportMode] = useState('effective'),
+    [exportPlain, setExportPlain] = useState(true),
+    [csv, setCsv] = useState(() => defaultCsv(language)),
     [exporting, setExporting] = useState(false);
   const controller = useRef<AbortController | null>(null),
     anchor = useRef<number | null>(null),
@@ -370,6 +377,37 @@ export default function TableView({
         ? schema.fields.map((f) => f.ref)
         : visible.map((i) => schema.fields[i].ref),
     };
+    if (exportPlain) {
+      try {
+        await exportPlainTable(
+          exportName(name, 'csv'),
+          q,
+          q.fields.map((ref) => {
+            const field = schema.fields.find((item) => item.ref === ref)!;
+            return exportMode === 'normalized' && field.analysisUnit
+              ? headerInUnit(field.name, field.unit, field.analysisUnit)
+              : csvHeader(field.name, field.unit);
+          }),
+          async (q) => await read(q),
+          // Text and columns without a unit have no normalized value and keep what the source says.
+          (c) =>
+            exportMode === 'normalized' && c.analysisUnit
+              ? { text: String(c.value ?? ''), decimal: '.' }
+              : { text: exportMode === 'original' ? c.raw : c.effective, decimal: schema.decimal },
+          csv,
+          abort.signal,
+          stream,
+        );
+      } catch (e) {
+        // Closing the save dialog is not a failure.
+        if (!(e instanceof DOMException && e.name === 'AbortError'))
+          setError(String((e as Error).message ?? e));
+      } finally {
+        setExporting(false);
+        controller.current = null;
+      }
+      return;
+    }
     const headers = q.fields.flatMap((ref, index) => {
       const name = `${index + 1}_${schema.fields.find((field) => field.ref === ref)!.name}`;
       return [
@@ -933,6 +971,24 @@ export default function TableView({
       {exportOpen && (
         <Dialog isOpen title={t('Export table')} onClose={() => setExportOpen(false)}>
           <DialogBody>
+            <div className="export-fields">
+              <label>
+                {t('File contents')}
+                <select
+                  value={exportPlain ? 'plain' : 'traced'}
+                  onChange={(e) => setExportPlain(e.target.value === 'plain')}
+                >
+                  <option value="plain">{t('Plain table')}</option>
+                  <option value="traced">{t('With origin of every value')}</option>
+                </select>
+              </label>
+              {exportPlain && <CsvFields format={csv} setFormat={setCsv} />}
+            </div>
+            {!exportPlain && (
+              <p className="note">
+                {t('Five columns for every field and a second file that describes them.')}
+              </p>
+            )}
             <label className="check">
               <input
                 type="checkbox"
@@ -960,22 +1016,6 @@ export default function TableView({
                   { value: 'normalized', label: t('Normalized values') },
                 ]}
               />
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={includeHeaders}
-                onChange={(e) => setIncludeHeaders(e.target.checked)}
-              />
-              {t('Include copy headers')}
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={safeCopy}
-                onChange={(e) => setSafeCopy(e.target.checked)}
-              />
-              {t('Spreadsheet-safe copy')}
             </label>
             <p>{t('Export contains exact values. Review spreadsheet formula interpretation.')}</p>
           </DialogBody>
