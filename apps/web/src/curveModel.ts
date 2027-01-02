@@ -1,6 +1,7 @@
 import type {Row} from './databaseQuery';
 import type {QueryInput} from './scientificQuery';
 import {scopedIdentity,releaseScope} from './scientificIdentity.ts';
+import {unitFactor} from '../../../src/geolab/units/dictionary.ts';
 const fields=['property_code','unit_code','method_code','phase','saturation_basis','porosity_basis','direction','constituent','pressure_phase_a','pressure_phase_b','pressure_convention','origin'] as const;
 const str=(v:unknown)=>v==null?'':String(v);
 const key=(...a:unknown[])=>JSON.stringify(a);
@@ -66,7 +67,7 @@ export function buildCurves(data:QueryInput,xKey:string,yKey:string,acceptedOnly
 }
 export type DisplayUnit={label:string;factor:number};
 export function displayUnits(unit:string):DisplayUnit[]{
- const options:Record<string,DisplayUnit[]>={'1':[{label:'%',factor:100}],Pa:[{label:'kPa',factor:1e-3},{label:'MPa',factor:1e-6},{label:'psi',factor:1/6894.757293168}],m2:[{label:'mD',factor:1/9.869233e-16}], 'kg/m3':[{label:'g/cm³',factor:.001}],s:[{label:'ms',factor:1000}]};
+ const options:Record<string,DisplayUnit[]>={'1':[{label:'%',factor:100}],Pa:[{label:'kPa',factor:1e-3},{label:'MPa',factor:1e-6},{label:'psi',factor:1/unitFactor('pressure_pa','psi')!}],m2:[{label:'mD',factor:1/unitFactor('absolute_permeability_m2','mD')!}], 'kg/m3':[{label:'g/cm³',factor:.001}],s:[{label:'ms',factor:1000}]};
  return [{label:unit,factor:1},...(options[unit]??[])];
 }
 export type PlotCurve={id:string;name:string;colorKey:string;color?:string; colorLabel?:string;highlighted?:boolean;points:([number,number]|[null,null])[]};

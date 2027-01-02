@@ -35,7 +35,7 @@ CI использует версию 2.4.0: `npm install -g @fission-ai/openspec
 | `research/` | Ноутбуки с отдельным окружением и `uv.lock` |
 | `database/` | Миграции и тесты PostgreSQL. К размещённой базе их применяют только с явного разрешения владельца |
 
-Studio напрямую импортирует файлы Core: `project_io/source.ts`, `project_io/*.sql`, `units/units-v1.json`, `petrophysics/hydrostatic.py`, `dataset-types-v1.json`. После правки любого из них проверяйте и Python, и Studio.
+Studio напрямую импортирует файлы Core: `project_io/source.ts`, `project_io/*.sql`, `units/dictionary-v1.json`, `units/units-v1.json` (только для проектов версии 1, не меняется), `petrophysics/hydrostatic.py`, `dataset-types-v1.json`. После правки любого из них проверяйте и Python, и Studio.
 
 Если в `src/geolab/` рядом лежат `.py` и `.ts` с одним именем, это две реализации одного контракта. Меняйте обе и проверяйте их на общей фикстуре из `tests/fixtures/`.
 

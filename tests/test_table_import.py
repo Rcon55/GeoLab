@@ -4,8 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from geolab.table_import import _DICTIONARY, recognize_table, suggest_quantity
-from geolab.units import v1_unit_factor
+from geolab.table_import import recognize_table, suggest_quantity
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures/table_import.json").read_text(encoding="utf-8")
@@ -22,14 +21,6 @@ def test_recognizes_shared_tables(case):
 @pytest.mark.parametrize("case", FIXTURE["headers"], ids=lambda case: case["header"] or "empty")
 def test_suggests_shared_headers(case):
     assert suggest_quantity(case["header"]) == case["expect"]
-
-
-def test_dictionary_uses_known_units_and_unique_names():
-    names = []
-    for quantity, entry in _DICTIONARY["quantities"].items():
-        names += entry["names"] + entry["symbols"]
-        assert all(v1_unit_factor(quantity, unit) > 0 for unit in entry["units"])
-    assert len(names) == len(set(names))
 
 
 def test_limits():

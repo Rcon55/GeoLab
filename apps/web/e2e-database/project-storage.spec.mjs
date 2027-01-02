@@ -64,7 +64,7 @@ test('validates version and layout and cleans up aborted staging without replaci
       const remapped = (await project.query('SELECT value, status FROM studio_values ORDER BY ordinal')).toArray()
         .map(row => [row.value, row.status]);
       const valid = await bytes('valid.duckdb');
-      await project.query('UPDATE studio_project SET version = 3');
+      await project.query('UPDATE studio_project SET version = 4');
       const future = await bytes('future.duckdb');
       await project.query('UPDATE studio_project SET version = 1, workspace = ?', [
         JSON.stringify({...project.workspace, active:'project-missing'}),
@@ -89,7 +89,7 @@ test('validates version and layout and cleans up aborted staging without replaci
   await expect(heading).toBeVisible();
   const alert = page.locator('.project-area > [role=alert]');
   await open('future');
-  await expect(alert).toContainText('Unsupported Studio project version: 3');
+  await expect(alert).toContainText('Unsupported Studio project version: 4');
   await expect(heading).toBeVisible();
   await open('broken');
   await expect(alert).toContainText('Invalid project active tab.');

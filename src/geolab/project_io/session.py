@@ -1,4 +1,4 @@
-"""Read-only access to version 2 projects: several sources, their corrections and opaque objects."""
+"""Read-only access to projects of versions 2 and 3: several sources, their corrections and opaque objects."""
 
 import json
 import math
@@ -10,9 +10,10 @@ from typing import NamedTuple
 from geolab.corrections import effective_patches
 from geolab.identity import field_ref, local_measurement_ref, local_source_ref, row_ref
 from geolab.table_query import parse_number
+from geolab.units.dictionary import log_unit_factor, unit_factor
 from geolab.well_logs import LogCurve, LogSet
 
-from .contract import ProjectFormatError, project_sql, unit_factor
+from .contract import ProjectFormatError, project_sql
 from .records import AnalyticalValue, RawRow, batch_size, copy_project
 
 V2 = json.loads(project_sql("v2.json"))
@@ -38,7 +39,10 @@ def _table(body: dict) -> None:
         if (column["quantity"] is None) != (column["unit"] is None):
             raise _invalid()
         if column["quantity"] is not None:
-            unit_factor(column["quantity"], column["unit"])
+            try:
+                unit_factor(column["quantity"], column["unit"])
+            except KeyError as error:
+                raise _invalid("Unknown analytical field unit.") from error
     if history is not None:
         known = {"original"}
         for operation in history["operations"]:
@@ -51,12 +55,12 @@ def _table(body: dict) -> None:
 
 
 class SessionReader:
-    """Read-only handle of a version 2 project. Obtain it with open_project()."""
+    """Read-only handle of a project of version 2 or 3. Obtain it with open_project()."""
 
-    def __init__(self, path: Path, db):
+    def __init__(self, path: Path, db, version: int):
         self._path = path
         self._db = db
-        self.version = V2["version"]
+        self.version = version
         shapes = dict(db.execute(project_sql("v2-shapes.sql")).fetchall())
         if any(shapes.get(table) != shape for table, shape in V2["tables"].items()):
             raise ProjectFormatError("Invalid GeoLab project schema.")
@@ -82,6 +86,10 @@ class SessionReader:
                 elif kind == "log":
                     if len({curve["position"] for curve in body["curves"]}) != len(body["curves"]):
                         raise _invalid()
+                    for curve in body["curves"]:
+                        quantity = curve["quantity"]
+                        if quantity and log_unit_factor(quantity, curve["unit"]) is None:
+                            raise _invalid("Unknown unit of a curve.")
                 else:
                     raise _invalid()
             except (AttributeError, KeyError, TypeError, ValueError, RecursionError) as error:

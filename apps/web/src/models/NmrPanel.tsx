@@ -1,3 +1,4 @@
+import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {useMemo} from 'react';
 import {Callout} from '@blueprintjs/core';
 import {fillMessage,useLanguage} from '../i18n';
@@ -13,7 +14,7 @@ import {coreOverlay} from './permeabilityLogModel';
 import {usePageCalculation} from './useLogCalculation';
 import {useModelContext} from './useModels';
 
-const MD=9.869233e-16;
+const MD=unitFactor('absolute_permeability_m2','mD')!;
 const reasonLabels:Record<string,string>={missing_porosity:'no porosity',wrong_porosity:'porosity is outside 0–1',missing_bound:'no bound fluid',bound_not_positive:'bound fluid is zero or less',
   no_free_fluid:'no free fluid',missing_relaxation:'no mean T2',relaxation_not_positive:'mean T2 is zero or less',missing_spectrum:'no spectrum',negative_amplitude:'a negative amplitude in the spectrum'};
 const parameterLabels:Record<NmrParameter,{label:string;help:string}>={

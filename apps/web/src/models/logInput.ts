@@ -1,5 +1,4 @@
-import {logUnitFactor} from '../../../../src/geolab/well_logs.ts';
-import {quantitiesFor} from '../logs/logSource.ts';
+import {logUnitFactor,usualQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import {nearestSample} from '../logs/trackModel.ts';
 import type {Interval} from '../logs/trackModel.ts';
@@ -7,10 +6,10 @@ import {numberCell} from '../data.ts';
 
 /** Input of every model that reads curves of one open LAS file. */
 export type CurveOption={position:number;name:string;unit:string;/** The quantity was confirmed at import. */declared:boolean};
-/** Declared curves, and curves whose unit belongs to this quantity alone. Choosing one of those declares it for the model. */
+/** Declared curves, and curves whose unit usually means this quantity. Choosing one of those declares it for the model. */
 export const curveOptions=({logs,quantities}:LogSource,quantity:string):CurveOption[]=>logs.curves.flatMap(({position,name,unit})=>{
   const declared=quantities[position]===quantity;
-  return logUnitFactor(quantity,unit)!==undefined&&(declared||!quantities[position]&&quantitiesFor(unit).length===1)?[{position,name,unit,declared}]:[];
+  return logUnitFactor(quantity,unit)!==undefined&&(declared||!quantities[position]&&usualQuantity(unit)===quantity)?[{position,name,unit,declared}]:[];
 });
 /** A single declared curve is clear. Otherwise the user chooses. Zero means not chosen. */
 export function clearCurve(source:LogSource,quantity:string){

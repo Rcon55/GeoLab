@@ -1,10 +1,14 @@
 import {useState} from 'react';
 import {Button, Callout} from '@blueprintjs/core';
-import {quantities} from '../explorerData';
+import {quantities as known} from '../explorerData';
+import {v1UnitEntries} from '../../../../src/geolab/project_io/source.ts';
 import {useTranslation} from '../i18n';
 import {canonicalMapping, observationFields} from './contract';
 import type {LocalProjectSource, ObservationMapping} from './contract';
 import type {StudioProject} from './database';
+
+/** A version 1 project names only the quantities of its own format. */
+const quantities = known.filter(({key}) => v1UnitEntries(key).length);
 
 const roleLabels = {
   experiment: 'Experiment ID', series: 'Series ID', method: 'Method', branch: 'Branch',

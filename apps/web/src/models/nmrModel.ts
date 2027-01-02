@@ -1,4 +1,4 @@
-import {logUnitFactor} from '../../../../src/geolab/well_logs.ts';
+import {logUnitFactor,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {spectrumReader} from '../../../../src/geolab/log_spectra.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import type {NmrBasis,NmrEquation,NmrInput,NmrResult} from '../adapters/compute/nmrPermeability.ts';
@@ -20,7 +20,7 @@ import type {Translate} from './logTable.ts';
 import type {coreOverlay} from './permeabilityLogModel.ts';
 import type {PreparedSaturation} from './saturationModel.ts';
 
-const MD=9.869233e-16,porosityQuantity='porosity_fraction',boundQuantity='bound_fluid_fraction',timeQuantity='relaxation_time_s';
+const MD=unitFactor('absolute_permeability_m2','mD')!,porosityQuantity='porosity_fraction',boundQuantity='bound_fluid_fraction',timeQuantity='relaxation_time_s';
 export const nmrBases:Record<NmrBasis,string>={total:'Total, with clay water',effective:'Effective, without clay water'};
 export type NmrParameter='coefficient'|'m'|'n'|'cutoff'|'clayCutoff'|'firstEdge';
 /** Everything the user sets on the page. Numbers are kept as they were typed. */

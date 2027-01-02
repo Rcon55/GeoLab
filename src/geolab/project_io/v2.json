@@ -1,6 +1,20 @@
 {
   "format": "geolab-studio-project",
   "version": 2,
+  "extendedVersion": 3,
+  "curveUnits": {
+    "gamma_ray_gapi": ["gapi", "api"],
+    "bulk_density_kg_m3": ["g/cm3", "g/c3", "g/cc", "gm/cc", "gm/c3", "k/m3", "kg/m3"],
+    "slowness_s_m": ["us/m", "us/ft", "us/f", "usec/ft", "usec/m"],
+    "hole_diameter_m": ["in", "inch", "inches", "mm", "cm", "m"],
+    "angle_deg": ["deg", "degrees", "dega"],
+    "neutron_porosity_fraction": ["v/v", "frac", "fraction", "dec", "pu", "p.u.", "%"],
+    "resistivity_ohm_m": ["ohmm", "ohm.m", "ohm-m", "ohm m"],
+    "shale_volume_fraction": ["v/v", "frac", "fraction", "dec", "pu", "p.u.", "%"],
+    "bound_fluid_fraction": ["v/v", "frac", "fraction", "dec", "pu", "p.u.", "%"],
+    "relaxation_time_s": ["ms", "msec", "s", "sec"],
+    "porosity_fraction": ["v/v", "frac", "fraction", "dec", "pu", "p.u.", "%"]
+  },
   "source": {"kind": "session"},
   "maxBodyChars": 16777216,
   "maxSources": 200,

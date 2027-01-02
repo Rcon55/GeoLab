@@ -1,3 +1,4 @@
+import {unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import {fieldRef,localSourceRef} from '../../../../src/geolab/identity.ts';
 import type {RowRef} from '../../../../src/geolab/identity.ts';
 import type {LeverettForm} from '../adapters/compute/leverett.ts';
@@ -24,7 +25,7 @@ const formFields=['Sample','Form of the curve','Porosity [%]','Permeability [mD]
 const sampleFields=['Sample','Steps','Porosity [%]','Permeability [mD]'];
 const units:Record<string,{quantity:string;unit:string}>={'Porosity [%]':{quantity:'porosity_fraction',unit:'%'},'Permeability [mD]':{quantity:'absolute_permeability_m2',unit:'mD'},
   'Capillary pressure [kPa]':{quantity:'capillary_pressure_pa',unit:'kPa'}};
-const MD=9.869233e-16;
+const MD=unitFactor('absolute_permeability_m2','mD')!;
 const text=(value:number)=>String(Number(value.toPrecision(10)));
 
 /** Sample of every used step. Core keeps the steps of a sample together. */

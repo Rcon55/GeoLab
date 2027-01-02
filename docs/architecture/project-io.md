@@ -81,3 +81,9 @@ The exchange checks created a project with native Core, opened and edited the wo
 The large run exercised Studio → Research → Studio on Linux with Chromium `159.0.8154.6`. The original and re-exported databases each measured 4,324,864,000 bytes (4.03 GiB). Native Core read batches of 50 raw rows, typed values and observations in 56 ms and exported a copy in 1.02 s, with 145 MiB peak Python RSS. Both file transfers used chunks up to 8 MiB. The final Studio session restored the filter, histogram, ordered experimental curve and four expected crossplot pairs across methods and replicates.
 
 To reproduce the browser exchange, set `GEOLAB_PROJECT_PYTHON` to the locked Research interpreter when running the Studio browser suite. Also set `GEOLAB_LARGE_PROJECT_FIXTURE` to the synthetic file described in [the Studio fixture instructions](studio-projects.md#reproduce-the-large-project-browser-check) to include the large exchange.
+
+## Версия 3 и общий словарь величин
+
+Версия 3 имеет те же таблицы, что и версия 2. Studio записывает её, когда у столбца или кривой объявлена величина или единица, которой программы версии 2 не знают, например плотность в таблице или проницаемость в LAS. Остальные проекты сохраняются версией 2. Решение принимает `sessionVersion` в [session.ts](../../src/geolab/project_io/session.ts), перечень единиц кривых версии 2 записан в `curveUnits` файла [v2.json](../../src/geolab/project_io/v2.json).
+
+Studio и Core читают версии 1–3. Версия 1 по-прежнему пользуется [units-v1.json](../../src/geolab/units/units-v1.json), версии 2 и 3 — [dictionary-v1.json](../../src/geolab/units/dictionary-v1.json). Тест сверяет все прежние множители. Единица, которая не подходит величине, останавливает чтение.

@@ -18,7 +18,7 @@ import {inputModel} from './porosityModel.ts';
 import type {ModelSupply,PreparedPorosity} from './porosityModel.ts';
 import {inputCurve} from './saturationModel.ts';
 
-const MD=9.869233e-16;
+const MD=unitFactor('absolute_permeability_m2','mD')!;
 /** A class is named by its limits in metres, so moved limits never turn it into another rock. */
 export type ClassLimits={from:number|null;to:number|null};
 /** Everything the user sets on the page. Depths are kept as they were typed. */

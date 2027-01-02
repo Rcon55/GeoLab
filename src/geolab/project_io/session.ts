@@ -1,9 +1,12 @@
 import manifest from './v2.json' with {type: 'json'};
-import {readProjectIdentifier, readProjectInteger, readProjectRecord, readProjectString, unitFactor} from './source.ts';
+import {readProjectIdentifier, readProjectInteger, readProjectRecord, readProjectString, v1UnitFactor} from './source.ts';
+import {logUnitFactor, unitFactor} from '../units/dictionary.ts';
 import type {PublicProjectSource} from './source.ts';
 
 /** Version 2 holds a whole session: several sources with their corrections, and the objects of Studio. */
 export const projectV2 = manifest;
+/** Version 3 has the same tables. It names quantities and units that readers of version 2 do not know. */
+export const projectV3 = manifest.extendedVersion;
 
 export type SessionField = {name: string; quantity: string | null; unit: string | null};
 export type SessionOperation = {id: string; parent: string; author: string; reason: string; time: string; reset: boolean};
@@ -74,12 +77,23 @@ export function readSessionSource(value: unknown): SessionSource {
     const curve = readProjectRecord(value), position = readProjectInteger(curve.position, 0, 1_000_000);
     if (positions.has(position)) invalid();
     positions.add(position);
-    return {position, name: readProjectString(curve.name), unit: readProjectString(curve.unit), description: readProjectString(curve.description, 65536),
+    const unit = readProjectString(curve.unit), quantity = nullable(curve.quantity, 256);
+    if (quantity !== null && logUnitFactor(quantity, unit) === undefined) throw new Error('Unknown unit of a curve.');
+    return {position, name: readProjectString(curve.name), unit, description: readProjectString(curve.description, 65536),
       shape: list(curve.shape, 8).map(size => readProjectInteger(size, 1, 1_000_000)),
-      origin: oneOf(curve.origin, ['unknown', 'measured', 'derived']), quantity: nullable(curve.quantity, 256)};
+      origin: oneOf(curve.origin, ['unknown', 'measured', 'derived']), quantity};
   });
   return {kind: 'log', id, name, fileName: readProjectString(item.fileName), checksum: readProjectString(item.checksum), version: readProjectString(item.version),
     well: readProjectString(item.well), depthName: readProjectString(item.depthName), depthUnit: readProjectString(item.depthUnit),
     depthKind: oneOf(item.depthKind, ['unknown', 'measured', 'vertical']), direction: oneOf(item.direction, ['down', 'up']), curves,
     spectra: list(item.spectra, manifest.maxObjects).map(readProjectRecord)};
+}
+
+/** The earliest version whose readers understand every declared quantity and unit. */
+export function sessionVersion(sources: readonly SessionSource[]): number {
+  const curveUnits: Record<string, string[]> = manifest.curveUnits;
+  const former = sources.every(source => source.kind === 'public' ||
+    (source.kind === 'local' ? source.columns.every(({quantity, unit}) => quantity === null || v1UnitFactor(quantity, unit!) !== undefined)
+      : source.curves.every(({quantity, unit}) => quantity === null || curveUnits[quantity]?.includes(unit.toLowerCase().replace(/[µμ]/g, 'u')))));
+  return former ? manifest.version : projectV3;
 }

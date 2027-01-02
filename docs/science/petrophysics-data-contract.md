@@ -27,7 +27,7 @@ observations view exposes long rows and effective condition set ID. Curve builde
 
 ## Подсказки величин и единиц по заголовкам
 
-При импорте таблицы Core предлагает величину и единицу по словарю `src/geolab/units/headers-v1.json` (`geolab-headers-v1`). Правила одинаковы в `geolab.table_import` и `table_import.ts`, общие примеры находятся в `tests/fixtures/table_import.json`.
+При импорте таблицы Core предлагает величину и единицу по словарю `src/geolab/units/dictionary-v1.json` (`geolab-dictionary-v1`). Правила одинаковы в `geolab.table_import` и `table_import.ts`, общие примеры находятся в `tests/fixtures/table_import.json`.
 
 - Название сравнивается целиком, без учёта регистра и пунктуации. Короткие обозначения из списка `symbols`, например `k`, `Кп` или `Sw`, учитываются только вместе с подходящей единицей.
 - Единица читается в скобках, после последней запятой или в конце заголовка: `Porosity (%)`, `Глубина, м`, `Kg_mD`. Написания сравниваются с учётом регистра.

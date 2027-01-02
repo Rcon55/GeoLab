@@ -1,6 +1,7 @@
 import v1 from './well-logs-v1.json' with { type: 'json' };
 import { decodeText } from './table_import.ts';
 import type { Encoding } from './table_import.ts';
+import { dictionary, logUnit } from './units/dictionary.ts';
 
 /**
  * Well logs: one file of depth curves for one well, read from LAS 1.2 or 2.0.
@@ -198,19 +199,7 @@ export function readLas(bytes: Uint8Array, encoding?: Encoding): LogSet {
   return parseLas(decoded.text);
 }
 
-type Quantity = {
-  /** Interface text and the units a person can choose for display, with factors to the canonical unit. */
-  label: string; display: Record<string, number>;
-  names: string[]; units: Record<string, number>;
-};
-export const logQuantities = v1.quantities as unknown as Readonly<Record<string, Quantity>>;
-const unitKey = (unit: string) => unit.toLowerCase().replace(/[µμ]/g, 'u');
-
-/** Factor to the canonical unit named by the quantity, or undefined for an unknown unit. */
-export const logUnitFactor = (quantity: string, unit: string): number | undefined =>
-  logQuantities[quantity].units[unitKey(unit)];
-
 /** Suggests a quantity only when both the exact name and the unit agree. A person confirms. */
 export const suggestLogQuantity = (name: string, unit: string): string | null =>
-  Object.keys(logQuantities).find((key) =>
-    logQuantities[key].names.includes(name.toLowerCase()) && unitKey(unit) in logQuantities[key].units) ?? null;
+  Object.keys(dictionary).find((key) =>
+    dictionary[key].las?.includes(name.toLowerCase()) && logUnit(key, unit) !== undefined) ?? null;

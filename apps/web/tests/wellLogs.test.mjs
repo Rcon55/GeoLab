@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {logUnitFactor, maxBytes, parseLas, readLas, suggestLogQuantity} from '../../../src/geolab/well_logs.ts';
+import {maxBytes, parseLas, readLas, suggestLogQuantity} from '../../../src/geolab/well_logs.ts';
+import {logUnitFactor} from '../../../src/geolab/units/dictionary.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../../tests/fixtures/well_logs.json', import.meta.url), 'utf8'));
 

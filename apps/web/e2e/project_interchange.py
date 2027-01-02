@@ -67,6 +67,22 @@ def copy(source: Path, destination: Path, large: bool) -> None:
     print(json.dumps(metrics))
 
 
+def describe(source: Path) -> None:
+    """What Core reads from a session: its version, declared curves and values of its tables."""
+    with open_project(source) as project:
+        curves, values = {}, []
+        for identifier, body in project.sources.items():
+            if body["kind"] == "log":
+                curves |= {curve["name"]: curve["quantity"] for curve in body["curves"]}
+            elif body["kind"] == "local":
+                rows = {}
+                for batch in project.value_batches(identifier):
+                    for item in batch:
+                        rows.setdefault(item.ordinal, []).append(item.value)
+                values += rows.values()
+        print(json.dumps({"version": project.version, "curves": curves, "values": values}))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="operation", required=True)
@@ -77,8 +93,12 @@ if __name__ == "__main__":
     copier.add_argument("source", type=Path)
     copier.add_argument("destination", type=Path)
     copier.add_argument("--large", action="store_true")
+    describer = subparsers.add_parser("describe")
+    describer.add_argument("source", type=Path)
     args = parser.parse_args()
     if args.operation == "create":
         create(args.local, args.public)
+    elif args.operation == "describe":
+        describe(args.source)
     else:
         copy(args.source, args.destination, args.large)

@@ -4,7 +4,7 @@ import {Button,Icon,InputGroup,Menu,MenuItem,Popover} from '@blueprintjs/core';
 import type {IconName} from '@blueprintjs/core';
 import {quantities} from '../explorerData';
 import {countLabel,fillMessage,useLanguage} from '../i18n';
-import {logQuantities} from '../../../../src/geolab/well_logs';
+import {dictionary} from '../../../../src/geolab/units/dictionary.ts';
 import {chartTitles} from '../workspace/screens';
 import {categorySection,modelSection,objectTree,screenSection,searchTree,subsetSection,visibleRows} from './nodes';
 import type {ObjectAction,ObjectNode,ObjectState} from './nodes';
@@ -135,7 +135,7 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
       const quantity=t(quantities.find(item=>item.key===node.quantity)?.label??'');
       return {short:node.unit??'',full:node.quantity?[quantity,node.unit].filter(Boolean).join(', '):t('No unit declared')};
     }
-    if(node.kind==='curve')return {short:node.unit??'',full:[node.quantity&&t(logQuantities[node.quantity].label),node.unit].filter(Boolean).join(', ')||t('No unit declared')};
+    if(node.kind==='curve')return {short:node.unit??'',full:[node.quantity&&t(dictionary[node.quantity].label),node.unit].filter(Boolean).join(', ')||t('No unit declared')};
     if(node.kind==='project'){const text=t(node.unsaved?'Not saved':'Project');return {short:text,full:node.unsaved?t('Project')+' · '+text:text};}
     if(node.missing)return {short:t('Not loaded'),full:t('Public')+' · '+t('Not loaded')};
     const count=node.count?.toLocaleString(language)??'';

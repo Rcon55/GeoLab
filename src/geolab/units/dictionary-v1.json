@@ -1,0 +1,271 @@
+{
+  "version": "geolab-dictionary-v1",
+  "dimensions": {
+    "fraction": {
+      "label": "Fraction",
+      "systems": {"metric": "%", "us": "%"},
+      "units": {
+        "fraction": {"factor": 1, "aliases": ["1", "one"], "written": ["fraction", "frac", "v/v", "доли", "доли ед", "доли ед.", "д.ед.", "д. ед.", "д.е."], "las": ["v/v", "frac", "fraction", "dec"]},
+        "%": {"factor": 0.01, "aliases": ["percent", "pct"], "written": ["%", "pct", "percent", "проц", "проц.", "процент", "проценты"], "las": ["pu", "p.u.", "%"]}
+      }
+    },
+    "permeability": {
+      "label": "Permeability",
+      "systems": {"metric": "mD", "us": "mD"},
+      "units": {
+        "m²": {"factor": 1, "aliases": ["m2"], "written": ["m2", "м2"], "las": ["m2"]},
+        "mD": {"factor": 9.869233e-16, "aliases": ["md"], "written": ["mD", "md", "мД", "мд"], "las": ["md"]},
+        "D": {"factor": 9.869233e-13, "aliases": ["d"], "written": ["D", "Д"], "las": ["d", "darcy"]}
+      }
+    },
+    "pressure": {
+      "label": "Pressure",
+      "systems": {"metric": "bar", "us": "psi"},
+      "units": {
+        "Pa": {"factor": 1, "aliases": ["pa"], "written": ["Pa", "pa", "Па"], "las": ["pa"]},
+        "kPa": {"factor": 1000, "aliases": ["kpa"], "written": ["kPa", "kpa", "кПа"], "las": ["kpa"]},
+        "MPa": {"factor": 1000000, "aliases": ["mpa"], "written": ["MPa", "МПа"], "lasExact": ["MPa"]},
+        "bar": {"factor": 100000, "written": ["bar", "бар"], "las": ["bar"]},
+        "atm": {"factor": 101325, "written": ["atm", "атм"], "las": ["atm"]},
+        "at": {"factor": 98066.5},
+        "psi": {"factor": 6894.757, "written": ["psi"], "las": ["psi"]}
+      }
+    },
+    "resistivity": {
+      "label": "Resistivity",
+      "usual": "resistivity_ohm_m",
+      "units": {
+        "Ω·m": {"factor": 1, "aliases": ["ohm.m", "ohm_m"], "written": ["Ω·m", "Ωm", "ohm·m", "ohm.m", "ohm-m", "ohm m", "ohm_m", "ohmm", "Ohm·m", "Ohm.m", "Ohm-m", "Ohm m", "Ом·м", "Ом*м", "Ом.м", "Ом-м", "Ом м", "Омм"], "las": ["ohmm", "ohm.m", "ohm-m", "ohm m"]}
+      }
+    },
+    "length": {
+      "label": "Length",
+      "units": {
+        "m": {"factor": 1, "written": ["m", "м"], "las": ["m"]},
+        "mm": {"factor": 0.001, "written": ["mm", "мм"], "las": ["mm"]},
+        "cm": {"factor": 0.01, "written": ["cm", "см"], "las": ["cm"]},
+        "in": {"factor": 0.0254, "written": ["in", "inch", "inches", "дюйм", "дюймы"], "las": ["in", "inch", "inches"]},
+        "ft": {"factor": 0.3048, "written": ["ft", "feet", "фут", "футы"], "las": ["ft", "f", "feet"]}
+      }
+    },
+    "density": {
+      "label": "Density",
+      "systems": {"metric": "g/cm³", "us": "g/cm³"},
+      "usual": "bulk_density_kg_m3",
+      "units": {
+        "kg/m³": {"factor": 1, "aliases": ["kg/m3"], "written": ["kg/m3", "кг/м3"], "las": ["k/m3", "kg/m3"]},
+        "g/cm³": {"factor": 1000, "aliases": ["g/cm3"], "written": ["g/cm3", "g/cc", "г/см3", "г/куб.см", "г/куб. см"], "las": ["g/cm3", "g/c3", "g/cc", "gm/cc", "gm/c3"]}
+      }
+    },
+    "slowness": {
+      "label": "Slowness",
+      "systems": {"metric": "µs/m", "us": "µs/ft"},
+      "usual": "slowness_s_m",
+      "units": {
+        "s/m": {"factor": 1, "written": ["s/m", "с/м"], "las": ["s/m"]},
+        "µs/m": {"factor": 1e-06, "aliases": ["us/m"], "written": ["us/m", "μs/m", "мкс/м"], "las": ["us/m", "usec/m"]},
+        "µs/ft": {"factor": 3.280839895013123e-06, "aliases": ["us/ft"], "written": ["us/ft", "μs/ft", "мкс/фут"], "las": ["us/ft", "us/f", "usec/ft"]}
+      }
+    },
+    "gamma_activity": {
+      "label": "Gamma activity",
+      "usual": "gamma_ray_gapi",
+      "units": {
+        "gAPI": {"factor": 1, "written": ["gAPI", "GAPI", "API"], "las": ["gapi", "api"]}
+      }
+    },
+    "time": {
+      "label": "Time",
+      "systems": {"metric": "ms", "us": "ms"},
+      "usual": "relaxation_time_s",
+      "units": {
+        "s": {"factor": 1, "written": ["s", "sec", "с"], "las": ["s", "sec"]},
+        "ms": {"factor": 0.001, "written": ["ms", "msec", "мс"], "las": ["ms", "msec"]}
+      }
+    },
+    "angle": {
+      "label": "Angle",
+      "usual": "angle_deg",
+      "units": {
+        "°": {"factor": 1, "aliases": ["deg"], "written": ["°", "deg", "град", "град."], "las": ["deg", "degrees", "dega"]}
+      }
+    },
+    "electric_potential": {
+      "label": "Electric potential",
+      "systems": {"metric": "mV", "us": "mV"},
+      "usual": "spontaneous_potential_v",
+      "units": {
+        "V": {"factor": 1, "written": ["V", "В"], "las": ["v"]},
+        "mV": {"factor": 0.001, "written": ["mV", "мВ"], "las": ["mv"]}
+      }
+    },
+    "photoelectric_absorption": {
+      "label": "Photoelectric absorption",
+      "usual": "photoelectric_factor_b_e",
+      "units": {
+        "b/e": {"factor": 1, "written": ["b/e", "б/э"], "las": ["b/e", "b/elec", "brne", "barn", "barns", "barns/e"]}
+      }
+    },
+    "number": {
+      "label": "Number",
+      "units": {
+        "": {"factor": 1}
+      }
+    }
+  },
+  "ambiguousUnits": ["MD", "МД", "mPa", "мПа", "mpa", "мпа"],
+  "groups": {"radioactive": "Radioactive logging", "electrical": "Electrical logging", "acoustic": "Acoustic logging", "nmr": "Nuclear magnetic resonance", "borehole": "Borehole", "rock": "Rock properties", "flow": "Capillary and flow properties", "reference": "Depth and pressure", "other": "Other"},
+  "quantities": {
+    "gamma_ray_gapi": {
+      "label": "Gamma ray", "group": "radioactive", "dimension": "gamma_activity",
+      "scale": {"left": 0, "right": 150, "log": false},
+      "las": ["gr", "grc", "sgr", "cgr", "ggr", "hgr", "гк"],
+      "headers": ["gamma ray", "гамма каротаж"],
+      "symbols": ["gr", "гк"]
+    },
+    "bulk_density_kg_m3": {
+      "label": "Bulk density", "group": "radioactive", "dimension": "density",
+      "display": ["g/cm³", "kg/m³"],
+      "scale": {"left": 1950, "right": 2950, "log": false},
+      "las": ["rhob", "rhoz", "zden", "den", "dens", "rhom"],
+      "headers": ["bulk density", "объемная плотность", "плотность объемная"],
+      "symbols": ["rhob"]
+    },
+    "density_correction_kg_m3": {
+      "label": "Density correction", "group": "radioactive", "dimension": "density",
+      "display": ["g/cm³", "kg/m³"],
+      "scale": {"left": -250, "right": 250, "log": false},
+      "las": ["drho", "zcor", "hdra"],
+      "headers": ["density correction", "поправка плотности"],
+      "symbols": ["drho"]
+    },
+    "neutron_porosity_fraction": {
+      "label": "Neutron porosity", "group": "radioactive", "dimension": "fraction",
+      "scale": {"left": 0.45, "right": -0.15, "log": false},
+      "las": ["nphi", "tnph", "npor", "cnc", "cncss", "cncls"],
+      "headers": ["neutron porosity", "нейтронная пористость"],
+      "symbols": ["nphi"]
+    },
+    "photoelectric_factor_b_e": {
+      "label": "Photoelectric factor", "group": "radioactive", "dimension": "photoelectric_absorption",
+      "scale": {"left": 0, "right": 10, "log": false},
+      "las": ["pe", "pef", "pefz"],
+      "headers": ["photoelectric factor", "фотоэлектрический фактор"],
+      "symbols": ["pe", "pef"]
+    },
+    "resistivity_ohm_m": {
+      "label": "Resistivity", "group": "electrical", "dimension": "resistivity",
+      "scale": {"left": 0.2, "right": 2000, "log": true},
+      "las": ["rt", "rdeep", "rshal", "rxo", "rmll", "msfl", "lld", "lls", "ild", "ilm", "rt10", "rt20", "rt30", "rt60", "rt90"],
+      "headers": ["resistivity", "electrical resistivity", "уэс", "удельное электрическое сопротивление"],
+      "symbols": ["rt", "rho"]
+    },
+    "water_resistivity_ohm_m": {
+      "label": "Formation water resistivity", "group": "electrical", "dimension": "resistivity",
+      "scale": {"left": 0.01, "right": 10, "log": true},
+      "las": ["rw"],
+      "headers": ["formation water resistivity", "water resistivity", "сопротивление пластовой воды", "удельное сопротивление пластовой воды"],
+      "symbols": ["rw", "рв"]
+    },
+    "spontaneous_potential_v": {
+      "label": "Spontaneous potential", "group": "electrical", "dimension": "electric_potential",
+      "display": ["mV", "V"],
+      "las": ["sp", "пс"],
+      "headers": ["spontaneous potential", "потенциал самополяризации"],
+      "symbols": ["sp", "пс"]
+    },
+    "slowness_s_m": {
+      "label": "Acoustic slowness", "group": "acoustic", "dimension": "slowness",
+      "display": ["µs/m", "µs/ft"],
+      "scale": {"left": 0.00045931758530183726, "right": 0.00013123359580052493, "log": false},
+      "las": ["dt", "dtc", "dts", "dtco", "dtsm", "dtcomp", "ac"],
+      "headers": ["acoustic slowness", "интервальное время"],
+      "symbols": ["dt"]
+    },
+    "relaxation_time_s": {
+      "label": "Mean T2 relaxation time", "group": "nmr", "dimension": "time",
+      "display": ["ms", "s"],
+      "scale": {"left": 0.0003, "right": 3, "log": true},
+      "las": ["t2lm", "t2gm", "t2lme", "t2lmt", "mt2lm", "t2logm"]
+    },
+    "bound_fluid_fraction": {
+      "label": "Bound fluid volume", "group": "nmr", "dimension": "fraction",
+      "scale": {"left": 0.5, "right": 0, "log": false},
+      "las": ["bvi", "cbvi", "sbvi", "mbvi", "mbvic", "bfv", "t2pm"]
+    },
+    "hole_diameter_m": {
+      "label": "Hole diameter", "group": "borehole", "dimension": "length",
+      "units": ["m", "mm", "cm", "in"],
+      "display": ["mm", "in", "m"],
+      "systems": {"metric": "mm", "us": "in"},
+      "scale": {"left": 0.1524, "right": 0.4064, "log": false},
+      "las": ["cal", "cali", "hcal", "calx", "caly", "bs", "bit"],
+      "headers": ["hole diameter", "диаметр скважины"]
+    },
+    "angle_deg": {
+      "label": "Angle", "group": "borehole", "dimension": "angle",
+      "las": ["devi", "dev", "hazi", "azi", "azim", "incl"]
+    },
+    "porosity_fraction": {
+      "label": "Porosity", "group": "rock", "dimension": "fraction",
+      "scale": {"left": 0.5, "right": 0, "log": false},
+      "las": ["phit", "phie", "phi", "por", "pors", "poro", "кп", "tphi", "mphi", "mphs", "mphe", "mphsc", "mphec", "tcmr", "cmrp"],
+      "headers": ["porosity", "poro", "open porosity", "total porosity", "effective porosity", "helium porosity", "пористость", "открытая пористость", "пористость открытая", "общая пористость", "эффективная пористость", "коэффициент пористости", "коэффициент открытой пористости"],
+      "symbols": ["phi", "φ", "por", "кп"]
+    },
+    "absolute_permeability_m2": {
+      "label": "Absolute permeability", "group": "rock", "dimension": "permeability",
+      "display": ["mD", "D", "m²"],
+      "scale": {"left": 9.869233e-17, "right": 9.869233e-13, "log": true},
+      "las": ["perm", "кпр"],
+      "headers": ["permeability", "perm", "absolute permeability", "gas permeability", "air permeability", "klinkenberg permeability", "проницаемость", "абсолютная проницаемость", "проницаемость абсолютная", "газопроницаемость", "проницаемость по газу", "проницаемость по клинкенбергу", "коэффициент проницаемости", "кпр"],
+      "symbols": ["k", "kg", "kair", "k air", "kabs", "k abs", "kinf"]
+    },
+    "water_saturation_fraction": {
+      "label": "Water saturation (not mercury saturation)", "group": "rock", "dimension": "fraction",
+      "scale": {"left": 1, "right": 0, "log": false},
+      "las": ["sw", "кв"],
+      "headers": ["water saturation", "водонасыщенность", "коэффициент водонасыщенности"],
+      "symbols": ["sw", "кв"]
+    },
+    "shale_volume_fraction": {
+      "label": "Shale volume", "group": "rock", "dimension": "fraction",
+      "scale": {"left": 0, "right": 1, "log": false},
+      "las": ["vsh", "vshale", "vshgr", "vcl", "vclay", "кгл"],
+      "headers": ["shale volume", "clay volume", "глинистость", "объемная глинистость"],
+      "symbols": ["vsh", "кгл"]
+    },
+    "grain_density_kg_m3": {
+      "label": "Grain density", "group": "rock", "dimension": "density",
+      "display": ["g/cm³", "kg/m³"],
+      "scale": {"left": 2000, "right": 3000, "log": false},
+      "headers": ["grain density", "matrix density", "минералогическая плотность", "плотность минералогическая", "плотность зерен"]
+    },
+    "capillary_pressure_pa": {
+      "label": "Capillary pressure (nonwetting − wetting)", "group": "flow", "dimension": "pressure",
+      "las": ["pc", "ркап"],
+      "headers": ["capillary pressure", "капиллярное давление"],
+      "symbols": ["pc", "рк", "ркап"]
+    },
+    "relative_permeability_fraction": {
+      "label": "Relative permeability", "group": "flow", "dimension": "fraction",
+      "systems": {},
+      "las": ["krw", "kro", "krg"],
+      "headers": ["relative permeability", "water relative permeability", "oil relative permeability", "gas relative permeability", "krw", "kro", "krg", "krow", "krog", "относительная проницаемость", "относительная фазовая проницаемость", "офп", "офп по воде", "офп по нефти", "офп по газу"],
+      "symbols": ["kr"]
+    },
+    "pressure_pa": {
+      "label": "Pressure", "group": "reference", "dimension": "pressure",
+      "headers": ["pressure", "давление"]
+    },
+    "depth_m": {
+      "label": "Depth", "group": "reference", "dimension": "length",
+      "units": ["m", "ft"],
+      "systems": {"us": "ft"},
+      "headers": ["depth", "measured depth", "sample depth", "глубина", "глубина отбора", "глубина по стволу"]
+    },
+    "unitless": {
+      "label": "Unitless number", "group": "other", "dimension": "number"
+    }
+  }
+}

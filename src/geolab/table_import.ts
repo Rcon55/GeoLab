@@ -1,6 +1,6 @@
-import dictionary from './units/headers-v1.json' with { type: 'json' };
 import { parseNumber } from './table_query.ts';
 import type { Decimal } from './table_query.ts';
+import { ambiguousUnits, dictionary, writtenUnits } from './units/dictionary.ts';
 
 export type Delimiter = ',' | ';' | '\t';
 export type Table = { headers: string[]; rows: string[][] };
@@ -191,12 +191,8 @@ export function recognizeTable(bytes: Uint8Array, choice: FormatChoice = {}): Re
   return { ...result, ...found, delimiter, table, decimal, needs: decimal ? null : 'decimal' };
 }
 
-const spellings = new Map<string, string[]>();
-for (const [quantity, { units }] of Object.entries(dictionary.quantities))
-  for (const list of Object.values(units) as string[][])
-    for (const spelling of list) spellings.set(spelling, [...(spellings.get(spelling) ?? []), quantity]);
-for (const spelling of dictionary.ambiguousUnits) spellings.set(spelling, []);
-const suffixes = [...spellings.keys()].sort((a, b) => b.length - a.length);
+const spellings = new Set([...Object.keys(dictionary).flatMap((quantity) => writtenUnits(quantity).flatMap(([, list]) => list)), ...ambiguousUnits]);
+const suffixes = [...spellings].sort((a, b) => b.length - a.length);
 
 const normalizeName = (name: string) =>
   name.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -219,10 +215,10 @@ function splitHeader(header: string): [name: string, unit: string | null] {
 export function suggestQuantity(header: string): { quantity: string; unit: string } | null {
   const [written, spelling] = splitHeader(header);
   const name = normalizeName(written);
-  for (const [quantity, entry] of Object.entries(dictionary.quantities)) {
+  for (const [quantity, entry] of Object.entries(dictionary)) {
     const unit = spelling === null ? undefined
-      : Object.entries(entry.units).find(([, list]) => (list as string[]).includes(spelling))?.[0];
-    if ((entry.names as string[]).includes(name) || (unit && (entry.symbols as string[]).includes(name)))
+      : writtenUnits(quantity).find(([, list]) => list.includes(spelling))?.[0];
+    if (entry.headers?.includes(name) || (unit && entry.symbols?.includes(name)))
       return { quantity, unit: unit ?? '' };
   }
   return null;

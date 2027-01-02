@@ -315,8 +315,8 @@
   [
    "DRHO",
    "g/cm3",
-   null,
-   null
+   "density_correction_kg_m3",
+   1000
   ]
  ]
 }

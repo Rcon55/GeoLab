@@ -1,4 +1,4 @@
-import {unitEntries,unitFactor} from '../../../../src/geolab/project_io/source';
+import {unitEntries,unitFactor} from '../../../../src/geolab/units/dictionary.ts';
 import type {AxisUnit} from '../workspace/AxisLinks';
 import {useTranslation} from '../i18n';
 

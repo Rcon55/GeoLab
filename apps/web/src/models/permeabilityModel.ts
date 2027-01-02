@@ -37,7 +37,7 @@ export const flowKinds:Record<PermeabilityKind,string>={air:'Gas, without correc
 /** Usual limits of pore throat size, µm: nano, micro, meso, macro and mega. Source: docs/science/core-permeability.md. */
 export const throatLimits='0.1; 0.5; 2; 10';
 export const MAX_LIMITS=7;
-const MICROMETRE=1e-6,MD=9.869233e-16;
+const MICROMETRE=1e-6,MD=unitFactor('absolute_permeability_m2','mD')!;
 
 const quantityOf:Partial<Record<PermeabilityRole,string>>={porosity:'porosity_fraction',permeability:'absolute_permeability_m2',depth:'depth_m'};
 /** Fields that can take a role. A published dataset names its samples and wells itself. */

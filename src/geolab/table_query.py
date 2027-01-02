@@ -43,9 +43,9 @@ def query_table(schema: dict, records: list[dict], query: dict) -> dict:
         return record['cells'][index] if index < len(record['cells']) else ''
 
     def factor(field):
-        from geolab.units import v1_unit_factor
+        from geolab.units.dictionary import unit_factor
         try:
-            return v1_unit_factor(field['quantity'], field.get('inputUnit') or field['unit']) / v1_unit_factor(field['quantity'], field['analysisUnit'])
+            return unit_factor(field['quantity'], field.get('inputUnit') or field['unit']) / unit_factor(field['quantity'], field['analysisUnit'])
         except (KeyError, TypeError):
             return None
 

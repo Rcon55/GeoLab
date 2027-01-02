@@ -153,7 +153,7 @@ class ProjectReader:
 def open_project(path: str | Path) -> Iterator[ProjectReader | SessionReader]:
     """Open a checkpointed project locally and release its database handle on exit.
 
-    Version 1 holds one source and gives a ProjectReader, version 2 gives a SessionReader.
+    Version 1 holds one source and gives a ProjectReader, versions 2 and 3 give a SessionReader.
     """
     path = Path(path).resolve(strict=True)
     if not path.is_file():
@@ -166,8 +166,8 @@ def open_project(path: str | Path) -> Iterator[ProjectReader | SessionReader]:
         version = _version(db)
         if version == V1["version"]:
             yield ProjectReader(path, db)
-        elif version == V2["version"]:
-            yield SessionReader(path, db)
+        elif version in (V2["version"], V2["extendedVersion"]):
+            yield SessionReader(path, db, version)
         else:
             raise ProjectFormatError(f"Unsupported project version: {version}")
     finally:

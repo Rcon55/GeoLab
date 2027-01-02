@@ -4,7 +4,7 @@ from math import isfinite
 
 from geolab.identity import local_measurement_ref
 from geolab.table_query import parse_number
-from geolab.units import v1_unit_factor
+from geolab.units.dictionary import unit_factor
 
 
 def initial_history():
@@ -43,7 +43,7 @@ def prepare_correction(schema, records, history, requests, protected, author, re
         measurement = local_measurement_ref(row_ref, field_ref)
         numeric = parse_number(new, schema['decimal'])
         try:
-            factor = v1_unit_factor(field['quantity'], field['unit']) / v1_unit_factor(field['quantity'], field['analysisUnit'])
+            factor = unit_factor(field['quantity'], field['unit']) / unit_factor(field['quantity'], field['analysisUnit'])
         except KeyError:
             factor = None
         if row_ref not in rows or field_ref in protected or measurement in seen or factor is None or (new.strip() and (numeric is None or not isfinite(numeric * factor))):

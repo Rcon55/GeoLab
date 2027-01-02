@@ -9,7 +9,7 @@ import {cellText,makeTable} from './logTable.ts';
 import type {Translate} from './logTable.ts';
 import type {PlotLine} from './modelTables.ts';
 
-const MD=9.869233e-16;
+const MD=unitFactor('absolute_permeability_m2','mD')!;
 /** What the user sets to fit the coefficient. The window, m, is kept as it was typed. */
 export type CoreFitSettings={field:string;window:string};
 export const defaultWindow='0.5';

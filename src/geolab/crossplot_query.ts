@@ -2,7 +2,7 @@ import {cellValue,factor,fieldIndex,parseNumber,tableRecords,validateQuery} from
 import type {RawRecord,TableQuery,TableSchema} from './table_query.ts';
 import {rowRef} from './identity.ts';
 
-import {unitFactor} from './project_io/source.ts';
+import {unitFactor} from './units/dictionary.ts';
 import type {Cell} from './table_query.ts';
 
 export type Range = {min:number;max:number};
