@@ -23,7 +23,7 @@ Each residual saturation and end point SHALL show whether it was read from a col
 
 ### Requirement: Create charts from a relative permeability model
 
-Buttons of the model SHALL create relative permeability against saturation on a linear and on a logarithmic scale, prediction against measurement, and tables. Corey and LET SHALL be comparable on the same points. The comparison SHALL account for the number of parameters. When LET hardly lowers that error, the page SHALL say that the data do not distinguish the two.
+Buttons of the model SHALL create relative permeability against saturation on a linear and on a logarithmic scale, prediction against measurement, and tables. Corey and LET SHALL be comparable on the same points. The comparison SHALL account for the number of parameters. LET SHALL be preferred only when chance alone would give its gain in less than 5% of cases. Otherwise the page SHALL say that Corey is enough.
 
 #### Scenario: Logarithmic chart
 

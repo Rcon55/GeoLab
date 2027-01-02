@@ -3,7 +3,7 @@ import {runModel} from './pythonModel';
 
 // The contract of geolab.petrophysics.relative_permeability.run. Saturations and relative
 // permeability are fractions. Phase 1 is water, or oil in the pair of oil and gas.
-export type RelativeEquation = 'corey';
+export type RelativeEquation = 'corey' | 'let';
 export type RelativePhase = 1 | 2;
 /** What the fit compares: logarithms of the values, or the values. */
 export type FitWeights = 'log' | 'linear';
@@ -23,7 +23,12 @@ export type RelativeInput = {
   ends: Record<EndName, EndRule>;
 };
 export type TypedRelativeInput = {equation: RelativeEquation; ends: Record<EndName, number>; shapes: [Shape, Shape]};
-export type Shape = {n: number};
+/** The exponent n of Corey, or L, E and T of LET. */
+export type ShapeName = 'n' | 'L' | 'E' | 'T';
+export type Shape = Partial<Record<ShapeName, number>>;
+type Errors = {log: number; linear: number};
+/** Corey fitted to the points of a LET curve. */
+export type Rival = {shape: Shape; bound: string[]; errors: Errors; adjusted: Errors; line: Line; /** How often chance alone gives LET such a gain. */ chance: number; /** LET describes the points better than chance explains. */ clear: boolean};
 /** Saturation of phase 1 and relative permeability. */
 type Line = [saturation: number, kr: number][];
 export type RelativeCurve = {
@@ -40,14 +45,20 @@ export type RelativeCurve = {
   line: Line;
   /** Parameters that stopped at a search limit. */
   bound?: string[];
+  /** Parameters that the points hardly determine. */
+  loose?: string[];
   /** Points that took part in the fit. */
   points?: number;
   zeros?: number;
   aboveOne?: number;
   wrongWay?: number;
   /** Root of the mean squared difference of decimal logarithms and of the values. */
-  errors?: {log: number; linear: number} | null;
-  /** The exponent when the residual saturation is 0.02 smaller and larger. */
+  errors?: Errors | null;
+  /** The same with the number of parameters. Results of the first version have none. */
+  adjusted?: Errors | null;
+  /** Only in results of LET. */
+  rival?: Rival | null;
+  /** The exponent n, or L, when the residual saturation is 0.02 smaller and larger. */
   shifted?: [number | null, number | null];
   reason?: string | null;
 };

@@ -9,14 +9,21 @@ standard library is used, so the same file runs in native Python and in the brow
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise
-from math import exp, isfinite, log, log10, sqrt
+from math import exp, isfinite, log, log1p, log10, sqrt
 from typing import Any
 
-FORMULA_VERSION = "relative-permeability-1"
-EQUATIONS = ("corey",)
+FORMULA_VERSION = "relative-permeability-2"
+EQUATIONS = ("corey", "let")
 # Search limits of the Corey exponent. A fit that stops at a limit is marked.
 EXPONENT_LIMITS = (0.5, 20.0)
-LEAST_POINTS = {"corey": 3}
+# The same for L, E and T.
+LET_LIMITS = {"L": (1.0, 20.0), "E": (0.001, 1000.0), "T": (0.5, 20.0)}
+LET_STARTS = ((2.0, 1.0, 2.0), (4.0, 10.0, 1.0), (1.5, 0.2, 4.0))
+LEAST_POINTS = {"corey": 3, "let": 5}
+# A parameter whose standard error is a factor of two or more is marked as poorly determined.
+LOOSE = log(2)
+# LET is preferred when chance alone would give such a gain less often than this.
+CLEAR_CHANCE = 0.05
 # Shift of the residual saturation that shows how much the exponent depends on it.
 SHIFT = 0.02
 LINE_POINTS = 100
@@ -52,8 +59,16 @@ def corey(mobile: float, end: float, exponent: float) -> float:
     return end * mobile**exponent
 
 
+def let(mobile: float, end: float, lower: float, middle: float, upper: float) -> float:
+    """Return relative permeability by LET. The parameters are L, E and T of the phase."""
+    rising = mobile**lower
+    return end * rising / (rising + middle * (1 - mobile) ** upper)
+
+
 def _relative(equation: str, mobile: float, end: float, shape: Shape) -> float:
-    return corey(mobile, end, shape["n"])
+    if equation == "corey":
+        return corey(mobile, end, shape["n"])
+    return let(mobile, end, shape["L"], shape["E"], shape["T"])
 
 
 def _least(function: Callable[[float], float], limits: tuple[float, float]) -> float:
@@ -89,6 +104,153 @@ def fit_corey(
     return {"n": min(max(exponent, low), high)}, ["n"] if bound else []
 
 
+def _solve(matrix: list[list[float]], right: Sequence[float]) -> list[float] | None:
+    """Solve a small system of linear equations, or return None when it has no single answer."""
+    rows = [[*row, value] for row, value in zip(matrix, right, strict=True)]
+    size = len(rows)
+    for column in range(size):
+        pivot = max(range(column, size), key=lambda index: abs(rows[index][column]))
+        if abs(rows[pivot][column]) < 1e-12:
+            return None
+        rows[column], rows[pivot] = rows[pivot], rows[column]
+        for index in range(size):
+            if index != column:
+                share = rows[index][column] / rows[column][column]
+                rows[index] = [
+                    a - share * b for a, b in zip(rows[index], rows[column], strict=True)
+                ]
+    return [rows[index][size] / rows[index][index] for index in range(size)]
+
+
+def fit_let(
+    points: Sequence[tuple[float, float]], end: float, weights: str = "log"
+) -> tuple[dict[str, float], list[str], list[str]]:
+    """Fit L, E and T. Return them with the names that stopped at a limit or are poorly determined.
+
+    With u = L ln(x) - ln(E) - T ln(1 - x) the curve is end / (1 + exp(-u)). The damped
+    least-squares search works with logarithms of the parameters, and the best of several starts
+    is kept, so the same input gives the same answer.
+    """
+    names = tuple(LET_LIMITS)
+    low = [log(LET_LIMITS[name][0]) for name in names]
+    high = [log(LET_LIMITS[name][1]) for name in names]
+    places = [(log(mobile), log1p(-mobile)) for mobile, _ in points]
+    wanted = [log(value / end) if weights == "log" else value / end for _, value in points]
+
+    def differences(where: Sequence[float]) -> list[float]:
+        lower, upper = exp(where[0]), exp(where[2])
+        found = []
+        for (rise, fall), value in zip(places, wanted, strict=True):
+            tail = exp(-(lower * rise - where[1] - upper * fall))
+            found.append((-log1p(tail) if weights == "log" else 1 / (1 + tail)) - value)
+        return found
+
+    def slopes(where: Sequence[float]) -> list[tuple[float, float, float]]:
+        lower, upper = exp(where[0]), exp(where[2])
+        found = []
+        for rise, fall in places:
+            tail = exp(-(lower * rise - where[1] - upper * fall))
+            rate = tail / (1 + tail) if weights == "log" else tail / (1 + tail) ** 2
+            found.append((rate * lower * rise, -rate, -rate * upper * fall))
+        return found
+
+    def normal(where: Sequence[float], gaps: Sequence[float]) -> tuple[list[list[float]], Any]:
+        slope = slopes(where)
+        matrix = [[sum(row[a] * row[b] for row in slope) for b in range(3)] for a in range(3)]
+        return matrix, [
+            sum(row[a] * gap for row, gap in zip(slope, gaps, strict=True)) for a in range(3)
+        ]
+
+    def search(start: Sequence[float]) -> tuple[float, list[float]]:
+        where = [min(max(v, a), b) for v, a, b in zip(start, low, high, strict=True)]
+        gaps = differences(where)
+        error, damping = sum(gap * gap for gap in gaps), 0.001
+        for _ in range(200):
+            matrix, pull = normal(where, gaps)
+            # A parameter at its limit stays there while the error pushes it outwards.
+            free = [
+                a
+                for a in range(3)
+                if not (where[a] <= low[a] and pull[a] > 0 or where[a] >= high[a] and pull[a] < 0)
+            ]
+            moved = False
+            while free and damping < 1e9:
+                step = _solve(
+                    [
+                        [matrix[a][b] + (damping * matrix[a][a] + 1e-12) * (a == b) for b in free]
+                        for a in free
+                    ],
+                    [-pull[a] for a in free],
+                )
+                place = list(where)
+                for a, change in zip(free, step or [0.0] * len(free), strict=True):
+                    place[a] = min(max(where[a] + min(max(change, -1.0), 1.0), low[a]), high[a])
+                trial = differences(place)
+                less = sum(gap * gap for gap in trial)
+                if less < error:
+                    moved = error - less > 1e-14 * error
+                    where, gaps, error, damping = place, trial, less, max(damping / 5, 1e-9)
+                    break
+                damping *= 4
+            if not moved:
+                break
+        return error, where
+
+    starts = [tuple(log(value) for value in start) for start in LET_STARTS]
+    error, best = min((search(start) for start in starts), key=lambda found: found[0])
+    bound = [
+        name
+        for a, name in enumerate(names)
+        if best[a] <= low[a] + 1e-6 or best[a] >= high[a] - 1e-6
+    ]
+    inside = [a for a, name in enumerate(names) if name not in bound]
+    matrix, _ = normal(best, differences(best))
+    variance = error / (len(points) - len(names))
+    loose = []
+    for place, a in enumerate(inside):
+        column = _solve(
+            [[matrix[b][c] for c in inside] for b in inside],
+            [float(index == place) for index in range(len(inside))],
+        )
+        if column is None or column[place] < 0 or sqrt(variance * column[place]) >= LOOSE:
+            loose.append(names[a])
+    return {name: exp(value) for name, value in zip(names, best, strict=True)}, bound, loose
+
+
+def _fit(
+    equation: str, points: Sequence[tuple[float, float]], end: float, weights: str
+) -> dict[str, Any]:
+    """Return the shape of a curve and its errors at the points."""
+    if equation == "corey":
+        (shape, bound), loose = fit_corey(points, end, weights), []
+    else:
+        shape, bound, loose = fit_let(points, end, weights)
+    both = [(_relative(equation, x, end, shape), value) for x, value in points]
+    sums = {
+        "log": sum((log10(a) - log10(b)) ** 2 for a, b in both),
+        "linear": sum((a - b) ** 2 for a, b in both),
+    }
+    return {
+        "shape": shape,
+        "bound": bound,
+        "loose": loose,
+        "errors": {name: sqrt(value / len(both)) for name, value in sums.items()},
+        # More parameters always fit better, so equations are compared by this error.
+        "adjusted": {name: sqrt(value / (len(both) - len(shape))) for name, value in sums.items()},
+    }
+
+
+def _chance(points: int, plain: float, flexible: float) -> float:
+    """Return how often chance alone gives LET such a gain over Corey: an F-test of two parameters.
+
+    The errors are roots of mean squares at the same points. With two added parameters the
+    probability has a closed form. LET does not contain Corey exactly, so it is an estimate.
+    """
+    if plain <= 1e-6 or flexible >= plain:
+        return 1.0
+    return (flexible / plain) ** (points - 3)
+
+
 def _line(equation: str, own: float, other: float, end: float, shape: Shape) -> list[list[float]]:
     """Return (saturation of the phase, kr) pairs between the residual saturations."""
     places = sorted({*NEAR_END, *(index / LINE_POINTS for index in range(LINE_POINTS + 1))})
@@ -115,7 +277,7 @@ def typed_curves(data: Mapping[str, Any]) -> dict[str, Any]:
         end = _typed(ends, f"kr{phase}")
         shape = {name: _number(value) for name, value in data["shapes"][phase - 1].items()}
         if end == 0 or any(value is None or value <= 0 for value in shape.values()):
-            raise ValueError("Exponents and ends of the curves must be positive.")
+            raise ValueError("Parameters and ends of the curves must be positive.")
         own, other = residual[phase - 1], residual[2 - phase]
         line = _line(data["equation"], own, other, end, shape)
         curves.append(
@@ -152,7 +314,7 @@ def _end(
 def _sensitivity(
     points: Sequence[tuple[float, float]], own: float, other: float, end: float, options: Any
 ) -> list[float | None]:
-    """Refit with the residual saturation of the phase moved down and up."""
+    """Refit n or L with the residual saturation of the phase moved down and up."""
     equation, weights = options
     found: list[float | None] = []
     for shift in (-SHIFT, SHIFT):
@@ -164,7 +326,8 @@ def _sensitivity(
         )
         pairs = [(x, kr) for x, (_, kr) in zip(inside, points, strict=False) if SAME < x < 1 - SAME]
         enough = len(pairs) >= LEAST_POINTS[equation]
-        found.append(fit_corey(pairs, end, weights)[0]["n"] if enough else None)
+        name = "n" if equation == "corey" else "L"
+        found.append(_fit(equation, pairs, end, weights)["shape"][name] if enough else None)
     return found
 
 
@@ -174,6 +337,7 @@ def _empty(phase: int, residual: Sequence[float | None], values: Sequence[float]
         "phase": phase,
         "shape": None,
         "bound": [],
+        "loose": [],
         "s1r": residual[0],
         "s2r": residual[1],
         "end": None,
@@ -182,6 +346,8 @@ def _empty(phase: int, residual: Sequence[float | None], values: Sequence[float]
         "aboveOne": sum(value > 1 for value in values),
         "wrongWay": 0,
         "errors": None,
+        "adjusted": None,
+        "rival": None,
         "shifted": [None, None],
         "line": [],
         "reason": None,
@@ -233,21 +399,30 @@ def _phase(
     curve["reason"] = reason
     if reason is None:
         pairs = [(share[row], values[row]) for row in inner]
-        shape, bound = fit_corey(pairs, end, weights)
-        calculated = [_relative(equation, x, end, shape) for x, _ in pairs]
-        both = list(zip(calculated, (kr for _, kr in pairs), strict=True))
-        line = _line(equation, own, other, end, shape)
+        fitted = _fit(equation, pairs, end, weights)
+
+        def line(equation: str, shape: Shape) -> list[list[float]]:
+            return [
+                [s if phase == 1 else 1 - s, kr]
+                for s, kr in _line(equation, own, other, end, shape)
+            ]
+
+        if equation == "let":
+            # Corey on the same points shows whether two more parameters are worth it.
+            plain = _fit("corey", pairs, end, weights)
+            chance = _chance(len(pairs), plain["errors"][weights], fitted["errors"][weights])
+            curve["rival"] = {
+                **plain,
+                "line": line("corey", plain["shape"]),
+                "chance": chance,
+                "clear": chance < CLEAR_CHANCE,
+            }
         curve |= {
-            "shape": shape,
-            "bound": bound,
-            "errors": {
-                "log": sqrt(sum((log10(a) - log10(b)) ** 2 for a, b in both) / len(both)),
-                "linear": sqrt(sum((a - b) ** 2 for a, b in both) / len(both)),
-            },
+            **fitted,
             "shifted": _sensitivity(
                 [(saturation[row], values[row]) for row in inner], own, other, end, options
             ),
-            "line": [[s if phase == 1 else 1 - s, kr] for s, kr in line],
+            "line": line(equation, fitted["shape"]),
         }
     used = set(inner)
     for point in points:
@@ -258,9 +433,7 @@ def _phase(
     return curve, points
 
 
-def run(
-    data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
-) -> dict[str, Any]:
+def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
     """Fit every phase of every experiment and branch, or calculate curves from parameters.
 
     The calculation is short, so ``report`` of the common contract is not used.

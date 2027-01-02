@@ -25,4 +25,10 @@ test('relative permeability in the browser agrees with native Core', async ({pag
   expect(reply.status).toBe('success');
   console.log('1,600 curves, ms:', reply.time);
   expect(reply.time).toBeLessThan(20000);
+  // A hundred samples by LET, which searches for three parameters and fits Corey too.
+  const core = cases[3].input.rows, many = Object.fromEntries(Object.entries(core).map(([key, column]) => [key, Array.from({length: 800}, (_, index) => key === 'sample' ? 'S' + Math.floor(index / 16) + column[index % 16] : column[index % 16])]));
+  const second = await calculate(page, {...cases[3].input, rows: many});
+  expect(second.status).toBe('success');
+  console.log(second.result.curves.length, 'curves by LET, ms:', second.time);
+  expect(second.time).toBeLessThan(15000);
 });

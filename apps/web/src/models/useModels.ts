@@ -370,7 +370,7 @@ export function useModels(session:DataSession,tables:SessionTables,logs:readonly
       }
       const relative=relativeOf(found.model);
       if(model&&relative){
-        const {stored,outdated,settings}=relative,name=chartName(model,t),made=stored&&relativeTable(model.id,name,found.part,stored,t),table=made?.table,base=relative.source?.local,points=found.part.startsWith('points');
+        const {stored,outdated,settings}=relative,name=chartName(model,t),made=stored&&relativeTable(model.id,name,found.part,stored,t),table=made?.table,base=relative.source?.local,points=/^(points|compare)/.test(found.part);
         source={id,name,table:table?.table??null,decimal:'.',rowIds:table?.identity.rows??[],local:table,
           model:{id:model.id,outdated,lines:made?.lines??[],
             describe:stored&&{model:'relative-permeability',formulas:stored.result.version,equation:stored.result.equation,phases:stored.pair,dividedBy:stored.reference||undefined,fit:stored.weights,curves:stored.result.curves.map(({line:_,...curve})=>curve),outdated},
