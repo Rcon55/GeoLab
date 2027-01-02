@@ -454,6 +454,31 @@ async function workflow() {
   await until('two permeabilities on one chart', async () => (await text('.dock-panel[aria-label="Compare with: Permeability by Timur and Coates 1 · Permeability by SDR 2"]')).includes('201 rows'));
   console.log('permeability by SDR calculated and compared');
 
+  // A chain creates the three models at once. Numbers are set on their pages and confirmed on the page of the chain.
+  await run(`document.querySelector('button[aria-label="New model"]').click()`);
+  await until('chain in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Log interpretation"]');
+    if (!button?.offsetWidth) return false;
+    button.click();
+    return true;`));
+  const chain = '.dock-panel[aria-label="Log interpretation 1"]';
+  for (const [name, title, fields] of [['Shale volume', 'Shale volume 2', [['Clean line, gAPI', '20'], ['Shale line, gAPI', '140']]],
+    ['Porosity', 'Density porosity 2', [['Matrix density, g/cm³', '2.65'], ['Fluid density, g/cm³', '1'], ['Shale density, g/cm³', '2.45']]], ['Water saturation', 'Water saturation 2', [['Water resistivity Rw, Ω·m', '0.07']]]]) {
+    await until('step ' + name, () => run(`const button = document.querySelector(arguments[0] + ' button[aria-label="Open the model: ' + arguments[1] + '"]');
+      if (!button?.offsetWidth) return false;
+      button.click();
+      return true;`, chain, name));
+    await fillModel(`.dock-panel[aria-label="${title}"]`, fields, false);
+    await click('Change in the chain', `.dock-panel[aria-label="${title}"]`);
+    await until('confirmed step ' + name, () => run(`const box = document.querySelector(arguments[0] + ' [role=group][aria-label="' + arguments[1] + '"] .check input:not([disabled]):not(:checked)');
+      if (!box?.offsetParent) return false;
+      box.click();
+      return true;`, chain, name));
+  }
+  await until('result of the chain', () => run(`return document.querySelectorAll(arguments[0] + ' .chain-result tbody tr').length === 3`, chain), 60000);
+  await click('Depth plot of the chain', chain);
+  await until('depth plot of the chain', async () => (await text('.dock-panel[aria-label="Depth plot of the chain · Log interpretation 1"]')).includes('PHIE'));
+  console.log('chain of three models calculated and drawn');
+
   // Relative permeability is drawn from typed parameters, without measurements.
   await run(`document.querySelector('button[aria-label="New model"]').click()`);
   await until('relative permeability in the catalog', () => run(`const button = document.querySelector('button[aria-label="Create: Relative permeability by Corey"]');

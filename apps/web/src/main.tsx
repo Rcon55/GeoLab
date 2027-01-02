@@ -29,6 +29,7 @@ import SpectrumDialog from './logs/SpectrumDialog';
 import {DataSessionContext,useDataSession} from './workspace/dataSession';
 import {baseSource,chartName,chartsOf,chartsOfLayering,chartsOn,dependentModels,findChart,findScreen,isModel,modelsOfLayering,pickingSourceId,screenName,screensWith,setOwner} from './workspace/screens';
 import type {CreateModel} from './models/catalog';
+import {chainLacks,chainMembers} from './models/chainModel';
 import {ModelsContext,useModels} from './models/useModels';
 import {LogModelFollowers} from './models/useLogCalculation';
 import {methodCurves,porosityCurves,suggestPorosity} from './models/porosityModel';
@@ -244,12 +245,21 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     if(action.type==='take-chart')session.closeTab(action.screen,action.id);
     else if(action.type==='new-spectrum'){if(openScreen(action.id))setSpectrumFor(action.id);}
     else if(action.type==='remove-chart'){
-      const built=chartsOf(charts,action.id).length,dependent=dependentModels(charts,action.id);
+      const leaving=[action.id,...chainMembers(findChart(charts,action.id)??{})],built=leaving.reduce((sum,id)=>sum+chartsOf(charts,id).length,0);
+      const dependent=[...new Set(leaving.flatMap(id=>dependentModels(charts,id)))].filter(chart=>!leaving.includes(chart.id));
+      if(leaving.length>1){
+        const warning=[fillMessage(t('The chain leaves with its models: {names}.'),{names:leaving.slice(1).map(id=>chartName(findChart(charts,id)!,t)).join(', ')}),built&&fillMessage(t('Charts and tables of these models leave too: {count}.'),{count:built}),
+          dependent.length&&fillMessage(t('Models outside the chain that take their results become outdated: {names}.'),{names:dependent.map(chart=>chartName(chart,t)).join(', ')}),t('Delete?')].filter(Boolean).join('\n\n');
+        if(!window.confirm(warning))return false;
+        session.deleteChart(action.id);
+        return true;
+      }
       if(dependent.length&&!window.confirm(fillMessage(t('These models take the result of this one: {names}. They keep their last result, marked as outdated, and need another input. Delete?'),{names:dependent.map(chart=>chartName(chart,t)).join(', ')})
         +(built?'\n\n'+fillMessage(t('Charts and tables of the model: {count}. They are deleted together with it.'),{count:built}):'')))return false;
       if(!dependent.length&&built&&!window.confirm(fillMessage(t('Charts and tables of the model: {count}. Delete the model together with them?'),{count:built})))return false;
       session.deleteChart(action.id);
     }
+    else if(action.type==='take-apart')session.takeApart(action.id);
     else if(action.type==='undo'){const back=session.undoDelete();if(back&&!projectShown)showScreen(back);}
     else if(action.type==='forget')session.forgetRemoved();
     else if(action.type==='rename-chart')session.updateChart(action.id,{name:action.name});
@@ -302,14 +312,14 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
   }
   /** A new model takes the data in front and keeps a set of its own. */
   function addModel(asked:CreateModel){
-    const {kind}=asked,onLogs=kind!=='leverett'&&kind!=='permeability'&&kind!=='relativePermeability',lacking=(log:LogSource)=>asked.kind==='porosity'?methodCurves[asked.method].filter(curve=>!porosityCurves(log,curve).length).length:kind==='permeabilityLog'?Number(!charts.items.some(chart=>chart.kind==='porosity'&&chart.sourceId===log.id)&&!readyPorosity(log).length):asked.kind==='nmrPermeability'?Number(!hasNmr(log,asked.equation)):Number(!(kind==='saturation'?resistivityCurves:gammaRayCurves)(log).length);
+    const {kind}=asked,onLogs=kind!=='leverett'&&kind!=='permeability'&&kind!=='relativePermeability',lacking=(log:LogSource)=>kind==='chain'?chainLacks(log):asked.kind==='porosity'?methodCurves[asked.method].filter(curve=>!porosityCurves(log,curve).length).length:kind==='permeabilityLog'?Number(!charts.items.some(chart=>chart.kind==='porosity'&&chart.sourceId===log.id)&&!readyPorosity(log).length):asked.kind==='nmrPermeability'?Number(!hasNmr(log,asked.equation)):Number(!(kind==='saturation'?resistivityCurves:gammaRayCurves)(log).length);
     const sources=(onLogs?[...logs].sort((a,b)=>lacking(a)-lacking(b)):[...datasets,...publicDatasets]).map(source=>source.id),base=[baseSource(charts,front?.sourceId),...present,...sources].find(id=>id!==undefined&&sources.includes(id));
     if(base===undefined&&kind!=='relativePermeability'){setModelWaits(asked);navigate('/import');return;}
     if(!confirmLeaveProject())return;
     setModelWaits(undefined);
     const data=base===undefined?undefined:models.dataOf(base),log=logs.find(item=>item.id===base);
     const made=(wanted:string)=>charts.items.filter(chart=>chart.kind===wanted&&chart.sourceId===base&&(chart.shale??chart.porosity)?.beds===undefined).map(chart=>chart.id),shales=made('shale');
-    const target=session.addScreen({alone:true}),id=session.addChart(kind,/* Typed parameters need no data. */base??'',asked.kind==='porosity'?{porosity:suggestPorosity(asked.method,log!,shales)}:kind==='saturation'?{saturation:suggestSaturation(log!,made('porosity'),shales)}:kind==='shale'?{shale:log&&suggestShale(log)}:kind==='permeabilityLog'?{permeabilityLog:suggestPermeabilityLog(charts.items.filter(chart=>chart.kind==='permeability').map(chart=>chart.id),made('porosity'))}:asked.kind==='nmrPermeability'?{nmrPermeability:suggestNmr(log!,asked.equation)}:asked.kind==='permeability'?{permeability:data&&suggestPermeability(data.source,asked.equation)}:asked.kind==='relativePermeability'?{relativePermeability:suggestRelative(data?.source,asked.equation)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
+    const target=session.addScreen({alone:true}),id=kind==='chain'?session.addChain(log!):session.addChart(kind,/* Typed parameters need no data. */base??'',asked.kind==='porosity'?{porosity:suggestPorosity(asked.method,log!,shales)}:kind==='saturation'?{saturation:suggestSaturation(log!,made('porosity'),shales)}:kind==='shale'?{shale:log&&suggestShale(log)}:kind==='permeabilityLog'?{permeabilityLog:suggestPermeabilityLog(charts.items.filter(chart=>chart.kind==='permeability').map(chart=>chart.id),made('porosity'))}:asked.kind==='nmrPermeability'?{nmrPermeability:suggestNmr(log!,asked.equation)}:asked.kind==='permeability'?{permeability:data&&suggestPermeability(data.source,asked.equation)}:asked.kind==='relativePermeability'?{relativePermeability:suggestRelative(data?.source,asked.equation)}:{model:{...defaultSettings,roles:data?suggestRoles(data):defaultSettings.roles}});
     session.setViews(previous=>detach(previous,{screen:target,panel:id}));
     showScreen(target);session.openTab(target,id);
   }
@@ -418,8 +428,8 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     <div className="module-page" hidden={page!=='/hydrostatic'}><HydrostaticCalculator/></div>
     <div className="module-page" hidden={page!=='/import'}>
       {fromRemoved&&<Callout intent="primary" title={t('This page was removed')}>{t('Studio no longer has a database browser or data management. Load published datasets below.')}</Callout>}
-      {modelWaits&&<Callout intent="primary" className="model-waits" title={t(modelWaits.kind==='saturation'?'Water saturation needs a resistivity curve':modelWaits.kind==='porosity'?'Porosity needs well logs':modelWaits.kind==='permeabilityLog'?'Permeability along the log needs well logs':modelWaits.kind==='nmrPermeability'?'Permeability by NMR needs an NMR log':modelWaits.kind==='shale'?'Shale volume needs a gamma ray curve':modelWaits.kind==='permeability'?'Permeability needs core data':'The J-function needs data')}>
-        <p>{t(modelWaits.kind==='porosity'||modelWaits.kind==='saturation'||modelWaits.kind==='permeabilityLog'?'Import a LAS file with the curves of this model below and check their quantities.':modelWaits.kind==='nmrPermeability'?'Import a LAS file with NMR curves below. Build a spectrum from its columns, or declare the curves that the model needs.':modelWaits.kind==='shale'?'Import a LAS file with a gamma ray curve in gAPI below.':modelWaits.kind==='permeability'?'Import a table with the sample name, porosity and permeability, and set their units. Or add a published dataset with core below.':'Import a table with the sample name, porosity, permeability, capillary pressure and saturation, and set their units. Or add a published dataset with capillary curves below.')}</p>
+      {modelWaits&&<Callout intent="primary" className="model-waits" title={t(modelWaits.kind==='chain'?'The chain needs well logs':modelWaits.kind==='saturation'?'Water saturation needs a resistivity curve':modelWaits.kind==='porosity'?'Porosity needs well logs':modelWaits.kind==='permeabilityLog'?'Permeability along the log needs well logs':modelWaits.kind==='nmrPermeability'?'Permeability by NMR needs an NMR log':modelWaits.kind==='shale'?'Shale volume needs a gamma ray curve':modelWaits.kind==='permeability'?'Permeability needs core data':'The J-function needs data')}>
+        <p>{t(modelWaits.kind==='chain'?'Import a LAS file with gamma ray, density or sonic, and resistivity below, and check their quantities.':modelWaits.kind==='porosity'||modelWaits.kind==='saturation'||modelWaits.kind==='permeabilityLog'?'Import a LAS file with the curves of this model below and check their quantities.':modelWaits.kind==='nmrPermeability'?'Import a LAS file with NMR curves below. Build a spectrum from its columns, or declare the curves that the model needs.':modelWaits.kind==='shale'?'Import a LAS file with a gamma ray curve in gAPI below.':modelWaits.kind==='permeability'?'Import a table with the sample name, porosity and permeability, and set their units. Or add a published dataset with core below.':'Import a table with the sample name, porosity, permeability, capillary pressure and saturation, and set their units. Or add a published dataset with capillary curves below.')}</p>
         <Button small intent="primary" disabled={modelWaits.kind!=='leverett'&&modelWaits.kind!=='permeability'?!logs.length:!datasets.length&&!publicDatasets.length} onClick={()=>addModel(modelWaits)}>{t('Create the model')}</Button> <Button small onClick={()=>setModelWaits(undefined)}>{t('Close')}</Button></Callout>}
       <LocalImport logs={logs} addLogs={addLogs} addImage={addImage} datasets={datasets} publicDatasets={publicDatasets} samples={samples}
         confirmImport={confirmImport}

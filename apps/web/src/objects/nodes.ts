@@ -8,6 +8,7 @@ import type {Layering} from '../picking/layering';
 import type {DepthMatch} from '../picking/matching';
 import type {Strata} from '../picking/stratigraphy';
 import {baseSource,defaultTitle,chartsOn,isModel} from '../workspace/screens.ts';
+import {chainMembers} from '../models/chainModel.ts';
 import type {ChartKind,ChartObject,Screen} from '../workspace/screens.ts';
 
 export const recordSections=['samples','experiments','results','conditions','fluids'] as const satisfies readonly (keyof QueryInput)[];
@@ -37,7 +38,7 @@ export type ObjectNode={
   translated?:boolean;
   /** Mark of a subset or category on charts. */
   color?:string;/** Dataset of a subset or chart. */source?:string;
-  count?:number;quantity?:string;unit?:string;unsaved?:boolean;/** A model without a complete calculation. */uncalculated?:boolean;/** Named by the project and not loaded. */missing?:boolean;
+  count?:number;quantity?:string;unit?:string;unsaved?:boolean;/** A model without a complete calculation. */uncalculated?:boolean;/** A model of a chain. It leaves only with the chain. */member?:boolean;/** Named by the project and not loaded. */missing?:boolean;
   children:ObjectNode[];action?:ObjectAction;
 };
 export type ObjectState={
@@ -98,8 +99,8 @@ export function objectTree({datasets,publicDatasets,logs=[],missing=[],project,s
   const all={items:charts,last:{}};
   const chartFields=({kind,number,name,sourceId,...chart}:ChartObject)=>({kind:'chart' as const,chart:kind,...(name?{name}:{name:defaultTitle({kind,...chart}),number,translated:true}),
     source:sources.find(source=>source.id===baseSource(all,sourceId))?.name,children:[]});
-  const chartNodes=(items:readonly ChartObject[])=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),...uncalculated?.has(chart.id)&&{uncalculated:true},action:{type:'chart',id:chart.id}}));
-  const models=charts.filter(isModel),drawn=charts.filter(chart=>!isModel(chart));
+  const chartNodes=(items:readonly ChartObject[]):ObjectNode[]=>items.map<ObjectNode>(chart=>({id:chartNode(chart.id),...chartFields(chart),...chart.chain&&{children:chartNodes(chainMembers(chart).flatMap(id=>charts.find(item=>item.id===id)??[])).map(node=>({...node,member:true}))},...uncalculated?.has(chart.id)&&{uncalculated:true},action:{type:'chart',id:chart.id}}));
+  const inside=new Set(charts.flatMap(chainMembers)),models=charts.filter(chart=>isModel(chart)&&!inside.has(chart.id)),drawn=charts.filter(chart=>!isModel(chart));
   const own=screens.filter(screen=>!screen.alone).map<ObjectNode>(screen=>{
     const {id,name,number,dataset}=screen,shown=name||sources.find(source=>source.id===dataset)?.name;
     const children=chartsOn(screen).flatMap<ObjectNode>(chart=>{const found=charts.find(item=>item.id===chart);return found?[{id:placedNode(id,chart),...chartFields(found),action:{type:'placed',id:chart,screen:id}}]:[];});

@@ -52,9 +52,11 @@ import type {Filter} from '../explorerData';
 import type {PlotLine} from '../models/modelTables';
 import type {ValueLine} from '../models/shaleModel';
 import ModelPanel from '../models/ModelPanel';
+import {chainOf} from '../models/chainModel';
 import PorosityPanel from '../models/PorosityPanel';
 import SaturationPanel from '../models/SaturationPanel';
 import NmrPanel from '../models/NmrPanel';
+import ChainPanel from '../models/ChainPanel';
 import RelativePanel from '../models/RelativePanel';
 import PermeabilityLogPanel from '../models/PermeabilityLogPanel';
 import PermeabilityPanel from '../models/PermeabilityPanel';
@@ -149,7 +151,7 @@ function Panel({api}:IDockviewPanelProps){
   if(hidden.current!==undefined&&hidden.current!==print(latest.current))setRevision(previous=>previous+1);
   hidden.current=undefined;
  },[visible]);
- if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:chart.kind==='porosity'?PorosityPanel:chart.kind==='saturation'?SaturationPanel:chart.kind==='permeability'?PermeabilityPanel:chart.kind==='permeabilityLog'?PermeabilityLogPanel:chart.kind==='nmrPermeability'?NmrPanel:chart.kind==='relativePermeability'?RelativePanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
+ if(chart&&isModel(chart)){const Page=chart.kind==='shale'?ShalePanel:chart.kind==='porosity'?PorosityPanel:chart.kind==='saturation'?SaturationPanel:chart.kind==='permeability'?PermeabilityPanel:chart.kind==='permeabilityLog'?PermeabilityLogPanel:chart.kind==='nmrPermeability'?NmrPanel:chart.kind==='relativePermeability'?RelativePanel:chart.kind==='chain'?ChainPanel:ModelPanel;return <Page key={revision} id={api.id} visible={visible} screen={screen.id}/>;}
  return chart?chart.kind==='tracks'?<LogsPanel key={revision} api={api} chart={chart}/>:<ChartPanel key={revision} api={api} chart={chart}/>:null;
 }
 function ChartPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObject}){
@@ -318,7 +320,7 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const {subsets,views,updateChart,charts,cores,chooseCore,missing}=useSession();
  const label=chartName(chart,t);
  const settingsTarget=useChartSettingsHost(api.id,label,true);
- const {calculatedLogs,marksOf,logModelOf}=useModelContext(),model=readModelSource(chart.sourceId)?.model,owner=setOwner(chart)!;
+ const {calculatedLogs,marksOf,logModelOf}=useModelContext(),model=readModelSource(chart.sourceId)?.model,chain=model?chainOf(charts,model):undefined,owner=setOwner(chart)!;
  const calculatedBy=model?logModelOf(model):undefined,drawn=calculatedBy&&'drawn' in calculatedBy?calculatedBy.drawn:undefined;
  const source=logs.find(item=>item.id===baseSource(charts,chart.sourceId)),all=useMemo(()=>[...logs,...calculatedLogs],[logs,calculatedLogs]);
  const marks=useMemo(()=>marksOf(chart.sourceId),[marksOf,chart.sourceId]);
@@ -342,7 +344,7 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const members=useMemo(()=>checkedRows(core,checked),[core,checked]);
  return <CategoriesOffContext.Provider value={view.off}><section className="dock-panel" data-testid="dock-panel-tracks" aria-label={label}><div className="dock-panel-frame"><div className="dock-panel-content">
   <div className="panel-data">
-   {model&&<span className="note" role="status">{t('Calculated by the model')}: {chartName(findChart(charts,model)!,t)}{drawn?.beds&&<>. {fillMessage(t('One value for a bed, beds: {count}.'),{count:drawn.beds.rows.length.toLocaleString(language)})}</>}</span>}{model&&logModelOf(model)?.outdated&&<Tag minimal intent="warning">{t('Outdated')}</Tag>}
+   {model&&<span className="note" role="status">{t('Calculated by the model')}: {chartName(findChart(charts,model)!,t)}{chain&&' ('+chartName(chain,t)+')'}{drawn?.beds&&<>. {fillMessage(t('One value for a bed, beds: {count}.'),{count:drawn.beds.rows.length.toLocaleString(language)})}</>}</span>}{model&&logModelOf(model)?.outdated&&<Tag minimal intent="warning">{t('Outdated')}</Tag>}
    {!model&&several&&logs.length>1&&<label className="panel-source">{t('Well logs')} <select value={source?.id} onChange={event=>{chart.settings.clear();onCore(null);updateChart(chart.id,{sourceId:event.target.value,layering:undefined});}}>{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
    {!model&&several&&logs.length===1&&<span className="note panel-source">{t('Source')}: {source?.name}</span>}
    {members&&<span className="note" role="status">{t('Core')}: {checked.map(subset=>subset.name).join(', ')}</span>}
