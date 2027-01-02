@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {defaultJoint,jointChartSettings,jointCharts,jointLacks,jointLog,jointMarks,jointTable,keepJoint,prepareJoint,suggestJoint} from '../src/models/jointModel.ts';
+import {defaultJoint,jointChartSettings,jointCharts,jointCore,jointCoreTable,jointLacks,jointLog,jointMarks,jointTable,keepJoint,prepareJoint,suggestJoint} from '../src/models/jointModel.ts';
+import {sourceIdentity} from '../src/explorerData.ts';
 import {readJoint,readJointResult} from '../src/models/modelFile.ts';
 
-const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/joint_log_model_cases.json',import.meta.url),'utf8')),[full,limited,pair]=cases;
+const {cases}=JSON.parse(readFileSync(new URL('../../../tests/fixtures/joint_log_model_cases.json',import.meta.url),'utf8')),[full,limited,pair]=cases,twoMinerals=cases.at(-1);
 const t=text=>text,foot=1e-6/.3048,names=['gammaRay','density','neutron','slowness'];
 /** The file keeps density in g/cm³, neutron porosity in percent and slowness in µs/ft. */
 const units={gammaRay:['GR','GAPI',1,'gamma_ray_gapi'],density:['RHOB','G/CC',1000,'bulk_density_kg_m3'],neutron:['NPHI','%',.01,'neutron_porosity_fraction'],slowness:['DT','US/F',foot,'slowness_s_m']};
@@ -15,7 +16,7 @@ function log(given=full){
     logs:{version:'2.0',well:'W',depthName:'DEPT',depthUnit:'m',depthsM:Float64Array.from({length:columns[0][4].length},(_,i)=>100+i),
       curves:columns.map(([name,unit,factor,,values],i)=>({position:i+1,name,unit,description:'',values:Float64Array.from(values,value=>value===null?NaN:value/factor),shape:[1],origin:'unknown'}))}};
 }
-const properties={rock:{gammaRay:'20',density:'2,65',neutron:'0',slowness:'55.5'},shale:{gammaRay:'140',density:'2.5',neutron:'0.35',slowness:'100'},fluid:{gammaRay:'0',density:'1',neutron:'1',slowness:'189'}};
+const properties={mineral:defaultJoint.properties.mineral,rock:{gammaRay:'20',density:'2,65',neutron:'0',slowness:'55.5'},shale:{gammaRay:'140',density:'2.5',neutron:'0.35',slowness:'100'},fluid:{gammaRay:'0',density:'1',neutron:'1',slowness:'189'}};
 const settings=(source,patch)=>({...suggestJoint(source),properties,water:{a:'1',m:'2',n:'2',waterResistivity:'0.1',shaleResistivity:'4'},confirmed:true,...patch});
 const stored=(given=full,patch)=>{const source=log(given),own=settings(source,patch);return keepJoint(prepareJoint(source,own),given.result,source.id,own);};
 const near=(own,wanted)=>own.forEach((value,i)=>wanted[i]===null?assert.equal(value,null):assert.ok(Math.abs(value-wanted[i])<=1e-9*Math.abs(wanted[i])+1e-15,i+': '+value+' '+wanted[i]));
@@ -76,6 +77,53 @@ test('the result is a table, curves in the units of the file and two depth plots
   const few=stored(pair),fewLog=log(pair);
   assert.deepEqual(jointChartSettings('chart-1',jointCharts[0],fewLog,few).get('tracks').length,2);
   assert.equal(jointMarks('chart-1',fewLog,few).length,0);
+});
+test('the second mineral and the check of every log reach Core and come back in the units of the file',()=>{
+  const source=log(twoMinerals),feldspar={gammaRay:'220',density:'2.52',neutron:'0',slowness:'69'},patch={mineral:true,check:true,limit:true,properties:{...properties,mineral:feldspar}},own=stored(twoMinerals,patch);
+  const problem=change=>prepareJoint(source,settings(source,{...patch,...change})).problem;
+  assert.match(problem({properties:{...patch.properties,mineral:{...feldspar,slowness:''}}}),/second mineral/);
+  assert.match(problem({curves:{...settings(source).curves,slowness:0,neutron:0}}),/at least three logs/);
+  const {input,fingerprint}=prepareJoint(source,settings(source,patch));
+  near(names.map(name=>input.properties.mineral[name]),names.map(name=>twoMinerals.input.properties.mineral[name]));
+  assert.equal(input.check,true);assert.notEqual(fingerprint,prepareJoint(source,settings(source,{...patch,check:false})).fingerprint);
+  // Three logs hold two minerals, and nothing is left for the check.
+  assert.equal('check' in prepareJoint(source,settings(source,{...patch,curves:{...settings(source).curves,slowness:0}})).input,false);
+  // What is off changes neither the input nor the fingerprint.
+  const off=prepareJoint(source,settings(source,{limit:true,properties:patch.properties}));
+  assert.equal('mineral' in off.input.properties,false);assert.equal(off.fingerprint,prepareJoint(source,settings(source,{limit:true})).fingerprint);
+  const row=own.result.misfit.findIndex(value=>value!==null),{table}=jointTable('m','Joint',source,own,t),cell=name=>Number(table.rows[row][table.headers.indexOf(name)]);
+  assert.ok(Math.abs(cell('Second mineral')-twoMinerals.result.mineral[row])<1e-6);
+  assert.ok(Math.abs(cell('Density, predicted [g/cm³]')-twoMinerals.result.checks[1].predicted[row]/1000)<1e-6);
+  const made=jointLog('m','Joint',source,own,t),chart=jointChartSettings('m',jointCharts[2],source,own).get('tracks');
+  assert.deepEqual(chart.map(({curves})=>curves.map(({logId,position})=>(logId==='log-1'?source:made).logs.curves[position-1].name)),[['GR','GR_PRED'],['RHOB','RHOB_PRED'],['NPHI','NPHI_PRED'],['DT','DT_PRED'],['MISFIT']]);
+  const copy=JSON.parse(JSON.stringify(own));assert.deepEqual(readJointResult(copy,source),own);
+  for(const change of [item=>{delete item.result.mineral;},item=>item.result.mineral.pop(),item=>{item.result.checks[0].log='other';},item=>item.result.checks[0].predicted.pop(),item=>{delete item.input.properties.mineral;}]){
+    const item=JSON.parse(JSON.stringify(own));change(item);assert.throws(()=>readJointResult(item,source),/damaged/);}
+});
+test('a curve keeps its place when another one is switched off',()=>{
+  const place=(given,patch)=>jointLog('m','Joint',log(given),stored(given,patch),t).logs.curves.map(({name})=>name).filter((_,i)=>i<5);
+  assert.deepEqual(place(pair),place(full));assert.deepEqual(place(twoMinerals,{mineral:true,properties:{...properties,mineral:{gammaRay:'220',density:'2.52',neutron:'0',slowness:'69'}}}),place(full));
+});
+test('results of the first version open without the second mineral',()=>{
+  const source=log(),old=JSON.parse(JSON.stringify(stored()));delete old.result.mineral;
+  assert.equal(readJointResult(old,source).result.mineral,null);
+  const choices=JSON.parse(JSON.stringify(settings(source)));delete choices.mineral;delete choices.check;delete choices.properties.mineral;
+  assert.deepEqual(readJoint(choices),{...settings(source),properties:{...properties,mineral:defaultJoint.properties.mineral}});
+});
+test('core is placed by the match and compared with effective porosity',()=>{
+  const source=log(),own=stored(),row=full.result.porosity.findIndex(value=>value!==null),depth=100+row,value=full.result.porosity[row]*100;
+  const table={headers:['Well','Depth','Porosity'],rows:[['W',String(depth+.4),String(value-2)],['W','5000','10']]},id='core-1';
+  const core={id,name:'Core',kind:'local',local:{id,name:'Core',table,decimal:'.',units:{1:{quantity:'depth_m',unit:'m'},2:{quantity:'porosity_fraction',unit:'%'}},identity:sourceIdentity(id,table,null,{})}};
+  const choice={sourceId:id,wellField:core.local.identity.fields[0],well:'W',field:core.local.identity.fields[2]},comparison=jointCore(core,choice,source,own,at=>at-.4);
+  assert.deepEqual([comparison.pairs.length,comparison.outside],[1,1]);assert.ok(Math.abs(comparison.median-.02)<1e-6);
+  assert.equal(comparison.pairs[0].logDepth,depth);assert.equal(comparison.pairs[0].depth,depth+.4);
+  const made=jointCoreTable('m','Joint',comparison,t);
+  assert.ok(Math.abs(Number(made.table.table.rows[0][4])-2)<1e-4);assert.equal(made.table.identity.rows[0],comparison.pairs[0].ref);
+  // The plot of volumes takes core beside porosity, and the chain stands on the same tracks.
+  const plot=jointChartSettings('m',jointCharts[0],source,own,{core:{choice,factor:.01}});
+  assert.deepEqual(plot.get('tracks')[1].core.map(({field,scale})=>[field,scale.left]),[[choice.field,50]]);assert.equal(plot.get('link').well,'W');
+  const beside=jointChartSettings('m',{title:'With the chain',kind:'tracks',part:'chain',chain:'c'},source,own,{chain:{porosity:'p',saturation:'s'}}).get('tracks');
+  assert.deepEqual(beside.map(({curves})=>curves.map(({logId,position})=>logId+position)),[['model:m:log1'],['model:m:log2','model:p:log2'],['model:m:log4','model:s:log1'],['model:m:log5']]);
 });
 test('a project file gives the same model, and a damaged one is refused',()=>{
   const copy=value=>JSON.parse(JSON.stringify(value));

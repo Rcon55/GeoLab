@@ -59,7 +59,7 @@ export default function TrackSettings({tracks,setTracks,sources,ownId,coreFields
       const picture=track.image,shown=picture&&sources.find(source=>source.id===picture.logId)?.images.find(item=>item.id===picture.imageId);
       if(view&&!spectrum||picture&&!shown)return null;
       const scale=spectrum&&timeScale(spectrum),changeSpectrum=(next:Partial<SpectrumView>)=>change(track.id,item=>({...item,spectrum:{...view!,...next}}));
-      const addable=(source:LogSource)=>view?scale?source.logs.curves.filter(inMilliseconds):[]:source.logs.curves;
+      const addable=(source:LogSource)=>view?scale?source.logs.curves.filter(inMilliseconds):[]:source.logs.curves.filter(/** A model keeps a place for what it has not calculated. */({origin,values})=>origin!=='derived'||values.some(value=>!Number.isNaN(value)));
       return <fieldset key={track.id}><legend>{title}</legend>
         {picture&&shown&&<ImageSettings image={shown} view={picture} change={image=>change(track.id,item=>({...item,image}))}/>}
         {view&&owner&&spectrum&&<div className="track-item">

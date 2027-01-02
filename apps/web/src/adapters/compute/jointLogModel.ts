@@ -4,13 +4,16 @@ import {runModel} from './pythonModel';
 // The contract of geolab.petrophysics.joint_log_model.run. Gamma ray is in gAPI, density in kg/m³,
 // slowness in s/m, resistivity in Ω·m, neutron porosity, volumes and saturation are fractions.
 export type JointLog = 'gammaRay' | 'density' | 'neutron' | 'slowness';
-export type JointComponent = 'rock' | 'shale' | 'fluid';
+export type JointComponent = 'rock' | 'mineral' | 'shale' | 'fluid';
 export type JointWater = {a: number; m: number; n: number; waterResistivity: number; shaleResistivity: number};
 type Curve = (number | null)[];
 type Shares = {p10: number; median: number; p90: number};
 export type JointInput = {
   logs: Partial<Record<JointLog, {values: Curve; uncertainty: number}>>;
-  properties: Record<JointComponent, Partial<Record<JointLog, number>>>;
+  /** The second mineral is optional. */
+  properties: Record<Exclude<JointComponent, 'mineral'>, Partial<Record<JointLog, number>>> & {mineral?: Partial<Record<JointLog, number>>};
+  /** Every log is also predicted from the others. It needs a spare log. */
+  check?: boolean;
   largeMisfit: number;
   /** Saturation is found only with resistivity. */
   resistivity?: {
@@ -22,10 +25,21 @@ export type JointInput = {
     uncertainty?: number;
   };
 };
+export type JointCheck = {
+  log: JointLog;
+  /** Null when the other logs cannot tell the components apart. */
+  predicted: Curve | null;
+  /** Depths with both readings. */
+  used?: number;
+  /** Predicted minus measured. */
+  difference?: Shares | null;
+};
 export type JointResult = {
   version: string;
   logs: JointLog[];
   rock: Curve;
+  /** Null without the second mineral. */
+  mineral: Curve | null;
   shaleVolume: Curve;
   porosity: Curve;
   calculated: Partial<Record<JointLog, Curve>>;
@@ -39,11 +53,13 @@ export type JointResult = {
   errors: Partial<Record<JointLog, number>>;
   worst: JointLog | null;
   /** They follow only from uncertainties of the logs. */
-  uncertainties: {shaleVolume: number; porosity: number};
+  uncertainties: {shaleVolume: number; porosity: number; mineral?: number};
+  checks?: JointCheck[];
   excludedCounts: Record<string, number>;
   summary: {
     shaleVolume: Shares;
     porosity: Shares;
+    mineral?: Shares;
     saturation: Shares | null;
     misfit: Shares | null;
     porosityWithoutLimit?: Shares;

@@ -21,11 +21,11 @@ test('the joint log model in the browser agrees with native Core', async ({page}
   expect((await calculate(page, {...input, properties: same})).status).toBe('invalid-input');
   // A long well. The limit of saturation is the slowest way.
   const long = values => Array.from({length: 40000}, (_, row) => values[row % values.length]);
-  for (const limit of [false, true]) {
+  for (const [limit, check] of [[false, false], [true, false], [false, true]]) {
     const logs = Object.fromEntries(Object.entries(input.logs).map(([name, {values, uncertainty}]) => [name, {values: long(values), uncertainty}]));
-    const reply = await calculate(page, {...input, logs, resistivity: {...input.resistivity, values: long(input.resistivity.values), limit}});
+    const reply = await calculate(page, {...input, logs, check, resistivity: {...input.resistivity, values: long(input.resistivity.values), limit}});
     expect(reply.status).toBe('success');
-    console.log(`40,000 depths, limit ${limit}, ms:`, reply.time);
-    expect(reply.time).toBeLessThan(limit ? 15000 : 5000);
+    console.log(`40,000 depths, limit ${limit}, check ${check}, ms:`, reply.time);
+    expect(reply.time).toBeLessThan(limit || check ? 15000 : 5000);
   }
 });

@@ -143,7 +143,7 @@ export const corePorosities=(source:AnalysisSource)=>coreFields(source)?.values.
   return factor===undefined?[]:[{...field,factor}];
 })??[];
 /** Every core point with the nearest depth of the log, no farther than one step, or with its bed. Nothing is averaged. */
-export function compareCore(source:AnalysisSource,choice:CoreChoice,log:LogSource,{input:{start},result}:PorosityStored,/** Shift of core by the depth match. Beds stand on matched depths. */shift:(depth:number)=>number=()=>0):CoreComparison{
+export function compareCore(source:AnalysisSource,choice:CoreChoice,log:LogSource,{input:{start},result}:{input:{start:number};result:Pick<PorosityResult,'total'|'effective'>},/** Shift of core by the depth match. Beds stand on matched depths. */shift:(depth:number)=>number=()=>0,/** Depth of the file for a depth of core. */place:(depth:number)=>number=depth=>depth):CoreComparison{
   const field=corePorosities(source).find(item=>item.ref===choice.field),depths=log.logs.depthsM,pairs:CorePair[]=[];
   if(!field)return {pairs,outside:0,empty:0,unread:0};
   const {points,missing,repeated}=corePoints(source,choice,choice.field);
@@ -156,8 +156,8 @@ export function compareCore(source:AnalysisSource,choice:CoreChoice,log:LogSourc
       else pairs.push({ref,row:at,depth,logDepth:depths[at],core:value*field.factor,total:result.total[row],effective:result.effective[row]});
       continue;
     }
-    const at=nearestSample(depths,depth),step=Math.max(at>0?Math.abs(depths[at]-depths[at-1]):0,at+1<depths.length?Math.abs(depths[at+1]-depths[at]):0),row=at-start;
-    if(row<0||row>=result.total.length||Math.abs(depths[at]-depth)>step+1e-9){outside++;continue;}
+    const placed=place(depth),at=nearestSample(depths,placed),step=Math.max(at>0?Math.abs(depths[at]-depths[at-1]):0,at+1<depths.length?Math.abs(depths[at+1]-depths[at]):0),row=at-start;
+    if(row<0||row>=result.total.length||Math.abs(depths[at]-placed)>step+1e-9){outside++;continue;}
     const total=result.total[row];
     if(total===null)empty++;
     else pairs.push({ref,row:at,depth,logDepth:depths[at],core:value*field.factor,total,effective:result.effective[row]});

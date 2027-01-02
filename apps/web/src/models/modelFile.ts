@@ -17,7 +17,7 @@ import {defaultNmr,nmrBases,spectrumId} from './nmrModel.ts';
 import type {StoredFit} from './nmrCore.ts';
 import type {NmrParameter,NmrSettings,NmrStored} from './nmrModel.ts';
 import type {PermeabilityLogSettings,PermeabilityLogStored} from './permeabilityLogModel.ts';
-import {asked,defaultJoint,jointComponents,jointCurves,jointLogNames,neededLogs} from './jointModel.ts';
+import {asked,defaultJoint,jointComponents,jointCurves,jointLogNames,neededFor,usedComponents} from './jointModel.ts';
 import type {JointSettings,JointStored} from './jointModel.ts';
 import type {JointLog} from '../adapters/compute/jointLogModel.ts';
 import {defaultRelative,phasePairs,references,relativeTitles,shapeNames} from './relativeModel.ts';
@@ -140,13 +140,13 @@ export function readChain(value:unknown):ChainSettings{
   const {shale,porosity,saturation,origin}=record(value),from=origin===undefined?undefined:record(origin);
   return {shale:string(shale,200),porosity:string(porosity,200),saturation:string(saturation,200),...from&&{origin:{chain:string(from.chain),file:string(from.file)}}};
 }
+const coreChoice=(value:unknown)=>{const choice=value===undefined?undefined:record(value);return choice&&{core:{sourceId:string(choice.sourceId),wellField:string(choice.wellField),well:string(choice.well),field:string(choice.field)}};};
 export function readPorosity(value:unknown):PorositySettings{
   const {method,curves,shale,from,to,values,confirmed,core,beds}=record(value),empty=defaultPorosity('density');
   if(!Object.hasOwn(porosityTitles,string(method)))fail();
-  const choice=core===undefined?undefined:record(core);
   return {method:method as PorosityMethod,curves:fields<PorosityCurve,number>(empty.curves,curves,position),shale:modelSource(shale),from:string(from,100),to:string(to,100),
     values:fields<PorosityParameter,string>(empty.values,values,item=>string(item,100)),confirmed:flag(confirmed),...divisionOf(beds),
-    ...choice&&{core:{sourceId:string(choice.sourceId),wellField:string(choice.wellField),well:string(choice.well),field:string(choice.field)}}};
+    ...coreChoice(core)};
 }
 /** A chain can change the method, and the result of the former one waits as outdated. */
 export function readPorosityResult(value:unknown,file:LogSource|undefined):PorosityStored|undefined{
@@ -351,23 +351,29 @@ export function readRelativeResult(value:unknown):RelativeStored{
 }
 
 export function readJoint(value:unknown):JointSettings{
-  const {curves,errors,properties,resistivity,water,limit,resistivityError,largeMisfit,from,to,confirmed}=record(value),given=record(properties),texts=(start:Readonly<Record<JointLog,string>>,item:unknown)=>fields<JointLog,string>(start,item,typedText);
-  return {curves:fields<JointLog,number>(defaultJoint.curves,curves,position),errors:texts(defaultJoint.errors,errors),properties:Object.fromEntries(jointComponents.map(component=>[component,texts(defaultJoint.properties[component],given[component])])) as JointSettings['properties'],
+  const {curves,errors,properties,mineral,check,core,resistivity,water,limit,resistivityError,largeMisfit,from,to,confirmed}=record(value),given=record(properties),texts=(start:Readonly<Record<JointLog,string>>,item:unknown)=>fields<JointLog,string>(start,item,typedText);
+  return {curves:fields<JointLog,number>(defaultJoint.curves,curves,position),errors:texts(defaultJoint.errors,errors),properties:Object.fromEntries(jointComponents.map(component=>[component,/** Files of the first version know one rock. */component==='mineral'&&given.mineral===undefined?defaultJoint.properties.mineral:texts(defaultJoint.properties[component],given[component])])) as JointSettings['properties'],mineral:mineral!==undefined&&flag(mineral),check:check!==undefined&&flag(check),...coreChoice(core),
     resistivity:position(resistivity),water:fields<SaturationParameter,string>(defaultJoint.water,water,typedText),limit:flag(limit),resistivityError:typedText(resistivityError),largeMisfit:typedText(largeMisfit),from:typedText(from),to:typedText(to),confirmed:flag(confirmed)};
 }
 export function readJointResult(value:unknown,source:LogSource|undefined):JointStored|undefined{
   const {fingerprint,result:stored,input:from}=record(value),result=record(stored),input=record(from),interval=record(input.interval),summary=record(result.summary),curves=record(input.curves),calculated=record(result.calculated),errors=record(result.errors),uncertainties=record(input.uncertainties),properties=record(input.properties);
   if(string(input.source)!==source?.id)return undefined;
-  const start=position(input.start),{length}=list(result.rock),used=jointLogNames.filter(log=>curves[log]!==undefined),spare=used.length>neededLogs,positive=(values:unknown[])=>values.every(item=>Number.isFinite(item)&&Number(item)>0)||fail();
-  if(used.length<neededLogs||Object.keys(curves).length!==used.length||start+length>source.logs.depthsM.length||!used.every(log=>jointCurves(source,log).some(option=>option.position===curves[log])))fail();
+  const start=position(input.start),{length}=list(result.rock),used=jointLogNames.filter(log=>curves[log]!==undefined),two=properties.mineral!==undefined,spare=used.length>neededFor(two),positive=(values:unknown[])=>values.every(item=>Number.isFinite(item)&&Number(item)>0)||fail();
+  if(used.length<neededFor(two)||two!==(result.mineral!=null)||Object.keys(curves).length!==used.length||start+length>source.logs.depthsM.length||!used.every(log=>jointCurves(source,log).some(option=>option.position===curves[log])))fail();
   for(const series of [result.rock,result.shaleVolume,result.porosity,...used.map(log=>calculated[log])])numbers(series,length,true);
   positive([input.largeMisfit,...used.map(log=>uncertainties[log])]);
   numbers([interval.from,interval.to,result.used,result.boundary,record(result.uncertainties).shaleVolume,record(result.uncertainties).porosity,...used.map(log=>errors[log])],6+used.length);
-  for(const component of jointComponents){const own=record(properties[component]);numbers(used.filter(log=>asked(component,log)).map(log=>own[log]),used.filter(log=>asked(component,log)).length);}
+  for(const component of usedComponents({mineral:two})){const own=record(properties[component]);numbers(used.filter(log=>asked(component,log)).map(log=>own[log]),used.filter(log=>asked(component,log)).length);}
   const shares=(value:unknown)=>{const {p10,median,p90}=record(value);numbers([p10,median,p90],3);};
   shares(summary.shaleVolume);shares(summary.porosity);
   if(spare){numbers(result.misfit,length,true);numbers([result.largeMisfit],1);shares(summary.misfit);if(!used.some(log=>log===result.worst))fail();}
   else if(result.misfit!==null||result.largeMisfit!==null||result.worst!==null)fail();
+  if(two){numbers(result.mineral,length,true);numbers([record(result.uncertainties).mineral],1);shares(summary.mineral);}
+  for(const item of result.checks===undefined?[]:spare?list(result.checks).map(record):fail()){
+    if(!used.some(log=>log===item.log))fail();
+    if(item.predicted===null)continue;
+    numbers(item.predicted,length,true);position(item.used);if(item.difference!==null)shares(item.difference);
+  }
   const electric=input.resistivity===undefined?undefined:record(input.resistivity);
   if((result.saturation!==undefined)!==!!electric)fail();
   if(electric){
@@ -381,5 +387,5 @@ export function readJointResult(value:unknown,source:LogSource|undefined):JointS
   }
   const reasons=record(result.excludedCounts);
   numbers(Object.values(reasons),Object.keys(reasons).length);string(result.version);
-  return {fingerprint:string(fingerprint,100),input:input as unknown as JointStored['input'],result:result as unknown as JointStored['result']};
+  return {fingerprint:string(fingerprint,100),input:input as unknown as JointStored['input'],result:{...result,mineral:result.mineral??null} as unknown as JointStored['result']};
 }

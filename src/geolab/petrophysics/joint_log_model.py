@@ -1,5 +1,7 @@
 """Volumes of rock, shale and pores from several logs at once, with water saturation.
 
+A second mineral can stand beside the rock. Every spare log can also be predicted from the others.
+
 At every depth the volumes minimise the sum of squared differences between measured and
 calculated logs, each divided by the uncertainty of its log. Volumes are from zero to one and
 their sum is one. Saturation follows from resistivity by Simandoux (1963). Density is in kg/m3,
@@ -16,8 +18,10 @@ from typing import Any
 FORMULA_VERSION = "joint-log-model-1"
 LOGS = ("gammaRay", "density", "neutron", "slowness")
 COMPONENTS = ("rock", "shale", "fluid")
-_LAST = len(COMPONENTS) - 1
-_SHALE = 1
+WITH_MINERAL = ("rock", "mineral", "shale", "fluid")
+# Shale and fluid are the last two with and without the second mineral.
+_SHALE = -2
+_FLUID = -1
 # Weight of the statement "a volume is unknown by about 100", which keeps every system solvable.
 _FAINT = 1e-4
 
@@ -92,7 +96,7 @@ def _faces(count: int) -> list[tuple[int, ...]]:
     ]
 
 
-_FACES = _faces(len(COMPONENTS))
+_FACES = {count: _faces(count) for count in (len(COMPONENTS), len(WITH_MINERAL))}
 
 
 def nearest_volumes(rows: list[list[float]], values: list[float]) -> tuple[list[float], bool]:
@@ -104,16 +108,17 @@ def nearest_volumes(rows: list[list[float]], values: list[float]) -> tuple[list[
     """
     best: list[float] | None = None
     least = 0.0
-    for face in _FACES:
+    count = len(rows[0])
+    for face in _FACES[count]:
         base, *others = face
-        volumes = [0.0] * len(COMPONENTS)
+        volumes = [0.0] * count
         if others:
             slopes = [[row[item] - row[base] for item in others] for row in rows]
             rest = [value - row[base] for row, value in zip(rows, values, strict=True)]
             size = range(len(others))
             matrix = [[sum(s[i] * s[j] for s in slopes) for j in size] for i in size]
             right = [sum(s[i] * r for s, r in zip(slopes, rest, strict=True)) for i in size]
-            if len(others) < _LAST:
+            if len(face) < count:
                 # An edge of the region can have equal properties at both ends.
                 for i in size:
                     matrix[i][i] += 1e-12
@@ -125,7 +130,7 @@ def nearest_volumes(rows: list[list[float]], values: list[float]) -> tuple[list[
             volumes[base] = 1.0
         if min(volumes) < 0:
             continue
-        if len(face) == len(COMPONENTS):
+        if len(face) == count:
             return volumes, False
         misfit = _misfit(rows, values, volumes)
         if best is None or misfit < least:
@@ -150,7 +155,7 @@ def volume_uncertainties(rows: list[list[float]]) -> list[float]:
     They are the same at every depth where no volume is zero. Errors of the properties
     themselves are not included.
     """
-    count = len(COMPONENTS)
+    count = len(rows[0])
     slopes = [[row[item] - row[0] for item in range(1, count)] for row in rows]
     size = range(count - 1)
     matrix = [
@@ -211,26 +216,26 @@ class _Resistivity:
         scale = uncertainty * measured
 
         def total(point: list[float]) -> float:
-            lack = max(0.0, measured - self.full(point[_SHALE], point[_LAST]))
+            lack = max(0.0, measured - self.full(point[_SHALE], point[_FLUID]))
             return _misfit(rows, values, point) + (lack / scale) ** 2
 
         # Where pores are absent the tangent says nothing, so the search also starts from
         # porosity that would explain the reading without shale.
         pores = min(1.0, (measured * self.a * self.water) ** (1 / self.m))
         starts = [volumes]
-        if volumes[_LAST] < 0.5 * pores:
-            solid = 1 - volumes[_LAST]
+        if volumes[_FLUID] < 0.5 * pores:
+            solid = 1 - volumes[_FLUID]
             share = (1 - pores) / solid if solid > 0 else 0.0
-            starts.append([*(volume * share for volume in volumes[:_LAST]), pores])
+            starts.append([*(volume * share for volume in volumes[:_FLUID]), pores])
         found: tuple[float, list[float], bool] | None = None
         for start in starts:
             point, value, edge = start, total(start), min(start) <= 0
             for _ in range(60):
-                porosity = max(point[_LAST], 1e-9)
+                porosity = max(point[_FLUID], 1e-9)
                 slope = self.m * porosity ** (self.m - 1) / (self.a * self.water)
                 conductivity = self.full(point[_SHALE], porosity)
-                extra = [0.0] * len(COMPONENTS)
-                extra[_SHALE], extra[_LAST] = 1 / self.clay / scale, slope / scale
+                extra = [0.0] * len(volumes)
+                extra[_SHALE], extra[_FLUID] = 1 / self.clay / scale, slope / scale
                 wanted = (measured - conductivity + slope * porosity) / scale
                 wanted += point[_SHALE] / self.clay / scale
                 target, zero = nearest_volumes([*rows, extra], [*values, wanted])
@@ -254,13 +259,15 @@ class _Resistivity:
         return found[1], found[2]
 
 
-def _properties(data: Mapping[str, Any], logs: Sequence[str]) -> dict[str, list[float]]:
+def _properties(
+    data: Mapping[str, Any], logs: Sequence[str], components: Sequence[str]
+) -> dict[str, list[float]]:
     """Return properties of every component for the chosen logs."""
     given = data.get("properties") or {}
     table: dict[str, list[float]] = {}
     for log in logs:
         row = []
-        for component in COMPONENTS:
+        for component in components:
             value = _number((given.get(component) or {}).get(log))
             if value is None:
                 raise ValueError(f"The property is missing: {component}, {log}.")
@@ -271,30 +278,74 @@ def _properties(data: Mapping[str, Any], logs: Sequence[str]) -> dict[str, list[
     return table
 
 
+def predict_log(data: Mapping[str, Any], log: str) -> dict[str, Any]:
+    """Calculate the model without ``log`` and compare the log it predicts with the measured one.
+
+    Differences are predicted minus measured, in the unit of Core.
+    """
+    rest = {name: curve for name, curve in data["logs"].items() if name != log}
+    plain = {**data, "logs": rest, "check": False}
+    # Resistivity acts on the volumes only through the limit.
+    if (data.get("resistivity") or {}).get("limit") is not True:
+        plain.pop("resistivity", None)
+    try:
+        result = run(plain)
+    except ValueError as error:
+        return {"log": log, "predicted": None, "problem": str(error)}
+    components = WITH_MINERAL if result["mineral"] is not None else COMPONENTS
+    row = _properties(data, [log], components)[log]
+    shares = [result[_SERIES[name]] for name in components]
+    measured = _curve(data["logs"][log]["values"], log)
+    predicted: list[float | None] = []
+    differences = []
+    for depth, value in enumerate(measured):
+        point = [series[depth] for series in shares]
+        if None in point:
+            predicted.append(None)
+            continue
+        expected = sum(response * volume for response, volume in zip(row, point, strict=True))
+        predicted.append(expected)
+        if value is not None:
+            differences.append(expected - value)
+    return {
+        "log": log,
+        "predicted": predicted,
+        "used": len(differences),
+        "difference": _summary(differences),
+    }
+
+
+_SERIES = {"rock": "rock", "mineral": "mineral", "shale": "shaleVolume", "fluid": "porosity"}
+
+
 def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None) -> dict[str, Any]:
     """Calculate every depth in the order of the input.
 
     ``logs`` holds curves and their uncertainties, ``properties`` the readings in pure rock,
-    shale and fluid. ``resistivity`` is optional: without it there is no saturation. With
+    shale and fluid, and in the second ``mineral`` when it is given. ``resistivity`` is optional: without it there is no saturation. With
     ``limit`` true saturation above one is not allowed and resistivity changes the volumes.
+    With ``check`` true every log is also predicted from the others.
     """
     given = data.get("logs") or {}
     logs = [name for name in LOGS if given.get(name) is not None]
     if len(logs) != len(given):
         raise ValueError("Unknown log of the joint model.")
-    spare = len(logs) - (len(COMPONENTS) - 1)
+    mineral = (data.get("properties") or {}).get("mineral") is not None
+    components = WITH_MINERAL if mineral else COMPONENTS
+    spare = len(logs) - (len(components) - 1)
     if spare < 0:
-        raise ValueError("The model needs at least two logs for rock, shale and pores.")
+        need = "three logs for two minerals" if mineral else "two logs for rock"
+        raise ValueError(f"The model needs at least {need}, shale and pores.")
     curves: list[list[float | None]] = []
     sigmas: list[float] = []
     for name in logs:
         curves.append(_curve(given[name].get("values"), name, len(curves[0]) if curves else None))
         sigmas.append(_positive(given[name].get("uncertainty"), "The uncertainty of a log"))
     count = len(curves[0])
-    properties = _properties(data, logs)
+    properties = _properties(data, logs, components)
     rows = [[v / sigma for v in properties[name]] for name, sigma in zip(logs, sigmas, strict=True)]
     deviations = volume_uncertainties(rows)
-    vague = [name for name, value in zip(COMPONENTS, deviations, strict=True) if value >= 1]
+    vague = [name for name, value in zip(components, deviations, strict=True) if value >= 1]
     if vague:
         raise ValueError(f"The chosen logs cannot tell these components apart: {', '.join(vague)}.")
     large = _positive(data.get("largeMisfit"), "The limit of misfit")
@@ -307,7 +358,7 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
         readings = _curve(electric.get("values"), "resistivity", count)
     doubt = _positive(electric.get("uncertainty"), "The uncertainty of resistivity") if limit else 1
 
-    volumes: dict[str, list[float | None]] = {name: [] for name in COMPONENTS}
+    volumes: dict[str, list[float | None]] = {name: [] for name in components}
     saturation: list[float | None] = []
     free: list[float | None] = []
     misfits: list[float | None] = []
@@ -336,7 +387,7 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
             continue
         values = [value / sigma for value, sigma in zip(measured, sigmas, strict=True)]
         point, edge = nearest_volumes(rows, values)
-        free.append(point[_LAST])
+        free.append(point[_FLUID])
         water = None
         if equation is not None:
             if resistivity is None:
@@ -345,10 +396,10 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
                 leave(waterless, "resistivity_not_positive")
             else:
                 conductivity = 1 / resistivity
-                if limit and equation.full(point[_SHALE], point[_LAST]) < conductivity:
+                if limit and equation.full(point[_SHALE], point[_FLUID]) < conductivity:
                     point, edge = equation.limited(rows, values, point, conductivity, doubt)
                     limited += 1
-                water = equation.saturation(conductivity, point[_SHALE], point[_LAST])
+                water = equation.saturation(conductivity, point[_SHALE], point[_FLUID])
                 if water is None:
                     leave(waterless, "no_pores")
                 elif limit:
@@ -356,7 +407,7 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
                     water = min(water, 1.0)
         boundary += edge
         saturation.append(water)
-        for name, volume in zip(COMPONENTS, point, strict=True):
+        for name, volume in zip(components, point, strict=True):
             volumes[name].append(volume)
         total = 0.0
         for index, (name, row, sigma) in enumerate(zip(logs, rows, sigmas, strict=True)):
@@ -374,6 +425,7 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
         "version": FORMULA_VERSION,
         "logs": logs,
         "rock": volumes["rock"],
+        "mineral": volumes.get("mineral"),
         "shaleVolume": volumes["shale"],
         "porosity": volumes["fluid"],
         "calculated": calculated,
@@ -384,7 +436,7 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
         # In uncertainties of the log: one means a difference that was expected.
         "errors": errors,
         "worst": max(logs, key=lambda name: errors[name]) if spare else None,
-        "uncertainties": {"shaleVolume": deviations[_SHALE], "porosity": deviations[_LAST]},
+        "uncertainties": {"shaleVolume": deviations[_SHALE], "porosity": deviations[_FLUID]},
         "excludedCounts": reasons,
         "summary": {
             "shaleVolume": _summary(volumes["shale"]),
@@ -393,6 +445,11 @@ def run(data: Mapping[str, Any], report: Callable[[int, int], Any] | None = None
             "misfit": _summary(misfits),
         },
     }
+    if mineral:
+        result["uncertainties"]["mineral"] = deviations[1]
+        result["summary"]["mineral"] = _summary(volumes["mineral"])
+    if data.get("check") is True and spare:
+        result["checks"] = [predict_log(data, name) for name in logs]
     if equation is not None:
         result["saturation"] = saturation
         result["saturationExcludedCounts"] = waterless
