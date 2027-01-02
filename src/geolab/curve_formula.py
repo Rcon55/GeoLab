@@ -6,14 +6,20 @@ name is an input that the caller gives. The text reaches nothing else: no files,
 
 A missing number stays missing. An operation without a finite real result gives a missing number
 too, and never zero. Only ``limit`` keeps a value within bounds.
+
+``mean(x)`` and the other functions of a bed read all samples of a bed by the rules of
+``log_picking.take_reading`` and give this one value to every depth of the bed.
 """
 
 from __future__ import annotations
 
 import math
 import re
+from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+
+from geolab.log_picking import take_reading
 
 LANGUAGE_VERSION = "curve-formula-1"
 MAX_TEXT = 20_000
@@ -64,6 +70,8 @@ class FormulaLine:
     line: int
     steps: tuple[tuple, ...]
     inputs: tuple[str, ...]
+    beds: bool = False
+    """The line itself has a function of a bed."""
 
 
 @dataclass(frozen=True)
@@ -84,6 +92,19 @@ class CurveValues:
     """Depths where an input of the line has no value."""
     failed: int = 0
     """Depths where all inputs are known and the formula gives no value."""
+    outside: int = 0
+    """Depths without a value that lie in no bed, for lines that use functions of a bed."""
+
+
+@dataclass(frozen=True)
+class Beds:
+    """Beds that the functions of a bed read. Bounds go down and do not overlap, in metres."""
+
+    bounds: Sequence[tuple[float, float]]
+    inset: float = 0.0
+    """Samples closer to a boundary than this are not read."""
+    moved: Mapping[str, Sequence[float]] = field(default_factory=dict)
+    """Depths of inputs that a depth match has moved. Other inputs stand at the given depths."""
 
 
 def _real(value: float) -> float:
@@ -125,6 +146,14 @@ OPERATORS: dict[str, tuple[int, Callable[[float, float], float]]] = {
     "^": (7, _power),
 }
 _UNARY = 6
+# Functions of a bed and their ways to take a reading. Without brackets these words are free names.
+BED_FUNCTIONS = {
+    "mean": "mean",
+    "median": "median",
+    "geomean": "geometric",
+    "low": "minimum",
+    "high": "maximum",
+}
 RESERVED = frozenset({*FUNCTIONS, "and", "or", DEPTH})
 
 _NAME = r"[A-Za-zА-Яа-яЁё_][0-9A-Za-zА-Яа-яЁё_]*"
@@ -228,7 +257,8 @@ class _Parser:
     def _word(self, token: _Token) -> None:
         name = token.text
         called = self.tokens[self.place].text == "("
-        if name not in FUNCTIONS:
+        bed = called and name in BED_FUNCTIONS
+        if name not in FUNCTIONS and not bed:
             if called:
                 raise _Mistake(token.at, "function", name)
             self.names.append(token)
@@ -246,10 +276,10 @@ class _Parser:
                 self._expression(0)
                 count += 1
         self._close()
-        fewest, most, _ = FUNCTIONS[name]
+        fewest, most = (1, 1) if bed else FUNCTIONS[name][:2]
         if not fewest <= count <= most:
             raise _Mistake(token.at, "arguments", name)
-        self.steps.append(("function", name, count))
+        self.steps.append(("bed", BED_FUNCTIONS[name]) if bed else ("function", name, count))
 
 
 def read_formula(text: str) -> Formula:
@@ -291,7 +321,13 @@ def read_formula(text: str) -> Formula:
                     raise _Mistake(token.at, "broken", used)
                 elif used != DEPTH:
                     needed[used] = None
-            lines[name] = FormulaLine(name, number, tuple(parser.steps), tuple(needed))
+            lines[name] = FormulaLine(
+                name,
+                number,
+                tuple(parser.steps),
+                tuple(needed),
+                any(step[0] == "bed" for step in parser.steps),
+            )
             inputs.update(needed)
         except _Mistake as mistake:
             errors.append(FormulaError(number, mistake.at + 1, mistake.code, mistake.name))
@@ -320,12 +356,36 @@ def _choose(columns: list[list[float]]) -> list[float]:
     ]
 
 
+def _bed_places(places: Sequence[float], beds: Beds) -> list[int]:
+    """Number of the bed of every depth, or -1. The top belongs to its bed."""
+    tops = [top for top, _ in beds.bounds]
+    found = []
+    for depth in places:
+        at = bisect_right(tops, depth) - 1
+        found.append(at if at >= 0 and depth < beds.bounds[at][1] else -1)
+    return found
+
+
+def _common_places(
+    line: FormulaLine, depths: Sequence[float], beds: Beds
+) -> Sequence[float] | None:
+    """Depths of all inputs of a line. None when they are moved differently."""
+    found = [beds.moved.get(name, depths) for name in line.inputs] or [depths]
+    return found[0] if all(list(item) == list(found[0]) for item in found[1:]) else None
+
+
 def calculate_curves(
     formula: Formula,
     inputs: Mapping[str, Sequence[float | None]],
     depths: Sequence[float],
+    beds: Beds | None = None,
 ) -> list[CurveValues]:
-    """Calculate every line whose inputs are all given. All columns are as long as ``depths``."""
+    """Calculate every line whose inputs are all given. All columns are as long as ``depths``.
+
+    A line with a function of a bed is left out without ``beds``, and also when its inputs are
+    moved differently: one depth of the file then means several depths of the section. Lines that
+    use such a line are left out with it.
+    """
     size = len(depths)
     known: dict[str, list[float]] = {DEPTH: [_real(float(value)) for value in depths]}
     for name in formula.inputs:
@@ -335,11 +395,23 @@ def calculate_curves(
             known[name] = [
                 math.nan if value is None else _real(float(value)) for value in inputs[name]
             ]
+    if beds and any(len(places) != size for places in beds.moved.values()):
+        raise ValueError("An input is moved to another number of depths.")
     given = set(known)
+    beyond: dict[str, set[int]] = {}
     results = []
     for line in formula.lines:
-        if not given.issuperset(line.inputs):
+        used = [step[1] for step in line.steps if step[0] == "name"]
+        if not given.issuperset(line.inputs) or not all(name in known for name in used):
             continue
+        outside = set().union(*(beyond.get(name, ()) for name in used))
+        places, numbers = depths, []
+        if line.beds:
+            places = _common_places(line, depths, beds) if beds else None
+            if places is None:
+                continue
+            numbers = _bed_places(places, beds)
+            outside.update(index for index, number in enumerate(numbers) if number < 0)
         stack: list[list[float]] = []
         for step in line.steps:
             if step[0] == "number":
@@ -348,6 +420,18 @@ def calculate_curves(
                 stack.append(known[step[1]])
             elif step[0] == "negative":
                 stack.append([-value for value in stack.pop()])
+            elif step[0] == "bed":
+                values = stack.pop()
+                readings = [
+                    take_reading(places, values, top, base, beds.inset, step[1]).value
+                    for top, base in beds.bounds
+                ]
+                stack.append(
+                    [
+                        math.nan if number < 0 or readings[number] is None else readings[number]
+                        for number in numbers
+                    ]
+                )
             else:
                 count = 2 if step[0] == "operator" else step[2]
                 columns = stack[-count:]
@@ -358,7 +442,9 @@ def calculate_curves(
                     table = OPERATORS if step[0] == "operator" else FUNCTIONS
                     stack.append(_step(table[step[1]][-1], columns))
         values = known[line.name] = stack.pop()
-        empty = [index for index, value in enumerate(values) if math.isnan(value)]
+        beyond[line.name] = outside
+        lost = [index for index, value in enumerate(values) if math.isnan(value)]
+        empty = [index for index in lost if index not in outside]
         missing = sum(
             any(math.isnan(known[name][index]) for name in line.inputs) for index in empty
         )
@@ -368,6 +454,7 @@ def calculate_curves(
                 [None if math.isnan(value) else value for value in values],
                 missing,
                 len(empty) - missing,
+                len(lost) - len(empty),
             )
         )
     return results

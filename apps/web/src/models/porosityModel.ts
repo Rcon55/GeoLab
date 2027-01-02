@@ -55,11 +55,15 @@ export function suggestPorosity(method:PorosityMethod,source:LogSource,shaleMode
   return {...defaultPorosity(method),curves:{...none,...Object.fromEntries(methodCurves[method].map(curve=>[curve,clearCurve(source,curveQuantities[curve])]))},
     shale:shaleModels.length===1?'model:'+shaleModels[0]:''};
 }
-/** The model that a setting names. */
-export const inputModel=(shale:string)=>shale.startsWith('model:')?shale.slice('model:'.length):undefined;
+/** The model or the calculation by own formulas that a setting names. */
+export const inputModel=(setting:string)=>setting.startsWith('model:')?setting.slice('model:'.length).replace(/:\d+$/,''):undefined;
+/** Number of the line of a calculation: `model:<id>:<number>`. Other models have none. */
+export const inputLine=(setting:string)=>{const found=/^model:.+:(\d+)$/.exec(setting);return found?Number(found[1]):undefined;};
+/** Curve of another model on a track. A line of a calculation is shown as a fraction, whatever its unit is. */
+export const modelCurve=(setting:string,/** Position among the curves of a model. */position:number)=>({logId:modelSourceId(inputModel(setting)!,'log'),position:inputLine(setting)??position,unit:inputLine(setting)===undefined?null:'fraction'});
 
-/** The result of another model: its curve on the depths of the file, or the reason why there is none. */
-export type ModelSupply=(model:string,what:'total'|'effective'|'shale')=>{fingerprint:string;values:Float64Array}|{problem:string};
+/** The result of another model or a line of a calculation: fractions on the depths of the file, or the reason why there are none. */
+export type ModelSupply=(model:string,what:'total'|'effective'|'shale',line?:number)=>{fingerprint:string;values:Float64Array}|{problem:string};
 export type PreparedPorosity={input?:PorosityInput;problem?:string;fingerprint?:string;start:number;count:number;interval?:Interval;range?:Interval};
 export function preparePorosity(source:LogSource|undefined,settings:PorositySettings,supply:ModelSupply):PreparedPorosity{
   const empty={start:0,count:0},{method,curves,shale}=settings;
@@ -79,7 +83,7 @@ export function preparePorosity(source:LogSource|undefined,settings:PorositySett
   if(!shale)return {...rows,problem:'Choose where shale volume comes from.'};
   const model=inputModel(shale);
   if(model!==undefined){
-    const supplied=supply(model,'shale');
+    const supplied=supply(model,'shale',inputLine(shale));
     if('problem' in supplied)return {...rows,problem:supplied.problem};
     volumes=slice({values:supplied.values,factor:1});origin=supplied.fingerprint;
   }else if(shale!=='none'){
@@ -187,11 +191,11 @@ export function porosityChartSettings(model:string,{kind,part}:PorosityChart,sou
   if(kind==='tracks'){
     const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:null});
     const track=(curves:Track['curves'],more:Partial<Track>={}):Track=>({id:crypto.randomUUID(),core:[],curves,...more});
-    const colors:Record<PorosityCurve,string>={density:'#b4234b',neutron:'#1f6fb2',slowness:'#7c3aed'},log=modelSourceId(model,'log'),{shale}=input,shaleModel=inputModel(shale);
+    const colors:Record<PorosityCurve,string>={density:'#b4234b',neutron:'#1f6fb2',slowness:'#7c3aed'},log=modelSourceId(model,'log'),{shale}=input;
     const scale=(position:number)=>defaultScale({...source,quantities:{...source.quantities,...Object.fromEntries(Object.entries(input.curves).map(([curve,at])=>[at,curveQuantities[curve as PorosityCurve]]))}},position);
     kept.set('tracks',[
       track(Object.entries(input.curves).map(([curve,position])=>view(source.id,position,colors[curve as PorosityCurve],scale(position)))),
-      ...shale==='none'?[]:[track([shaleModel!==undefined?view(modelSourceId(shaleModel,'log'),1,'#7a5a1f',{left:0,right:1,log:false}):view(source.id,Number(shale.slice('curve:'.length)),'#7a5a1f',defaultScale(source,Number(shale.slice('curve:'.length))))])],
+      ...shale==='none'?[]:[track([inputModel(shale)!==undefined?{...view('',1,'#7a5a1f',{left:0,right:1,log:false}),...modelCurve(shale,1)}:view(source.id,Number(shale.slice('curve:'.length)),'#7a5a1f',defaultScale(source,Number(shale.slice('curve:'.length))))])],
       track([view(log,1,'#6b7280',{left:.5,right:0,log:false}),view(log,2,'#0f766e',{left:.5,right:0,log:false})],
         core&&{core:[{id:crypto.randomUUID(),field:core.choice.field,color:'#c2410c',scale:{left:.5/core.factor,right:0,log:false},unit:null}]})]);
     kept.set('interval',{...input.interval});

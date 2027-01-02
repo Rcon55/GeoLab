@@ -6,12 +6,13 @@ import {calculateCurves, readFormula} from '../../../src/geolab/curve_formula.ts
 const {tolerance, cases} = JSON.parse(readFileSync(new URL('../../../tests/fixtures/curve_formula.json', import.meta.url), 'utf8'));
 const numbers = values => Float64Array.from(values, value => value ?? NaN);
 
-for (const [title, {text, inputs, depths, results, errors, names}] of Object.entries(cases)) test(`formula: ${title}`, () => {
+for (const [title, {text, inputs, depths, results, errors, names, beds}] of Object.entries(cases)) test(`formula: ${title}`, () => {
   const formula = readFormula(text);
   assert.deepEqual(formula.errors.map(({line, column, code, name}) => [line, column, code, name]), errors);
   if (names) assert.deepEqual(formula.inputs, names);
-  const found = calculateCurves(formula, new Map(Object.entries(inputs).map(([name, values]) => [name, numbers(values)])), numbers(depths));
-  assert.deepEqual(found.map(({name, missing, failed}) => ({name, missing, failed})), results.map(({name, missing, failed}) => ({name, missing, failed})));
+  const found = calculateCurves(formula, new Map(Object.entries(inputs).map(([name, values]) => [name, numbers(values)])), numbers(depths),
+    beds && {...beds, moved: new Map(Object.entries(beds.moved ?? {}).map(([name, places]) => [name, numbers(places)]))});
+  assert.deepEqual(found.map(({name, missing, failed, outside}) => ({name, missing, failed, outside})), results.map(({name, missing, failed, outside = 0}) => ({name, missing, failed, outside})));
   found.forEach(({values}, index) => results[index].values.forEach((expected, row) => {
     if (expected === null) assert.ok(Number.isNaN(values[row]));
     else assert.ok(Math.abs(values[row] - expected) <= Math.max(1e-15, tolerance * Math.abs(expected)), `${values[row]} is not ${expected}`);

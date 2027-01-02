@@ -325,8 +325,8 @@ function LogsPanel({api,chart}:Pick<IDockviewPanelProps,'api'>&{chart:ChartObjec
  const {subsets,views,updateChart,charts,cores,chooseCore,missing}=useSession();
  const label=chartName(chart,t);
  const settingsTarget=useChartSettingsHost(api.id,label,true);
- const {calculatedLogs,marksOf,logModelOf,outdatedOf}=useModelContext(),model=readModelSource(chart.sourceId)?.model,chain=model?chainOf(charts,model):undefined,owner=setOwner(chart)!;
- const calculatedBy=model?logModelOf(model):undefined,drawn=calculatedBy&&'drawn' in calculatedBy?calculatedBy.drawn:undefined;
+ const {calculatedLogs,marksOf,calculatorOf,logModelOf,outdatedOf}=useModelContext(),model=readModelSource(chart.sourceId)?.model,chain=model?chainOf(charts,model):undefined,owner=setOwner(chart)!;
+ const calculatedBy=model?logModelOf(model):undefined,drawn=calculatedBy&&'drawn' in calculatedBy?calculatedBy.drawn:model?calculatorOf(model)?.rows:undefined;
  const source=logs.find(item=>item.id===baseSource(charts,chart.sourceId)),all=useMemo(()=>[...logs,...calculatedLogs],[logs,calculatedLogs]);
  const marks=useMemo(()=>marksOf(chart.sourceId),[marksOf,chart.sourceId]);
  const onCore=useCallback((sourceId:string|null)=>chooseCore(api.id,sourceId),[chooseCore,api.id]);

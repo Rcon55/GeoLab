@@ -15,7 +15,7 @@ import {hash} from './leverettModel.ts';
 import {readInterval,shorten} from './logInput.ts';
 import {cellText,makeTable,placeValues} from './logTable.ts';
 import type {Translate} from './logTable.ts';
-import {inputModel} from './porosityModel.ts';
+import {inputModel,modelCurve} from './porosityModel.ts';
 import type {ModelSupply,PreparedPorosity} from './porosityModel.ts';
 import {inputCurve} from './saturationModel.ts';
 
@@ -103,7 +103,7 @@ export function permeabilityLogChartSettings(model:string,{kind}:PermeabilityLog
   const overlay=core?.overlay;
   kept.set('tracks',[
     {id:id(),core:overlay?.porosity?[{id:id(),field:overlay.porosity.field,color:'#c2410c',scale:{left:.5/overlay.porosity.factor,right:0,log:false},unit:null}]:[],
-      curves:[porosityModel===undefined?view(source.id,Number(input.porosity.slice('curve:'.length)),'#0f766e',pores):view(modelSourceId(porosityModel,'log'),input.pores==='effective'?2:1,'#0f766e',pores)]},
+      curves:[porosityModel===undefined?view(source.id,Number(input.porosity.slice('curve:'.length)),'#0f766e',pores):{...view('',1,'#0f766e',pores),...modelCurve(input.porosity,input.pores==='effective'?2:1)}]},
     {id:id(),core:overlay?[{id:id(),field:overlay.permeability.field,color:'#c2410c',scale:{left:low*MD/overlay.permeability.factor,right:high*MD/overlay.permeability.factor,log:true},unit:null}]:[],
       curves:[view(log,1,'#1f6fb2',{left:low,right:high,log:true}),view(log,2,'#b91c1c',{left:low,right:high,log:true})]},
   ] satisfies Track[]);

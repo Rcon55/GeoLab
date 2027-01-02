@@ -236,13 +236,13 @@ const coreWell=(value:unknown)=>{const link=value===undefined?undefined:record(v
 const porosityKind=(value:unknown)=>value==='effective'||value==='total'?value:fail();
 /** A text is kept as it was typed, whatever it says. A curve of the file that does not exist is an error of the project, a deleted model is not. */
 export function readCalculator(value:unknown,source:LogSource|undefined):CalculatorSettings{
-  const {language,text,inputs,results,last}=record(value),end=position(last),numbered=(item:unknown)=>{const number=position(item);return number>0&&number<=end?number:fail();},unique=(items:readonly unknown[])=>{if(new Set(items).size!==items.length)fail();};
+  const {language,text,inputs,results,last,beds,division}=record(value),end=position(last),numbered=(item:unknown)=>{const number=position(item);return number>0&&number<=end?number:fail();},unique=(items:readonly unknown[])=>{if(new Set(items).size!==items.length)fail();};
   if(!source)fail();
   const read={language:string(language,100),text:string(text),last:end,inputs:list(inputs).map((item):CalculatorInput=>{
     const {name,number,source:key,unit}=record(item),from=string(key,200),curve=/^curve:(\d+)$/.exec(from);
     if(curve?!source!.logs.curves.some(({position,values})=>position===Number(curve[1])&&values.length===source!.logs.depthsM.length):from&&keyModel(from)===undefined)fail();
     return {name:string(name),number:numbered(number),source:from,unit:string(unit,100)};
-  }),results:list(results).map((item):CalculatorResult=>{const {name,number,quantity,unit}=record(item),kind=string(quantity,200);if(kind&&!quantityOf(kind))fail();return {name:string(name),number:numbered(number),quantity:kind,unit:string(unit,100)};})};
+  }),results:list(results).map((item):CalculatorResult=>{const {name,number,quantity,unit}=record(item),kind=string(quantity,200);if(kind&&!quantityOf(kind))fail();return {name:string(name),number:numbered(number),quantity:kind,unit:string(unit,100)};}),...divisionOf(beds),...division!==undefined&&{division:string(division,200)}};
   if(end>maxNumber||[read.inputs,read.results].some(items=>items.length>maxEntries))fail();
   unique(read.inputs.map(({name})=>name));unique(read.results.map(({name})=>name));unique([...read.inputs,...read.results].map(({number})=>number));
   return read;

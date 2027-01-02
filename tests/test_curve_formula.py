@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from geolab.curve_formula import MESSAGES, calculate_curves, read_formula
+from geolab.curve_formula import MESSAGES, Beds, calculate_curves, read_formula
 from geolab.petrophysics.log_porosity import density_porosity
 from geolab.petrophysics.shale_volume import gamma_ray_index, shale_volume
 from geolab.petrophysics.water_saturation import archie
@@ -20,9 +20,11 @@ def test_shared_cases(case):
     assert [list(astuple(error)) for error in formula.errors] == case["errors"]
     if "names" in case:
         assert list(formula.inputs) == case["names"]
-    results = calculate_curves(formula, case["inputs"], case["depths"])
-    assert [(item.name, item.missing, item.failed) for item in results] == [
-        (item["name"], item["missing"], item["failed"]) for item in case["results"]
+    beds = Beds(**case["beds"]) if "beds" in case else None
+    results = calculate_curves(formula, case["inputs"], case["depths"], beds)
+    assert [(item.name, item.missing, item.failed, item.outside) for item in results] == [
+        (item["name"], item["missing"], item["failed"], item.get("outside", 0))
+        for item in case["results"]
     ]
     for result, expected in zip(results, case["results"], strict=True):
         assert [value is None for value in result.values] == [

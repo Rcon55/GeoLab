@@ -1,5 +1,5 @@
-import {calculateCurves,isInputName,languageVersion,readFormula} from '../../../../src/geolab/curve_formula.ts';
-import type {Formula} from '../../../../src/geolab/curve_formula.ts';
+import {calculateCurves,commonPlaces,isInputName,languageVersion,readFormula} from '../../../../src/geolab/curve_formula.ts';
+import type {Beds,Formula} from '../../../../src/geolab/curve_formula.ts';
 import {fieldRef,localSourceRef,rowRef} from '../../../../src/geolab/identity.ts';
 import {applyRule,displayUnits,logUnit,unitConversion,unitLabel,usualQuantity} from '../../../../src/geolab/units/dictionary.ts';
 import type {UnitRule} from '../../../../src/geolab/units/dictionary.ts';
@@ -7,6 +7,7 @@ import {curveView,maxTracks,trackColors} from '../logs/trackModel.ts';
 import type {Track} from '../logs/trackModel.ts';
 import type {LogSource} from '../logs/logSource.ts';
 import {cellText} from '../models/logTable.ts';
+import type {NewColumn} from '../picking/readings.ts';
 import type {Translate} from '../models/logTable.ts';
 import type {KeptSettings} from '../workspace/chartSettings.ts';
 import type {IdentifiedTable} from '../workspace/relations.ts';
@@ -18,7 +19,8 @@ export type CalculatorInput={name:string;/** Belongs to its column in tables and
   /** Unit of the formula. Empty takes the numbers as they are. */unit:string};
 /** A line of the formula. It keeps its number while it is renamed, so tracks and other calculations follow it. */
 export type CalculatorResult={name:string;number:number;/** Empty when the author did not declare it. */quantity:string;unit:string};
-export type CalculatorSettings={language:string;text:string;inputs:readonly CalculatorInput[];results:readonly CalculatorResult[];/** Last number that was given. */last:number};
+export type CalculatorSettings={language:string;text:string;inputs:readonly CalculatorInput[];results:readonly CalculatorResult[];/** Last number that was given. */last:number;
+  /** Division whose readings are calculated instead of depths. */beds?:string;/** Division that the functions of a bed read. Only for depths. */division?:string};
 export const emptyCalculator:CalculatorSettings={language:languageVersion,text:'',inputs:[],results:[],last:0};
 /** More than a formula of 200 lines can name. */
 export const maxEntries=1000;
@@ -29,7 +31,8 @@ export const maxNumber=100_000;
 export type InputCurve={key:string;name:string;/** As the curve keeps it: show it with `unitLabel`. */unit:string;/** Declared, or the one that says how to convert the unit. */quantity:string;declared:boolean;/** Name of the model that calculated the curve. */model?:string};
 export type CalculatorCurves={/** In the order of the file, then of models. */options:readonly InputCurve[];/** Curves that would close a circle, with the names of its members. */circular:ReadonlyMap<string,string>};
 /** What stands behind a chosen source. */
-export type Supplied={curve?:InputCurve;values?:Float64Array;/** The source is going to be calculated again. */outdated?:boolean;/** Why there are no values. */problem?:string};
+export type Supplied={curve?:InputCurve;values?:Float64Array;/** The source is going to be calculated again. */outdated?:boolean;/** Why there are no values. */problem?:string;
+  /** Depths after matching, when they are not those of the file. */places?:Float64Array;/** Column that the division lacks. */unread?:NewColumn;/** Beds whose value a person chose. */manual?:readonly number[]};
 
 /** Shares and permeability have one unit for several quantities, and the numbers convert alike. */
 const alike=['porosity_fraction','absolute_permeability_m2'];
@@ -87,18 +90,6 @@ export function formulaOf(text:string):Formula{
 export const usedSources=({text,inputs}:CalculatorSettings)=>{const names=formulaOf(text).inputs;return [...new Set(inputs.filter(({name,source})=>source&&names.includes(name)).map(({source})=>source))];};
 /** Models that the calculation reads. */
 export const calculatorModels=(settings:CalculatorSettings)=>[...new Set(usedSources(settings).flatMap(key=>keyModel(key)??[]))];
-/** The way from one calculation through the inputs to another, both included. It has at least one step. */
-export function findCircle(items:readonly {id:string;calculator?:CalculatorSettings}[],from:string,to:string,seen=new Set<string>()):string[]|undefined{
-  if(seen.has(from))return undefined;
-  seen.add(from);
-  const settings=items.find(({id})=>id===from)?.calculator;
-  for(const next of settings?calculatorModels(settings):[]){
-    if(next===to)return [from,to];
-    const way=findCircle(items,next,to,seen);
-    if(way)return [from,...way];
-  }
-  return undefined;
-}
 type Named={name:string};
 /** Keeps entries by name. A name that gives way to one new name was renamed. */
 function follow<Entry extends Named>(entries:readonly Entry[],before:readonly string[],now:readonly string[],make:(name:string)=>Entry):Entry[]{
@@ -131,30 +122,42 @@ export function insertCurve(settings:CalculatorSettings,text:string,from:number,
   const next=text.slice(0,from)+name+text.slice(to),{inputs,last,...rest}=changeText(settings,next,curves),known=inputs.find(input=>input.name===name);
   return {at:from+name.length,settings:{...rest,last:known?last:last+1,inputs:known?inputs.map(input=>input===known?chooseSource(input,curve):input):[...inputs,chooseSource({name,number:last+1,source:'',unit:''},curve)]}};
 }
-/** Another file: curves are found by the names they had, models belong to the former file. */
-export const moveCalculator=(settings:CalculatorSettings,from:readonly InputCurve[],to:readonly InputCurve[]):CalculatorSettings=>({...settings,inputs:settings.inputs.map(input=>{
+/** A line without mistakes calls a function of a bed. */
+export const readsBeds=(text:string)=>formulaOf(text).lines.some(({beds})=>beds);
+/** Another file: curves are found by the names they had, models and beds belong to the former file. */
+export const moveCalculator=({beds:_,division:__,...settings}:CalculatorSettings,from:readonly InputCurve[],to:readonly InputCurve[]):CalculatorSettings=>({...settings,inputs:settings.inputs.map(input=>{
   const name=keyModel(input.source)===undefined?from.find(({key})=>key===input.source)?.name:undefined;
   return chooseSource(input,name===undefined?namedCurve(input.name,to):namedCurve(name,to));
 })});
 
 export type CalculatorInputState=CalculatorInput&Supplied&{/** Numbers without a known unit. */plain:boolean};
-export type CalculatorLine=CalculatorResult&{line:number;values:Float64Array;missing:number;failed:number;count:number;min:number;max:number};
-export type Calculation={formula:Formula;inputs:readonly CalculatorInputState[];/** Calculated lines in the order of the text. */lines:readonly CalculatorLine[];/** Lines that wait for an input, with the names of inputs. */waiting:readonly {name:string;line:number;inputs:readonly string[]}[];/** An input is going to change. */outdated:boolean};
+export type CalculatorLine=CalculatorResult&{line:number;values:Float64Array;missing:number;failed:number;/** Depths without a value that lie in no bed. */outside:number;/** The line itself has a function of a bed. */bedded:boolean;count:number;min:number;max:number};
+export type Calculation={formula:Formula;inputs:readonly CalculatorInputState[];/** Calculated lines in the order of the text. */lines:readonly CalculatorLine[];/** Lines that wait for an input, with the names of inputs. */waiting:readonly {name:string;line:number;inputs:readonly string[]}[];
+  /** Lines that have their inputs and still cannot be calculated. */stopped:readonly {name:string;line:number;problem:string;names:readonly string[]}[];/** An input is going to change. */outdated:boolean};
 
-export function calculate(depths:Float64Array,{text,inputs,results}:CalculatorSettings,supply:(source:string)=>Supplied):Calculation{
+export function calculate(depths:Float64Array,{text,inputs,results,beds:rows}:CalculatorSettings,supply:(source:string)=>Supplied,/** Beds of the chosen division. Depths that a match has moved come with the inputs. */division?:Omit<Beds,'moved'>):Calculation{
   const formula=formulaOf(text),states=formula.inputs.map((name):CalculatorInputState=>{
     const input=inputs.find(item=>item.name===name)??{name,number:0,source:'',unit:''},{values,...found}=input.source?supply(input.source):{} as Supplied,{curve}=found,rule=curve&&ruleOf(curve,input.unit);
     return {...input,...found,plain:!!curve&&!curve.quantity,values:values&&rule&&(rule.factor!==1||rule.offset)?values.map(value=>applyRule(value,rule)):values};
   });
   const given=new Map(states.flatMap(({name,values})=>values?[[name,values]]:[]));
-  const lines=calculateCurves(formula,given,depths).map((found):CalculatorLine=>{
+  const beds=division&&{...division,moved:new Map(states.flatMap(({name,places})=>places?[[name,places]]:[]))};
+  const lines=calculateCurves(formula,given,depths,beds).map((found):CalculatorLine=>{
     const own=results.find(({name})=>name===found.name)??{name:found.name,number:0,quantity:'',unit:''};
     let count=0,min=Infinity,max=-Infinity;
     for(const value of found.values)if(!Number.isNaN(value)){count++;if(value<min)min=value;if(value>max)max=value;}
-    return {...found,...own,line:formula.lines.find(({name})=>name===found.name)!.line,count,min,max};
+    const {line,beds:bedded}=formula.lines.find(({name})=>name===found.name)!;
+    return {...found,...own,line,bedded,count,min,max};
   });
   const waiting=formula.lines.flatMap(({name,line,inputs})=>{const wanted=inputs.filter(input=>!given.has(input));return wanted.length?[{name,line,inputs:wanted}]:[];});
-  return {formula,inputs:states,lines,waiting,outdated:states.some(state=>!!state.outdated)};
+  const done=new Set(lines.map(({name})=>name)),stopped=formula.lines.flatMap(item=>{
+    const {name,line,inputs,steps}=item;
+    if(done.has(name)||waiting.some(other=>other.name===name))return [];
+    const behind=steps.flatMap(step=>step[0]==='name'&&formula.lines.some(other=>other.name===step[1])&&!done.has(step[1])?[step[1]]:[]);
+    return [{name,line,names:behind.length?[...new Set(behind)]:inputs,problem:behind.length?'{name} waits for: {names}.':rows!==undefined?'{name} is not calculated: functions of a bed read its samples, and here a bed already has one value.':
+      !beds?'{name} is not calculated: choose the division into beds for functions of a bed.':!commonPlaces(item,depths,beds)?'{name} is not calculated: the depth match moves {names} differently, so one depth of the file means several depths of the section.':'{name} is not calculated.'}];
+  });
+  return {formula,inputs:states,lines,waiting,stopped,outdated:states.some(state=>!!state.outdated)};
 }
 
 /** Spellings that LAS files and their readers know. */
@@ -162,32 +165,37 @@ const spellings:Record<string,string>={'g/cm³':'g/cm3','kg/m³':'kg/m3','Ω·m'
 export const resultUnit=(quantity:string,unit:string)=>quantity&&logUnit(quantity,unit)===undefined?spellings[unit]??unit:unit;
 /** Units that a curve of a log can keep with this quantity. */
 export const resultUnits=(quantity:string)=>displayUnits(quantity).filter(unit=>logUnit(quantity,resultUnit(quantity,unit))!==undefined);
-/** Results as curves of the well. A line that is not calculated now keeps its place, so nothing else takes its number. */
-export function calculatorLog(model:string,name:string,source:LogSource,{results,last,text}:CalculatorSettings,{lines}:Calculation):LogSource{
+/** Says whether values were averaged before or after the formula. */
+export const orders={readings:'readings of beds first, then the formula',depths:'the formula by depth first, then one value for a bed'} as const;
+/** Results as curves of the well, in the rows of their inputs. A line that is not calculated now keeps its place, so nothing else takes its number. */
+export function calculatorLog(model:string,name:string,source:LogSource,{results,last,text,beds}:CalculatorSettings,{lines}:Calculation,t:Translate):LogSource{
   const nothing=new Float64Array(source.logs.depthsM.length).fill(NaN),rows=text.split('\n');
   const curves=Array.from({length:last},(_,index)=>{
     const position=index+1,line=lines.find(item=>item.number===position),own=results.find(item=>item.number===position);
-    return {position,name:own?.name??'',unit:own?resultUnit(own.quantity,own.unit):'',description:line?rows[line.line-1].split('#')[0].trim().slice(0,200):'',values:line?.values??nothing,shape:[1],origin:'derived' as const};
+    return {position,name:own?.name??'',unit:own?resultUnit(own.quantity,own.unit):'',description:line?rows[line.line-1].split('#')[0].trim().slice(0,200)+(beds!==undefined?' · '+t(orders.readings):line.bedded?' · '+t(orders.depths):''):'',values:line?.values??nothing,shape:[1],origin:'derived' as const};
   });
   return {id:'model:'+model+':log',name,fileName:source.fileName,checksum:'',spectra:[],images:[],logs:{...source.logs,curves},
     quantities:Object.fromEntries(results.flatMap(({number,quantity,unit})=>quantity&&logUnit(quantity,resultUnit(quantity,unit))!==undefined?[[number,quantity]]:[]))};
 }
 
+/** Fields of beds stand beyond all numbers of lines and inputs. */
+export const bedFields=maxNumber+1,handField=maxNumber+6;
 type Column={name:string;number:number;values?:Float64Array;unit:string;quantity:string};
 /** Columns of the table after the depth. A line with a mistake keeps an empty one, so charts do not lose their axes while it is typed. */
 const columnsOf=(settings:CalculatorSettings,{formula,inputs,lines}:Calculation):Column[]=>[...settings.inputs.filter(({source})=>source).map(({name,number,unit})=>{const own=inputs.find(item=>item.name===name);return {name,number,values:own?.values,unit:unit||own?.curve?.unit||'',quantity:unit&&own?.curve?.quantity||''};}),
   ...lineNames(formula,settings.text).flatMap(name=>lines.find(line=>line.name===name)??settings.results.find(result=>result.name===name)??[])];
-/** Depths with a value of any input or line. Rows are those of the file, so a selection is seen on its depth tracks. */
+/** Depths with a value of any input or line, or all beds. Rows are those of the file, so a selection is seen on its depth tracks. */
 export function calculatorTable(model:string,name:string,source:LogSource,settings:CalculatorSettings,calculation:Calculation,t:Translate):IdentifiedTable{
-  const id='model:'+model+':curves',own=localSourceRef(id),log=localSourceRef(source.id),columns=columnsOf(settings,calculation),{depthsM}=source.logs,ordinals:string[]=[],rows:string[][]=[];
+  const id='model:'+model+':curves',own=localSourceRef(id),log=localSourceRef(source.id),columns=columnsOf(settings,calculation),{depthsM}=source.logs,ordinals:string[]=[],rows:string[][]=[],{beds}=source;
+  const byHand=beds?calculation.inputs.filter(({manual})=>manual?.length):[];
   for(let index=0;index<depthsM.length;index++){
-    if(columns.every(({values})=>!values||Number.isNaN(values[index])))continue;
+    if(!beds&&columns.every(({values})=>!values||Number.isNaN(values[index])))continue;
     ordinals.push(String(index+1));
-    rows.push([cellText(depthsM[index]),...columns.map(({values})=>values?cellText(values[index]):'')]);
+    rows.push([cellText(depthsM[index]),...columns.map(({values})=>values?cellText(values[index]):''),...byHand.length?[byHand.filter(({manual})=>manual!.includes(index)).map(({name})=>name).join(', ')]:[]]);
   }
-  return {id,name,decimal:'.',table:{headers:[t('Depth')+' [m]',...columns.map(({name,unit})=>name+(unit?' ['+unitLabel(unit)+']':''))],rows},
+  return {id,name,decimal:'.',table:{headers:[t('Depth')+' [m]',...columns.map(({name,unit})=>name+(unit?' ['+unitLabel(unit)+']':'')),...byHand.length?[t('Set by hand')]:[]],rows},
     units:{0:{quantity:'depth_m',unit:'m'},...Object.fromEntries(columns.flatMap(({quantity,unit},index)=>quantity?[[index+1,{quantity,unit}]]:[]))},
-    identity:{source:own,rows:ordinals.map(ordinal=>rowRef(log,ordinal)),fields:[0,...columns.map(({number})=>number)].map(number=>fieldRef(own,number)),ordinals,checksum:null,parsing:{}}};
+    identity:{source:own,rows:ordinals.map(ordinal=>rowRef(log,ordinal)),fields:[0,...columns.map(({number})=>number),...byHand.length?[handField]:[]].map(number=>fieldRef(own,number)),ordinals,checksum:null,parsing:{}}};
 }
 
 export type CalculatorChart={title:string;kind:ChartKind;part:'curves'|'log'};

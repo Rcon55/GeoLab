@@ -5,6 +5,7 @@ const functions:readonly [string,string][]=[
   ['sqrt(x)','square root'],['ln(x), lg(x)','natural and decimal logarithm'],['exp(x)','e to the power x'],['abs(x)','number without its sign'],
   ['min(a, b, …), max(a, b, …)','the smallest and the largest of 2–20 values'],['limit(x, low, high)','keeps x between two numbers'],['if(condition, a, b)','a when the condition is true, otherwise b'],
 ];
+const bedFunctions:readonly [string,string][]=[['mean(x)','mean'],['median(x)','median'],['geomean(x)','geometric mean, for values above zero'],['low(x), high(x)','the smallest and the largest value']];
 /** The language of formulas in short. */
 export default function CalculatorHelp({close}:{close:()=>void}){
   const t=useTranslation();
@@ -17,6 +18,11 @@ export default function CalculatorHelp({close}:{close:()=>void}){
     <h3>{t('Operations')}</h3>
     <p>{t('From the first to the last: ^, a minus before a number, * and /, + and −, comparisons < <= > >= ==, and, or. So −2^2 is −4, and 2^3^2 is 2^9. A true comparison is 1, a false one is 0.')}</p>
     <table><tbody>{functions.map(([name,text])=><tr key={name}><th scope="row"><code>{name}</code></th><td>{t(text)}</td></tr>)}</tbody></table>
+    <h3>{t('Functions of a bed')}</h3>
+    <p>{t('They read all samples of a bed and give one value to every depth of it. Choose the division into beds above the formula. Samples near the boundaries are left out as in the readings of this division. Outside the beds there is no value.')}</p>
+    <pre><code>{'phi_bed = mean(phi)\nclean = GR < median(GR)'}</code></pre>
+    <table><tbody>{bedFunctions.map(([name,text])=><tr key={name}><th scope="row"><code>{name}</code></th><td>{t(text)}</td></tr>)}</tbody></table>
+    <p>{t('Another way is to calculate by readings of beds: then a formula gets one value for a bed, also one set by hand. The two ways give different numbers, because a mean of a formula is not the formula of a mean.')}</p>
     <h3>{t('Depths without a value')}</h3>
     <p>{t('A missing reading gives no result at this depth. Division by zero, a root of a negative number and a logarithm of a number that is not positive give no result either, and never zero. Results are not cut to a range unless the formula does it with limit.')}</p>
     <h3>{t('Units')}</h3>

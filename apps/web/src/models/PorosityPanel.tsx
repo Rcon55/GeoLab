@@ -1,6 +1,7 @@
 import {unitLabel} from '../../../../src/geolab/units/dictionary.ts';
 import {BedChoice,BedNotes,OtherModels} from './BedChoice';
 import {useCurveNote} from '../dictionary/quantities';
+import {LineOptions} from './LineOptions';
 import {MatchWarning} from './MatchWarning';
 import {fillMessage,useLanguage} from '../i18n';
 import {useSession} from '../workspace/dataSession';
@@ -33,7 +34,7 @@ export const porosityReasons:Record<string,string>={missing_density:'no density 
 /** The page of a porosity model. The record of the catalog has set its method. */
 export default function PorosityPanel({id,visible,screen}:{id:string;/** The screen is in front. */visible:boolean;screen:string}){
   const {t,language}=useLanguage(),curveNote=useCurveNote();
-  const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,sources,porosityOf,coreOf}=useModelContext(),state=porosityOf(id);
+  const session=useSession(),{charts}=session,chart=findChart(charts,id),{logs,sources,porosityOf,coreOf,linesFor}=useModelContext(),state=porosityOf(id);
   const prepared=state?.prepared,stored=state?.stored;
   const calculation=usePageCalculation(id,visible);
   const core=state?.settings.core,coreSource=sources.find(item=>item.id===core?.sourceId),coreField=coreSource&&corePorosities(coreSource).find(field=>field.ref===core!.field),comparison=coreOf(id);
@@ -43,6 +44,7 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
   const chain=chainOf(charts,id);
   const {settings,source,outdated}=state,{method,values}=settings,result=stored?.result,made=!!stored?.input.beds;
   const shales=charts.items.filter(item=>item.kind==='shale'&&item.sourceId===chart.sourceId&&item.shale?.beds===settings.beds&&(!chain||item.id===chain.chain!.shale)),ready=source?shaleCurves(source):[];
+  const lines=linesFor(id,'shale_volume_fraction',settings.beds);
   const change=(patch:Partial<PorositySettings>)=>session.updateChart(id,{porosity:{...settings,...patch}});
   /** Other readings can belong to another rock, so the user checks the values again. */
   const place=(patch:Partial<PorositySettings>)=>change({confirmed:false,...patch});
@@ -57,7 +59,7 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
   }}</ModelField>;
   const input=(key:string,label:string,help:string,value:string,write:(value:string)=>void,placeholder?:string)=><ModelField key={key} id={id+key} label={t(label)} help={t(help)}>{fieldId=>
     <input id={fieldId} disabled={!!chain&&(key==='from'||key==='to')} inputMode="decimal" autoComplete="off" placeholder={placeholder} value={value} onChange={event=>write(event.target.value)}/>}</ModelField>;
-  const {range}=prepared,model=inputModel(settings.shale),known=!settings.shale||settings.shale==='none'||shales.some(item=>item.id===model)||ready.some(({position})=>'curve:'+position===settings.shale);
+  const {range}=prepared,model=inputModel(settings.shale),known=!settings.shale||settings.shale==='none'||shales.some(item=>'model:'+item.id===settings.shale)||lines.some(({setting})=>setting===settings.shale)||ready.some(({position})=>'curve:'+position===settings.shale);
   const reasons=result&&Object.entries({...result.excludedCounts.total,...result.excludedCounts.effective});
   return <ModelFrame name={chartName(chart,t)} theory={PorosityTheory} charts={porosityCharts(method)} ready={!!result&&!!source} create={create}
     missing={({part})=>part==='core'&&!comparison?.pairs.length?'Choose core with porosity in the “Comparison with core” block first.':undefined}>
@@ -77,11 +79,11 @@ export default function PorosityPanel({id,visible,screen}:{id:string;/** The scr
       <div className="model-fields"><ModelField id={id+'shale'} label={t('Shale volume from')} help={t('Shale holds water that does not move, so it is taken out of effective porosity. The result of another model follows its changes. Without a correction effective porosity equals total porosity.')}>{fieldId=>
         <select id={fieldId} value={settings.shale} onChange={event=>change({shale:event.target.value})}>
           <option value="" disabled>{t('Choose…')}</option>{!known&&<option value={settings.shale}>{t('Source is gone')}</option>}
-          {shales.map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}
+          {shales.map(item=><option key={item.id} value={'model:'+item.id}>{t('Model')}: {chartName(item,t)}</option>)}<LineOptions lines={lines}/>
           {ready.map(({position,name,unit,...own})=><option key={position} value={'curve:'+position}>{t('Curve of the file')}: {name}, {unitLabel(unit)}{curveNote(own)}</option>)}
           <option value="none">{t('No shale correction')}</option></select>}</ModelField></div>
       <OtherModels kind="shale" logId={chart.sourceId} beds={settings.beds}/>
-      {!shales.length&&!ready.length&&<p className="note">{t('This file has no shale volume yet. Create the shale volume model in the catalog, or calculate without the correction.')}</p>}</ModelBlock>
+      {!shales.length&&!ready.length&&!lines.length&&<p className="note">{t('This file has no shale volume yet. Create the shale volume model in the catalog, or calculate without the correction.')}</p>}</ModelBlock>
     <ModelBlock title={t('Properties of the rock')} number={3}>
       <div className="model-fields">{preset('Rock','Fills the value of the matrix with a usual one. You can change it below.',rocks,'matrix')}{preset('Fluid','Fills the value of the fluid with a usual one. You can change it below.',fluids,'fluid')}
         {parametersOf(method,!!settings.shale&&settings.shale!=='none').map(key=>input(key,porosityLabels[key].label,porosityLabels[key].help,values[key],value=>fill({[key]:value})))}</div>

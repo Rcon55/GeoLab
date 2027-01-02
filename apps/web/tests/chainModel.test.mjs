@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyChain,chainChecks,chainInput,chainOf,chainTable,changeCommon,changeFile,compareSettings,copyChain,joinChain,joinPlan,relinkResult,relinked,chooseEquation,chooseMethod,confirmStep,filled,firstMethod,includeShale,soundChains,stepNumbers,suggestChain,usesShale} from '../src/models/chainModel.ts';
 import {readChain} from '../src/models/modelFile.ts';
-import {createChart,findChart,noCharts} from '../src/workspace/screens.ts';
+import {changeChart,createChart,findChart,noCharts} from '../src/workspace/screens.ts';
 import {emptySession,readSession,writeSession} from '../src/project/snapshot.ts';
 import {objectTree} from '../src/objects/nodes.ts';
 
@@ -45,6 +45,9 @@ test('shale can be left out, and the equation stays as it was chosen',()=>{
   const back=includeShale(clean,chain,true);
   assert.deepEqual([of(back,'porosity').shale,of(back,'saturation').shale],['model:chart-s','model:chart-s']);
   assert.ok(soundChains(clean));
+  // Porosity can take shale volume by own formulas, like a curve of the file, and the chain stays whole.
+  const own=changeChart(clean,'chart-p',{porosity:{...of(clean,'porosity'),shale:'model:chart-k:2'}});
+  assert.ok(soundChains(own));assert.ok(!soundChains(changeChart(clean,'chart-p',{porosity:{...of(clean,'porosity'),shale:'model:chart-k'}})));
 });
 
 test('another method keeps its numbers and asks to confirm',()=>{

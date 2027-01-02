@@ -82,10 +82,28 @@ export function baseSource(charts:Charts,sourceId:string|undefined){
 export const setOwner=(chart:Pick<ChartObject,'id'|'sourceId'>|undefined)=>chart&&(readModelSource(chart.sourceId)?.model??chart.id);
 export const chartsOf=(charts:Charts,model:string)=>charts.items.filter(chart=>readModelSource(chart.sourceId)?.model===model);
 export const chartsOfLayering=(charts:Charts,layering:string)=>charts.items.filter(chart=>readPickingSource(chart.sourceId)?.layering===layering);
+/** Settings of a model that can name another one. */
+const inputSettings=({porosity,saturation,permeabilityLog}:ChartObject,/** Also those that the equation does not read now. */all=false)=>
+  [porosity?.shale,permeabilityLog?.core,permeabilityLog?.porosity,saturation?.porosity,all||saturation?.equation==='simandoux'?saturation?.shale:undefined].flatMap(input=>input===undefined?[]:inputModel(input)??[]);
+const inputsOf=(chart:ChartObject,all?:boolean)=>chart.calculator?calculatorModels(chart.calculator):inputSettings(chart,all);
 /** Models that take the result of this one. */
-export const dependentModels=(charts:Charts,model:string)=>charts.items.filter(({porosity,saturation,permeabilityLog,calculator})=>!!calculator&&calculatorModels(calculator).includes(model)||[porosity?.shale,permeabilityLog?.core,permeabilityLog?.porosity,saturation?.porosity,saturation?.equation==='simandoux'?saturation.shale:undefined].some(input=>input!==undefined&&inputModel(input)===model));
+export const dependentModels=(charts:Charts,model:string)=>charts.items.filter(chart=>inputsOf(chart).includes(model));
+/** The way from one model through its inputs to another, both included. It has at least one step. */
+export function findCircle(charts:Pick<Charts,'items'>,from:string,to:string,seen=new Set<string>()):string[]|undefined{
+  if(seen.has(from))return undefined;
+  seen.add(from);
+  const chart=charts.items.find(({id})=>id===from);
+  for(const next of chart?inputsOf(chart,true):[]){
+    if(next===to)return [from,to];
+    const way=findCircle(charts,next,to,seen);
+    if(way)return [from,...way];
+  }
+  return undefined;
+}
+/** Division whose readings a model takes instead of the curves. */
+export const bedsOf=({shale,porosity,saturation,calculator}:ChartObject)=>(shale??porosity??saturation??calculator)?.beds;
 /** Models that read beds of this division. */
-export const modelsOfLayering=(charts:Charts,layering:string)=>charts.items.filter(({shale,porosity,saturation})=>(shale??porosity??saturation)?.beds===layering);
+export const modelsOfLayering=(charts:Charts,layering:string)=>charts.items.filter(chart=>bedsOf(chart)===layering||chart.calculator?.division===layering);
 export const dropCharts=(charts:Charts,sourceId:string):Charts=>({...charts,items:charts.items.filter(chart=>baseSource(charts,chart.sourceId)!==sourceId)});
 
 /** Named tabs with their arrangement. One chart can stand on several screens. */

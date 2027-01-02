@@ -4,7 +4,7 @@
 
 ### Requirement: Read calculated curves in log models
 
-Log models SHALL accept a result of a calculation with a declared fitting quantity from the same file. A model by depths SHALL accept a calculation by depths, and a model by beds a calculation of the same division. A model MUST wait for an outdated or failed input and name it.
+Log models that take shale volume or porosity from another model SHALL also accept a result of a calculation with a declared fitting quantity from the same file. A model by depths SHALL accept a calculation by depths, and a model by beds a calculation of the same division. A model MUST wait for an outdated or failed input and name it.
 
 #### Scenario: Own shale volume
 

@@ -822,6 +822,427 @@
     ]
    ]
   },
+  "functions of a bed": {
+   "text": "a = mean(x)\nb = median(x)\nc = geomean(x)\nd = low(x)\ne = high(x)\nf = x - a\ng = mean(2 * x) / 2",
+   "inputs": {
+    "x": [
+     1,
+     2,
+     6,
+     null,
+     3,
+     9,
+     5
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      3,
+      3,
+      3,
+      6,
+      6,
+      6,
+      null
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "b",
+     "values": [
+      2,
+      2,
+      2,
+      6,
+      6,
+      6,
+      null
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "c",
+     "values": [
+      2.2894284851066637,
+      2.2894284851066637,
+      2.2894284851066637,
+      5.196152422706632,
+      5.196152422706632,
+      5.196152422706632,
+      null
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "d",
+     "values": [
+      1,
+      1,
+      1,
+      3,
+      3,
+      3,
+      null
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "e",
+     "values": [
+      6,
+      6,
+      6,
+      9,
+      9,
+      9,
+      null
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "f",
+     "values": [
+      -2,
+      -1,
+      3,
+      null,
+      -3,
+      3,
+      null
+     ],
+     "missing": 1,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "g",
+     "values": [
+      3,
+      3,
+      3,
+      6,
+      6,
+      6,
+      null
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    }
+   ],
+   "errors": [],
+   "names": [
+    "x"
+   ],
+   "beds": {
+    "bounds": [
+     [
+      100,
+      103
+     ],
+     [
+      103,
+      106
+     ]
+    ],
+    "inset": 0
+   }
+  },
+  "inset and thin beds": {
+   "text": "a = mean(x)\nb = a + 1",
+   "inputs": {
+    "x": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     null
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102,
+    103,
+    104,
+    105
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      null,
+      3,
+      3,
+      3,
+      null,
+      null
+     ],
+     "missing": 1,
+     "failed": 1,
+     "outside": 1
+    },
+    {
+     "name": "b",
+     "values": [
+      null,
+      4,
+      4,
+      4,
+      null,
+      null
+     ],
+     "missing": 1,
+     "failed": 1,
+     "outside": 1
+    }
+   ],
+   "errors": [],
+   "beds": {
+    "bounds": [
+     [
+      100.5,
+      103.5
+     ],
+     [
+      103.5,
+      105.5
+     ]
+    ],
+    "inset": 1.1
+   }
+  },
+  "a geometric mean needs positive values": {
+   "text": "a = geomean(x)",
+   "inputs": {
+    "x": [
+     1,
+     0,
+     4,
+     4
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102,
+    103
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      null,
+      null,
+      4,
+      4
+     ],
+     "missing": 0,
+     "failed": 2
+    }
+   ],
+   "errors": [],
+   "beds": {
+    "bounds": [
+     [
+      100,
+      102
+     ],
+     [
+      102,
+      104
+     ]
+    ],
+    "inset": 0
+   }
+  },
+  "moved inputs are read at their places": {
+   "text": "a = mean(x)\nb = mean(y)\nc = mean(x + y)\nd = c + 1\ne = a + b\nf = mean(x * 2)",
+   "inputs": {
+    "x": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "y": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "depths": [
+    100,
+    101,
+    102,
+    103
+   ],
+   "results": [
+    {
+     "name": "a",
+     "values": [
+      null,
+      2.5,
+      2.5,
+      4
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "b",
+     "values": [
+      1.5,
+      1.5,
+      3.5,
+      3.5
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "e",
+     "values": [
+      null,
+      4,
+      6,
+      7.5
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    },
+    {
+     "name": "f",
+     "values": [
+      null,
+      5,
+      5,
+      8
+     ],
+     "missing": 0,
+     "failed": 0,
+     "outside": 1
+    }
+   ],
+   "errors": [],
+   "beds": {
+    "bounds": [
+     [
+      100,
+      102
+     ],
+     [
+      102,
+      104
+     ]
+    ],
+    "inset": 0,
+    "moved": {
+     "x": [
+      99,
+      100,
+      101,
+      102
+     ]
+    }
+   }
+  },
+  "a line of beds waits for beds": {
+   "text": "a = mean(x)\nb = a * 2\nc = x",
+   "inputs": {
+    "x": [
+     1
+    ]
+   },
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "c",
+     "values": [
+      1
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [],
+   "names": [
+    "x"
+   ]
+  },
+  "words of beds are free names without brackets": {
+   "text": "low = mean + 1\nhigh = low * 2\na = mean(1, 2)\nb = mean()",
+   "inputs": {
+    "mean": [
+     1
+    ]
+   },
+   "depths": [
+    100
+   ],
+   "results": [
+    {
+     "name": "low",
+     "values": [
+      2
+     ],
+     "missing": 0,
+     "failed": 0
+    },
+    {
+     "name": "high",
+     "values": [
+      4
+     ],
+     "missing": 0,
+     "failed": 0
+    }
+   ],
+   "errors": [
+    [
+     3,
+     5,
+     "arguments",
+     "mean"
+    ],
+    [
+     4,
+     5,
+     "arguments",
+     "mean"
+    ]
+   ],
+   "names": [
+    "mean"
+   ]
+  },
   "nothing": {
    "text": " \n# only a comment\n",
    "inputs": {},
