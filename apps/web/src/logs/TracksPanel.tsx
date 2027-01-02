@@ -42,6 +42,7 @@ import {layeringName} from '../picking/layering';
 import type {Layering} from '../picking/layering';
 import {pickingSourceId} from '../workspace/screens';
 import {hasSampleTable} from './sampleTable';
+import LogExportDialog from './LogExportDialog';
 import './logs.css';
 import '../picking/picking.css';
 
@@ -79,7 +80,7 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
   const [stored,setTracks]=useKept<Track[]>(kept,'tracks',()=>defaultTracks(source));
   const [interval,setInterval]=useKept<Interval>(kept,'interval',()=>fullInterval([source]));
   const [cursor,setCursor]=useState<number|null>(null);
-  const [height,setHeight]=useState(400);
+  const [height,setHeight]=useState(400),[exporting,setExporting]=useState(false);
   const [storedLink,setLink]=useKept<CoreLink|undefined>(kept,'link',undefined),[linking,setLinking]=useState(false);
   const selection=useScientificSelection();
   const usable=useMemo(()=>cores.filter(core=>coreFields(core)?.values.length),[cores]);
@@ -213,7 +214,9 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
       <Button small icon="zoom-out" aria-label={t('Zoom out')} title={t('Zoom out')} onClick={()=>setInterval(zoomInterval(interval,2,(interval.from+interval.to)/2,full))}/>
       <Button small onClick={()=>setInterval(full)}>{t('Whole well')}</Button>
       {showTable&&<><Button small icon="th" disabled={!hasSampleTable(source)} title={t('Every curve of the file by depth')} onClick={()=>showTable(source.id,source.name)}>{t('Log table')}</Button>
-        <Button small icon="th-derived" disabled={!tools.layering||!tools.readings.columns.length} title={t(tools.readings.columns.length?'Readings of the beds, a row for every bed':'There are no readings yet. Take them with the Readings tool.')} onClick={()=>tools.layering&&showTable(pickingSourceId(tools.layering),layeringName(tools.layering,t))}>{t('Table of readings')}</Button></>}
+        <Button small icon="th-derived" disabled={!tools.layering||!tools.readings.columns.length} title={t(tools.readings.columns.length?'Readings of the beds, a row for every bed':'There are no readings yet. Take them with the Readings tool.')} onClick={()=>tools.layering&&showTable(pickingSourceId(tools.layering),layeringName(tools.layering,t))}>{t('Table of readings')}</Button>
+        <Button small icon="export" disabled={!hasSampleTable(source)} title={t('Save curves of the file and calculated ones')} onClick={()=>setExporting(true)}>{t('Export')}</Button></>}
+      {exporting&&<LogExportDialog source={source} close={()=>setExporting(false)}/>}
       {usable.length>0&&!linking&&<Button small icon="link" onClick={()=>setLinking(true)}>{t(link?'Change core':'Show core')}</Button>}
       {link&&<Button small minimal onClick={()=>{setLink(undefined);onCore(null);setTracks(previous=>previous.map(track=>({...track,core:[]})).filter(track=>track.curves.length||track.spectrum||track.image));}}>{t('Remove core')}</Button>}
     </div>
