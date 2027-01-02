@@ -8,6 +8,7 @@ import type {ModelOutcome} from '../adapters/compute/pythonModel';
 import {fillMessage,useLanguage} from '../i18n';
 import {useSession} from '../workspace/dataSession';
 import {chartName,findChart} from '../workspace/screens';
+import ChainJoin from './ChainJoin';
 import ChainNote from './ChainNote';
 import {chainOf} from './chainModel';
 import {CalculationStatus,ModelBlock,ModelField,ModelFrame,OutdatedTag,notStarted,useModelCharts} from './ModelFrame';
@@ -76,7 +77,7 @@ export default function SaturationPanel({id,visible,screen}:{id:string;/** The s
   const nothing=source&&(!models('porosity').length&&!readyPorosity(source).length?'This file has no porosity yet. Create a porosity model in the catalog first.':shaly&&!models('shale').length&&!shaleCurves(source).length?'This file has no shale volume yet. Create the shale volume model in the catalog first, or choose Archie.':undefined);
   const mixed=shaly&&!!shaleOfPorosity&&!!settings.shale&&shaleOfPorosity!==settings.shale;
   return <ModelFrame name={chartName(chart,t)} theory={SaturationTheory} charts={saturationCharts} ready={!!result&&!!source} create={create}>
-    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/><ChainNote chain={chain} screen={screen} id={id}/>
+    <ModelBlock title={t('Data')} number={1}><MatchWarning logId={chart.sourceId} beds={settings.beds!==undefined}/><ChainNote chain={chain} screen={screen} id={id}/>{!chain&&source&&<ChainJoin id={id} screen={screen}/>}
       <div className="model-fields"><label>{t('Well logs')}<select disabled={!!chain} value={chart.sourceId} onChange={event=>{const next=logs.find(item=>item.id===event.target.value);if(next)session.updateChart(id,{sourceId:next.id,saturation:{...suggestSaturation(next,models('porosity',next.id,null).map(item=>item.id),models('shale',next.id,null).map(item=>item.id)),equation,values}});}}>
           {!source&&<option value={chart.sourceId}>{t('Not loaded')}</option>}{logs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <BedChoice disabled={!!chain} id={id} logId={chart.sourceId} beds={settings.beds} choose={beds=>{

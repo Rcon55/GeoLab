@@ -129,22 +129,25 @@ export type SaturationChart={title:string;kind:ChartKind;part:'curves'|'log'};
 export const saturationCharts:readonly SaturationChart[]=[{title:'Depth plot',kind:'tracks',part:'log'},{title:'Pickett plot',kind:'crossplot',part:'curves'},{title:'Table of values',kind:'table',part:'curves'}];
 /** Models that the result was made from, when they still have results of their own. */
 export type Chain={porosity?:{id:string;stored:PorosityStored};shale?:{id:string;stored:ShaleStored}};
+/** Six groups: gamma ray, resistivity, curves of porosity, shale volume, porosity, saturation. A group can be empty. */
+export function saturationTracks(model:string,source:LogSource,{input}:Pick<SaturationStored,'input'>,{porosity,shale}:Chain):Track['curves'][]{
+  const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:''}),linear=(left:number,right:number)=>({left,right,log:false});
+  const own=(position:number,color:string,quantity:string)=>view(source.id,position,color,defaultScale({...source,quantities:{...source.quantities,[position]:quantity}},position));
+  const curve=(setting:string)=>setting.startsWith('curve:')?Number(setting.slice('curve:'.length)):undefined;
+  const colors:Record<PorosityCurve,string>={density:'#b4234b',neutron:'#1f6fb2',slowness:'#7c3aed'},volume=input.shale!=='none'?input.shale:porosity?.stored.input.shale??'none',ready=curve(volume),pores=curve(input.porosity);
+  return [
+    shale?[own(shale.stored.input.curve,'#15803d','gamma_ray_gapi')]:[],
+    [own(input.resistivity,'#c2410c',quantity)],
+    porosity?Object.entries(porosity.stored.input.curves).map(([name,position])=>own(position,colors[name as PorosityCurve],curveQuantities[name as PorosityCurve])):[],
+    shale?[view(modelSourceId(shale.id,'log'),1,'#7a5a1f',linear(0,1))]:ready?[own(ready,'#7a5a1f','shale_volume_fraction')]:[],
+    porosity?[view(modelSourceId(porosity.id,'log'),1,'#6b7280',linear(.5,0)),view(modelSourceId(porosity.id,'log'),2,'#0f766e',linear(.5,0))]:pores?[own(pores,'#0f766e','porosity_fraction')]:[],
+    [view(modelSourceId(model,'log'),1,'#1f6fb2',linear(1.5,0))]];
+}
 /** An ordinary chart that starts with these settings. The user changes them as in any other chart. */
-export function saturationChartSettings(model:string,{kind,part}:SaturationChart,source:LogSource,{input,result}:SaturationStored,{porosity,shale}:Chain):KeptSettings{
+export function saturationChartSettings(model:string,{kind,part}:SaturationChart,source:LogSource,{input,result}:SaturationStored,chain:Chain):KeptSettings{
   const kept:KeptSettings=new Map();
   if(kind==='tracks'){
-    const view=(logId:string,position:number,color:string,scale:Track['curves'][number]['scale'])=>({id:crypto.randomUUID(),logId,position,color,scale,unit:''}),linear=(left:number,right:number)=>({left,right,log:false});
-    const own=(position:number,color:string,quantity:string)=>view(source.id,position,color,defaultScale({...source,quantities:{...source.quantities,[position]:quantity}},position));
-    const curve=(setting:string)=>setting.startsWith('curve:')?Number(setting.slice('curve:'.length)):undefined;
-    const colors:Record<PorosityCurve,string>={density:'#b4234b',neutron:'#1f6fb2',slowness:'#7c3aed'},volume=input.shale!=='none'?input.shale:porosity?.stored.input.shale??'none',ready=curve(volume),pores=curve(input.porosity);
-    const tracks:Track['curves'][]=[
-      shale?[own(shale.stored.input.curve,'#15803d','gamma_ray_gapi')]:[],
-      [own(input.resistivity,'#c2410c',quantity)],
-      porosity?Object.entries(porosity.stored.input.curves).map(([name,position])=>own(position,colors[name as PorosityCurve],curveQuantities[name as PorosityCurve])):[],
-      shale?[view(modelSourceId(shale.id,'log'),1,'#7a5a1f',linear(0,1))]:ready?[own(ready,'#7a5a1f','shale_volume_fraction')]:[],
-      porosity?[view(modelSourceId(porosity.id,'log'),1,'#6b7280',linear(.5,0)),view(modelSourceId(porosity.id,'log'),2,'#0f766e',linear(.5,0))]:pores?[own(pores,'#0f766e','porosity_fraction')]:[],
-      [view(modelSourceId(model,'log'),1,'#1f6fb2',linear(1.5,0))]];
-    kept.set('tracks',tracks.filter(curves=>curves.length).map((curves):Track=>({id:crypto.randomUUID(),core:[],curves})));
+    kept.set('tracks',saturationTracks(model,source,{input},chain).filter(curves=>curves.length).map((curves):Track=>({id:crypto.randomUUID(),core:[],curves})));
     kept.set('interval',{...input.interval});
   }else if(kind==='crossplot'){
     const field=(index:number)=>({field:fieldRef(localSourceRef(modelSourceId(model,part)),index),name:names(result.equation)[index]}),[x,y]=[field(1),field(2)];

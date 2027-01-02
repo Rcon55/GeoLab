@@ -231,12 +231,14 @@ export default function TracksPanel({kept,source,sources,marks=noMarks,cores,mis
         {colored.has(track.id)&&(({from,spectrum,view,outside})=><SpectrumHeading source={from} own={from.id===source.id} view={view} spectrum={spectrum} cursor={cursor} outside={outside}/>)(colored.get(track.id)!)}
         {marks.filter(mark=>mark.spectrum&&mark.spectrum===colored.get(track.id)?.spectrum.id).map(({value,color})=><small key={color} className="track-cutoff" style={{borderColor:color}}>{fillMessage(t('Cutoff: {value} ms'),{value:number(value)})}</small>)}
         {pictured.has(track.id)&&(({from,image,view})=><ImageHeading source={from} own={from.id===source.id} image={image} view={view} raster={rasters.get(track.id)!.raster} cursor={cursor} across={across}/>)(pictured.get(track.id)!)}
-        {track.curves.map(curve=>{
+        {track.curves.map((curve,_,all)=>{
+          // Curves of two calculations have one name, so each says whose it is.
+          const alike=({id}:typeof curve)=>all.some(other=>other.id!==id&&legends.get(other.id)!.own.name===legends.get(id)!.own.name);
           const {from,own,factor,outside,nonpositive}=legends.get(curve.id)!;
           const depths=depthsOf(curve),shifts=tiesOf(match,curve).map(tieShift),shifted=depths!==from.logs.depthsM,at=cursor===null?-1:nearestSample(depths,cursor),value=at<0?NaN:own.values[at]*factor;
           const quantity=from.quantities[curve.position],hidden=hiddenNote(outside,nonpositive);
           return <div key={curve.id} className="track-legend" style={{borderColor:curve.color}} title={[from.id!==source.id&&from.name,own.description,quantity==='neutron_porosity_fraction'&&t('Matrix not stated')].filter(Boolean).join(' · ')}>
-            <span className="track-name">{taking?<ReadingHeading tools={tools} name={own.name} column={findColumn(tools.readings,curve)} full={columnsFull} start={()=>readCurves([curveColumn(curve.logId,curve.position)])}/>:matching?<MatchHeading tools={tools.matching} name={own.name} curve={curve}/>:<strong>{own.name}</strong>}{from.id!==source.id&&<small> {from.name}</small>}</span>
+            <span className="track-name">{taking?<ReadingHeading tools={tools} name={own.name} column={findColumn(tools.readings,curve)} full={columnsFull} start={()=>readCurves([curveColumn(curve.logId,curve.position)])}/>:matching?<MatchHeading tools={tools.matching} name={own.name} curve={curve}/>:<strong>{own.name}</strong>}{from.id!==source.id&&(alike(curve)?<small className="track-chain"> {from.chain??from.name}</small>:<small> {from.name}</small>)}</span>
             <output>{at<0?'—':Number.isNaN(value)?t('no value'):number(value)}{at>=0&&<small title={shifted?t('Depth in the file')+': '+depthText(from.logs.depthsM[at]):undefined}> @ {depthText(depths[at])}</small>}</output>
             {!track.spectrum&&scaleText(curve.scale,curve.unit||own.unit||'—')}{(shifted||matching)&&<small className="note match-note">{shifted?shiftNote(shifts):'\u00a0'}</small>}{hidden&&<small className="note">{hidden}</small>}
           </div>;

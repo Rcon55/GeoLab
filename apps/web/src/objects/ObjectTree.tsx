@@ -181,7 +181,8 @@ export default function ObjectTree({state,current,screen,open,command,checkboxes
       <MenuItem icon="trash" text={t('Delete')} onClick={()=>removeNode(node)}/></>;
     if(action?.type==='chart')return <><MenuItem icon="document-open" text={t('Open')} onClick={()=>open(action)}/>
       <MenuItem icon="edit" text={t('Rename')} onClick={()=>setRenaming(node.id)}/>
-      {node.chart==='chain'?<MenuItem icon="ungroup-objects" text={t('Take the chain apart')} onClick={()=>command({type:'take-apart',id:action.id})}/>:<MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-chart',id:action.id})}/>}
+      <MenuItem icon="duplicate" text={t('Make a copy')} onClick={()=>command({type:'copy-chart',id:action.id})}/>
+      {node.chart==='chain'&&<MenuItem icon="ungroup-objects" text={t('Take the chain apart')} onClick={()=>command({type:'take-apart',id:action.id})}/>}
       <MenuItem icon="control" text={t('Put on a screen')}>
         {places.filter(place=>!place.children.some(child=>child.action?.type==='placed'&&child.action.id===action.id)).map(place=>
           <MenuItem key={place.id} text={label(place)} onClick={()=>command({type:'place-chart',id:action.id,screen:place.action?.type==='screen'?place.action.id:''})}/>)}

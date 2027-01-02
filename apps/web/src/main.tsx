@@ -279,8 +279,7 @@ function Session({initial,restored,project,host}:{initial:SessionSnapshot;/** Th
     }
     else if(action.type==='rename-screen')session.renameScreen(action.id,action.name);
     else if(action.type==='copy-chart'){
-      const name=findChart(charts,action.id)?.name;
-      const copy=confirmLeaveProject()&&session.duplicateChart(action.id,name?fillMessage(t('{name} (copy)'),{name}):'');
+      const copy=confirmLeaveProject()&&session.duplicateChart(action.id,name=>fillMessage(t('{name} (copy)'),{name}));
       if(copy){
         // The copy stands beside the original.
         const places=screensWith(session.screens,action.id).map(item=>item.id),last=findChart(charts,action.id)?.screen;
