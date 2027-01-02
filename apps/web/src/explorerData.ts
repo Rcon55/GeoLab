@@ -32,6 +32,7 @@ export type Filter = {
 export const quantities = [
   ...fields.map(field=>({...field,units:unitEntries(field.key)})),
   {key:'pressure_pa',label:'Pressure',units:unitEntries('pressure_pa')},
+  {key:'relative_permeability_fraction',label:'Relative permeability',units:unitEntries('relative_permeability_fraction')},
   {key:'depth_m',label:'Depth',units:unitEntries('depth_m')},
 ] as const;
 

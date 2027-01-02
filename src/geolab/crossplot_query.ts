@@ -83,7 +83,7 @@ export function validateCrossplot(schema:TableSchema,query:CrossplotQuery,adapte
 export function physicallyInvalid(value:number,quantity?:string){
   if(!quantity)return false;
   if(['porosity_fraction','water_saturation_fraction'].includes(quantity))return value<0||value>1;
-  return ['absolute_permeability_m2','resistivity_ohm_m'].includes(quantity)&&value<0;
+  return ['absolute_permeability_m2','relative_permeability_fraction','resistivity_ohm_m'].includes(quantity)&&value<0;
 }
 
 type Projection={

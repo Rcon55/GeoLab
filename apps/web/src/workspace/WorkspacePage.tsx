@@ -102,9 +102,9 @@ export default function WorkspacePage({tables,logs,datasets,publicDatasets,visib
   openImport:()=>void;openProject?:()=>void;openSample:()=>void;
 }) {
   const {t}=useLanguage();
-  const {screens,drafts,missing}=useSession();
+  const {screens,drafts,missing,charts}=useSession();
   const [recent,setRecent]=useState<readonly string[]>([]);
-  const current=findScreen(screens,id),empty=!datasets.length&&!publicDatasets.length&&!logs.length&&!missing.length;
+  const current=findScreen(screens,id),empty=!datasets.length&&!publicDatasets.length&&!logs.length&&!missing.length&&!charts.items.length;
   if(visible&&current&&recent[0]!==current.id){
     // Conditions that are changed and not applied live only in their tab.
     const held=(item:string)=>tabsOf(findScreen(screens,item)?.layout).some(tab=>drafts.has(tab));

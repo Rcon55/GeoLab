@@ -16,6 +16,9 @@ import {defaultNmr,nmrBases,spectrumId} from './nmrModel.ts';
 import type {StoredFit} from './nmrCore.ts';
 import type {NmrParameter,NmrSettings,NmrStored} from './nmrModel.ts';
 import type {PermeabilityLogSettings,PermeabilityLogStored} from './permeabilityLogModel.ts';
+import {defaultRelative,phasePairs,references} from './relativeModel.ts';
+import type {EndChoice,PhasePair,Reference,RelativeRole,RelativeSettings,RelativeStored} from './relativeModel.ts';
+import type {EndName} from '../adapters/compute/relativePermeability.ts';
 import type {SaturationEquation} from '../adapters/compute/waterSaturation.ts';
 import type {PorosityMethod} from '../adapters/compute/logPorosity.ts';
 import type {LogSource} from '../logs/logSource.ts';
@@ -279,4 +282,40 @@ export function readNmrResult(value:unknown,source:LogSource|undefined):NmrStore
   }else if(input.cutoff!==undefined||input.clayCutoff!==undefined)fail();
   numbers(Object.values(reasons),Object.keys(reasons).length);string(result.version);
   return {fingerprint:string(fingerprint,100),...fit!==undefined&&{fit:readFit(fit)},input:input as unknown as NmrStored['input'],result:result as unknown as NmrStored['result']};
+}
+
+const oneOf=(known:object,value:unknown)=>value===''||Object.hasOwn(known,string(value))?value:fail();
+const weightsOf=(value:unknown)=>value==='log'||value==='linear'?value:fail();
+const onlyCorey=(value:unknown):'corey'=>value==='corey'?value:fail();
+export function readRelative(value:unknown):RelativeSettings{
+  const {equation,input,pair,reference,axis,roles,ends,weights,n1,n2,confirmed}=record(value);
+  if(input!=='data'&&input!=='typed'||axis!==''&&axis!==1&&axis!==2)fail();
+  return {equation:onlyCorey(equation),input:input as RelativeSettings['input'],pair:oneOf(phasePairs,pair) as PhasePair|'',reference:oneOf(references,reference) as Reference|'',axis:axis as RelativeSettings['axis'],
+    roles:fields<RelativeRole,string>(defaultRelative.roles,roles,item=>string(item)),ends:fields<EndName,EndChoice>(defaultRelative.ends,ends,item=>{const {from,value}=record(item);return {from:string(from),value:typedText(value)};}),
+    weights:weightsOf(weights),n1:typedText(n1),n2:typedText(n2),confirmed:flag(confirmed)};
+}
+export function readRelativeResult(value:unknown):RelativeStored{
+  const {fingerprint,pair,reference,weights,result:stored,refs}=record(value),result=record(stored),names=list(refs).map(item=>string(item)),curves=list(result.curves).map(record),points=list(result.points).map(record);
+  onlyCorey(result.equation);string(result.version);oneOf(references,reference);weightsOf(weights);
+  if(!pair||!oneOf(phasePairs,pair)||points.length!==names.length||!curves.some(curve=>curve.shape!==null))fail();
+  for(const curve of curves){
+    if(curve.phase!==1&&curve.phase!==2)fail();
+    if(points.length){
+      string(curve.sample);for(const name of [curve.experiment,curve.branch,curve.reason])if(name!==null)string(name);
+      for(const count of [curve.points,curve.zeros,curve.aboveOne,curve.wrongWay])position(count);
+      list(curve.bound).map(item=>string(item));numbers(curve.shifted,2,true);
+    }
+    for(const point of list(curve.line))numbers(point,2);
+    numbers([curve.s1r,curve.s2r,curve.end],3,true);
+    if(curve.shape===null){if(typeof curve.reason!=='string')fail();continue;}
+    numbers([record(curve.shape).n,curve.s1r,curve.s2r,curve.end],4);
+    if(points.length){const errors=record(curve.errors);numbers([errors.log,errors.linear],2);}
+  }
+  for(const point of points){
+    position(point.row);numbers([point.s1,point.share,point.kr],3);numbers([point.calculated],1,true);flag(point.fitted);
+    if(position(point.curve)>=curves.length||curves[point.curve as number].phase!==point.phase)fail();
+  }
+  const reasons=record(result.excludedCounts);
+  numbers(Object.values(reasons),Object.keys(reasons).length);
+  return {fingerprint:string(fingerprint,100),pair:pair as PhasePair,reference:reference as Reference|'',weights:weightsOf(weights),refs:names,result:result as unknown as RelativeStored['result']};
 }
