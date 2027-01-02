@@ -70,6 +70,16 @@ async function click(name, scope = 'body') {
   // A menu slides in. Safari clicks the place where the item was, so a moving menu can miss the click.
   if (scope === '[role=menu]') await until('still menu', () => run(`const menu = document.querySelector('[role=menu]');
     return !!menu && !menu.closest('.bp6-overlay').getAnimations({subtree: true}).some(({playState}) => playState === 'running');`));
+  // A dialog grows while it opens, so a click can miss its button as well.
+  if (scope === '.bp6-dialog') {
+    let last;
+    await until('still dialog', async () => {
+      const place = await run(`const box = document.querySelector('.bp6-dialog')?.getBoundingClientRect(); return box && [box.x, box.y, box.width, box.height].join();`);
+      const still = !!place && place === last;
+      last = place;
+      return still;
+    });
+  }
   await until('button ' + name, async () => {
     const element = await run(`
       const button = [...document.querySelectorAll(arguments[1])].flatMap(node => [...node.querySelectorAll('button,[role=menuitem]')])
@@ -753,6 +763,7 @@ async function workflow() {
   await openDictionary();
   await click('New set', '.dictionary-head');
   await click('Save', '.bp6-dialog');
+  await until('new set', () => run(`return !document.querySelector('.bp6-dialog') && !!document.querySelector('.dictionary-add')`));
   await fill('.dictionary-add input', 'GR_OWN');
   await click('Add', '.dictionary-add');
   await until('own mnemonic', async () => (await mnemonic()).includes('GR_OWN'));
@@ -772,7 +783,7 @@ try {
   console.error('Last gestures:', gestures.slice(-3).join('\n'));
   console.error('Downloads:', await readdir(downloads).catch(String));
   if (session) {
-    for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]']) console.error(part, JSON.stringify(await text(part).catch(String)));
+    for (const part of ['.project-area', '.object-tree', '[role=menu]', '[role=alert]', '.bp6-dialog', '.dictionary']) console.error(part, JSON.stringify(await text(part).catch(String)));
     await mkdir(evidence, {recursive: true});
     await command('GET', session + '/screenshot').then(data => writeFile(join(evidence, 'safari.png'), data, 'base64'), console.error);
   }
